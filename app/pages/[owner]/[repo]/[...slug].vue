@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CodeViewItem, CodeViewLineSelection } from '@pierre/diffs'
 import type { Repo, RepoView } from '#shared/types/git'
-import { mdiAccountDetailsOutline, mdiCodeTags, mdiDeleteOutline, mdiDownload, mdiFileOutline, mdiFilePlusOutline, mdiFolder, mdiHistory, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiSourceBranch, mdiSourceRepository, mdiTagOutline, mdiUpload } from '@mdi/js'
+import { mdiAccountDetailsOutline, mdiCodeTags, mdiContentCopy, mdiDeleteOutline, mdiDownload, mdiFileOutline, mdiFilePlusOutline, mdiFolder, mdiHistory, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiRenameOutline, mdiSourceBranch, mdiSourceRepository, mdiTagOutline, mdiUpload } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -79,10 +79,68 @@ const { isOverDropZone } = useDropZone(listing, {
     uploading.value = true
   },
 })
-const uploadChanges = () => Promise.all(uploads.value.map(async f => ({ path: view.value!.path ? `${view.value!.path}/${f.name}` : f.name, content: await base64(f), base64: true })))
-function committed(to: string, isNew: boolean, path?: string) {
+// Uploads go into the folder shown, or the one the tree's menu was opened on.
+const uploadDir = ref<string>()
+const uploadInto = computed(() => uploadDir.value ?? (blob.value ? view.value!.path.split('/').slice(0, -1).join('/') : view.value?.path ?? ''))
+watch(uploading, open => !open && (uploadDir.value = undefined))
+function openUpload(dir: string) {
+  uploadDir.value = dir
+  uploading.value = true
+}
+const uploadChanges = () => Promise.all(uploads.value.map(async f => ({ path: uploadInto.value ? `${uploadInto.value}/${f.name}` : f.name, content: await base64(f), base64: true })))
+function committed(to: string, isNew: boolean, path?: string, kind: 'tree' | 'blob' = 'tree') {
   uploads.value = []
-  return navigateTo(isNew ? `${repoPath(owner, name, 'compare')}/${view.value!.ref}...${to}` : repoPath(owner, name, 'tree', to, path))
+  return navigateTo(isNew ? `${repoPath(owner, name, 'compare')}/${view.value!.ref}...${to}` : repoPath(owner, name, kind, to, path))
+}
+
+// The tree's context menu: copy a path, its history; on a branch you can write to, edit, add, rename and delete,
+// a folder with everything in it, in one commit.
+const { copy } = useClipboard()
+const parentOf = (path: string) => path.split('/').slice(0, -1).join('/')
+function treeMenu(item: { kind: 'file' | 'directory', path: string }) {
+  const edit = !canEdit.value
+    ? []
+    : item.kind === 'file'
+      ? [{ title: 'Edit', icon: mdiPencilOutline, action: 'edit' }]
+      : [{ title: 'New file', icon: mdiFilePlusOutline, action: 'new' }, { title: 'Upload', icon: mdiUpload, action: 'upload' }]
+  const change = canEdit.value ? [{ title: 'Rename…', icon: mdiRenameOutline, action: 'rename' }, { title: 'Delete…', icon: mdiDeleteOutline, action: 'delete', danger: true }] : []
+  return [...edit, { title: 'Copy path', icon: mdiContentCopy, action: 'copy' }, { title: 'History', icon: mdiHistory, action: 'history' }, ...change]
+}
+const treeChange = ref<{ action: 'rename' | 'delete', path: string, dir: boolean, to: string }>()
+// Open apart from what it changes: closing must not unmount the dialog before it says where the commit went.
+const changing = ref(false)
+function onTreeAction(action: string, item: { kind: 'file' | 'directory', path: string }) {
+  const path = item.path.replace(/\/$/, '')
+  const dir = item.kind === 'directory'
+  if (action === 'copy')
+    copy(path).then(() => toast.success('Path copied'))
+  else if (action === 'history')
+    navigateTo(link('commits', path))
+  else if (action === 'edit')
+    navigateTo(link('edit', path))
+  else if (action === 'new')
+    navigateTo(`${link('edit', path)}?new`)
+  else if (action === 'upload')
+    openUpload(path)
+  else if (action === 'rename' || action === 'delete')
+    openChange({ action, path, dir, to: path })
+}
+function openChange(change: NonNullable<typeof treeChange.value>) {
+  treeChange.value = change
+  changing.value = true
+}
+const filesText = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
+/** The files a change touches: the file, or everything under the folder. */
+const touched = (c: { path: string, dir: boolean }) => c.dir ? (files.value ?? []).filter(f => f.startsWith(`${c.path}/`)) : [c.path]
+function treeChanges() {
+  const c = treeChange.value!
+  return c.action === 'delete'
+    ? touched(c).map(path => ({ path, content: null }))
+    : touched(c).map(from => ({ path: c.to.replace(/\/+$/, '') + from.slice(c.path.length), from }))
+}
+function treeChanged(to: string, isNew: boolean) {
+  const c = treeChange.value!
+  return c.action === 'delete' ? committed(to, isNew, parentOf(c.path)) : committed(to, isNew, c.to, c.dir ? 'tree' : 'blob')
 }
 </script>
 
@@ -96,7 +154,7 @@ function committed(to: string, isNew: boolean, path?: string) {
       <div class="p-2">
         <ref-select :repo="repo" :current="view?.ref" @change="onRefChange" />
       </div>
-      <repo-tree v-if="files" class="flex-1 min-h-0" :paths="files" :selected="treeSelected" @select="onTreeSelect" />
+      <repo-tree v-if="files" class="flex-1 min-h-0" :paths="files" :selected="treeSelected" :menu="treeMenu" @select="onTreeSelect" @action="onTreeAction" />
     </aside>
 
     <section class="flex-1 min-w-0 flex flex-col relative">
@@ -197,11 +255,26 @@ function committed(to: string, isNew: boolean, path?: string) {
         @done="(to, isNew) => committed(to, isNew, view!.path.split('/').slice(0, -1).join('/'))"
       />
       <commit-dialog
-        v-else v-model="uploading" :repo="repo" :branch="view.ref" :parent="view.commit" title="Upload files"
+        v-model="uploading" :repo="repo" :branch="view.ref" :parent="view.commit" title="Upload files"
         :default-message="uploads.length === 1 ? `Add ${uploads[0]!.name}` : 'Add files'" :changes="uploadChanges"
-        @done="(to, isNew) => committed(to, isNew, view!.path)"
+        @done="(to, isNew) => committed(to, isNew, uploadInto)"
       >
-        <v-file-input v-model="uploads" multiple chips :label="`Into ${view.path || 'the top folder'}`" prepend-icon="" :prepend-inner-icon="mdiUpload" hint="Up to 25 MB at a time" persistent-hint />
+        <v-file-input v-model="uploads" multiple chips :label="`Into ${uploadInto || 'the top folder'}`" prepend-icon="" :prepend-inner-icon="mdiUpload" hint="Up to 25 MB at a time" persistent-hint />
+      </commit-dialog>
+      <commit-dialog
+        v-if="treeChange" v-model="changing" :repo="repo" :branch="view.ref" :parent="view.commit"
+        :title="treeChange.action === 'delete' ? `Delete ${treeChange.dir ? 'this folder' : 'this file'}` : `Rename or move ${treeChange.dir ? 'this folder' : 'this file'}`"
+        :default-message="treeChange.action === 'delete' ? `Delete ${treeChange.path}` : `Move ${treeChange.path} to ${treeChange.to}`"
+        :changes="treeChanges" @done="treeChanged"
+      >
+        <v-text-field
+          v-if="treeChange.action === 'rename'" v-model="treeChange.to" label="New path" class="font-code" autofocus
+          :hint="treeChange.dir ? `${filesText(touched(treeChange).length)} move with it` : 'A / makes folders'" persistent-hint
+        />
+        <v-alert
+          v-else type="warning" variant="tonal" density="compact"
+          :text="treeChange.dir ? `${filesText(touched(treeChange).length)} in ${treeChange.path} go, in one commit.` : `${treeChange.path} goes, in one commit.`"
+        />
       </commit-dialog>
     </template>
   </div>

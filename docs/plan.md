@@ -275,7 +275,9 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - [x] Edit a file (`@pierre/diffs/edit`) and commit to the branch or to a new branch with a PR
 - [x] Create, rename (the path field), delete and upload files, files dropped on a folder's listing too; one commit
       through `commitFiles` (no worktree), the branch's protection applies
-- [ ] The tree's context menu (rename/delete there) and dragging files in the tree
+- [x] The tree's context menu (right click, or a row's "…"): copy the path, history; on a branch you can write to,
+      edit, new file and upload into a folder, rename or move and delete a file or a whole folder, in one commit
+- [ ] Dragging files in the tree to move them
 
 ### Phase 7: Activity, notifications, webhooks
 

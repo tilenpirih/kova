@@ -58,6 +58,7 @@ export const useDates = defineStore('dates', () => {
     /** "2026-11-29" in the user's zone: for grouping by day and for date fields. */
     day: (d?: ConfigType) => local(d).format('YYYY-MM-DD'),
     /** "3 days ago". */
-    ago: (d?: ConfigType) => dayjs(d).from(now.value),
+    // Something newer than the clock's last tick is "a few seconds ago", not "in a few seconds".
+    ago: (d?: ConfigType) => dayjs(d).from(Math.max(now.value, dayjs(d).valueOf())),
   }
 })
