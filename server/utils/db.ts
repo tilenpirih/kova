@@ -64,9 +64,11 @@ export const run = (sql: string, ...params: SQLInputValue[]) => statement(sql).r
 /** The new row's id from an INSERT. */
 export const insert = (sql: string, ...params: SQLInputValue[]) => Number(run(sql, ...params).lastInsertRowid)
 
-/** Runs `fn` in one transaction: all of it or none. */
+/** Runs `fn` in one transaction: all of it or none. Inside another one, it's part of that. */
 export function transaction<T>(fn: () => T): T {
   const db = database()
+  if (db.isTransaction)
+    return fn()
   db.exec('BEGIN IMMEDIATE')
   try {
     const result = fn()

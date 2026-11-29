@@ -128,6 +128,8 @@ it('pre-receive hook: protected branches refuse what the rules don\'t allow', ()
   mkdirSync(hooks)
   writeFileSync(join(hooks, 'pre-receive'), preReceiveHook(process.execPath))
   chmodSync(join(hooks, 'pre-receive'), 0o755)
+  // As under a data folder inside this project: Node reads the extensionless hook as an ES module.
+  writeFileSync(join(hooks, 'package.json'), '{ "type": "module" }')
   const push = (rules: object[], ...args: string[]) => {
     try {
       execFileSync('git', ['-C', work, 'push', '-q', '--receive-pack', `git -c core.hooksPath=${hooks} receive-pack`, bare, ...args], { env: { ...process.env, FORGE_RULES: JSON.stringify(rules) }, stdio: 'pipe' })

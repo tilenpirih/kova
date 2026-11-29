@@ -243,7 +243,8 @@ async function deleteTime(id: number) {
                 ({{ ({ merge: 'merge commit', squash: 'squashed', rebase: 'rebased' } as Record<string, string>)[c.source] ?? c.source }})
               </template>
               <template v-if="c.kind === 'closed' && c.source">
-                in <nuxt-link :to="repoPath(owner, name, 'pull', c.source.slice(1))" class="text-primary">{{ c.source }}</nuxt-link>
+                in <nuxt-link v-if="c.source.startsWith('#')" :to="repoPath(owner, name, 'pull', c.source.slice(1))" class="text-primary">{{ c.source }}</nuxt-link>
+                <nuxt-link v-else :to="repoPath(owner, name, 'commit', c.source)" class="text-primary font-code">{{ c.source.slice(0, 7) }}</nuxt-link>
               </template>
               {{ timeAgo(c.createdAt) }}
             </div>

@@ -2,8 +2,11 @@ import type { H3Event } from 'h3'
 import type { Access } from '#shared/types/git'
 import type { ProtectionRule, PullDetail } from '#shared/types/issues'
 import type { SessionUser } from '#shared/types/site'
+import { randomBytes } from 'node:crypto'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 
 // Pull requests and protected branches. A pull request is an issue (issues.ts) with a pull_requests row; merging
 // happens in git without a worktree (git.ts mergeTree, commitTree, rebaseOnto, updateRef).
@@ -32,20 +35,83 @@ export function canPushTo(repoId: number, access: Access, branch: string) {
 }
 
 /**
- * What git receive-pack needs for one push: core.hooksPath to the app's pre-receive hook (written once per start, so
- * it follows the code) and this person's rules for this repo in FORGE_RULES.
+ * What git receive-pack needs for one push: core.hooksPath to the app's hooks (written once per start, so they follow
+ * the code), this person's rules for this repo in FORGE_RULES, and in FORGE_PUSHED the file where post-receive writes
+ * what the push changed, for afterPush.
  */
 let hooksDir = ''
 export function receivePackHook(dataDir: string, repoId: number, access: Access) {
-  const dir = join(dataDir, 'hooks')
+  // Absolute: git takes a relative hooksPath from the repository's folder, and would run no hook at all.
+  const dir = resolve(dataDir, 'hooks')
   if (hooksDir !== dir) {
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'pre-receive'), preReceiveHook(process.execPath))
+    writeFileSync(join(dir, 'post-receive'), '#!/bin/sh\n# Written by the app on start (server/utils/pulls.ts): what a push changed, for the app to read.\nexec cat >> "$FORGE_PUSHED"\n')
     chmodSync(join(dir, 'pre-receive'), 0o755)
+    chmodSync(join(dir, 'post-receive'), 0o755)
     hooksDir = dir
   }
   const rules = protectionRules(repoId).map(r => ({ pattern: r.pattern, push: reaches(access, r.pushLevel), force: r.allowForcePush, delete: r.allowDeletion }))
-  return { args: ['-c', `core.hooksPath=${dir}`], env: { FORGE_RULES: JSON.stringify(rules) } }
+  const pushed = join(tmpdir(), `forge-pushed-${randomBytes(8).toString('hex')}`)
+  return { args: ['-c', `core.hooksPath=${dir}`], env: { FORGE_RULES: JSON.stringify(rules), FORGE_PUSHED: pushed }, pushed }
+}
+
+// "Fixes #12", "closes #3", "resolved #9" …
+const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:\s+(?::\s+)?|:\s+)#(\d+)\b/gi
+
+/** A ref a push changed; a zero SHA for old is a new ref, for sha a deleted one. */
+export interface PushedRef { old: string, sha: string, ref: string }
+
+/**
+ * After a push (HTTP or SSH) that receive-pack accepted: the repo's pushed time, and issues closed by "Fixes #12" in
+ * commits that reached the default branch. Never throws: the push is in either way.
+ */
+export async function afterPush(dir: string, repoId: number, userId: number | null, pushed: string) {
+  run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), repoId)
+  try {
+    const refs: PushedRef[] = (await readFile(pushed, 'utf8').catch(() => ''))
+      .split('\n')
+      .filter(Boolean)
+      .map(line => {
+        const [old = '', sha = '', ref = ''] = line.split(' ')
+        return { old, sha, ref }
+      })
+    await rm(pushed, { force: true })
+    const main = `refs/heads/${await defaultBranch(dir, await listRefs(dir))}`
+    for (const { old, sha, ref } of refs) {
+      if (ref !== main || /^0+$/.test(sha))
+        continue
+      // SHAs from git itself. A new default branch: its last 500 commits.
+      const out = await git(dir, ['log', '-z', '--format=%H%n%B', '-n', '500', sha, ...(/^0+$/.test(old) ? [] : [`^${old}`]), '--'])
+      for (const commit of out.split('\0').filter(Boolean)) {
+        const [hash = '', ...body] = commit.split('\n')
+        closeIssues(repoId, [...body.join('\n').matchAll(CLOSING)].map(m => Number(m[1])), userId, hash)
+      }
+    }
+  }
+  catch (error) {
+    console.warn(`[push] ${dir}: ${(error as Error).message}`)
+  }
+}
+
+/**
+ * Closes the open issues (not pull requests) with these numbers, each with a line saying what closed it: `#3` (a pull
+ * request) or a commit's SHA.
+ */
+export function closeIssues(repoId: number, numbers: number[], userId: number | null, by: string) {
+  transaction(() => {
+    for (const number of new Set(numbers)) {
+      const fixed = one<{ id: number }>(
+        `SELECT i.id FROM issues i WHERE i.repo_id = ? AND i.number = ? AND i.closed_at IS NULL AND i.id NOT IN (SELECT issue_id FROM pull_requests)`,
+        repoId,
+        number,
+      )
+      if (fixed) {
+        run('UPDATE issues SET closed_at = ?, updated_at = ? WHERE id = ?', now(), now(), fixed.id)
+        run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'closed\')', fixed.id, userId, by)
+      }
+    }
+  })
 }
 
 export interface PullRow {
@@ -184,9 +250,6 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
   }
 }
 
-// "Fixes #12", "closes #3", "resolved #9" …
-const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:\s+(?::\s+)?|:\s+)#(\d+)\b/gi
-
 /**
  * Merges a pull request into its base: a merge commit, one squashed commit, or its commits rebased on top. Checked
  * again first (someone may have pushed); the base moves only if it's still where it was. Closes the issues it says it
@@ -223,23 +286,13 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
   })
 
   const messages = await git(dir, ['log', '--format=%B', `${mergeBase}..${head}`]).catch(() => '')
-  const fixes = new Set([...`${issue.title}\n${issue.body}\n${messages}`.matchAll(CLOSING)].map(m => Number(m[1])))
+  const fixes = [...`${issue.title}\n${issue.body}\n${messages}`.matchAll(CLOSING)].map(m => Number(m[1]))
   transaction(() => {
     run('UPDATE pull_requests SET head_sha = ?, merge_base = ?, merge_sha = ?, merged_at = ?, merged_by = ? WHERE issue_id = ?', head, mergeBase, sha, now(), user.id, issue.id)
     run('UPDATE issues SET closed_at = ?, updated_at = ? WHERE id = ?', now(), now(), issue.id)
     run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'merged\')', issue.id, user.id, method)
     run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), repo.id)
-    for (const number of fixes) {
-      const fixed = one<{ id: number }>(
-        `SELECT i.id FROM issues i WHERE i.repo_id = ? AND i.number = ? AND i.closed_at IS NULL AND i.id NOT IN (SELECT issue_id FROM pull_requests)`,
-        repo.id,
-        number,
-      )
-      if (fixed) {
-        run('UPDATE issues SET closed_at = ?, updated_at = ? WHERE id = ?', now(), now(), fixed.id)
-        run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'closed\')', fixed.id, user.id, `#${issue.number}`)
-      }
-    }
+    closeIssues(repo.id, fixes, user.id, `#${issue.number}`)
   })
   return { sha }
 }

@@ -161,6 +161,8 @@ Gotchas found on the way (also in CLAUDE.md):
   the wrappers set up in a function ref instead.
 - A link inside a link (a `v-list-item :to` with a `v-btn :to` in it) is invalid HTML; the browser splits it and
   hydration fails.
+- `core.hooksPath` relative to the data folder runs no hook at all (git takes it from the repo's folder): it's
+  absolute now. And a hook file under a `"type": "module"` package.json is an ES module: no `require` in hooks.
 - Dates render from git's own timestamp (the author's clock), not converted: the server's and the browser's time
   zones can differ.
 
@@ -245,7 +247,8 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - [x] Your issues across repos (`/issues`): on you, or opened by you
 - [x] Time report: periods (this/last week, this/last month, last 30 days, this year), decimal hours, an hourly rate
 - [x] Milestones: a page with progress and due dates, a filter on the issues list, a picker on the issue
-- [ ] "Fixes #12" in a pushed commit closes it
+- [x] "Fixes #12" in a pushed commit closes it, once it reaches the default branch (a post-receive hook writes what
+      the push changed to a file the app reads: `afterPush`, HTTP and SSH)
 - [ ] Org-wide board (issues of all an organization's repos)
 
 ### Phone and PWA

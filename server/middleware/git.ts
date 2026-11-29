@@ -60,7 +60,7 @@ export default defineEventHandler(async event => {
   if (push && !advertise) {
     child.on('close', code => {
       if (code === 0)
-        run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), repo!.id)
+        afterPush(dir, repo!.id, user?.id ?? null, hook!.pushed)
     })
   }
   setHeaders(event, { 'Content-Type': `application/x-${service}-${advertise ? 'advertisement' : 'result'}`, 'Cache-Control': 'no-cache' })

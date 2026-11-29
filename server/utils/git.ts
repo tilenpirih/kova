@@ -370,19 +370,20 @@ export function matchesPattern(pattern: string, branch: string) {
 /**
  * The pre-receive hook git runs for HTTP and SSH pushes (core.hooksPath on their command line, never in the repos).
  * The app decides what this person may do and passes it in FORGE_RULES (JSON: [{ pattern, push, force, delete }]);
- * the hook only looks at what git knows: is the branch deleted, is it a force push. CommonJS: the file has no
- * extension. `node` is the server's own executable.
+ * the hook only looks at what git knows: is the branch deleted, is it a force push. The file has no extension, so
+ * Node reads it as CommonJS or, under a package.json with "type": "module" (a data folder inside this project), as
+ * an ES module: process.getBuiltinModule works in both. `node` is the server's own executable.
  */
 export function preReceiveHook(node: string) {
   return `#!${node}
 // Branch protection: written by the app on start (server/utils/git.ts preReceiveHook), any edit is overwritten.
-const { execFileSync } = require('node:child_process')
+const { execFileSync } = process.getBuiltinModule('node:child_process')
 const rules = JSON.parse(process.env.FORGE_RULES || '[]')
 const zero = /^0+$/
 const match = (pattern, branch) => new RegExp('^' + pattern.split('*').map(p => p.replace(/[.+?^\${}()|[\\]\\\\]/g, '\\\\$&')).join('.*') + '$').test(branch)
 const ancestor = (a, b) => { try { execFileSync('git', ['merge-base', '--is-ancestor', a, b]); return true } catch { return false } }
 const refused = []
-for (const line of require('node:fs').readFileSync(0, 'utf8').split('\\n').filter(Boolean)) {
+for (const line of process.getBuiltinModule('node:fs').readFileSync(0, 'utf8').split('\\n').filter(Boolean)) {
   const [old, sha, ref] = line.split(' ')
   if (!ref.startsWith('refs/heads/'))
     continue
