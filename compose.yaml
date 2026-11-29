@@ -1,0 +1,17 @@
+# The forge in one container: http://localhost:3000, git over SSH on port 2222. Everything to back up is the volume.
+services:
+  forge:
+    build: .
+    image: self-hosted-git
+    ports:
+      - '3000:3000'
+      - '2222:2222'
+    volumes:
+      - forge-data:/data
+    # Behind a proxy on another port, or SSH published on another one: the clone URLs show this port.
+    # environment:
+    #   NUXT_PUBLIC_SSH_PORT: 22
+    restart: unless-stopped
+
+volumes:
+  forge-data:

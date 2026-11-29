@@ -1,0 +1,12 @@
+.git
+node_modules
+.output
+.nuxt
+.nuxt-demo
+.nitro
+.cache
+.data
+data
+data-demo
+.env
+.env.*

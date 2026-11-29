@@ -122,8 +122,9 @@ as GitHub does; full SHAs work too. Usernames can't take a route's name (`api`, 
 - [x] Nuxt 4, Vuetify 4 (vuetify-nuxt-module), UnoCSS, @nuxt/fonts, ESLint, TypeScript; config copied from TIM
 - [x] Light/dark theme, rendered on the server from a cookie (no flash)
 - [x] Baseline: lint, typecheck and build pass; production server idle at 114 MB RSS
-- [ ] Dockerfile + compose.yaml: TIM's two-stage `node:26-alpine` build plus `apk add git`, volume `/data`, and
-      `NODE_OPTIONS=--max-old-space-size=96` (when you ask; see the memory note below)
+- [x] Dockerfile + compose.yaml: two-stage `node:26-alpine` build plus `apk add git`, volume `/data`, runs as `node`,
+      `NODE_OPTIONS=--max-old-space-size=96`, health check on `/api/health`. 220 MB image; 37 MB RSS idle, 65 MB
+      after a clone and a push
 
 ### Phase 1: Read-only repository browser
 
@@ -287,7 +288,7 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 
 - Image and compose file (Phase 0 box), config through `NUXT_*` env (`DATA_DIR`, `BASE_URL`, `SSH_PORT`, `SMTP_*`)
 - Backups: `sqlite3 app.db ".backup …"` plus the repos folder (restic/rsync); repos are plain git
-- Health endpoint, logs
+- ~~Health endpoint~~ (`/api/health`: the database and git answer), logs
 
 ## Comparison page
 
