@@ -34,6 +34,8 @@ export default antfu(
       'regexp/no-unused-capturing-group': ['error', { fixable: true }],
       'import/no-duplicates': 'off',
       'import/no-self-import': 'off',
+      // Tests run on node:test (no vitest dependency).
+      'test/no-import-node-test': 'off',
       // Dense code on purpose: not one item per line in every array/object.
       'antfu/reasonable-newline': 'off',
     },

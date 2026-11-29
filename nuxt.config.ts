@@ -26,6 +26,10 @@ export default defineNuxtConfig({
   css: [
     'assets/styles/layers.css',
   ],
+  runtimeConfig: {
+    // NUXT_DATA_DIR: repositories in <dataDir>/repos/<owner>/<name>.git. Relative to the working directory.
+    dataDir: './data',
+  },
   vuetify: {
     moduleOptions: {
       // Nuxt 4 has a built-in useLayout; Vuetify's is auto-imported as useVLayout instead.

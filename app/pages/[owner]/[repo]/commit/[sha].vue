@@ -1,0 +1,40 @@
+<script setup lang="ts">
+import type { CommitDetail, Repo } from '#shared/types/git'
+import { mdiFileTreeOutline } from '@mdi/js'
+
+const props = defineProps<{ repo: Repo }>()
+const route = useRoute()
+const { owner, name } = props.repo
+
+const { data: commit, error } = await useFetch<CommitDetail>(() => `/api/repos/${owner}/${name}/commit/${route.params.sha}`)
+if (error.value)
+  throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true })
+useHead({ title: () => `${commit.value?.subject} · ${owner}/${name}` })
+
+const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 'split', maxAge: 365 * 24 * 60 * 60 })
+</script>
+
+<template>
+  <div v-if="commit" class="flex flex-col">
+    <header class="px-4 py-3 hairline-b flex flex-col gap-2 max-h-[40dvh] overflow-auto">
+      <h1 class="text-title-large">
+        {{ commit.subject }}
+      </h1>
+      <pre v-if="commit.body" class="font-body text-body-medium whitespace-pre-wrap m-0">{{ commit.body }}</pre>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-body-small text-medium-emphasis">
+        <span><span class="font-500 text-high-emphasis">{{ commit.author }}</span> committed <span :title="fullDate(commit.date)">{{ timeAgo(commit.date) }}</span></span>
+        <span v-for="p in commit.parents" :key="p">
+          parent <nuxt-link :to="repoPath(owner, name, 'commit', p)" class="font-code text-primary">{{ p.slice(0, 7) }}</nuxt-link>
+        </span>
+        <code class="font-code">{{ commit.sha }}</code>
+        <v-spacer />
+        <v-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
+          <v-btn value="split" text="Split" size="small" />
+          <v-btn value="unified" text="Unified" size="small" />
+        </v-btn-toggle>
+        <v-btn :to="repoPath(owner, name, 'tree', commit.sha)" :prepend-icon="mdiFileTreeOutline" size="small" variant="outlined" text="Browse files" />
+      </div>
+    </header>
+    <commit-diff class="flex-1 min-h-0" :src="`/api/repos/${owner}/${name}/commit/${commit.sha}/patch`" :diff-style="diffStyle" />
+  </div>
+</template>

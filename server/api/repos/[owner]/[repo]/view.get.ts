@@ -1,0 +1,47 @@
+import type { RepoView, TreeEntry } from '#shared/types/git'
+
+// ponytail: bigger files get a "view raw" link; diffs' VirtualizedFile can show them if that's ever needed.
+const MAX_BLOB = 1024 * 1024
+const README = /^readme(?:\.(?:md|markdown|mdown|txt|rst))?$/i
+const MARKDOWN = /\.(?:md|markdown|mdown)$/i
+
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+
+/** A path at `?spec=<ref>/<path>`: a directory's entries and README, or a file's contents. */
+export default defineEventHandler(async (event): Promise<RepoView> => {
+  const { owner, name, dir } = await openRepo(event)
+  const at = await openSpec(dir, String(getQuery(event).spec ?? ''))
+  const { commit, path } = at
+  const entry = path ? await treeEntry(dir, commit, path) : { type: 'tree' as const, sha: '', size: 0 }
+  if (!entry || entry.type === 'commit')
+    throw createError({ statusCode: 404, statusMessage: 'No such file or directory' })
+  const last = (await log(dir, commit, { path, count: 1 }))[0] ?? null
+
+  if (entry.type === 'blob') {
+    const content = entry.size <= MAX_BLOB ? await gitRaw(dir, ['cat-file', 'blob', entry.sha]) : null
+    // Git's own test: a NUL byte in the first 8000.
+    const binary = content?.subarray(0, 8000).includes(0) ?? false
+    return { ref: at.ref, commit, path, last, type: 'blob', blob: { sha: entry.sha, size: entry.size, binary, content: content && !binary ? content.toString() : null } }
+  }
+
+  // <mode> SP <type> SP <object> TAB <name> NUL. The commit leads the argument, so it can't be read as an option.
+  const entries = (await git(dir, ['ls-tree', '-z', path ? `${commit}:${path}` : commit]))
+    .split('\0')
+    .filter(Boolean)
+    .map((line): TreeEntry => ({ name: line.slice(line.indexOf('\t') + 1), type: line.split(' ')[1] as TreeEntry['type'] }))
+    .sort((a, b) => Number(b.type === 'tree') - Number(a.type === 'tree') || a.name.localeCompare(b.name))
+
+  const readmeName = entries.filter(e => e.type === 'blob' && README.test(e.name)).sort((a, b) => Number(MARKDOWN.test(b.name)) - Number(MARKDOWN.test(a.name)))[0]?.name
+  let readme = null
+  if (readmeName) {
+    const file = path ? `${path}/${readmeName}` : readmeName
+    const text = await git(dir, ['cat-file', 'blob', `${commit}:${file}`], MAX_BLOB).catch(() => null)
+    if (text != null) {
+      const html = MARKDOWN.test(readmeName)
+        ? renderMarkdown(text, { repo: `${owner}/${name}`, ref: at.ref, dir: path })
+        : `<pre>${escapeHtml(text)}</pre>`
+      readme = { path: file, html }
+    }
+  }
+  return { ref: at.ref, commit, path, last, type: 'tree', entries, readme }
+})

@@ -9,7 +9,8 @@ done.
 Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 
 - `pnpm dev`, `pnpm build`, `pnpm preview`
-- `pnpm lint` (`pnpm lint:fix`) and `pnpm typecheck`: both pass before a task is done
+- `pnpm lint` (`pnpm lint:fix`), `pnpm typecheck` and `pnpm test` (node:test, `test/`): all pass before a task is done,
+  and it was tried in the browser
 
 ## Conventions (same as ~/Work/TIM)
 
@@ -22,6 +23,17 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 - Icons: import from `@mdi/js`, pass as `:icon="mdiSourceBranch"`.
 - `@pierre/trees` and `@pierre/diffs`: their vanilla classes in `.client.vue` wrappers (`docs/plan.md` has the pattern).
   React is not installed; don't import their `/react` entry points.
-- Git: spawn the binary with an argument array, never a shell string; `--end-of-options` before user-supplied refs and
-  paths.
+  Set them up in a function ref (`:ref="bind"`), not `onMounted`: on a page's first load a `.client` component's
+  `onMounted` runs before its element exists.
+- Git: everything through `server/utils/git.ts` (spawned with an argument array, never a shell string, user config
+  ignored, literal pathspecs). `--end-of-options` before user-supplied refs, `--` before paths; refs and SHAs from URLs
+  go through `resolveSpec`/`openCommit` first. `pnpm test` covers it.
+- No link inside a link (`v-list-item :to` around a `v-btn :to`): the browser splits it and hydration fails.
+- Dates: `timeAgo`, `fullDate`, `authorDay` (app/utils/time.ts) read git's timestamp as is, so the server and the
+  browser render the same thing whatever their time zones.
 - Comments say why, not what. Mark a deliberate shortcut with a `ponytail:` comment naming its limit and the way up.
+
+## Test data
+
+Bare clones of local repos in `data/repos/<owner>/<name>.git` (gitignored), e.g.
+`git clone --bare ~/Work/TIM data/repos/tilko/tim.git`.

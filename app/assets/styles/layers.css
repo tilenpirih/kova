@@ -29,3 +29,106 @@
 .hairline-b {
   border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
+.hairline-r {
+  border-right: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+/* @pierre/trees and @pierre/diffs draw in shadow roots, which inherit custom properties: Vuetify's theme and fonts. */
+.repo-tree {
+  --trees-bg-override: transparent;
+  --trees-fg-override: rgb(var(--v-theme-on-surface));
+  --trees-fg-muted-override: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  --trees-selected-bg-override: rgb(var(--v-theme-secondary-container));
+  --trees-selected-fg-override: rgb(var(--v-theme-on-secondary-container));
+  --trees-accent-override: rgb(var(--v-theme-primary));
+  --trees-focus-ring-color-override: rgb(var(--v-theme-primary));
+  --trees-border-color-override: rgba(var(--v-border-color), var(--v-border-opacity));
+  --trees-search-bg-override: rgb(var(--v-theme-surface-container-high));
+  --trees-input-bg-override: rgb(var(--v-theme-surface-container-high));
+  --trees-font-family-override: var(--v-font-body);
+}
+.code-view {
+  --diffs-font-family: var(--v-font-code);
+  --diffs-header-font-family: var(--v-font-body);
+}
+/* The tree follows the device's light/dark (color-scheme: light dark) unless told: follow Vuetify's instead. */
+.v-theme--light file-tree-container {
+  color-scheme: light;
+}
+.v-theme--dark file-tree-container {
+  color-scheme: dark;
+}
+
+/* READMEs (server/utils/markdown.ts). */
+.markdown-body {
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+.markdown-body > * + * {
+  margin-top: 1em;
+}
+.markdown-body :where(h1, h2, h3, h4) {
+  font-family: var(--v-font-heading);
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1.5em;
+}
+.markdown-body :where(h1, h2) {
+  padding-bottom: 0.3em;
+  border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.markdown-body h1 {
+  font-size: 2em;
+}
+.markdown-body h2 {
+  font-size: 1.5em;
+}
+.markdown-body h3 {
+  font-size: 1.25em;
+}
+.markdown-body :where(ul, ol) {
+  padding-left: 2em;
+}
+.markdown-body a {
+  color: rgb(var(--v-theme-primary));
+}
+.markdown-body img {
+  max-width: 100%;
+}
+.markdown-body :where(code, pre) {
+  font-family: var(--v-font-code);
+  font-size: 0.875em;
+  background: rgb(var(--v-theme-surface-container));
+  border-radius: 6px;
+}
+.markdown-body code {
+  padding: 0.15em 0.35em;
+}
+.markdown-body pre {
+  padding: 1em;
+  overflow: auto;
+}
+.markdown-body pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+.markdown-body blockquote {
+  margin-left: 0;
+  padding-left: 1em;
+  border-left: 3px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+.markdown-body table {
+  border-collapse: collapse;
+  display: block;
+  overflow: auto;
+}
+.markdown-body :where(th, td) {
+  padding: 0.4em 0.8em;
+  border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.markdown-body hr {
+  border: 0;
+  border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}

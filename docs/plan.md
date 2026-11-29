@@ -68,18 +68,20 @@ Each one gets a small client-only Vue component around the vanilla class:
 import { FileTree } from '@pierre/trees'
 
 const props = defineProps<{ paths: string[] }>()
-const el = useTemplateRef('el')
 let tree: FileTree | undefined
-onMounted(() => {
+// In a function ref, not onMounted: a .client component's onMounted can run before its element exists.
+function bind(el: unknown) {
+  if (!(el instanceof HTMLElement) || tree)
+    return
   tree = new FileTree({ paths: props.paths, flattenEmptyDirectories: true, search: true })
-  tree.render({ containerWrapper: el.value! })
-})
+  tree.render({ containerWrapper: el })
+}
 watch(() => props.paths, paths => tree?.resetPaths(paths))
 onBeforeUnmount(() => tree?.cleanUp())
 </script>
 
 <template>
-  <div ref="el" class="h-full" />
+  <div :ref="bind" class="h-full" />
 </template>
 ```
 
@@ -120,23 +122,44 @@ as GitHub does; full SHAs work too. Usernames can't take a route's name (`api`, 
 - [x] Nuxt 4, Vuetify 4 (vuetify-nuxt-module), UnoCSS, @nuxt/fonts, ESLint, TypeScript; config copied from TIM
 - [x] Light/dark theme, rendered on the server from a cookie (no flash)
 - [x] Baseline: lint, typecheck and build pass; production server idle at 114 MB RSS
-- [ ] Dockerfile + compose.yaml: TIM's two-stage `node:26-alpine` build plus `apk add git`, volume `/data` (when you ask)
+- [ ] Dockerfile + compose.yaml: TIM's two-stage `node:26-alpine` build plus `apk add git`, volume `/data`, and
+      `NODE_OPTIONS=--max-old-space-size=96` (when you ask; see the memory note below)
 
 ### Phase 1: Read-only repository browser
 
 No database and no login yet: point `NUXT_DATA_DIR` at a folder of bare repos and browse them. Useful on its own as a
 viewer for repos you already have, and it builds every screen the later phases need.
 
-- [ ] `server/utils/git.ts`: the safe spawn wrapper (above) and the `cat-file --batch` reader
-- [ ] Repo list (`DATA_DIR/repos/*/*.git`)
-- [ ] Repo home: README rendered (markdown → sanitized HTML, code blocks via Shiki), clone URL, branch/tag switcher,
-      last commit
-- [ ] File tree (trees), lazy for huge repos
-- [ ] File view (diffs `File`): highlighting, line links `#L10-L20`, raw/download, images, binary and large-file cutoffs
-- [ ] Commit log with paging; commit page with all files in `CodeView`, split/stacked toggle that's remembered
+- [x] `server/utils/git.ts`: the safe spawn wrapper (above), with `test/git.test.ts` for refs with slashes, option-like
+      input, literal paths and repo names. The `cat-file --batch` reader isn't needed yet (a page reads one or two blobs)
+- [x] Repo list (`DATA_DIR/repos/*/*.git`)
+- [x] Repo home: README rendered (markdown → sanitized HTML, relative links and images into the repo), branch/tag
+      switcher, last commit, directory listing (the phone's way around; the tree is hidden there)
+- [x] File tree (trees): whole repo per commit, cached forever by SHA; 4k files load in ~25 ms
+- [x] File view (diffs `CodeView`): highlighting, line links `#L10-L20`, history, raw/download, images, binary and
+      1 MB cutoffs
+- [x] Commit log with paging, grouped by day; commit page with a changed-files tree (git status) beside all diffs,
+      split/unified remembered, patch loaded in the browser
+- [ ] Code blocks in READMEs highlighted (Shiki)
 - [ ] Blame
-- [ ] Branches and tags; download as zip/tar.gz (`git archive`)
+- [ ] Branches and tags pages; download as zip/tar.gz (`git archive`)
 - [ ] ⌘K: go to file, branch, repo
+- [ ] Polish: Pierre's dark theme is blacker than our surfaces (a diffs theme from Vuetify's colours); tree and code
+      render only in the browser (SSR them via `@pierre/trees/ssr`, `@pierre/diffs/ssr` for first paint)
+
+Memory, measured with the three test repos: 106 MB idle. Under load V8 grows its heap to ~300 MB because it may, not
+because it keeps anything: with `--max-old-space-size=96` the same 80 requests end at 175 MB and work the same.
+
+Gotchas found on the way (also in CLAUDE.md):
+
+- `/:owner/:repo` itself matched only the parent page, not the code page's optional catch-all: the code page has an
+  alias for it.
+- A `.client.vue` component's `onMounted` runs before its element exists when it hydrates on a page's first load:
+  the wrappers set up in a function ref instead.
+- A link inside a link (a `v-list-item :to` with a `v-btn :to` in it) is invalid HTML; the browser splits it and
+  hydration fails.
+- Dates render from git's own timestamp (the author's clock), not converted: the server's and the browser's time
+  zones can differ.
 
 ### Phase 2: Users and hosting
 

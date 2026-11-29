@@ -4,6 +4,9 @@ trustPolicy: no-downgrade
 trustPolicyExclude:
   # 6.x backport published without provenance after 7.x had it; pulled in by @babel/core via nuxt
   - semver@6.3.1
+  # @pierre/diffs' theme: ≤1.0.3 came from CI with provenance, 1.1.0+ by hand from the maintainer who also publishes
+  # @pierre/diffs itself (checked 2026-11-29). No dependencies, no install scripts.
+  - '@pierre/theme@2.1.0'
 
 shellEmulator: true
 
