@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
 import type { BoardColumn, IssueSummary } from '#shared/types/issues'
-import { mdiAccountOutline, mdiArrowDown, mdiArrowLeft, mdiArrowRight, mdiArrowUp, mdiCheck, mdiDeleteOutline, mdiDotsVertical, mdiMagnify, mdiPencilOutline, mdiPlus, mdiTimerOutline } from '@mdi/js'
+import { mdiAccountOutline, mdiArrowLeft, mdiArrowRight, mdiCheck, mdiDeleteOutline, mdiDotsVertical, mdiMagnify, mdiPencilOutline, mdiPlus } from '@mdi/js'
 
 // The kanban board: drag issues between columns and up and down, and columns sideways by their header
 // (useDragSort), or use the menus (phones, keyboards). The last column is "done": an issue put there is closed;
@@ -108,7 +108,7 @@ const newColumn = ref('')
           v-for="col in shownColumns" :key="col.id" :data-drag="isDone(col) ? undefined : 'column'" :data-key="col.id"
           data-drop="card" :data-list="col.id"
           class="board-column snap-start shrink-0 flex flex-col rounded-xl bg-surface-container-low"
-          :class="{ 'is-placeholder': columnDrag.dragging.value?.key === String(col.id) }"
+          :class="{ 'board-gap': columnDrag.dragging.value?.key === String(col.id) }"
         >
           <header
             class="flex items-center gap-1 pl-3 pr-1 py-2" :class="{ 'cursor-grab': data?.canWrite && !isDone(col) }"
@@ -142,48 +142,13 @@ const newColumn = ref('')
             </template>
           </header>
           <transition-group tag="div" name="card" class="relative flex-1 flex flex-col gap-2 px-2 pb-2 overflow-y-auto min-h-16">
-            <div
-              v-for="i in shown(col.id)" :key="i.number" data-drag="card" :data-key="i.number"
-              class="board-card rounded-lg bg-surface" :class="{ 'is-placeholder': cards.dragging.value?.key === String(i.number), 'cursor-grab': data?.canWrite }"
-              @pointerdown="data?.canWrite && cards.start($event, i.number)" @dragstart.prevent
-            >
-              <div class="flex flex-col gap-1 p-3 pr-1">
-                <div class="flex items-start gap-1">
-                  <!-- The title's link covers the card (stretched), so the menu button stays a button, not a link inside a link. -->
-                  <nuxt-link :to="repoPath(owner, name, 'issues', String(i.number))" class="stretched flex-1 text-body-medium text-on-surface no-underline">
-                    {{ i.title }}
-                  </nuxt-link>
-                  <v-menu v-if="data?.canWrite">
-                    <template #activator="{ props: menu }">
-                      <v-btn v-bind="menu" :icon="mdiDotsVertical" size="x-small" variant="text" class="card-action" :aria-label="`Move #${i.number}`" />
-                    </template>
-                    <v-list density="compact">
-                      <v-list-item :prepend-icon="mdiArrowUp" title="Move up" @click="moveBy(i, -1)" />
-                      <v-list-item :prepend-icon="mdiArrowDown" title="Move down" @click="moveBy(i, 1)" />
-                      <v-divider />
-                      <v-list-subheader>Move to</v-list-subheader>
-                      <v-list-item
-                        v-for="target in shownColumns.filter(c => c.id !== col.id)" :key="target.id" :prepend-icon="mdiArrowRight" :title="target.name"
-                        @click="place(i, target.id, inColumn(target.id).length)"
-                      />
-                    </v-list>
-                  </v-menu>
-                </div>
-                <div v-if="i.labels.length" class="flex flex-wrap gap-1">
-                  <issue-label v-for="l in i.labels" :key="l.id" :name="l.name" :color="l.color" size="small" />
-                </div>
-                <div class="flex items-center gap-2 text-body-small text-medium-emphasis pr-2">
-                  <span>#{{ i.number }}</span>
-                  <span v-if="i.spentSeconds || i.estimateMinutes" class="flex items-center gap-1" :class="{ 'text-error': i.estimateMinutes && i.spentSeconds > i.estimateMinutes * 60 }">
-                    <v-icon :icon="mdiTimerOutline" size="14" />
-                    <template v-if="i.spentSeconds">{{ formatDuration(i.spentSeconds) }}</template>
-                    <template v-if="i.estimateMinutes">{{ i.spentSeconds ? '/' : 'est.' }} {{ formatDuration(i.estimateMinutes * 60) }}</template>
-                  </span>
-                  <v-spacer />
-                  <avatar-stack :names="i.assignees" :size="22" />
-                </div>
-              </div>
-            </div>
+            <board-card
+              v-for="i in shown(col.id)" :key="i.number" data-drag="card" :data-key="i.number" :issue="i" :can-write="!!data?.canWrite"
+              :targets="shownColumns.filter(c => c.id !== col.id).map(c => ({ key: String(c.id), name: c.name }))"
+              :class="{ 'board-gap': cards.dragging.value?.key === String(i.number) }"
+              @pointerdown="data?.canWrite && cards.start($event, i.number)"
+              @up="moveBy(i, -1)" @down="moveBy(i, 1)" @to="(key: string) => place(i, Number(key), inColumn(Number(key)).length)"
+            />
           </transition-group>
         </section>
         <v-form v-if="data?.canWrite" key="new" class="board-column shrink-0 flex gap-1 self-start snap-start" @submit.prevent="columns({ action: 'add', name: newColumn }); newColumn = ''">
@@ -203,79 +168,6 @@ const newColumn = ref('')
 @media (max-width: 599px) {
   .board-column {
     width: 85vw;
-  }
-}
-.board-card {
-  position: relative;
-  border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
-  user-select: none;
-  -webkit-touch-callout: none;
-  transition: box-shadow 150ms;
-}
-.board-card:hover {
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
-}
-.stretched::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-.card-action {
-  position: relative;
-  z-index: 1;
-}
-/* With a mouse, a card's menu shows on hover; touch screens keep it. */
-@media (hover: hover) {
-  .board-card:not(:hover, :focus-within) .card-action {
-    opacity: 0;
-  }
-}
-
-/* Where the dragged card or column would land: a gap its size. */
-.is-placeholder {
-  outline: 2px dashed rgba(var(--v-theme-primary), 0.5);
-  outline-offset: -2px;
-  border-color: transparent;
-  background: rgba(var(--v-theme-primary), 0.06);
-  box-shadow: none;
-}
-.is-placeholder > * {
-  visibility: hidden;
-}
-
-/* Cards and columns slide to their new place (FLIP); cards fade in and out of columns. */
-.card-move,
-.card-enter-active,
-.card-leave-active,
-.column-move {
-  transition:
-    transform 250ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 200ms;
-}
-.card-enter-from,
-.card-leave-to {
-  opacity: 0;
-  transform: scale(0.96);
-}
-/* The leaving card steps out of the flow, so the others can slide into its place. */
-.card-leave-active {
-  position: absolute;
-  width: calc(100% - 1rem);
-}
-/* The gap jumps between columns at once; only the cards around it slide. */
-.is-placeholder.card-enter-active,
-.is-placeholder.card-leave-active {
-  transition: none;
-}
-.is-placeholder.card-leave-active {
-  display: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .card-move,
-  .card-enter-active,
-  .card-leave-active,
-  .column-move {
-    transition: none;
   }
 }
 </style>

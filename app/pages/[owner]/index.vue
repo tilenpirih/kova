@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAccountOutline, mdiClose, mdiPlus, mdiPulse, mdiSourceRepository } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAccountOutline, mdiClose, mdiPlus, mdiPulse, mdiSourceRepository, mdiViewColumnOutline } from '@mdi/js'
 
 // A user's or organization's page: their repos; an organization's members, which its owners manage here.
 const route = useRoute()
@@ -10,7 +10,11 @@ if (error.value)
 const { data: repos } = await useFetch('/api/repos', { query: { owner: name } })
 useHead({ title: () => owner.value?.fullName || name.value })
 
-const tab = ref('repos')
+// The tab is in the URL (?tab=board), so it can be linked to.
+const tab = computed({
+  get: () => String(route.query.tab ?? 'repos'),
+  set: t => navigateTo({ query: { ...route.query, tab: t === 'repos' ? undefined : t } }, { replace: true }),
+})
 const member = reactive({ name: '', role: 'member' as 'member' | 'owner' })
 const memberError = ref('')
 const search = ref('')
@@ -61,6 +65,7 @@ async function removeMember(user: string) {
 
     <v-tabs v-model="tab" density="compact" color="primary" class="hairline-b">
       <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`Repositories ${repos?.length ?? ''}`" />
+      <v-tab v-if="owner.kind === 'org'" value="board" :prepend-icon="mdiViewColumnOutline" text="Board" />
       <v-tab v-if="owner.kind === 'org'" value="members" :prepend-icon="mdiAccountGroupOutline" :text="`Members ${owner.members.length}`" />
       <v-tab v-else value="activity" :prepend-icon="mdiPulse" text="Activity" />
     </v-tabs>
@@ -71,6 +76,8 @@ async function removeMember(user: string) {
     </template>
 
     <activity-feed v-else-if="tab === 'activity'" :user="owner.name" />
+
+    <org-board v-else-if="tab === 'board' && owner.kind === 'org'" :org="owner.name" />
 
     <template v-else>
       <v-alert v-if="memberError" type="error" variant="tonal" density="compact" :text="memberError" />

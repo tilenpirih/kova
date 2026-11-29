@@ -257,7 +257,9 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - [x] Milestones: a page with progress and due dates, a filter on the issues list, a picker on the issue
 - [x] "Fixes #12" in a pushed commit closes it, once it reaches the default branch (a post-receive hook writes what
       the push changed to a file the app reads: `afterPush`, HTTP and SSH)
-- [ ] Org-wide board (issues of all an organization's repos)
+- [x] Org-wide board (the organization's Board tab): its repos' boards lined up by column name, "done" columns last;
+      a card moves on its own repo's board (into the column of that name); filters for words, yours, and repos.
+      Cards are one component (BoardCard) on both boards; server/utils/board.ts builds a repo's board for both
 
 ### Phone and PWA
 
