@@ -1,32 +1,24 @@
 <script setup lang="ts">
-import { mdiSourceRepository } from '@mdi/js'
+import { mdiPlus, mdiSourceRepository } from '@mdi/js'
 
 useHead({ title: 'Repositories' })
+const user = useUser()
 const { data: repos } = await useFetch('/api/repos')
 </script>
 
 <template>
   <div class="page-container py-8 flex flex-col gap-4">
-    <h1 class="text-headline-small">
-      Repositories
-    </h1>
-    <v-card v-if="repos?.length" variant="outlined" class="border-outline-variant">
-      <v-list>
-        <v-list-item
-          v-for="r in repos" :key="`${r.owner}/${r.name}`" :to="repoPath(r.owner, r.name)" :prepend-icon="mdiSourceRepository"
-          :title="`${r.owner}/${r.name}`" :subtitle="r.description || undefined"
-        >
-          <template #append>
-            <span class="text-body-small text-medium-emphasis" :title="r.updatedAt ? fullDate(r.updatedAt) : undefined">
-              {{ r.updatedAt ? `Updated ${timeAgo(r.updatedAt)}` : 'Empty' }}
-            </span>
-          </template>
-        </v-list-item>
-      </v-list>
-    </v-card>
+    <div class="flex items-center gap-2">
+      <h1 class="text-headline-small">
+        {{ user ? 'Repositories' : 'Explore' }}
+      </h1>
+      <v-spacer />
+      <v-btn v-if="user" to="/new" :prepend-icon="mdiPlus" color="primary" text="New repository" />
+    </div>
+    <repo-list v-if="repos?.length" :repos="repos" />
     <v-empty-state
       v-else :icon="mdiSourceRepository" headline="No repositories yet"
-      text="Bare repositories in <data>/repos/<owner>/<name>.git show up here. The data folder is ./data, or NUXT_DATA_DIR."
+      :text="user ? 'Create one, or adopt repositories already on disk in Site administration.' : 'Sign in to see private repositories.'"
     />
   </div>
 </template>

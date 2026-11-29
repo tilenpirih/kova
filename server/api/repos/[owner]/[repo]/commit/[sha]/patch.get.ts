@@ -6,7 +6,7 @@ export default defineEventHandler(async event => {
   const { dir } = await openRepo(event)
   const sha = await openCommit(dir, getRouterParam(event, 'sha') ?? '')
   // A merge against its first parent: what it brought into the branch.
-  const patch = await git(dir, ['show', '--format=', '--patch', '--find-renames', '--diff-merges=first-parent', '--no-color', '--no-ext-diff', '--no-textconv', sha], MAX_PATCH)
+  const patch = await git(dir, ['show', '--format=', '--patch', '--find-renames', '--diff-merges=first-parent', '--no-color', '--no-ext-diff', '--no-textconv', sha], { maxBuffer: MAX_PATCH })
     .catch((error: { code?: string }) => {
       if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
         return null

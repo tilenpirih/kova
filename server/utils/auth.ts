@@ -1,0 +1,107 @@
+import type { H3Event } from 'h3'
+import type { SessionUser, Site } from '#shared/types/site'
+import { Buffer } from 'node:buffer'
+import { createHash, randomBytes } from 'node:crypto'
+
+declare module 'h3' {
+  interface H3EventContext {
+    /** Set by server/middleware/context.ts from the session cookie. */
+    user?: SessionUser
+    site: Site
+  }
+}
+
+const COOKIE = 'session'
+const TTL_DAYS = 30
+
+export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
+export const USER_COLUMNS = 'u.id, u.name, u.full_name AS fullName, u.email, u.is_admin AS isAdmin'
+type UserRow = Omit<SessionUser, 'isAdmin'> & { isAdmin: number }
+const toUser = ({ isAdmin, ...row }: UserRow): SessionUser => ({ ...row, isAdmin: !!isAdmin })
+
+export function sessionUser(event: H3Event) {
+  const token = getCookie(event, COOKIE)
+  const row = token && one<UserRow>(`SELECT ${USER_COLUMNS} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`, hashToken(token), now())
+  return row ? toUser(row) : undefined
+}
+
+export function startSession(event: H3Event, userId: number) {
+  const token = randomBytes(32).toString('base64url')
+  const expires = new Date(Date.now() + TTL_DAYS * 86_400_000)
+  run('DELETE FROM sessions WHERE expires_at < ?', now())
+  run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', hashToken(token), userId, expires.toISOString())
+  // Secure only over https: a LAN install on plain http must still be able to sign in.
+  const secure = getRequestURL(event, { xForwardedProto: true }).protocol === 'https:'
+  setCookie(event, COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', expires, secure })
+}
+
+export function endSession(event: H3Event) {
+  const token = getCookie(event, COOKIE)
+  if (token)
+    run('DELETE FROM sessions WHERE token_hash = ?', hashToken(token))
+  deleteCookie(event, COOKIE, { path: '/' })
+}
+
+/** A user by name or email with the password they typed; undefined when either is wrong (in the same time). */
+export async function checkPassword(login: string, password: string) {
+  const row = one<UserRow & { passwordHash: string | null, totp: string | null }>(
+    `SELECT ${USER_COLUMNS}, u.password_hash AS passwordHash, u.totp_enabled_at AS totp FROM users u WHERE u.kind = 'user' AND (u.name = ? OR u.email = ?)`,
+    login,
+    login,
+  )
+  if (!await verifyPassword(password, row?.passwordHash))
+    return
+  const { passwordHash, totp, ...user } = row!
+  return { user: toUser(user), totp: !!totp }
+}
+
+/**
+ * Basic auth, for git over HTTP and API clients: a personal access token, or the password of an account without
+ * two-factor sign-in (those have to use a token).
+ */
+export async function basicAuthUser(event: H3Event) {
+  const header = getHeader(event, 'authorization')
+  if (!header?.startsWith('Basic '))
+    return
+  const decoded = Buffer.from(header.slice(6), 'base64').toString()
+  const login = decoded.slice(0, decoded.indexOf(':'))
+  const secret = decoded.slice(login.length + 1)
+  rateLimit(event, `basic:${clientIp(event)}`, 60, 5)
+  const token = one<UserRow & { tokenId: number }>(
+    `SELECT ${USER_COLUMNS}, t.id AS tokenId FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND (u.name = ? OR u.email = ?)`,
+    hashToken(secret),
+    login,
+    login,
+  )
+  if (token) {
+    const { tokenId, ...user } = token
+    run('UPDATE tokens SET last_used_at = ? WHERE id = ?', now(), tokenId)
+    return toUser(user)
+  }
+  const checked = await checkPassword(login, secret)
+  return checked && !checked.totp ? checked.user : undefined
+}
+
+export function requireUser(event: H3Event) {
+  if (!event.context.user)
+    throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  return event.context.user
+}
+
+export function requireAdmin(event: H3Event) {
+  const user = requireUser(event)
+  if (!user.isAdmin)
+    throw createError({ statusCode: 403, statusMessage: 'Only site admins can do this' })
+  return user
+}
+
+// Names that are pages or routes of their own (/login, /admin, /api …), so no user or organization can take them.
+const RESERVED = new Set(['admin', 'api', 'assets', 'explore', 'help', 'issues', 'login', 'logout', 'new', 'notifications', 'org', 'orgs', 'pulls', 'register', 'repo', 'repos', 'settings', 'site', 'user', 'users', '_nuxt', 'favicon.ico', 'robots.txt'])
+
+/** Throws unless `name` can be a new user's or organization's. */
+export function assertFreeName(name: string) {
+  if (RESERVED.has(name.toLowerCase()) || name.toLowerCase().endsWith('.git'))
+    throw createError({ statusCode: 400, statusMessage: `"${name}" is reserved` })
+  if (one('SELECT 1 FROM users WHERE name = ?', name))
+    throw createError({ statusCode: 409, statusMessage: `"${name}" is taken` })
+}

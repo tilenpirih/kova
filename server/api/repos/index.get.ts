@@ -1,13 +1,16 @@
 import type { RepoSummary } from '#shared/types/git'
 
-export default defineEventHandler(async event => {
-  const root = useRuntimeConfig(event).dataDir
-  // ponytail: a git process per repo per request; keep this in the database (Phase 2) once there are hundreds.
-  const repos = await Promise.all((await listRepos(root)).map(async ({ owner, name }): Promise<RepoSummary> => {
-    const dir = repoDir(root, owner, name)!
-    const newest = await git(dir, ['for-each-ref', '--count=1', '--sort=-committerdate', '--format=%(committerdate:iso-strict)', 'refs/heads'])
-      .catch(() => '')
-    return { owner, name, description: await description(dir), updatedAt: newest.trim() || null }
-  }))
-  return repos.sort((a, b) => Date.parse(b.updatedAt ?? '0') - Date.parse(a.updatedAt ?? '0'))
+/** The repos the user can see, last pushed first; `?owner=` only one user's or organization's. */
+export default defineEventHandler(event => {
+  const visible = visibleRepos(event.context.user)
+  const owner = getQuery(event).owner
+  const rows = all<RepoRow>(
+    `SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id
+     WHERE ${visible.where} ${owner ? 'AND o.name = ?' : ''}
+     ORDER BY coalesce(r.pushed_at, r.created_at) DESC LIMIT 200`,
+    ...visible.params,
+    ...(owner ? [String(owner)] : []),
+  )
+  // ponytail: the newest 200; paging when someone has more.
+  return rows.map((r): RepoSummary => ({ owner: r.owner, name: r.name, description: r.description, private: !!r.private, updatedAt: r.pushedAt ?? r.createdAt }))
 })

@@ -35,7 +35,7 @@ export default defineEventHandler(async (event): Promise<RepoView> => {
   let readme = null
   if (readmeName) {
     const file = path ? `${path}/${readmeName}` : readmeName
-    const text = await git(dir, ['cat-file', 'blob', `${commit}:${file}`], MAX_BLOB).catch(() => null)
+    const text = await git(dir, ['cat-file', 'blob', `${commit}:${file}`], { maxBuffer: MAX_BLOB }).catch(() => null)
     if (text != null) {
       const html = MARKDOWN.test(readmeName)
         ? renderMarkdown(text, { repo: `${owner}/${name}`, ref: at.ref, dir: path })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiCodeTags, mdiHistory, mdiSourceRepository } from '@mdi/js'
+import { mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiHistory, mdiLockOutline, mdiSourceRepository } from '@mdi/js'
 
 // A repo's header and tabs; the tab's page fills the rest of the window and scrolls inside itself.
 const route = useRoute()
@@ -10,19 +10,48 @@ if (error.value)
   throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true })
 useHead({ title: () => `${owner.value}/${name.value}` })
 
-const tab = computed(() => String(route.name).includes('commit') ? 'commits' : 'code')
+// The tab from the route's name (owner-repo-commits-spec, owner-repo-issues-number …).
+const TABS = ['issues', 'board', 'time', 'commits', 'settings']
+const tab = computed(() => {
+  const page = String(route.name).replace(/^owner-repo-?/, '').split('-')[0]!.replace(/^commit$/, 'commits')
+  return TABS.includes(page) ? page : 'code'
+})
+
+// Clone over HTTP from the address the browser used (behind a proxy, the one it forwards).
+const cloneUrl = computed(() => `${useRequestURL({ xForwardedHost: true, xForwardedProto: true }).origin}/${owner.value}/${name.value}.git`)
+const copied = ref(false)
+async function copyClone() {
+  await navigator.clipboard.writeText(cloneUrl.value)
+  copied.value = true
+  setTimeout(() => copied.value = false, 1500)
+}
 </script>
 
 <template>
   <div v-if="repo" class="flex flex-col h-[calc(100dvh_-_var(--v-layout-top))]">
     <header class="hairline-b px-4 pt-3 flex flex-col gap-1">
-      <div class="flex items-center gap-2 text-title-large">
+      <div class="flex flex-wrap items-center gap-2 text-title-large">
         <v-icon :icon="mdiSourceRepository" size="20" class="text-medium-emphasis" />
-        <span class="text-medium-emphasis">{{ owner }}</span>
+        <nuxt-link :to="`/${owner}`" class="text-medium-emphasis no-underline hover:underline">
+          {{ owner }}
+        </nuxt-link>
         <span class="text-medium-emphasis">/</span>
         <nuxt-link :to="repoPath(owner, name)" class="text-on-surface no-underline">
           {{ name }}
         </nuxt-link>
+        <v-chip v-if="repo.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" text="Private" />
+        <v-spacer />
+        <v-menu :close-on-content-click="false">
+          <template #activator="{ props }">
+            <v-btn v-bind="props" :prepend-icon="mdiCodeTags" color="primary" variant="flat" size="small" text="Clone" />
+          </template>
+          <v-card min-width="380" title="Clone over HTTP" subtitle="Sign in with your username and password, or an access token.">
+            <div class="flex items-center gap-1 px-4 pb-4">
+              <v-text-field :model-value="cloneUrl" readonly density="compact" hide-details class="font-code" @focus="($event.target as HTMLInputElement).select()" />
+              <v-btn :icon="copied ? mdiCheckboxMarkedCircleOutline : mdiContentCopy" variant="text" aria-label="Copy clone URL" @click="copyClone" />
+            </div>
+          </v-card>
+        </v-menu>
       </div>
       <p v-if="repo.description" class="text-body-medium text-medium-emphasis">
         {{ repo.description }}
@@ -30,6 +59,7 @@ const tab = computed(() => String(route.name).includes('commit') ? 'commits' : '
       <v-tabs :model-value="tab" density="compact" color="primary">
         <v-tab value="code" :to="repoPath(owner, name)" :active="tab === 'code'" :prepend-icon="mdiCodeTags" text="Code" />
         <v-tab value="commits" :to="repoPath(owner, name, 'commits')" :active="tab === 'commits'" :prepend-icon="mdiHistory" text="Commits" />
+        <v-tab v-if="repo.access === 'admin'" value="settings" :to="repoPath(owner, name, 'settings')" :active="tab === 'settings'" :prepend-icon="mdiCogOutline" text="Settings" />
       </v-tabs>
     </header>
     <nuxt-page :repo="repo" class="flex-1 min-h-0" />

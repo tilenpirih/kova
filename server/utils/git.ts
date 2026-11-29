@@ -1,3 +1,4 @@
+import type { Buffer } from 'node:buffer'
 import type { Commit } from '../../shared/types/git'
 import { execFile, spawn } from 'node:child_process'
 import { readdir, readFile, stat } from 'node:fs/promises'
@@ -10,22 +11,46 @@ const run = promisify(execFile)
 
 // Output we parse must not depend on the server's git config (diff.noprefix, color.ui=always …), and paths from users
 // are file names, not pathspecs: `*` or `:(top)` in one matches nothing special.
-const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: '1' }
+export const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: '1' }
+
+export interface GitOptions {
+  /** Fails past this much output (default 16 MB). */
+  maxBuffer?: number
+  /** Written to git's stdin. */
+  input?: string | Buffer
+  env?: Record<string, string>
+}
 
 /**
  * git in a bare repo. Arguments as an array, never through a shell; put `--end-of-options` before refs and `--` before
  * paths that came from a user, or a branch named `--output=…` becomes an option. Fails past `maxBuffer` or 30 s.
  */
-export async function gitRaw(dir: string, args: string[], maxBuffer = 16 * 1024 * 1024) {
-  const { stdout } = await run('git', ['--git-dir', dir, ...args], { env, maxBuffer, timeout: 30_000, encoding: 'buffer' })
-  return stdout
+export async function gitRaw(dir: string, args: string[], { maxBuffer = 16 * 1024 * 1024, input, env }: GitOptions = {}) {
+  const running = run('git', ['--git-dir', dir, ...args], { env: env ? { ...gitEnv, ...env } : gitEnv, maxBuffer, timeout: 30_000, encoding: 'buffer' })
+  running.child.stdin?.end(input)
+  return (await running).stdout
 }
 
-export const git = async (dir: string, args: string[], maxBuffer?: number) => (await gitRaw(dir, args, maxBuffer)).toString()
+export const git = async (dir: string, args: string[], options?: GitOptions) => (await gitRaw(dir, args, options)).toString()
 
 /** For output too big to hold: raw files, archives. */
 export function gitStream(dir: string, args: string[]) {
-  return spawn('git', ['--git-dir', dir, ...args], { env, stdio: ['ignore', 'pipe', 'ignore'] }).stdout
+  return spawn('git', ['--git-dir', dir, ...args], { env: gitEnv, stdio: ['ignore', 'pipe', 'ignore'] }).stdout
+}
+
+/** A new empty bare repo, its HEAD on main. */
+export async function gitInit(dir: string) {
+  await run('git', ['init', '--bare', '--quiet', '--initial-branch=main', dir], { env: gitEnv })
+}
+
+/** The first commit of an empty repo: one file on main. Returns the commit's SHA. */
+export async function commitFirstFile(dir: string, path: string, content: string, author: { name: string, email: string }, message = 'Initial commit') {
+  const blob = (await git(dir, ['hash-object', '-w', '--stdin'], { input: content })).trim()
+  const tree = (await git(dir, ['mktree'], { input: `100644 blob ${blob}\t${path}\n` })).trim()
+  const who = { GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email, GIT_COMMITTER_NAME: author.name, GIT_COMMITTER_EMAIL: author.email }
+  const commit = (await git(dir, ['commit-tree', tree, '-m', message], { env: who })).trim()
+  await git(dir, ['update-ref', 'refs/heads/main', commit, ''])
+  return commit
 }
 
 // GitHub's rule: letters, digits, '-', '_' and '.', not starting with a dot (no '..', no hidden folders).
@@ -53,7 +78,7 @@ export async function listRepos(root: string) {
 // git init's placeholder.
 const DEFAULT_DESCRIPTION = /^Unnamed repository/
 
-export async function description(dir: string) {
+export async function readDescription(dir: string) {
   const text = (await readFile(join(dir, 'description'), 'utf8').catch(() => '')).trim()
   return DEFAULT_DESCRIPTION.test(text) ? '' : text
 }

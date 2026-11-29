@@ -2,14 +2,21 @@ export interface RepoSummary {
   owner: string
   name: string
   description: string
-  /** The newest commit on any branch; null for an empty repo. */
-  updatedAt: string | null
+  private: boolean
+  /** The last push (or creation). */
+  updatedAt: string
 }
+
+/** What a user may do in a repo. */
+export type Access = 'read' | 'write' | 'admin'
 
 export interface Repo {
   owner: string
   name: string
   description: string
+  private: boolean
+  /** The signed-in user's (or a visitor's) access. */
+  access: Access
   /** HEAD's branch; null for an empty repo. */
   defaultBranch: string | null
   branches: string[]
