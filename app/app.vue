@@ -9,7 +9,8 @@ const user = useUser()
 const logo = computed(() => `/site/logo?v=${site.value.version}`)
 useHead({
   titleTemplate: title => title ? `${title} · ${site.value.name}` : site.value.name,
-  link: [{ rel: 'icon', href: logo }],
+  link: [{ rel: 'icon', href: logo }, { rel: 'manifest', href: () => `/site/manifest.webmanifest?v=${site.value.version}` }],
+  meta: [{ name: 'theme-color', content: () => site.value.color || '#4355b9' }],
 })
 // Who has a profile picture (UserAvatar), once per page load; refreshed when you change yours.
 await useFetch('/api/users/avatars', { key: 'avatars', default: () => ({}) })

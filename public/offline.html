@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offline</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #fbf8ff;
+        --fg: #1b1b21;
+        --muted: #46464f;
+        --primary: #4355b9;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131318;
+          --fg: #e4e1e9;
+          --muted: #c6c5d0;
+          --primary: #bac3ff;
+        }
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 22rem;
+        padding: 1rem;
+        text-align: center;
+      }
+      h1 {
+        font-size: 1.375rem;
+        margin: 0 0 0.5rem;
+      }
+      p {
+        color: var(--muted);
+        margin: 0 0 1.5rem;
+      }
+      button {
+        font: inherit;
+        font-weight: 500;
+        border: 0;
+        border-radius: 99px;
+        padding: 0.625rem 1.5rem;
+        background: var(--primary);
+        color: var(--bg);
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>You're offline</h1>
+      <p>This page needs the server. Check your connection and try again.</p>
+      <button onclick="location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

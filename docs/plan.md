@@ -258,12 +258,15 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - [x] Bottom navigation on phones (Home, Explore, Issues, Time), Material 3's pill on the current one
 - [x] Notifications stacked as in TIM (Vuetify's snackbar queue, no vue-sonner): container colours, a timer, paused on
       hover
-- [ ] PWA: manifest from the site's name and logo, installable, offline page
+- [x] PWA: manifest from the site's name, logo and colour (`/site/manifest.webmanifest`), installable, an offline
+      page (public/sw.js: pages from the network, offline.html when there's none; nothing else cached, not in dev)
 
 ### Phase 6: Editing in the browser
 
-- [ ] Edit a file (`@pierre/diffs/edit`) and commit to the branch or to a new branch with a PR
-- [ ] Create, rename, delete and upload files (trees context menu and drag/drop)
+- [x] Edit a file (`@pierre/diffs/edit`) and commit to the branch or to a new branch with a PR
+- [x] Create, rename (the path field), delete and upload files, files dropped on a folder's listing too; one commit
+      through `commitFiles` (no worktree), the branch's protection applies
+- [ ] The tree's context menu (rename/delete there) and dragging files in the tree
 
 ### Phase 7: Activity, notifications, webhooks
 

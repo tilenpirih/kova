@@ -69,6 +69,16 @@ function base64(f: File) {
     reader.readAsDataURL(f)
   })
 }
+// Files dropped on a folder's listing: the upload dialog, with them in it.
+const listing = useTemplateRef<HTMLElement>('listing')
+const { isOverDropZone } = useDropZone(listing, {
+  onDrop: files => {
+    if (!canEdit.value || !files?.length)
+      return
+    uploads.value = files
+    uploading.value = true
+  },
+})
 const uploadChanges = () => Promise.all(uploads.value.map(async f => ({ path: view.value!.path ? `${view.value!.path}/${f.name}` : f.name, content: await base64(f), base64: true })))
 function committed(to: string, isNew: boolean, path?: string) {
   uploads.value = []
@@ -168,7 +178,10 @@ const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 
           :text="`${size(blob.size)}. Download it, or open it raw.`"
         />
       </template>
-      <div v-else-if="view" class="flex-1 overflow-auto">
+      <div v-else-if="view" ref="listing" class="relative flex-1 overflow-auto">
+        <div v-if="canEdit && isOverDropZone" class="drop-hint absolute inset-2 z-1 flex items-center justify-center rounded-xl text-title-medium text-primary pointer-events-none">
+          Drop to upload into {{ view.path || 'the top folder' }}
+        </div>
         <v-list density="compact" class="py-0">
           <v-list-item
             v-for="e in view.entries" :key="e.name" :to="link(e.type === 'tree' ? 'tree' : 'blob', view.path ? `${view.path}/${e.name}` : e.name)"
@@ -195,3 +208,10 @@ const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 
     </template>
   </div>
 </template>
+
+<style scoped>
+.drop-hint {
+  outline: 2px dashed rgb(var(--v-theme-primary));
+  background: rgba(var(--v-theme-surface), 0.85);
+}
+</style>
