@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Repo, RepoSummary } from '#shared/types/git'
-import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiFileOutline, mdiFileSearchOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiDownloadOutline, mdiFileOutline, mdiFileSearchOutline, mdiFlagOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiPackageVariantClosed, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // ⌘K / Ctrl+K: go to a page, a repository, and inside one its files, branches and tabs, or search its code.
 // Every word typed has to appear (any order, any case); our own filter, so each group can be capped.
@@ -12,11 +12,13 @@ const search = ref('')
 const owner = computed(() => route.params.repo ? String(route.params.owner) : '')
 const name = computed(() => route.params.repo ? String(route.params.repo) : '')
 const repos = ref<RepoSummary[]>()
+const orgs = ref<{ name: string }[]>()
 const here = shallowRef<{ key: string, repo: Repo, files: string[] }>()
 watch([open, () => `${owner.value}/${name.value}`], async ([isOpen, key]) => {
   if (!isOpen)
     return
   repos.value ??= await $fetch<RepoSummary[]>('/api/repos').catch(() => [])
+  orgs.value ??= user.value ? await $fetch<{ name: string }[]>('/api/me/orgs').catch(() => []) : []
   if (name.value && here.value?.key !== key) {
     const [repo, files] = await Promise.all([$fetch<Repo>(`/api/repos/${key}`), $fetch<string[]>(`/api/repos/${key}/files`, { query: { ref: '' } })])
       .catch(() => [])
@@ -49,6 +51,9 @@ const items = computed(() => {
         { title: 'Pull requests', prependIcon: mdiSourcePull, to: at('pulls') },
         { title: 'Board', prependIcon: mdiViewColumnOutline, to: at('board') },
         { title: 'Commits', prependIcon: mdiHistory, to: at('commits') },
+        { title: 'Releases', prependIcon: mdiPackageVariantClosed, to: at('releases') },
+        { title: 'Milestones', prependIcon: mdiFlagOutline, to: at('milestones') },
+        { title: 'Time', prependIcon: mdiTimerOutline, to: at('time') },
         ...(h.repo.access === 'admin' ? [{ title: 'Settings', prependIcon: mdiCogOutline, to: at('settings') }] : []),
       ] as Item[]).map(i => ({ ...i, subtitle: h.key }))
     : []
@@ -68,14 +73,20 @@ const items = computed(() => {
       prependIcon: r.private ? mdiLockOutline : mdiSourceRepository,
       to: repoPath(r.owner, r.name),
     }))),
+    ...group('Organizations', (orgs.value ?? []).flatMap(o => [
+      { title: o.name, prependIcon: mdiAccountGroupOutline, to: `/${o.name}` },
+      { title: `${o.name} board`, subtitle: 'Its repositories\' boards together', prependIcon: mdiViewColumnOutline, to: `/${o.name}?tab=board` },
+    ]), 4),
     ...group('Go to', [
       { title: 'Home', prependIcon: mdiHomeOutline, to: '/' },
       { title: 'Explore', prependIcon: mdiCompassOutline, to: '/explore' },
       ...(user.value
         ? [
+            { title: 'Notifications', prependIcon: mdiBellOutline, to: '/notifications' },
             { title: 'Your issues', prependIcon: mdiAlertCircleOutline, to: '/issues' },
             { title: 'Time tracking', prependIcon: mdiTimerOutline, to: '/time' },
             { title: 'New repository', prependIcon: mdiPlus, to: '/new' },
+            { title: 'Import repository', prependIcon: mdiDownloadOutline, to: '/new?import' },
             { title: 'New organization', prependIcon: mdiAccountGroupOutline, to: '/orgs/new' },
             { title: 'Settings', prependIcon: mdiCogOutline, to: '/settings' },
           ]

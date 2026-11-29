@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ActivityItem } from '#shared/types/site'
-import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiCommentOutline, mdiPackageVariantClosed, mdiSourceBranch, mdiSourceCommit, mdiSourceMerge, mdiSourcePull, mdiTagOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiCommentOutline, mdiPackageVariantClosed, mdiSourceBranch, mdiSourceCommit, mdiSourceMerge, mdiSourcePull, mdiSync, mdiTagOutline } from '@mdi/js'
 
 // What happened, newest first: pushes with their commits, issues and pull requests opened, closed and merged,
 // comments and reviews with the start of their text, releases. From /api/activity (your watched repos) or
@@ -58,7 +58,10 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
     <v-card v-if="items.length" variant="outlined" class="border-outline-variant">
       <div v-for="a in items" :key="a.id" class="flex gap-3 px-4 py-3 hairline-b">
         <div class="relative shrink-0 h-8">
-          <user-avatar :name="a.actor ?? '?'" :size="32" />
+          <user-avatar v-if="a.actor" :name="a.actor" :size="32" />
+          <v-avatar v-else size="32" color="surface-container-highest">
+            <v-icon :icon="mdiSync" size="18" />
+          </v-avatar>
           <v-icon :icon="look(a).icon" :color="look(a).color" size="16" class="kind-icon" />
         </div>
         <div class="flex flex-col gap-1 min-w-0 flex-1">
