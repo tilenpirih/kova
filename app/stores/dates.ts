@@ -20,11 +20,17 @@ export const useDates = defineStore('dates', () => {
   const dateFormat = computed(() => user.value?.dateFormat || 'DD.MM.YYYY')
   const timeFormat = computed(() => user.value?.timeFormat || 'HH:mm')
 
-  /** Called once the page has hydrated (plugins/dates.client.ts). */
-  function updateBrowserTimezone() {
+  // "3 minutes ago" counts from the server's clock until the page has hydrated (the same text on both sides), then
+  // from the browser's, every minute.
+  const now = useState('dates-now', () => Date.now())
+
+  /** Once the page has hydrated (plugins/dates.client.ts): the browser's time zone and clock from now on. */
+  function hydrated() {
     const guessed = dayjs.tz.guess()
     if (guessed && guessed !== browserTimezone.value)
       browserTimezone.value = guessed
+    now.value = Date.now()
+    setInterval(() => now.value = Date.now(), 60_000)
   }
 
   /** A UTC instant in the user's zone. */
@@ -36,7 +42,7 @@ export const useDates = defineStore('dates', () => {
     timezone,
     dateFormat,
     timeFormat,
-    updateBrowserTimezone,
+    hydrated,
     local,
     toUtc,
     /** "29.11.2026". */
@@ -52,6 +58,6 @@ export const useDates = defineStore('dates', () => {
     /** "2026-11-29" in the user's zone: for grouping by day and for date fields. */
     day: (d?: ConfigType) => local(d).format('YYYY-MM-DD'),
     /** "3 days ago". */
-    ago: (d?: ConfigType) => dayjs(d).fromNow(),
+    ago: (d?: ConfigType) => dayjs(d).from(now.value),
   }
 })

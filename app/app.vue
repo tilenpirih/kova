@@ -20,9 +20,9 @@ const scheme = useColorScheme()
 // Phones and narrow tablets: the places you go most along the bottom, in reach of a thumb.
 const { smAndDown } = useDisplay()
 const palette = ref(false)
-// Filled in by the bell (NotificationsBell), for the bottom navigation's Inbox too.
-const { data: notificationCount } = useNuxtData<{ unread: number }>('notifications-count')
-const unread = computed(() => notificationCount.value?.unread ?? 0)
+// Unread notifications: the bell's badge, and the bottom navigation's Inbox on phones. The bell keeps it fresh.
+const { data: notificationCount } = await useFetch('/api/notifications/count', { key: 'notifications-count', default: () => ({ unread: 0 }) })
+const unread = computed(() => notificationCount.value.unread)
 </script>
 
 <template>
