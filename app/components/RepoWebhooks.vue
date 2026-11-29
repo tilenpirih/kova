@@ -141,7 +141,7 @@ function pretty(json: string) {
       </template>
     </v-list>
     <v-form class="flex flex-col gap-3 p-4" @submit.prevent="add">
-      <v-text-field v-model="form.url" label="Payload URL" placeholder="ci.example.com/hook" hide-details="auto" class="font-code" />
+      <v-text-field v-model="form.url" label="Payload URL" placeholder="ci.example.com/hook" hide-details="auto" />
       <v-text-field
         v-model="form.secret" label="Secret (optional)" type="password" autocomplete="new-password"
         hint="Signs each payload (X-Hub-Signature-256), so the other end knows it's from here" persistent-hint

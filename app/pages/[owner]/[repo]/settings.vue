@@ -71,6 +71,7 @@ const PUSH_LEVELS = [
   { title: 'Admins', short: 'admins', value: 'admin' },
 ]
 const MERGE_LEVELS = PUSH_LEVELS.slice(1)
+const APPROVALS = Array.from({ length: 11 }, (_, n) => ({ title: n ? String(n) : 'None', value: n }))
 const { data: rules, refresh: refreshRules } = await useFetch<ProtectionRule[]>(`${api}/protection`)
 const emptyRule = () => ({ pattern: props.repo.defaultBranch ?? 'main', pushLevel: 'none', mergeLevel: 'write', requiredApprovals: 0, allowForcePush: false, allowDeletion: false })
 const rule = reactive(emptyRule())
@@ -171,16 +172,16 @@ async function remove() {
             </template>
           </v-list-item>
         </v-list>
-        <v-form class="grid gap-3 p-4 sm:grid-cols-2" @submit.prevent="saveRule">
+        <v-form class="grid items-center gap-3 p-4 sm:grid-cols-2" @submit.prevent="saveRule">
           <v-combobox v-model="rule.pattern" :items="repo.branches" label="Branch or pattern" hint="A name, or * for any part: release/*" persistent-hint class="sm:col-span-2" />
           <v-select v-model="rule.pushLevel" :items="PUSH_LEVELS" label="Who can push" hide-details />
           <v-select v-model="rule.mergeLevel" :items="MERGE_LEVELS" label="Who can merge pull requests" hide-details />
-          <v-number-input v-model="rule.requiredApprovals" :min="0" :max="20" label="Approvals needed to merge" control-variant="split" hide-details />
-          <div class="flex flex-col">
-            <v-switch v-model="rule.allowForcePush" label="Allow force-push" hide-details density="compact" />
-            <v-switch v-model="rule.allowDeletion" label="Allow deleting it" hide-details density="compact" />
+          <v-select v-model="rule.requiredApprovals" :items="APPROVALS" label="Approvals needed to merge" hide-details />
+          <div class="flex flex-col justify-center gap-1">
+            <v-switch v-model="rule.allowForcePush" label="Allow force-push" color="primary" hide-details density="compact" />
+            <v-switch v-model="rule.allowDeletion" label="Allow deleting it" color="primary" hide-details density="compact" />
           </div>
-          <v-btn type="submit" color="primary" class="justify-self-start" :disabled="!rule.pattern" text="Protect" />
+          <v-btn type="submit" color="primary" :prepend-icon="mdiShieldLockOutline" class="justify-self-start" :disabled="!rule.pattern" text="Protect" />
         </v-form>
       </v-card>
       <repo-webhooks :api="api" />
