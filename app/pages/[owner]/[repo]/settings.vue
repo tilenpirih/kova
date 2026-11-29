@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
 import type { ProtectionRule } from '#shared/types/issues'
-import { mdiAccountPlusOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiDeleteOutline, mdiPencilOutline, mdiShieldLockOutline, mdiSwapHorizontal } from '@mdi/js'
+import { mdiAccountPlusOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiDeleteOutline, mdiPencilOutline, mdiShieldLockOutline, mdiSwapHorizontal, mdiSync } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 const { owner, name } = props.repo
@@ -94,6 +94,22 @@ async function removeRule(id: number) {
   await refreshRules()
 }
 
+// A pull mirror: fetch now, or stop and keep it as a repository of its own.
+const dates = useDates()
+const syncing = ref(false)
+async function mirror(action: 'sync' | 'stop') {
+  syncing.value = action === 'sync'
+  try {
+    await $fetch(`${api}/mirror`, { method: 'POST', body: { action } })
+    toast.success(action === 'sync' ? 'Up to date' : 'Not a mirror any more: it takes pushes now')
+  }
+  catch (e) {
+    toast.error(e)
+  }
+  syncing.value = false
+  await refreshNuxtData()
+}
+
 const confirmName = ref('')
 async function remove() {
   try {
@@ -119,6 +135,19 @@ async function remove() {
           <v-switch v-model="form.private" label="Private: only members and collaborators can see it" hide-details />
           <v-btn type="submit" color="primary" class="self-start" text="Save" />
         </v-form>
+      </v-card>
+      <v-card v-if="repo.mirror" variant="outlined" class="border-outline-variant" title="Mirror" subtitle="Its branches and tags are fetched from the source every hour; pushes go there, not here.">
+        <div class="flex flex-col gap-3 px-4 pb-4">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-medium">
+            <a :href="repo.mirror.url" target="_blank" rel="noopener noreferrer" class="font-code text-primary break-all">{{ repo.mirror.url }}</a>
+            <span v-if="repo.mirror.syncedAt" class="text-medium-emphasis" :title="dates.datetime(repo.mirror.syncedAt)">· fetched {{ dates.ago(repo.mirror.syncedAt) }}</span>
+          </div>
+          <v-alert v-if="repo.mirror.error" type="error" variant="tonal" density="compact" :text="`Last fetch failed: ${repo.mirror.error}`" />
+          <div class="flex flex-wrap gap-2">
+            <v-btn :prepend-icon="mdiSync" color="primary" variant="tonal" :loading="syncing" text="Fetch now" @click="mirror('sync')" />
+            <v-btn variant="text" text="Stop mirroring" @click="mirror('stop')" />
+          </div>
+        </div>
       </v-card>
       <v-card variant="outlined" class="border-outline-variant" title="Collaborators" subtitle="People with a role here of their own, besides the owner and its organization's members.">
         <v-list v-if="collaborators?.length" class="py-0">

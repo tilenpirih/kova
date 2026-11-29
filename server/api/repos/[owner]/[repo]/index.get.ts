@@ -19,5 +19,6 @@ export default defineEventHandler(async (event): Promise<Repo> => {
     starred: !!user && !!one('SELECT 1 FROM stars WHERE user_id = ? AND repo_id = ?', user.id, repo.id),
     watching: !!user && !!one('SELECT 1 FROM watches WHERE user_id = ? AND repo_id = ?', user.id, repo.id),
     archived: !!repo.archivedAt,
+    mirror: repo.mirrorUrl ? { url: repo.mirrorUrl, syncedAt: repo.mirrorSyncedAt, error: repo.mirrorError } : null,
   }
 })

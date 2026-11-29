@@ -407,4 +407,11 @@ export const MIGRATIONS = [
   `
   ALTER TABLE webhooks ADD COLUMN format TEXT NOT NULL DEFAULT 'github' CHECK (format IN ('github', 'slack', 'discord'));
   `,
+
+  // 16: pull mirrors: a repo kept a copy of another's branches and tags, fetched on a schedule; read-only here.
+  `
+  ALTER TABLE repos ADD COLUMN mirror_url TEXT;
+  ALTER TABLE repos ADD COLUMN mirror_synced_at TEXT;
+  ALTER TABLE repos ADD COLUMN mirror_error TEXT;
+  `,
 ]

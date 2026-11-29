@@ -35,7 +35,8 @@ function look(a: ActivityItem) {
         ? { icon: mdiSourceBranch, text: `deleted ${tag ? 'tag' : 'branch'} ${ref}` }
         : tag
           ? { icon: mdiTagOutline, text: `pushed tag ${ref}` }
-          : { icon: mdiSourceCommit, text: a.data.count ? `pushed ${a.data.count} ${a.data.count === 1 ? 'commit' : 'commits'} to ${ref}` : ZERO.test(a.data.before) ? `created branch ${ref}` : `pushed to ${ref}` }
+          // No one: a pull mirror fetched it.
+          : { icon: mdiSourceCommit, text: a.data.count ? `${a.actor ? 'pushed' : 'fetched'} ${a.data.count} ${a.data.count === 1 ? 'commit' : 'commits'} to ${ref}` : ZERO.test(a.data.before) ? `created branch ${ref}` : `pushed to ${ref}` }
     case 'issue_opened': return { icon: mdiAlertCircleOutline, color: 'success', text: 'opened issue' }
     case 'issue_closed': return { icon: mdiCheckCircleOutline, color: 'tertiary', text: 'closed issue' }
     case 'issue_reopened': return { icon: mdiAlertCircleOutline, color: 'success', text: 'reopened issue' }
@@ -63,7 +64,7 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
         <div class="flex flex-col gap-1 min-w-0 flex-1">
           <div class="text-body-medium">
             <nuxt-link v-if="a.actor" :to="`/${a.actor}`" class="font-600 text-on-surface no-underline hover:underline">{{ a.actor }}</nuxt-link>
-            <b v-else>Someone</b>
+            <b v-else>{{ a.kind === 'push' ? 'The mirror' : 'Someone' }}</b>
             {{ look(a).text }}
             <nuxt-link v-if="a.issue" :to="issueLink(a)" class="text-on-surface font-500 no-underline hover:underline">{{ a.issue.title }} <span class="text-medium-emphasis">#{{ a.issue.number }}</span></nuxt-link>
             <template v-if="a.kind === 'release'">

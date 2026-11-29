@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAlertCircleOutline, mdiArchiveOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiEye, mdiEyeOutline, mdiHistory, mdiLockOutline, mdiSourcePull, mdiSourceRepository, mdiStar, mdiStarOutline, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArchiveOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiEye, mdiEyeOutline, mdiHistory, mdiLockOutline, mdiSourcePull, mdiSourceRepository, mdiStar, mdiStarOutline, mdiSync, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // A repo's header and tabs; the tab's page fills the rest of the window and scrolls inside itself.
 const route = useRoute()
@@ -52,6 +52,10 @@ async function watchRepo() {
         <v-chip v-if="repo.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" class="shrink-0 hidden sm:flex" text="Private" />
         <v-icon v-if="repo.private" :icon="mdiLockOutline" size="16" class="sm:hidden text-medium-emphasis" aria-label="Private" />
         <v-chip v-if="repo.archived" :prepend-icon="mdiArchiveOutline" size="small" variant="tonal" color="warning" class="shrink-0" text="Archived" />
+        <v-chip
+          v-if="repo.mirror" :prepend-icon="mdiSync" size="small" variant="tonal" color="secondary" class="shrink-0" text="Mirror"
+          :title="`A mirror of ${repo.mirror.url}`" :href="repo.mirror.url" target="_blank" rel="noopener noreferrer"
+        />
         <v-spacer />
         <v-btn
           v-if="user" :icon="repo.watching ? mdiEye : mdiEyeOutline" :color="repo.watching ? 'primary' : undefined" variant="text" size="small" class="shrink-0"

@@ -31,6 +31,9 @@ const reaches = (access: Access | undefined, level: string) => level !== 'none' 
 
 /** Whether someone may change a branch straight away (in the browser), as a push would be judged. */
 export function canPushTo(repoId: number, access: Access, branch: string) {
+  // A pull mirror's branches come from its source only.
+  if (one('SELECT 1 FROM repos WHERE id = ? AND mirror_url IS NOT NULL', repoId))
+    return false
   const rule = ruleFor(protectionRules(repoId), branch)
   return hasAccess(access, 'write') && (!rule || reaches(access, rule.pushLevel))
 }
@@ -224,23 +227,25 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
   const mergeLevel = rule?.mergeLevel ?? 'write'
   const blocked = !user
     ? 'Sign in to merge'
-    : !hasAccess(access, mergeLevel)
-        ? `Only ${mergeLevel === 'admin' ? 'admins' : 'people with write access'} can merge into ${pull.base}`
-        : state === 'conflicts'
-          ? 'It has conflicts with the base branch'
-          : state === 'gone'
-            ? 'A branch it needs was deleted'
-            : state === 'empty'
-              ? 'Nothing to merge: the base already has these commits'
-              : state !== 'clean'
-                ? `It's ${state}`
-                : pull.draft
-                  ? 'It\'s still a draft'
-                  : requiredApprovals && changesRequested.length
-                    ? `${changesRequested.join(', ')} asked for changes`
-                    : approvals.length < requiredApprovals
-                      ? `It needs ${requiredApprovals - approvals.length} more ${requiredApprovals - approvals.length === 1 ? 'approval' : 'approvals'}`
-                      : checksBlock(checks, requiredChecks)
+    : repo.mirrorUrl
+      ? `A mirror: its branches come from ${repo.mirrorUrl}`
+      : !hasAccess(access, mergeLevel)
+          ? `Only ${mergeLevel === 'admin' ? 'admins' : 'people with write access'} can merge into ${pull.base}`
+          : state === 'conflicts'
+            ? 'It has conflicts with the base branch'
+            : state === 'gone'
+              ? 'A branch it needs was deleted'
+              : state === 'empty'
+                ? 'Nothing to merge: the base already has these commits'
+                : state !== 'clean'
+                  ? `It's ${state}`
+                  : pull.draft
+                    ? 'It\'s still a draft'
+                    : requiredApprovals && changesRequested.length
+                      ? `${changesRequested.join(', ')} asked for changes`
+                      : approvals.length < requiredApprovals
+                        ? `It needs ${requiredApprovals - approvals.length} more ${requiredApprovals - approvals.length === 1 ? 'approval' : 'approvals'}`
+                        : checksBlock(checks, requiredChecks)
   const headRule = ruleFor(rules, pull.head)
   const defaultBranchName = await defaultBranch(dir, await listRefs(dir))
   return {

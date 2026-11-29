@@ -55,11 +55,10 @@ export async function gitInit(dir: string) {
 }
 
 /**
- * A bare copy of a remote repository's branches and tags: an import. https or http only (no file://, ext::, ssh or
- * local paths) and no redirects; credentials go in the environment, not in the arguments or the copy's config. The
- * remote isn't kept. Throws git's own complaint.
+ * git's environment for talking to another server: https or http only (no file://, ext::, ssh or local paths), no
+ * redirects, and credentials as a header, not in the arguments or any config file.
  */
-export async function cloneBare(url: string, dir: string, auth?: { username: string, password: string }) {
+function remoteEnv(auth?: { username: string, password: string }) {
   const config = [
     ['protocol.allow', 'never'],
     ['protocol.https.allow', 'always'],
@@ -67,17 +66,33 @@ export async function cloneBare(url: string, dir: string, auth?: { username: str
     ['http.followRedirects', 'false'],
     ...(auth ? [['http.extraHeader', `Authorization: Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString('base64')}`]] : []),
   ]
-  const env = { ...gitEnv, GIT_CONFIG_COUNT: String(config.length), ...Object.fromEntries(config.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])) }
-  try {
-    // ponytail: in the request, so 10 minutes at most (and Node's 5-minute request timeout); a background job if
-    // bigger imports matter.
-    await run('git', ['clone', '--bare', '--quiet', '--', url, dir], { env, timeout: 600_000 })
-  }
-  catch (error) {
-    const stderr = String((error as { stderr?: string }).stderr ?? '')
-    throw new Error(stderr.split('\n').find(l => l.startsWith('fatal:'))?.slice(7) || 'The clone failed')
-  }
+  return { ...gitEnv, GIT_CONFIG_COUNT: String(config.length), ...Object.fromEntries(config.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])) }
+}
+
+/** git's own complaint from a failed run, without the command line (it holds paths on this server). */
+function complaint(error: unknown, fallback: string) {
+  const stderr = String((error as { stderr?: string }).stderr ?? '')
+  return new Error(stderr.split('\n').find(l => l.startsWith('fatal:'))?.slice(7) || fallback)
+}
+
+/**
+ * A bare copy of a remote repository's branches and tags: an import (remoteEnv's rules). The remote isn't kept.
+ * Throws git's own complaint.
+ */
+export async function cloneBare(url: string, dir: string, auth?: { username: string, password: string }) {
+  // ponytail: in the request, so 10 minutes at most (and Node's 5-minute request timeout); a background job if
+  // bigger imports matter.
+  await run('git', ['clone', '--bare', '--quiet', '--', url, dir], { env: remoteEnv(auth), timeout: 600_000 }).catch(error => {
+    throw complaint(error, 'The clone failed')
+  })
   await run('git', ['--git-dir', dir, 'remote', 'remove', 'origin'], { env: gitEnv })
+}
+
+/** A pull mirror catches up: its branches and tags become the source's, deleted ones go too (remoteEnv's rules). */
+export async function fetchMirror(dir: string, url: string) {
+  await run('git', ['--git-dir', dir, 'fetch', '--prune', '--quiet', '--', url, '+refs/heads/*:refs/heads/*', '+refs/tags/*:refs/tags/*'], { env: remoteEnv(), timeout: 600_000 }).catch(error => {
+    throw complaint(error, 'The fetch failed')
+  })
 }
 
 // Loopback, private, link-local (cloud metadata), carrier-grade NAT, unspecified.

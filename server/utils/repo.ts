@@ -15,10 +15,15 @@ export interface RepoRow {
   topics: string
   archivedAt: string | null
   stars: number
+  /** A pull mirror's source; null for a repo of its own. */
+  mirrorUrl: string | null
+  mirrorSyncedAt: string | null
+  mirrorError: string | null
 }
 
 export const REPO_COLUMNS = `r.id, r.owner_id AS ownerId, o.name AS owner, o.kind AS ownerKind, r.name, r.description, r.private,
   r.created_at AS createdAt, r.pushed_at AS pushedAt, r.topics, r.archived_at AS archivedAt,
+  r.mirror_url AS mirrorUrl, r.mirror_synced_at AS mirrorSyncedAt, r.mirror_error AS mirrorError,
   (SELECT count(*) FROM stars WHERE repo_id = r.id) AS stars`
 
 const RANK: Record<Access, number> = { read: 1, write: 2, admin: 3 }

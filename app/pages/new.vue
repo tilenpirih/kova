@@ -24,6 +24,7 @@ watch(() => route.query, q => importing.value = 'import' in q)
 const cloneUrl = ref('')
 const importUser = ref('')
 const importToken = ref('')
+const mirror = ref(false)
 // The name from the URL's last part, until one is typed.
 watch(cloneUrl, (url, old) => {
   const guess = (u: string) => u.replace(/\/+$/, '').split('/').at(-1)?.replace(/\.git$/, '') ?? ''
@@ -38,7 +39,7 @@ async function submit() {
     // "github.com/owner/name" works too.
     const url = cloneUrl.value.trim().replace(/^(?!https?:\/\/)/, 'https://')
     const importAuth = importUser.value && importToken.value ? { username: importUser.value, password: importToken.value } : undefined
-    const body = importing.value ? { ...form, readme: false, importUrl: url, importAuth } : form
+    const body = importing.value ? { ...form, readme: false, importUrl: url, importAuth, mirror: mirror.value } : form
     const repo = await $fetch<{ owner: string, name: string }>('/api/repos', { method: 'POST', body })
     await navigateTo(repoPath(repo.owner, repo.name))
   }
@@ -68,6 +69,11 @@ async function submit() {
           <v-text-field v-model="importUser" label="Username (private ones)" autocomplete="off" class="min-w-48" />
           <v-text-field v-model="importToken" label="Password or access token" type="password" autocomplete="new-password" hint="Used once, not kept" class="min-w-48" />
         </div>
+        <v-switch
+          v-model="mirror" color="primary" hide-details="auto" :disabled="!!importUser"
+          label="Keep it as a mirror: fetch from there every hour; read-only here"
+          :hint="importUser ? 'Mirrors are of public repositories (the password isn\'t kept)' : undefined" persistent-hint
+        />
       </div>
       <div class="flex gap-2 items-start">
         <v-select v-model="form.owner" :items="owners" label="Owner" class="max-w-56" />

@@ -1,0 +1,19 @@
+// Pull mirrors fetch from their source every hour, one at a time; the first round a minute after start.
+const EVERY = 3600_000
+
+export default defineNitroPlugin(() => {
+  let running = false
+  async function tick() {
+    if (running)
+      return
+    running = true
+    const due = new Date(Date.now() - EVERY + 60_000).toISOString()
+    for (const repo of all<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE r.mirror_url IS NOT NULL AND r.archived_at IS NULL AND (r.mirror_synced_at IS NULL OR r.mirror_synced_at < ?)`, due))
+      await syncMirror(repo)
+    running = false
+  }
+  setTimeout(() => {
+    tick()
+    setInterval(tick, 5 * 60_000).unref()
+  }, 60_000).unref()
+})

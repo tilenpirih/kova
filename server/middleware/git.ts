@@ -36,6 +36,9 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: access ? 403 : 404, statusMessage: access ? 'You can\'t push to this repository' : 'Repository not found' })
   }
 
+  if (push && repo!.mirrorUrl)
+    throw createError({ statusCode: 403, statusMessage: `A mirror of ${repo!.mirrorUrl}: push there` })
+
   // Protocol v2 (git ≥ 2.18 asks for it) lets a fetch ask for only the refs it wants. receive-pack has no v2.
   const v2 = !push && /version=2/.test(getHeader(event, 'git-protocol') ?? '')
   const dir = repoDir(useRuntimeConfig(event).dataDir, repo!.owner, repo!.name)!

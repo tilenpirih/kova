@@ -72,6 +72,8 @@ export default defineNitroPlugin(nitro => {
         const access = repo && accessTo(repo, user)
         if (!hasAccess(access, push ? 'write' : 'read'))
           return refuse(stream, access ? 'You can\'t push to this repository.' : 'Repository not found.')
+        if (push && repo!.mirrorUrl)
+          return refuse(stream, `A mirror of ${repo!.mirrorUrl}: push there.`)
         const dir = repoDir(config.dataDir, repo!.owner, repo!.name)!
         const v2 = !push && /version=2/.test(protocol)
         // A push goes through the branch protection hook.

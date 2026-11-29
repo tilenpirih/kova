@@ -32,6 +32,8 @@ export interface Repo {
   watching: boolean
   /** Read-only for everyone; admins can still open its settings. */
   archived: boolean
+  /** A pull mirror: where its branches come from, when they last did, what went wrong last. */
+  mirror: { url: string, syncedAt: string | null, error: string | null } | null
 }
 
 export interface Commit {

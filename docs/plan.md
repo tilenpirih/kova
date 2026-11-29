@@ -302,7 +302,9 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 ### Phase 9: Extras, as needed
 
 - ~~Releases with files~~ (done: `/owner/repo/releases`, new tags made from a branch, files streamed to
-  `uploads/repos/<id>/releases/<asset id>`, downloads at `/releases/download/<tag>/<name>`, counted); Git LFS; pull mirrors (scheduled with Nitro tasks) and push mirrors
+  `uploads/repos/<id>/releases/<asset id>`, downloads at `/releases/download/<tag>/<name>`, counted); Git LFS; ~~pull mirrors~~ (done: an import can stay a mirror, fetched every hour by server/plugins/mirrors.ts or
+  "Fetch now", with prune; pushes, edits and merges refused; moves go through refMoved; public sources only, as
+  credentials aren't kept) and push mirrors
 - ~~Code search with `git grep`~~ (done, per repo; an index such as zoekt only if that gets too slow)
 - Organizations and teams; wiki (a second repo per repo, as GitHub)
 - ~~Admin: disk use, scheduled `git maintenance`~~ (done: Site administration → Repositories: storage totals, every repo

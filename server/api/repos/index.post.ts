@@ -12,6 +12,8 @@ const body = z.object({
   importUrl: z.url({ protocol: /^https?$/ }).optional(),
   /** For a private one: a username and a password or token, used once and not kept. */
   importAuth: z.object({ username: z.string().min(1).max(200), password: z.string().min(1).max(1000) }).optional(),
+  /** Keep the import a pull mirror: fetched from the URL every hour, read-only here. Public sources only. */
+  mirror: z.boolean().default(false),
 })
 
 /**
@@ -34,6 +36,9 @@ export default defineEventHandler(async event => {
     const url = new URL(input.importUrl)
     if (url.username || url.password)
       throw createError({ statusCode: 400, statusMessage: 'Give the username and password in their own fields, not in the URL' })
+    // ponytail: credentials aren't kept, so a mirror's source has to be public; store them encrypted if private ones matter.
+    if (input.mirror && input.importAuth)
+      throw createError({ statusCode: 400, statusMessage: 'A mirror fetches without a password: its source has to be public' })
     if (!user.isAdmin && !await isPublicHost(url.hostname))
       throw createError({ statusCode: 400, statusMessage: `${url.hostname} isn't on the internet: only admins import from this network` })
     await cloneBare(url.href, dir, input.importAuth).catch(async (error: Error) => {
@@ -47,7 +52,7 @@ export default defineEventHandler(async event => {
   const id = insert('INSERT INTO repos (owner_id, name, description, private) VALUES (?, ?, ?, ?)', owner.id, input.name, input.description, input.private ? 1 : 0)
   run('INSERT INTO watches (user_id, repo_id) VALUES (?, ?)', user.id, id)
   if (input.importUrl) {
-    run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), id)
+    run('UPDATE repos SET pushed_at = ?, mirror_url = ?, mirror_synced_at = ? WHERE id = ?', now(), input.mirror ? input.importUrl : null, input.mirror ? now() : null, id)
   }
   else if (input.readme) {
     const readme = `# ${input.name}\n${input.description ? `\n${input.description}\n` : ''}`
