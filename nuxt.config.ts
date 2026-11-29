@@ -48,6 +48,8 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // NUXT_DATA_DIR: repositories in <dataDir>/repos/<owner>/<name>.git. Relative to the working directory.
     dataDir: './data',
+    // NUXT_BASE_URL: the site's address in webhook payloads; else the one it was last opened at.
+    baseUrl: '',
     public: {
       // NUXT_PUBLIC_SSH_PORT: git over SSH listens here and clone URLs show it; 0 turns SSH off.
       sshPort: 2222,

@@ -49,5 +49,6 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: 409, statusMessage: `${target} has changed meanwhile: try again` })
   })
   run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), repo.id)
+  await refMoved(dir, repo, user.id, { old: input.newBranch ? '0'.repeat(sha.length) : input.parent, sha, ref: `refs/heads/${target}` }).catch(() => {})
   return { branch: target, commit: sha }
 })

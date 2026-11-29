@@ -183,6 +183,7 @@ async function remove() {
           <v-btn type="submit" color="primary" class="justify-self-start" :disabled="!rule.pattern" text="Protect" />
         </v-form>
       </v-card>
+      <repo-webhooks :api="api" />
       <v-card variant="outlined" class="border-outline-variant" title="Rename or transfer" subtitle="Clone URLs and links change with it; the old ones stop working.">
         <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
           <v-select v-model="move.owner" :items="owners" label="Owner" density="compact" hide-details class="min-w-40 flex-1" />

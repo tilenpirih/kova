@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import type { Access } from '#shared/types/git'
 import type { ProtectionRule, PullDetail } from '#shared/types/issues'
 import type { SessionUser } from '#shared/types/site'
+import type { RepoRow } from './repo'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
@@ -63,11 +64,11 @@ const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:\s+(?::\s+)?|:\s+
 export interface PushedRef { old: string, sha: string, ref: string }
 
 /**
- * After a push (HTTP or SSH) that receive-pack accepted: the repo's pushed time, and issues closed by "Fixes #12" in
- * commits that reached the default branch. Never throws: the push is in either way.
+ * After a push (HTTP or SSH) that receive-pack accepted: the repo's pushed time, then each ref it moved (refMoved).
+ * Never throws: the push is in either way.
  */
-export async function afterPush(dir: string, repoId: number, userId: number | null, pushed: string) {
-  run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), repoId)
+export async function afterPush(dir: string, repo: RepoRow, userId: number | null, pushed: string) {
+  run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), repo.id)
   try {
     const refs: PushedRef[] = (await readFile(pushed, 'utf8').catch(() => ''))
       .split('\n')
@@ -77,17 +78,8 @@ export async function afterPush(dir: string, repoId: number, userId: number | nu
         return { old, sha, ref }
       })
     await rm(pushed, { force: true })
-    const main = `refs/heads/${await defaultBranch(dir, await listRefs(dir))}`
-    for (const { old, sha, ref } of refs) {
-      if (ref !== main || /^0+$/.test(sha))
-        continue
-      // SHAs from git itself. A new default branch: its last 500 commits.
-      const out = await git(dir, ['log', '-z', '--format=%H%n%B', '-n', '500', sha, ...(/^0+$/.test(old) ? [] : [`^${old}`]), '--'])
-      for (const commit of out.split('\0').filter(Boolean)) {
-        const [hash = '', ...body] = commit.split('\n')
-        closeIssues(repoId, [...body.join('\n').matchAll(CLOSING)].map(m => Number(m[1])), userId, hash)
-      }
-    }
+    for (const ref of refs)
+      await refMoved(dir, repo, userId, ref)
   }
   catch (error) {
     console.warn(`[push] ${dir}: ${(error as Error).message}`)
@@ -95,23 +87,45 @@ export async function afterPush(dir: string, repoId: number, userId: number | nu
 }
 
 /**
+ * A ref moved, by a push, a merge or an edit in the browser: issues closed by "Fixes #12" in commits that reached the
+ * default branch, and a push webhook.
+ */
+export async function refMoved(dir: string, repo: RepoRow, userId: number | null, moved: PushedRef) {
+  const { old, sha, ref } = moved
+  const zero = /^0+$/
+  // The commits it brings (SHAs from git itself): since the old one, or for a new branch, those no other branch has.
+  const since = zero.test(old) ? ['--not', ...(ref.startsWith('refs/heads/') ? [`--exclude=${ref.slice(11)}`] : []), '--branches'] : [`^${old}`]
+  const out = zero.test(sha) ? '' : await git(dir, ['log', '-z', '--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%B', '-n', '500', sha, ...since, '--'])
+  const commits = out.split('\0').filter(Boolean).map(line => {
+    const [id = '', name = '', email = '', timestamp = '', message = ''] = line.split('\x1F')
+    return { id, message: message.trim(), timestamp, author: { name, email } }
+  })
+  if (ref === `refs/heads/${await defaultBranch(dir, await listRefs(dir))}`) {
+    for (const c of commits)
+      closeIssues(repo, [...c.message.matchAll(CLOSING)].map(m => Number(m[1])), userId, c.id)
+  }
+  pushHook(repo, moved, commits, userId)
+}
+
+/**
  * Closes the open issues (not pull requests) with these numbers, each with a line saying what closed it: `#3` (a pull
  * request) or a commit's SHA.
  */
-export function closeIssues(repoId: number, numbers: number[], userId: number | null, by: string) {
-  transaction(() => {
-    for (const number of new Set(numbers)) {
-      const fixed = one<{ id: number }>(
-        `SELECT i.id FROM issues i WHERE i.repo_id = ? AND i.number = ? AND i.closed_at IS NULL AND i.id NOT IN (SELECT issue_id FROM pull_requests)`,
-        repoId,
-        number,
-      )
-      if (fixed) {
-        run('UPDATE issues SET closed_at = ?, updated_at = ? WHERE id = ?', now(), now(), fixed.id)
-        run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'closed\')', fixed.id, userId, by)
-      }
-    }
-  })
+export function closeIssues(repo: RepoRow, numbers: number[], userId: number | null, by: string) {
+  const closed = transaction(() => [...new Set(numbers)].flatMap(number => {
+    const fixed = one<{ id: number }>(
+      `SELECT i.id FROM issues i WHERE i.repo_id = ? AND i.number = ? AND i.closed_at IS NULL AND i.id NOT IN (SELECT issue_id FROM pull_requests)`,
+      repo.id,
+      number,
+    )
+    if (!fixed)
+      return []
+    run('UPDATE issues SET closed_at = ?, updated_at = ? WHERE id = ?', now(), now(), fixed.id)
+    run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'closed\')', fixed.id, userId, by)
+    return [fixed.id]
+  }))
+  for (const id of closed)
+    issueHook(repo, id, 'closed', userId)
 }
 
 export interface PullRow {
@@ -160,7 +174,7 @@ function reviews(issueId: number, authorId: number | null) {
 
 export interface PullContext {
   dir: string
-  repo: { id: number, owner: string, name: string }
+  repo: RepoRow
   access: Access
   issue: { id: number, number: number, title: string, body: string, authorId: number | null, closedAt: string | null }
   pull: PullRow
@@ -292,8 +306,10 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
     run('UPDATE issues SET closed_at = ?, updated_at = ? WHERE id = ?', now(), now(), issue.id)
     run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'merged\')', issue.id, user.id, method)
     run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), repo.id)
-    closeIssues(repo.id, fixes, user.id, `#${issue.number}`)
+    closeIssues(repo, fixes, user.id, `#${issue.number}`)
   })
+  issueHook(repo, issue.id, 'closed', user.id)
+  await refMoved(dir, repo, user.id, { old: base, sha, ref: `refs/heads/${pull.base}` }).catch(() => {})
   return { sha }
 }
 

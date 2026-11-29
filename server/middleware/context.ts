@@ -9,6 +9,7 @@ export default defineEventHandler(event => {
     if (origin && new URL(origin).host !== getRequestHost(event, { xForwardedHost: true }))
       throw createError({ statusCode: 403, statusMessage: 'Cross-site request refused' })
   }
+  rememberOrigin(getRequestURL(event, { xForwardedHost: true, xForwardedProto: true }).origin)
   event.context.site = getSite()
   event.context.user = sessionUser(event)
 })

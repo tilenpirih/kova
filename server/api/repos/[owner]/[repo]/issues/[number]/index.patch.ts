@@ -26,7 +26,7 @@ export default defineEventHandler(async event => {
   if ((!writer && !author) || (!writer && metadata))
     throw createError({ statusCode: 403, statusMessage: 'You need write access to this repository' })
 
-  transaction(() => {
+  const changed = transaction(() => {
     const set = (column: string, value: string | number | null) => run(`UPDATE issues SET ${column} = ? WHERE id = ?`, value, issue.id)
     if (input.title !== undefined)
       set('title', input.title)
@@ -58,11 +58,14 @@ export default defineEventHandler(async event => {
       if (column)
         state ??= column.last ? 'closed' : 'open'
     }
+    set('updated_at', now())
     if (state && (state === 'closed') !== !!issue.closedAt) {
       set('closed_at', state === 'closed' ? now() : null)
       run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, \'\', ?)', issue.id, user.id, state === 'closed' ? 'closed' : 'reopened')
+      return state
     }
-    set('updated_at', now())
   })
+  if (changed)
+    issueHook(repo, issue.id, changed === 'closed' ? 'closed' : 'reopened', user.id)
   return { ok: true }
 })

@@ -88,3 +88,27 @@ export interface CodeSearch {
   files: { path: string, matches: { line: number, text: string }[] }[]
   truncated: boolean
 }
+
+/** A webhook, as its repo's settings list it. */
+export interface Webhook {
+  id: number
+  url: string
+  /** Whether it has a secret to sign with (the secret itself isn't shown again). */
+  signed: boolean
+  events: string[]
+  active: boolean
+  /** The last delivery's HTTP status; null: no answer; undefined: none yet. */
+  lastStatus?: number | null
+}
+
+/** One POST of a webhook, logged. */
+export interface WebhookDelivery {
+  id: number
+  guid: string
+  event: string
+  payload: string
+  status: number | null
+  response: string
+  durationMs: number
+  createdAt: string
+}

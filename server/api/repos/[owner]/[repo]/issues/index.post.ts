@@ -15,7 +15,7 @@ export default defineEventHandler(async event => {
   const { repo, access } = await openRepo(event)
   const input = await readValidatedBody(event, body.parse)
   const writer = hasAccess(access, 'write')
-  const number = transaction(() => {
+  const { number, id } = transaction(() => {
     const next = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM issues WHERE repo_id = ?', repo.id)!.n
     const id = insert(
       `INSERT INTO issues (repo_id, number, title, body, author_id, milestone_id, column_id, position)
@@ -36,7 +36,8 @@ export default defineEventHandler(async event => {
       setLabels(id, repo.id, input.labels)
       setAssignees(id, input.assignees)
     }
-    return next
+    return { number: next, id }
   })
+  issueHook(repo, id, 'opened', user.id)
   return { number }
 })

@@ -1,0 +1,163 @@
+import type { RepoRow } from './repo'
+import { createHmac, randomUUID } from 'node:crypto'
+
+// Webhooks: events POSTed as GitHub sends them (same JSON shape for the fields most tools read, same headers and
+// signature), with Gitea's headers too, so Woodpecker, Drone, Jenkins and chat bots work unchanged. Each delivery is
+// logged (the last 50 per hook) and can be sent again.
+
+export const HOOK_EVENTS = ['push', 'issues', 'issue_comment', 'pull_request'] as const
+export type HookEvent = typeof HOOK_EVENTS[number] | 'ping'
+export interface HookRow { id: number, url: string, secret: string, events: string }
+
+let origin = ''
+/** The address the site was last opened at, for links in payloads when NUXT_BASE_URL isn't set. */
+export const rememberOrigin = (o: string) => origin = o
+const siteUrl = () => String(useRuntimeConfig().baseUrl || origin || 'http://localhost:3000').replace(/\/$/, '')
+
+/** Sends an event to the repo's active webhooks that want it, in the background: never waits, never throws. */
+export async function emitHook(repo: RepoRow, event: HookEvent, payload: object, senderId: number | null) {
+  const hooks = all<HookRow>('SELECT id, url, secret, events FROM webhooks WHERE repo_id = ? AND active = 1', repo.id)
+    .filter(h => event === 'ping' || h.events.split(' ').includes(event))
+  if (!hooks.length)
+    return
+  try {
+    const body = JSON.stringify({ ...payload, repository: await repoPayload(repo), sender: userPayload(senderId) })
+    await Promise.all(hooks.map(h => deliver(h, event, body)))
+  }
+  catch (error) {
+    console.warn(`[webhooks] ${repo.owner}/${repo.name} ${event}: ${(error as Error).message}`)
+  }
+}
+
+/** POSTs one payload to one hook and logs it. Redirects aren't followed (they could point inside the network). */
+export async function deliver(hook: HookRow, event: string, body: string) {
+  const guid = randomUUID()
+  const started = Date.now()
+  const signature = hook.secret ? createHmac('sha256', hook.secret).update(body).digest('hex') : ''
+  let status: number | null = null
+  let response = ''
+  try {
+    const answer = await fetch(hook.url, {
+      method: 'POST',
+      body,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'GitForge-Hookshot',
+        'X-GitHub-Event': event,
+        'X-GitHub-Delivery': guid,
+        'X-Gitea-Event': event,
+        'X-Gitea-Delivery': guid,
+        ...(signature && { 'X-Hub-Signature-256': `sha256=${signature}`, 'X-Gitea-Signature': signature }),
+      },
+    })
+    status = answer.status
+    response = (await answer.text()).slice(0, 2000)
+  }
+  catch (error) {
+    response = (error as Error).cause instanceof Error ? ((error as Error).cause as Error).message : (error as Error).message
+  }
+  transaction(() => {
+    run('INSERT INTO webhook_deliveries (webhook_id, guid, event, payload, status, response, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?)', hook.id, guid, event, body, status, response, Date.now() - started)
+    run('DELETE FROM webhook_deliveries WHERE webhook_id = ? AND id NOT IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ? ORDER BY id DESC LIMIT 50)', hook.id, hook.id)
+  })
+  return { status, response }
+}
+
+async function repoPayload(repo: RepoRow) {
+  const url = `${siteUrl()}/${repo.owner}/${repo.name}`
+  const dir = repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)
+  const defaultBranchName = dir ? await defaultBranch(dir, await listRefs(dir)).catch(() => 'main') : 'main'
+  return {
+    id: repo.id,
+    name: repo.name,
+    full_name: `${repo.owner}/${repo.name}`,
+    description: repo.description,
+    private: !!repo.private,
+    owner: userPayload(repo.ownerId),
+    html_url: url,
+    clone_url: `${url}.git`,
+    default_branch: defaultBranchName,
+  }
+}
+
+function userPayload(id: number | null) {
+  const user = id === null ? undefined : one<{ id: number, name: string, fullName: string }>('SELECT id, name, full_name AS fullName FROM users WHERE id = ?', id)
+  return user ? { id: user.id, login: user.name, full_name: user.fullName, html_url: `${siteUrl()}/${user.name}` } : { id: 0, login: 'ghost' }
+}
+
+/** An issue or pull request as GitHub's payloads have it; `pull` when it is one. */
+function issuePayload(repo: RepoRow, issueId: number) {
+  const i = one<{ id: number, number: number, title: string, body: string, closedAt: string | null, createdAt: string, updatedAt: string, authorId: number | null }>(
+    'SELECT id, number, title, body, closed_at AS closedAt, created_at AS createdAt, updated_at AS updatedAt, author_id AS authorId FROM issues WHERE id = ?',
+    issueId,
+  )!
+  const pull = findPull(issueId)
+  const labels = all<{ id: number, name: string, color: string }>('SELECT l.id, l.name, l.color FROM labels l JOIN issue_labels il ON il.label_id = l.id WHERE il.issue_id = ?', issueId)
+  const issue = {
+    id: i.id,
+    number: i.number,
+    title: i.title,
+    body: i.body,
+    state: i.closedAt ? 'closed' : 'open',
+    user: userPayload(i.authorId),
+    labels: labels.map(l => ({ ...l, color: l.color.replace('#', '') })),
+    html_url: `${siteUrl()}/${repo.owner}/${repo.name}/${pull ? 'pull' : 'issues'}/${i.number}`,
+    created_at: i.createdAt,
+    updated_at: i.updatedAt,
+    closed_at: i.closedAt,
+  }
+  return { issue, pull }
+}
+
+/** issues or pull_request: opened, closed (merged says if it went in), reopened. */
+export function issueHook(repo: RepoRow, issueId: number, action: 'opened' | 'closed' | 'reopened', senderId: number | null) {
+  const { issue, pull } = issuePayload(repo, issueId)
+  if (!pull)
+    return emitHook(repo, 'issues', { action, issue }, senderId)
+  return emitHook(repo, 'pull_request', {
+    action,
+    number: issue.number,
+    pull_request: {
+      ...issue,
+      draft: !!pull.draft,
+      merged: !!pull.mergedAt,
+      merged_at: pull.mergedAt,
+      merge_commit_sha: pull.mergeSha,
+      head: { ref: pull.head, sha: pull.headSha },
+      base: { ref: pull.base },
+    },
+  }, senderId)
+}
+
+/** issue_comment: created, on an issue or a pull request. */
+export function commentHook(repo: RepoRow, issueId: number, commentId: number, senderId: number | null) {
+  const { issue } = issuePayload(repo, issueId)
+  const c = one<{ id: number, body: string, createdAt: string }>('SELECT id, body, created_at AS createdAt FROM comments WHERE id = ?', commentId)!
+  return emitHook(repo, 'issue_comment', {
+    action: 'created',
+    issue,
+    comment: { id: c.id, body: c.body, user: userPayload(senderId), created_at: c.createdAt, html_url: `${issue.html_url}#comment-${c.id}` },
+  }, senderId)
+}
+
+/** push: one ref, with up to its 20 newest commits (oldest first, as GitHub lists them). */
+export function pushHook(repo: RepoRow, ref: { old: string, sha: string, ref: string }, commits: { id: string, message: string, timestamp: string, author: { name: string, email: string } }[], senderId: number | null) {
+  const zero = /^0+$/
+  const url = `${siteUrl()}/${repo.owner}/${repo.name}`
+  const list = commits.slice(0, 20).reverse().map(c => ({ ...c, url: `${url}/commit/${c.id}` }))
+  const pusher = userPayload(senderId)
+  return emitHook(repo, 'push', {
+    ref: ref.ref,
+    before: ref.old,
+    after: ref.sha,
+    created: zero.test(ref.old),
+    deleted: zero.test(ref.sha),
+    // A new ref has nothing to compare with: its commit. A deleted one: the repo.
+    compare: zero.test(ref.old) ? `${url}/commit/${ref.sha}` : zero.test(ref.sha) ? url : `${url}/compare/${ref.old.slice(0, 12)}...${ref.sha.slice(0, 12)}`,
+    commits: list,
+    head_commit: list.at(-1) ?? null,
+    pusher: { name: pusher.login, email: '' },
+  }, senderId)
+}

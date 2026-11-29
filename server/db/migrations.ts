@@ -263,4 +263,31 @@ export const MIGRATIONS = [
     UNIQUE (release_id, name)
   );
   `,
+
+  // 10: webhooks (events space-separated: push issues issue_comment pull_request) and their last deliveries.
+  `
+  CREATE TABLE webhooks (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    url TEXT NOT NULL,
+    secret TEXT NOT NULL DEFAULT '',
+    events TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX webhooks_repo ON webhooks (repo_id);
+  CREATE TABLE webhook_deliveries (
+    id INTEGER PRIMARY KEY,
+    webhook_id INTEGER NOT NULL REFERENCES webhooks ON DELETE CASCADE,
+    guid TEXT NOT NULL,
+    event TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    -- The answer's HTTP status; NULL: none (refused, timed out).
+    status INTEGER,
+    response TEXT NOT NULL DEFAULT '',
+    duration_ms INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX webhook_deliveries_hook ON webhook_deliveries (webhook_id, id);
+  `,
 ]

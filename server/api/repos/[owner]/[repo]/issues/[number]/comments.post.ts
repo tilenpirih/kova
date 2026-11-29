@@ -31,5 +31,6 @@ export default defineEventHandler(async event => {
     commitSha,
   )
   run('UPDATE issues SET updated_at = ? WHERE id = ?', now(), issue.id)
+  commentHook(repo, issue.id, id, user.id)
   return { id }
 })

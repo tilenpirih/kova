@@ -274,7 +274,11 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 ### Phase 7: Activity, notifications, webhooks
 
 - [ ] Activity feed; watch/unwatch; in-app notifications; email over SMTP (assigned, mentioned, commented)
-- [ ] Webhooks: GitHub-compatible JSON (so existing tools work), Discord/Slack formats, delivery log with redeliver
+- [x] Webhooks (repo settings): push, issues, issue_comment, pull_request in GitHub's JSON and headers (and Gitea's),
+      HMAC-signed with a secret, a ping when added; the last 50 deliveries per hook with what went out and came back,
+      sent again with a click; pause, delete. Pushes, merges and edits in the browser all go through `refMoved`.
+      No redirects followed; only admins point one inside the network
+- [ ] Webhook formats for Discord and Slack
 
 ### Phase 8: CI/CD
 

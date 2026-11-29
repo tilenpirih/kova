@@ -85,7 +85,7 @@ export default defineNitroPlugin(nitro => {
         child.stderr.on('data', (chunk: Buffer) => stream.stderr.write(chunk))
         child.on('close', code => {
           if (push && code === 0)
-            afterPush(dir, repo!.id, user?.id ?? null, hook!.pushed)
+            afterPush(dir, repo!, user?.id ?? null, hook!.pushed)
           stream.exit(code ?? 1)
           stream.end()
         })
