@@ -23,14 +23,16 @@ export interface GitOptions {
   /** Written to git's stdin. */
   input?: string | Buffer
   env?: Record<string, string>
+  /** Milliseconds; 30 s by default. */
+  timeout?: number
 }
 
 /**
  * git in a bare repo. Arguments as an array, never through a shell; put `--end-of-options` before refs and `--` before
  * paths that came from a user, or a branch named `--output=…` becomes an option. Fails past `maxBuffer` or 30 s.
  */
-export async function gitRaw(dir: string, args: string[], { maxBuffer = 16 * 1024 * 1024, input, env }: GitOptions = {}) {
-  const running = run('git', ['--git-dir', dir, ...args], { env: env ? { ...gitEnv, ...env } : gitEnv, maxBuffer, timeout: 30_000, encoding: 'buffer' })
+export async function gitRaw(dir: string, args: string[], { maxBuffer = 16 * 1024 * 1024, input, env, timeout = 30_000 }: GitOptions = {}) {
+  const running = run('git', ['--git-dir', dir, ...args], { env: env ? { ...gitEnv, ...env } : gitEnv, maxBuffer, timeout, encoding: 'buffer' })
   running.child.stdin?.end(input)
   return (await running).stdout
 }
@@ -129,6 +131,13 @@ export async function listRepos(root: string) {
     .filter(f => f.endsWith('.git') && NAME.test(f))
     .map(f => ({ owner, name: f.slice(0, -4) }))))
   return repos.flat()
+}
+
+/** What a repo takes on disk, in bytes: its packs, loose objects and garbage (`git count-objects`). */
+export async function repoSize(dir: string) {
+  const out = await git(dir, ['count-objects', '-v']).catch(() => '')
+  const kib = (key: string) => Number(new RegExp(`^${key}: (\\d+)`, 'm').exec(out)?.[1] ?? 0)
+  return (kib('size') + kib('size-pack') + kib('size-garbage')) * 1024
 }
 
 // git init's placeholder.

@@ -6,7 +6,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { cloneBare, commitFiles, commitTree, deleteRef, git, grep, isPublicHost, isRefName, matchesPattern, mergeTree, parseBlame, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
+import { cloneBare, commitFiles, commitTree, deleteRef, git, grep, isPublicHost, isRefName, matchesPattern, mergeTree, parseBlame, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
 after(() => rmSync(work, { recursive: true, force: true }))
@@ -201,4 +201,10 @@ it('imports: only http(s) from the internet, credentials not kept', async () => 
   for (const url of [`file://${dir}`, dir, `ext::sh -c touch% ${join(work, 'pwned')}`])
     await assert.rejects(cloneBare(url, into), url)
   assert.throws(() => execFileSync('test', ['-e', join(work, 'pwned')]))
+})
+
+it('repoSize: what count-objects says, in bytes; nothing for a folder that is no repo', async () => {
+  const size = await repoSize(dir)
+  assert.ok(size > 0 && size % 1024 === 0, String(size))
+  assert.equal(await repoSize(join(work, 'nope')), 0)
 })

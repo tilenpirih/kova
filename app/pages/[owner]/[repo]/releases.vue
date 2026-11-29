@@ -13,7 +13,6 @@ const { data: releases, refresh } = await useFetch<Release[]>(`${api}/releases`)
 const canWrite = props.repo.access !== 'read'
 // The newest one that's neither a draft nor a pre-release.
 const latest = computed(() => releases.value?.find(r => !r.draft && !r.prerelease)?.id)
-const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KB` : bytes < 1024 ** 3 ? `${(bytes / 1024 ** 2).toFixed(1)} MB` : `${(bytes / 1024 ** 3).toFixed(2)} GB`
 const download = (r: Release, file: string) => `${repoPath(owner, name, 'releases', 'download', r.tag)}/${encodeURIComponent(file)}`
 const archive = (tag: string, format: string) => `${repoPath(owner, name, 'archive', tag)}.${format}`
 
@@ -103,7 +102,7 @@ async function removeAsset(r: Release, id: number) {
               <v-icon :icon="mdiPackageVariantClosed" size="18" class="text-medium-emphasis" />
               <a :href="download(r, a.name)" class="text-body-medium text-primary no-underline hover:underline break-all">{{ a.name }}</a>
               <v-spacer />
-              <span class="text-body-small text-medium-emphasis whitespace-nowrap">{{ size(a.size) }} · {{ a.downloads }} {{ a.downloads === 1 ? 'download' : 'downloads' }}</span>
+              <span class="text-body-small text-medium-emphasis whitespace-nowrap">{{ formatBytes(a.size) }} · {{ a.downloads }} {{ a.downloads === 1 ? 'download' : 'downloads' }}</span>
               <v-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="x-small" :aria-label="`Delete ${a.name}`" @click="removeAsset(r, a.id)" />
             </div>
             <div v-for="format in ['zip', 'tar.gz']" :key="format" class="flex items-center gap-2 py-1 hairline-b">

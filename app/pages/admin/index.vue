@@ -8,7 +8,12 @@ useHead({ title: 'Site administration' })
 
 const site = useSite()
 const theme = useTheme()
-const tab = ref('branding')
+// The tab is in the URL (?tab=repos), so it can be linked to.
+const route = useRoute()
+const tab = computed({
+  get: () => String(route.query.tab ?? 'branding'),
+  set: t => navigateTo({ query: { ...route.query, tab: t === 'branding' ? undefined : t } }, { replace: true }),
+})
 
 // Branding: edited on a copy, previewed live on the whole page, and put back if left unsaved.
 const draft = reactive({

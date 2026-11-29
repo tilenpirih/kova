@@ -84,8 +84,6 @@ function committed(to: string, isNew: boolean, path?: string) {
   uploads.value = []
   return navigateTo(isNew ? `${repoPath(owner, name, 'compare')}/${view.value!.ref}...${to}` : repoPath(owner, name, 'tree', to, path))
 }
-
-const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`
 </script>
 
 <template>
@@ -119,7 +117,7 @@ const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 
         </nav>
         <v-spacer />
         <template v-if="blob">
-          <span class="text-body-small text-medium-emphasis">{{ size(blob.size) }}</span>
+          <span class="text-body-small text-medium-emphasis">{{ formatBytes(blob.size) }}</span>
           <v-btn v-if="blaming" :to="link('blob', view?.path)" :prepend-icon="mdiCodeTags" size="small" variant="text" text="Code" />
           <v-btn v-else-if="blob.content != null" :to="link('blame', view?.path)" :prepend-icon="mdiAccountDetailsOutline" size="small" variant="text" text="Blame" />
           <template v-if="canEdit && !blaming">
@@ -175,7 +173,7 @@ const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 
         </div>
         <v-empty-state
           v-else :icon="mdiFileOutline" :headline="blob.binary ? 'Binary file' : 'File too big to show'"
-          :text="`${size(blob.size)}. Download it, or open it raw.`"
+          :text="`${formatBytes(blob.size)}. Download it, or open it raw.`"
         />
       </template>
       <div v-else-if="view" ref="listing" class="relative flex-1 overflow-auto">

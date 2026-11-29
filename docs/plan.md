@@ -305,7 +305,8 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
   `uploads/repos/<id>/releases/<asset id>`, downloads at `/releases/download/<tag>/<name>`, counted); Git LFS; pull mirrors (scheduled with Nitro tasks) and push mirrors
 - ~~Code search with `git grep`~~ (done, per repo; an index such as zoekt only if that gets too slow)
 - Organizations and teams; wiki (a second repo per repo, as GitHub)
-- Admin: users, repos, disk use, scheduled `git maintenance`
+- ~~Admin: disk use, scheduled `git maintenance`~~ (done: Site administration → Repositories: storage totals, every repo
+  by size with Optimize (`git gc`); `git maintenance run --auto` every six hours, server/plugins/maintenance.ts)
 - i18n (@nuxtjs/i18n, as TIM); public REST API with docs
 
 ### Ops (with Phase 2, or when you ask)
