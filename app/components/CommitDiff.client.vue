@@ -8,9 +8,25 @@ import DiffThread from './DiffThread.vue'
 
 // A commit's or pull request's changes: a tree of the files beside all their diffs. The patch (`src`) loads and parses
 // in the browser, where CodeView runs, so a big one is neither held by the server's render nor sent twice in the page.
-// On a pull request, comments on lines show under their line, and the gutter's "+" starts one (`canComment`).
-const props = defineProps<{ src: string, diffStyle: 'split' | 'unified', threads?: IssueComment[], canComment?: boolean, headSha?: string | null }>()
-const emit = defineEmits<{ comment: [at: { path: string, line: number, side: 'additions' | 'deletions', body: string }] }>()
+// On a pull request, comments on lines show under their line, and the gutter's "+" starts one (`canComment`); threads
+// can be resolved and suggestions applied; each file has a "Viewed" box (`viewed`: path → the version seen), and a
+// viewed file folds until it changes.
+const props = defineProps<{
+  src: string
+  diffStyle: 'split' | 'unified'
+  threads?: IssueComment[]
+  canComment?: boolean
+  canResolve?: boolean
+  canApply?: boolean
+  headSha?: string | null
+  viewed?: Record<string, string>
+}>()
+const emit = defineEmits<{
+  comment: [at: { path: string, line: number, side: 'additions' | 'deletions', body: string }]
+  resolve: [at: { path: string, line: number, side: 'additions' | 'deletions', resolved: boolean }]
+  apply: [comment: number]
+  viewed: [path: string, blob: string | null]
+}>()
 
 const { data, status } = useFetch<{ patch: string | null }>(() => props.src, { server: false })
 
@@ -31,6 +47,8 @@ const threadsAt = computed(() => {
   return map
 })
 
+/** Marked viewed at this version of the file. */
+const isViewed = (f: FileDiffMetadata) => !!props.viewed && !!f.newObjectId && props.viewed[f.name] === f.newObjectId
 const files = computed(() => data.value?.patch ? parsePatchFiles(data.value.patch).flatMap(p => p.files) : [])
 const items = computed(() => files.value.map((f): CodeViewItem<string> => {
   const spots = new Map<string, Spot>()
@@ -41,9 +59,39 @@ const items = computed(() => files.value.map((f): CodeViewItem<string> => {
   if (composer.value?.path === f.name)
     spots.set(keyOf(composer.value), composer.value)
   const annotations: DiffLineAnnotation<string>[] = [...spots.values()].map(s => ({ side: s.side, lineNumber: s.line, metadata: keyOf(s) }))
-  // A new version when its threads change, so CodeView draws them.
-  return { id: f.name, type: 'diff', fileDiff: f, annotations, version: annotations.length + (composer.value?.path === f.name ? 1000 : 0) }
+  const collapsed = isViewed(f)
+  // A new version when its threads or its fold change, so CodeView draws them.
+  return { id: f.name, type: 'diff', fileDiff: f, annotations, collapsed, version: annotations.length + (composer.value?.path === f.name ? 1000 : 0) + (collapsed ? 10_000 : 0) }
 }))
+const viewedCount = computed(() => files.value.filter(isViewed).length)
+
+/** A line's text in the new version, from the diff's hunks; null where the diff doesn't show it. */
+function lineText(path: string, line: number) {
+  const f = files.value.find(x => x.name === path)
+  const hunk = f?.hunks.find(h => line >= h.additionStart && line < h.additionStart + h.additionCount)
+  const text = hunk && f!.additionLines[hunk.additionLineIndex + line - hunk.additionStart]
+  return typeof text === 'string' ? text.replace(/\r?\n$/, '') : null
+}
+
+// The "Viewed" box in each file's header: plain DOM that CodeView slots in, made once per file.
+const boxes = new Map<string, HTMLInputElement>()
+function viewedBox(f: FileDiffMetadata) {
+  if (!props.viewed)
+    return undefined
+  let input = boxes.get(f.name)
+  if (!input) {
+    input = document.createElement('input')
+    input.type = 'checkbox'
+    input.addEventListener('change', () => emit('viewed', f.name, input!.checked ? (f.newObjectId ?? null) : null))
+    boxes.set(f.name, input)
+  }
+  input.checked = isViewed(f)
+  const label = document.createElement('label')
+  label.className = 'viewed-box'
+  label.append(input, 'Viewed')
+  return label
+}
+watch(() => props.viewed, () => files.value.forEach(f => boxes.get(f.name) && (boxes.get(f.name)!.checked = isViewed(f))))
 const paths = computed(() => files.value.map(f => f.name))
 const gitStatus = computed(() => files.value.map(f => ({ path: f.name, status: STATUS[f.type] })))
 const target = ref<{ id: string }>()
@@ -63,7 +111,12 @@ function renderAnnotation(annotation: DiffLineAnnotation<string>) {
       composing: () => !!composer.value && keyOf(composer.value) === key,
       canComment: !!props.canComment,
       headSha: () => props.headSha ?? null,
+      canResolve: () => !!props.canResolve,
+      canApply: () => !!props.canApply,
+      lineText: () => spot.side === 'additions' ? lineText(spot.path, spot.line) : null,
       onSubmit: (body: string) => emit('comment', { ...spot, body }),
+      onResolve: (resolved: boolean) => emit('resolve', { ...spot, resolved }),
+      onApply: (comment: number) => emit('apply', comment),
       onReply: () => composer.value = spot,
       onCancel: () => composer.value = undefined,
     })
@@ -88,12 +141,38 @@ onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
     <aside class="hidden md:flex w-72 shrink-0 flex-col hairline-r">
       <div class="px-4 py-2 text-label-large text-medium-emphasis">
         {{ files.length }} {{ files.length === 1 ? 'file' : 'files' }} changed
+        <template v-if="viewed">
+          · {{ viewedCount }} viewed
+        </template>
       </div>
+      <v-progress-linear v-if="viewed" :model-value="files.length ? viewedCount / files.length * 100 : 0" color="success" height="2" />
       <repo-tree class="flex-1 min-h-0" :paths="paths" :git-status="gitStatus" expanded @select="id => target = { id }" />
     </aside>
     <code-view
       class="flex-1 min-w-0" :items="items" :diff-style="diffStyle" :scroll-to="target"
       :render-annotation="threads || canComment ? renderAnnotation : undefined" :on-gutter-click="canComment ? startComment : undefined"
+      :render-header-metadata="viewed ? viewedBox : undefined"
     />
   </div>
 </template>
+
+<style>
+/* In CodeView's file headers (slotted, so the page's styles apply). */
+.viewed-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 6px;
+  font: 500 0.75rem/1.5 var(--v-font-body);
+  cursor: pointer;
+  user-select: none;
+}
+.viewed-box:hover {
+  background: rgba(var(--v-theme-on-surface), 0.06);
+}
+.viewed-box input {
+  accent-color: rgb(var(--v-theme-success));
+  margin: 0;
+}
+</style>

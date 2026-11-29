@@ -1,10 +1,22 @@
 <script setup lang="ts">
 import type { IssueComment } from '#shared/types/issues'
+import { mdiCheckCircleOutline, mdiChevronDown, mdiFileReplaceOutline, mdiPencilBoxOutline } from '@mdi/js'
 
 // Comments on one line of a pull request's diff, drawn under that line by CodeView (CommitDiff mounts it there), and
-// the box for a new one. Getters, not values: it's mounted once and follows the page's data as it changes.
-const props = defineProps<{ comments: () => IssueComment[], composing: () => boolean, canComment: boolean, headSha: () => string | null }>()
-const emit = defineEmits<{ submit: [body: string], reply: [], cancel: [] }>()
+// the box for a new one. A ```suggestion block shows as the change it proposes, with a button to commit it; a
+// resolved thread folds to one line. Getters, not values: it's mounted once and follows the page's data as it changes.
+const props = defineProps<{
+  comments: () => IssueComment[]
+  composing: () => boolean
+  canComment: boolean
+  /** May mark it resolved, and apply suggestions (push to the head branch). */
+  canResolve: () => boolean
+  canApply: () => boolean
+  headSha: () => string | null
+  /** The line's text now, on the new side: what a suggestion starts from. */
+  lineText: () => string | null
+}>()
+const emit = defineEmits<{ submit: [body: string], reply: [], cancel: [], resolve: [resolved: boolean], apply: [comment: number] }>()
 const text = ref('')
 const busy = ref(false)
 async function send() {
@@ -18,32 +30,116 @@ watch(props.composing, now => {
     busy.value = false
   }
 })
+function suggest() {
+  text.value = `${text.value ? `${text.value.trimEnd()}\n\n` : ''}\`\`\`suggestion\n${props.lineText() ?? ''}\n\`\`\`\n`
+}
+
+const resolvedBy = computed(() => props.comments()[0]?.resolvedBy)
+const open = ref(false)
+const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.commitSha !== props.headSha()
 </script>
 
 <template>
   <div class="diff-thread font-body">
-    <div v-for="c in comments()" :key="c.id" class="flex flex-col gap-1 px-3 py-2 hairline-b">
-      <div class="flex items-center gap-2 text-body-small">
-        <user-avatar v-if="c.author" :name="c.author" :size="20" />
-        <b>{{ c.author ?? 'Someone' }}</b>
-        <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
-        <v-chip v-if="c.commitSha && headSha() && c.commitSha !== headSha()" size="x-small" variant="outlined" text="Outdated" />
+    <button v-if="resolvedBy && !open" type="button" class="resolved-bar flex items-center gap-2 w-full px-3 py-2 text-body-small text-medium-emphasis" @click="open = true">
+      <v-icon :icon="mdiCheckCircleOutline" color="success" size="16" />
+      <span>Resolved by <b>{{ resolvedBy }}</b> · {{ comments().length }} {{ comments().length === 1 ? 'comment' : 'comments' }}</span>
+      <v-spacer />
+      <v-icon :icon="mdiChevronDown" size="16" />
+    </button>
+    <template v-else>
+      <div v-for="c in comments()" :key="c.id" class="flex flex-col gap-1 px-3 py-2 hairline-b">
+        <div class="flex items-center gap-2 text-body-small">
+          <user-avatar v-if="c.author" :name="c.author" :size="20" />
+          <b>{{ c.author ?? 'Someone' }}</b>
+          <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
+          <v-chip v-if="outdated(c)" size="x-small" variant="outlined" text="Outdated" />
+        </div>
+        <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
+        <div v-highlight class="markdown-body text-body-medium" v-html="c.html" />
+        <div v-if="suggestionOf(c.source)" class="suggestion rounded-lg overflow-hidden hairline">
+          <div class="flex items-center gap-2 px-3 py-1 text-label-medium bg-surface-container">
+            <v-icon :icon="mdiFileReplaceOutline" size="16" />
+            Suggested change
+            <v-spacer />
+            <v-btn
+              v-if="canApply() && c.side === 'additions'" size="x-small" variant="tonal" color="primary" :disabled="outdated(c)"
+              :title="outdated(c) ? 'The branch changed since: it may not fit any more' : 'Commit this change to the branch'"
+              text="Apply" @click="emit('apply', c.id)"
+            />
+          </div>
+          <pre v-if="c.side === 'additions' && lineText() !== null && !outdated(c)" class="line removed">{{ lineText() }}</pre>
+          <pre v-for="(l, i) in suggestionOf(c.source)" :key="i" class="line added">{{ l }}</pre>
+          <div v-if="!suggestionOf(c.source)!.length" class="px-3 py-1 text-body-small text-medium-emphasis">
+            Delete this line.
+          </div>
+        </div>
       </div>
-      <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-      <div class="markdown-body text-body-medium" v-html="c.html" />
-    </div>
-    <div v-if="composing()" class="flex flex-col gap-2 p-3">
-      <v-textarea
-        v-model="text" placeholder="Comment on this line (markdown)" rows="3" auto-grow hide-details autofocus density="compact"
-        @keydown.ctrl.enter="text.trim() && send()" @keydown.meta.enter="text.trim() && send()"
-      />
-      <div class="flex justify-end gap-2">
-        <v-btn variant="text" size="small" text="Cancel" @click="emit('cancel')" />
-        <v-btn color="primary" size="small" :loading="busy" :disabled="!text.trim()" text="Comment" @click="send" />
+      <div v-if="composing()" class="flex flex-col gap-2 p-3">
+        <v-textarea
+          v-model="text" placeholder="Comment on this line (markdown)" rows="3" auto-grow hide-details autofocus density="compact"
+          @keydown.ctrl.enter="text.trim() && send()" @keydown.meta.enter="text.trim() && send()"
+        />
+        <div class="flex items-center gap-2">
+          <v-btn
+            v-if="lineText() !== null" :prepend-icon="mdiPencilBoxOutline" variant="text" size="small" text="Suggest a change"
+            title="Propose new text for this line; the author can apply it with one click" @click="suggest"
+          />
+          <v-spacer />
+          <v-btn variant="text" size="small" text="Cancel" @click="emit('cancel')" />
+          <v-btn color="primary" size="small" :loading="busy" :disabled="!text.trim()" text="Comment" @click="send" />
+        </div>
       </div>
-    </div>
-    <div v-else-if="canComment && comments().length" class="px-3 py-2">
-      <v-btn variant="text" size="small" text="Reply" @click="emit('reply')" />
-    </div>
+      <div v-else-if="comments().length" class="flex items-center gap-1 px-3 py-1">
+        <v-btn v-if="canComment" variant="text" size="small" text="Reply" @click="emit('reply')" />
+        <v-spacer />
+        <v-btn v-if="resolvedBy" variant="text" size="small" text="Fold" @click="open = false" />
+        <v-btn
+          v-if="canResolve()" variant="text" size="small" :prepend-icon="resolvedBy ? undefined : mdiCheckCircleOutline"
+          :text="resolvedBy ? 'Unresolve' : 'Resolve'" @click="emit('resolve', !resolvedBy); open = false"
+        />
+      </div>
+    </template>
   </div>
 </template>
+
+<style scoped>
+.resolved-bar {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+}
+.resolved-bar:hover {
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+/* The suggestion's own block shows the change instead. */
+.markdown-body :deep(pre:has(code.language-suggestion)) {
+  display: none;
+}
+.suggestion .line {
+  margin: 0;
+  padding: 0 0.75rem 0 1.75rem;
+  position: relative;
+  font: 0.8125rem/1.6 var(--v-font-code);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.suggestion .line::before {
+  position: absolute;
+  left: 0.75rem;
+}
+.suggestion .removed {
+  background: rgba(var(--v-theme-error), 0.12);
+}
+.suggestion .removed::before {
+  content: '-';
+}
+.suggestion .added {
+  background: rgba(var(--v-theme-success), 0.12);
+}
+.suggestion .added::before {
+  content: '+';
+}
+</style>

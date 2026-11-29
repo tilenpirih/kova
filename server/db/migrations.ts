@@ -381,4 +381,25 @@ export const MIGRATIONS = [
   ${ACTIVITY_BACKFILL}
   CREATE INDEX activity_time ON activity (created_at);
   `,
+
+  // 14: review threads marked resolved (a thread: the line comments on one line of one side of one file), and files
+  // someone marked viewed in a pull request, at which version of the file (its blob, from the diff).
+  `
+  CREATE TABLE resolved_threads (
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    side TEXT NOT NULL,
+    line INTEGER NOT NULL,
+    user_id INTEGER REFERENCES users ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    PRIMARY KEY (issue_id, path, side, line)
+  );
+  CREATE TABLE pull_views (
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    blob TEXT NOT NULL,
+    PRIMARY KEY (user_id, issue_id, path)
+  );
+  `,
 ]

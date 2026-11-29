@@ -100,6 +100,26 @@ async function commentOnLine(at: { path: string, line: number, side: 'additions'
     toast.error(e)
   }
 }
+async function resolveThread(at: { path: string, line: number, side: string, resolved: boolean }) {
+  await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/threads`, { method: 'POST', body: at }).catch(toast.error)
+  await refresh()
+}
+async function applySuggestion(comment: number) {
+  try {
+    await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/suggestion`, { method: 'POST', body: { comment } })
+    toast.success('Applied: a commit on the branch')
+    await refresh()
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
+// Files you marked viewed, at the version you saw.
+const { data: viewed, refresh: refreshViewed } = useFetch<Record<string, string>>(() => `/api/repos/${owner}/${name}/pulls/${number.value}/viewed`, { server: false, immediate: !!issue.value?.pull && !!user.value, default: () => ({}) })
+async function markViewed(path: string, blob: string | null) {
+  await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/viewed`, { method: 'POST', body: { path, blob } }).catch(toast.error)
+  await refreshViewed()
+}
 async function deleteComment(id: number) {
   await $fetch(`${api.value}/comments/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refresh()
@@ -192,8 +212,10 @@ async function deleteTime(id: number) {
           </v-btn-toggle>
         </div>
         <commit-diff
-          class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch`" :diff-style="diffStyle"
-          :threads="lineComments" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" @comment="commentOnLine"
+          class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch?head=${pull.headSha}`" :diff-style="diffStyle"
+          :threads="lineComments" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" :can-resolve="issue.canWrite || (!!user && issue.author === user.name)"
+          :can-apply="issue.canWrite && !pull.mergedAt && issue.state === 'open'" :viewed="user ? viewed : undefined"
+          @comment="commentOnLine" @resolve="resolveThread" @apply="applySuggestion" @viewed="markViewed"
         />
       </div>
 
@@ -227,6 +249,7 @@ async function deleteTime(id: number) {
                   {{ c.path }}:{{ c.line }}
                 </nuxt-link>
                 <v-chip v-if="c.path && c.commitSha && pull?.headSha && c.commitSha !== pull.headSha" size="x-small" variant="outlined" text="Outdated" />
+                <v-chip v-if="c.resolvedBy" size="x-small" variant="tonal" color="success" :text="`Resolved by ${c.resolvedBy}`" />
                 <v-spacer />
                 <v-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" aria-label="Delete comment" @click="deleteComment(c.id)" />
               </div>

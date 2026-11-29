@@ -109,6 +109,8 @@ export interface IssueComment {
   line: number | null
   side: 'additions' | 'deletions' | null
   commitSha: string | null
+  /** A line comment's thread was marked resolved, by them. */
+  resolvedBy?: string | null
 }
 
 export interface TimeEntry {

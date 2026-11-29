@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="A">
-import type { CodeViewItem, CodeViewLineSelection, CodeViewOptions, DiffLineAnnotation, SelectedLineRange } from '@pierre/diffs'
+import type { CodeViewItem, CodeViewLineSelection, CodeViewOptions, DiffLineAnnotation, FileDiffMetadata, SelectedLineRange } from '@pierre/diffs'
 import { CodeView } from '@pierre/diffs'
 
 // @pierre/diffs' vanilla CodeView: files and diffs in one virtualized scroll area (this element), highlighted with
@@ -15,6 +15,8 @@ const props = defineProps<{
   renderAnnotation?: (annotation: DiffLineAnnotation<A>, itemId: string) => HTMLElement | undefined
   /** A "+" in the gutter of a diff's lines, and what it does. */
   onGutterClick?: (range: SelectedLineRange, itemId: string) => void
+  /** An element on the right of each diff's file header ("Viewed"). */
+  renderHeaderMetadata?: (fileDiff: FileDiffMetadata) => HTMLElement | undefined
 }>()
 const emit = defineEmits<{ select: [selection: CodeViewLineSelection | null] }>()
 
@@ -36,6 +38,7 @@ function options(): CodeViewOptions<A, undefined> {
     ...(props.renderAnnotation && {
       renderAnnotation: (annotation: DiffLineAnnotation<A>, ...rest: unknown[]) => props.renderAnnotation!(annotation, (rest.at(-1) as { item: { id: string } }).item.id),
     }),
+    ...(props.renderHeaderMetadata && { renderHeaderMetadata: (fileDiff: FileDiffMetadata) => props.renderHeaderMetadata!(fileDiff) }),
     ...(props.onGutterClick && {
       enableGutterUtility: true,
       onGutterUtilityClick: (range: SelectedLineRange, ...rest: unknown[]) => props.onGutterClick!(range, (rest.at(-1) as { item: { id: string } }).item.id),

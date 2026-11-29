@@ -12,8 +12,12 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
   const render = (source: string) => renderIssueText(source, { owner: repo.owner, name: repo.name }, ref)
   const thread = all<Omit<IssueComment, 'html' | 'canEdit'> & { authorId: number | null }>(
     `SELECT c.id, u.name AS author, c.author_id AS authorId, c.body AS source, c.kind, c.created_at AS createdAt,
-       c.path, c.line, c.side, c.commit_sha AS commitSha
-     FROM comments c LEFT JOIN users u ON u.id = c.author_id WHERE c.issue_id = ? ORDER BY c.id`,
+       c.path, c.line, c.side, c.commit_sha AS commitSha,
+       CASE WHEN t.issue_id IS NOT NULL THEN coalesce(ru.name, 'someone') END AS resolvedBy
+     FROM comments c LEFT JOIN users u ON u.id = c.author_id
+       LEFT JOIN resolved_threads t ON t.issue_id = c.issue_id AND t.path = c.path AND t.side = c.side AND t.line = c.line
+       LEFT JOIN users ru ON ru.id = t.user_id
+     WHERE c.issue_id = ? ORDER BY c.id`,
     issue.id,
   ).map(({ authorId, ...c }) => ({ ...c, html: ['comment', 'approved', 'changes_requested'].includes(c.kind) ? render(c.source) : '', canEdit: canWrite || (!!user && user.id === authorId) }))
   // Tracked time is the team's business: shown to those with write access, and to each person their own.

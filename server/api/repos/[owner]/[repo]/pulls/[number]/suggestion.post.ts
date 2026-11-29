@@ -1,0 +1,45 @@
+import { z } from 'zod'
+
+const body = z.object({ comment: z.number().int() })
+
+/**
+ * Applies a line comment's suggestion: its line on the head branch becomes the suggested lines, in one commit by the
+ * person applying it. Only while the comment isn't outdated (the head is still the one it was made on), and if they
+ * may push to the head branch.
+ */
+export default defineEventHandler(async event => {
+  const user = requireUser(event)
+  const { issue, pull, context, dir, repo, access } = await openPull(event, 'write')
+  const input = await readValidatedBody(event, body.parse)
+  const c = one<{ body: string, path: string | null, line: number | null, side: string | null, commitSha: string | null, author: string | null }>(
+    `SELECT c.body, c.path, c.line, c.side, c.commit_sha AS commitSha, u.name AS author FROM comments c LEFT JOIN users u ON u.id = c.author_id
+     WHERE c.id = ? AND c.issue_id = ?`,
+    input.comment,
+    issue.id,
+  )
+  const lines = c && suggestionOf(c.body)
+  if (!c || !c.path || !c.line || c.side !== 'additions' || !lines)
+    throw createError({ statusCode: 400, statusMessage: 'That comment suggests no change to a line' })
+  const detail = await pullDetail(context)
+  if (pull.mergedAt || issue.closedAt || !detail.headSha)
+    throw createError({ statusCode: 409, statusMessage: 'The pull request is closed' })
+  if (c.commitSha !== detail.headSha)
+    throw createError({ statusCode: 409, statusMessage: 'Outdated: the branch has changed since this was suggested' })
+  if (!canPushTo(repo.id, access, pull.head))
+    throw createError({ statusCode: 403, statusMessage: `${pull.head} is protected` })
+  const old = (await git(dir, ['cat-file', 'blob', `${detail.headSha}:${c.path}`]).catch(() => null))
+  if (old === null)
+    throw createError({ statusCode: 404, statusMessage: `${c.path} isn't on ${pull.head}` })
+  const file = old.split('\n')
+  if (c.line > file.length)
+    throw createError({ statusCode: 409, statusMessage: 'That line isn\'t there any more' })
+  file.splice(c.line - 1, 1, ...lines)
+  const me = { name: user.fullName || user.name, email: user.email }
+  const message = `Apply suggestion${c.author ? ` from @${c.author}` : ''}\n\nOn ${c.path}:${c.line} in #${issue.number}.`
+  const sha = await commitFiles(dir, detail.headSha, [{ path: c.path, content: file.join('\n') }], message, me)
+  await updateRef(dir, `refs/heads/${pull.head}`, sha, detail.headSha).catch(() => {
+    throw createError({ statusCode: 409, statusMessage: `${pull.head} moved meanwhile: try again` })
+  })
+  await refMoved(dir, repo, user.id, { old: detail.headSha, sha, ref: `refs/heads/${pull.head}` }).catch(() => {})
+  return { sha }
+})

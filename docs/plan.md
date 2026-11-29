@@ -217,7 +217,10 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - [x] Review: approve or ask for changes (not your own), counted per reviewer's last word
 - [x] Line comments as diffs line annotations (the gutter's "+"), threads with replies, shown in the conversation with
       their file and line, "outdated" once the head moved on
-- [ ] Review: ```` ```suggestion ```` blocks, resolve a thread, "viewed" per file, a review that gathers comments
+- [x] Review: ```` ```suggestion ```` blocks ("Suggest a change" fills one with the line; shown as the change, and
+      "Apply" commits it to the head branch while it isn't outdated), resolve a thread (folds it, here and in the
+      conversation), "Viewed" per file in its header (folds it until the file changes: kept with its blob)
+- [ ] Review: a pending review that gathers line comments and sends them at once
 - [x] Merge, squash or rebase without a worktree (`merge-tree`, `commit-tree`, `git replay`), the base moved only if
       it's still where it was; "Fixes #12" in the title, text or commits closes it; delete the branch after
 - [ ] Conflicts shown with `UnresolvedFile` and resolved in the browser (now: the conflicting files are listed)
