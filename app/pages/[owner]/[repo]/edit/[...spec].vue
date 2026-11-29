@@ -1,0 +1,52 @@
+<script setup lang="ts">
+import type { Repo, RepoView } from '#shared/types/git'
+import { mdiSourceBranch, mdiSourceCommit } from '@mdi/js'
+
+const props = defineProps<{ repo: Repo }>()
+// /owner/repo/edit/<branch>/<path>: a file edited (or renamed) in the browser; with ?new, a new file in that folder.
+const { owner, name } = props.repo
+const api = `/api/repos/${owner}/${name}`
+const route = useRoute()
+const creating = 'new' in route.query
+const { data: view, error } = await useFetch<RepoView>(`${api}/view`, { query: { spec: [route.params.spec].flat().join('/') } })
+const branch = computed(() => view.value && props.repo.branches.includes(view.value.ref) ? view.value.ref : null)
+useHead({ title: () => `${creating ? 'New file' : `Editing ${view.value?.path}`} · ${owner}/${name}` })
+
+const original = view.value?.path ?? ''
+const path = ref(creating ? (original ? `${original}/` : '') : original)
+const text = ref(creating ? '' : view.value?.blob?.content ?? '')
+const fileName = computed(() => path.value.split('/').at(-1) ?? '')
+const editable = computed(() => creating ? view.value?.type === 'tree' : view.value?.blob?.content != null)
+
+const dialog = ref(false)
+const defaultMessage = computed(() => creating ? `Create ${fileName.value}` : path.value !== original ? `Rename ${original} to ${path.value}` : `Update ${fileName.value}`)
+function changes() {
+  return creating || path.value === original
+    ? [{ path: path.value, content: text.value }]
+    : [{ path: path.value, content: text.value }, { path: original, content: null }]
+}
+const done = (to: string, isNew: boolean) => navigateTo(isNew ? `${repoPath(owner, name, 'compare')}/${branch.value}...${to}` : repoPath(owner, name, 'blob', to, path.value))
+const back = () => navigateTo(repoPath(owner, name, creating ? 'tree' : 'blob', view.value?.ref, original))
+</script>
+
+<template>
+  <div class="flex flex-col">
+    <v-alert v-if="error" type="warning" variant="tonal" class="m-4 flex-none" :text="error.statusMessage || 'Not found'" />
+    <v-alert v-else-if="!branch" type="info" variant="tonal" class="m-4 flex-none" text="Only a branch can be edited: switch to one first." />
+    <v-alert v-else-if="!editable" type="info" variant="tonal" class="m-4 flex-none" text="This file is binary or too big to edit here." />
+    <template v-else>
+      <div class="flex flex-wrap items-center gap-2 px-4 py-2 hairline-b">
+        <v-chip :prepend-icon="mdiSourceBranch" variant="outlined" size="small" :text="branch" />
+        <v-text-field
+          v-model="path" density="compact" hide-details class="font-code min-w-60 flex-1 max-w-[40rem]" aria-label="File path"
+          :placeholder="creating ? 'Name the file; a / makes folders' : undefined" :autofocus="creating"
+        />
+        <v-spacer />
+        <v-btn variant="text" text="Cancel" @click="back" />
+        <v-btn color="primary" :prepend-icon="mdiSourceCommit" :disabled="!fileName" text="Commit changes…" @click="dialog = true" />
+      </div>
+      <code-editor :key="fileName.split('.').at(-1)" v-model="text" :name="fileName" class="flex-1 min-h-0" />
+      <commit-dialog v-model="dialog" :repo="repo" :branch="branch" :parent="view!.commit" :default-message="defaultMessage" :changes="changes" @done="done" />
+    </template>
+  </div>
+</template>

@@ -1,0 +1,105 @@
+<script setup lang="ts">
+import type { Repo } from '#shared/types/git'
+import type { Milestone } from '#shared/types/issues'
+import { mdiCalendarOutline, mdiCheckCircleOutline, mdiDeleteOutline, mdiFlagOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
+
+const props = defineProps<{ repo: Repo }>()
+// /owner/repo/milestones: each with how much of it is done; its issues one click away.
+const { owner, name } = props.repo
+const api = `/api/repos/${owner}/${name}`
+const route = useRoute()
+const router = useRouter()
+const dates = useDates()
+useHead({ title: () => `Milestones · ${owner}/${name}` })
+
+const state = computed(() => String(route.query.state ?? 'open'))
+const { data: milestones, refresh } = await useFetch<Milestone[]>(`${api}/milestones`, { query: { state } })
+const canWrite = props.repo.access !== 'read'
+const done = (m: Milestone) => m.open + m.closed ? Math.round(m.closed / (m.open + m.closed) * 100) : 0
+const overdue = (m: Milestone) => !m.closedAt && !!m.dueOn && m.dueOn < new Date().toISOString().slice(0, 10)
+
+const dialog = ref(false)
+const empty = () => ({ id: undefined as number | undefined, title: '', description: '', dueOn: null as string | null, closed: false })
+const form = reactive(empty())
+function edit(m?: Milestone) {
+  Object.assign(form, m ? { id: m.id, title: m.title, description: m.description, dueOn: m.dueOn, closed: !!m.closedAt } : empty())
+  dialog.value = true
+}
+async function save(body: object = form) {
+  try {
+    await $fetch(`${api}/milestones`, { method: 'POST', body })
+    dialog.value = false
+    await refresh()
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
+async function remove(id: number) {
+  await $fetch(`${api}/milestones/${id}`, { method: 'DELETE' }).catch(toast.error)
+  dialog.value = false
+  await refresh()
+}
+</script>
+
+<template>
+  <div class="overflow-auto">
+    <div class="page-container py-4 flex flex-col gap-3 max-w-[64rem]">
+      <div class="flex flex-wrap items-center gap-2">
+        <v-btn-toggle :model-value="state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(s: string) => router.replace({ query: { state: s } })">
+          <v-btn value="open" :prepend-icon="mdiFlagOutline" text="Open" />
+          <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" text="Closed" />
+        </v-btn-toggle>
+        <v-spacer />
+        <v-btn v-if="canWrite" :prepend-icon="mdiPlus" color="primary" text="New milestone" @click="edit()" />
+      </div>
+      <v-card v-if="milestones?.length" variant="outlined" class="border-outline-variant">
+        <div v-for="m in milestones" :key="m.id" class="hairline-b p-4 flex flex-col gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <nuxt-link :to="{ path: repoPath(owner, name, 'issues'), query: { milestone: m.id, state: 'all' } }" class="text-title-medium text-on-surface no-underline hover:underline">
+              {{ m.title }}
+            </nuxt-link>
+            <v-spacer />
+            <span v-if="m.dueOn" class="flex items-center gap-1 text-body-small" :class="overdue(m) ? 'text-error' : 'text-medium-emphasis'">
+              <v-icon :icon="mdiCalendarOutline" size="16" />{{ overdue(m) ? 'Overdue since' : 'Due' }} {{ dates.formatDay(m.dueOn) }}
+            </span>
+            <template v-if="canWrite">
+              <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="`Edit ${m.title}`" @click="edit(m)" />
+              <v-btn
+                variant="text" size="small" :text="m.closedAt ? 'Reopen' : 'Close'"
+                @click="save({ id: m.id, title: m.title, description: m.description, dueOn: m.dueOn, closed: !m.closedAt })"
+              />
+            </template>
+          </div>
+          <p v-if="m.description" class="text-body-medium text-medium-emphasis whitespace-pre-line">
+            {{ m.description }}
+          </p>
+          <v-progress-linear :model-value="done(m)" color="success" rounded height="8" :aria-label="`${done(m)}% done`" />
+          <div class="text-body-small text-medium-emphasis">
+            {{ done(m) }}% done · {{ m.open }} open · {{ m.closed }} closed
+          </div>
+        </div>
+      </v-card>
+      <v-empty-state
+        v-else :icon="mdiFlagOutline" :headline="state === 'open' ? 'No open milestones' : 'No closed milestones'"
+        :text="state === 'open' ? 'A milestone gathers issues for a release or a deadline, and shows how far along they are.' : undefined"
+      />
+    </div>
+
+    <v-dialog v-model="dialog" max-width="560">
+      <v-card :title="form.id ? 'Edit milestone' : 'New milestone'">
+        <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save()">
+          <v-text-field v-model="form.title" label="Title" autofocus />
+          <date-field v-model="form.dueOn" label="Due on (optional)" clearable />
+          <v-textarea v-model="form.description" label="Description" rows="3" auto-grow />
+          <div class="flex gap-2">
+            <v-btn v-if="form.id" :prepend-icon="mdiDeleteOutline" color="error" variant="text" text="Delete" @click="remove(form.id)" />
+            <v-spacer />
+            <v-btn variant="text" text="Cancel" @click="dialog = false" />
+            <v-btn type="submit" color="primary" :disabled="!form.title.trim()" text="Save" />
+          </div>
+        </v-form>
+      </v-card>
+    </v-dialog>
+  </div>
+</template>

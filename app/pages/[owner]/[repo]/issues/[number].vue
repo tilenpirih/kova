@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
 import type { Commit } from '#shared/types/git'
-import type { IssueDetail, Label } from '#shared/types/issues'
+import type { IssueDetail, Label, Milestone } from '#shared/types/issues'
 import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiDeleteOutline, mdiFileDocumentMultipleOutline, mdiHistory, mdiPencilOutline, mdiPlay, mdiPlus, mdiSourceMerge, mdiSourcePull, mdiStop, mdiTimerOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
@@ -38,6 +38,7 @@ const stateChip = computed(() => {
   return { icon: p ? mdiSourcePull : mdiAlertCircleOutline, color: 'success', text: 'Open' }
 })
 const { data: labels } = await useFetch<Label[]>(`/api/repos/${owner}/${name}/labels`, { immediate: !!issue.value?.canWrite })
+const { data: milestones } = await useFetch<Milestone[]>(`/api/repos/${owner}/${name}/milestones`, { immediate: !!issue.value?.canWrite })
 const assigneeSearch = ref('')
 const { data: people } = useFetch('/api/users', { query: { q: refDebounced(assigneeSearch, 250) }, server: false, immediate: !!user.value })
 const { data: timer } = await useTimer()
@@ -310,6 +311,19 @@ async function deleteTime(id: number) {
               <issue-label v-for="l in issue.labels" :key="l.id" :name="l.name" :color="l.color" />
               <span v-if="!issue.labels.length" class="text-body-medium">None</span>
             </div>
+          </div>
+
+          <div v-if="issue.canWrite || issue.milestone" class="flex flex-col gap-1">
+            <span class="text-label-large text-medium-emphasis">Milestone</span>
+            <v-select
+              v-if="issue.canWrite" :model-value="issue.milestone?.id ?? null"
+              :items="[...(milestones ?? []), ...(issue.milestone && !milestones?.some(m => m.id === issue!.milestone!.id) ? [issue.milestone] : [])]"
+              item-title="title" item-value="id" placeholder="None" density="compact" hide-details clearable
+              @update:model-value="(milestone: number | null) => patch({ milestone })"
+            />
+            <nuxt-link v-else :to="{ path: repoPath(owner, name, 'issues'), query: { milestone: issue.milestone!.id, state: 'all' } }" class="text-body-medium text-primary no-underline">
+              {{ issue.milestone!.title }}
+            </nuxt-link>
           </div>
 
           <v-card v-if="issue.canWrite" variant="outlined" class="border-outline-variant">

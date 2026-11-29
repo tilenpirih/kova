@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import type { Access } from '#shared/types/git'
+import type { Access, RepoSummary } from '#shared/types/git'
 import type { SessionUser } from '#shared/types/site'
 
 export interface RepoRow {
@@ -12,10 +12,14 @@ export interface RepoRow {
   private: number
   createdAt: string
   pushedAt: string | null
+  topics: string
+  archivedAt: string | null
+  stars: number
 }
 
 export const REPO_COLUMNS = `r.id, r.owner_id AS ownerId, o.name AS owner, o.kind AS ownerKind, r.name, r.description, r.private,
-  r.created_at AS createdAt, r.pushed_at AS pushedAt`
+  r.created_at AS createdAt, r.pushed_at AS pushedAt, r.topics, r.archived_at AS archivedAt,
+  (SELECT count(*) FROM stars WHERE repo_id = r.id) AS stars`
 
 const RANK: Record<Access, number> = { read: 1, write: 2, admin: 3 }
 
@@ -31,8 +35,14 @@ export function orgRole(orgId: number, userId: number) {
 /**
  * What a user may do in a repo: site admins and the owner (or an organization's owners) everything, an organization's
  * members write, collaborators their role, everyone else read if it's public. undefined: they can't see it at all.
+ * An archived repo is read for everyone, unless `archive: false` (its settings: unarchive, delete).
  */
-export function accessTo(repo: RepoRow, user?: SessionUser): Access | undefined {
+export function accessTo(repo: RepoRow, user?: SessionUser, { archive = true } = {}): Access | undefined {
+  const access = roleIn(repo, user)
+  return access && archive && repo.archivedAt ? 'read' : access
+}
+
+function roleIn(repo: RepoRow, user?: SessionUser): Access | undefined {
   if (user) {
     if (user.isAdmin || user.id === repo.ownerId)
       return 'admin'
@@ -50,13 +60,17 @@ export const hasAccess = (access: Access | undefined, need: Access) => !!access 
 
 /**
  * The repo named by the route's :owner and :repo if the user may `need` it. A private repo they can't see is a 404,
- * as if it didn't exist; one they can see but not change is a 403.
+ * as if it didn't exist; one they can see but not change is a 403. An archived one takes no changes at all (readers
+ * open issues and comment, so read access isn't enough to stop that), except its settings and `archived: true` calls.
  */
-export async function openRepo(event: H3Event, need: Access = 'read', user = event.context.user) {
+export async function openRepo(event: H3Event, need: Access = 'read', { user = event.context.user, archived = false } = {}) {
   const repo = findRepo(getRouterParam(event, 'owner') ?? '', getRouterParam(event, 'repo') ?? '')
-  const access = repo && accessTo(repo, user)
+  const access = repo && accessTo(repo, user, { archive: need !== 'admin' })
   if (!repo || !access)
     throw createError({ statusCode: 404, statusMessage: 'Repository not found' })
+  const changes = need !== 'admin' && !archived && !['GET', 'HEAD'].includes(event.method)
+  if (repo.archivedAt && changes)
+    throw createError({ statusCode: 403, statusMessage: 'This repository is archived: it\'s read-only' })
   if (!hasAccess(access, need))
     throw createError({ statusCode: 403, statusMessage: `You need ${need} access to this repository` })
   const dir = repoDir(useRuntimeConfig(event).dataDir, repo.owner, repo.name)!
@@ -100,4 +114,19 @@ export function visibleRepos(user?: SessionUser) {
 /** The newest commit date on any branch, for repos that came from disk or a push. */
 export async function lastCommitDate(dir: string) {
   return (await git(dir, ['for-each-ref', '--count=1', '--sort=-committerdate', '--format=%(committerdate:iso-strict)', 'refs/heads']).catch(() => '')).trim() || null
+}
+
+export const topicList = (topics: string) => topics.split(' ').filter(Boolean)
+
+export function toSummary(r: RepoRow): RepoSummary {
+  return {
+    owner: r.owner,
+    name: r.name,
+    description: r.description,
+    private: !!r.private,
+    updatedAt: r.pushedAt ?? r.createdAt,
+    topics: topicList(r.topics),
+    stars: r.stars,
+    archived: !!r.archivedAt,
+  }
 }

@@ -103,6 +103,7 @@ const dark: ThemeDefinition = {
 }
 
 export default {
+  labComponents: ['VCommandPalette'],
   theme: {
     defaultTheme: 'light',
     themes: { light, dark },

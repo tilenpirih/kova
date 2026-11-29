@@ -13,7 +13,10 @@ const q = refDebounced(search, 250)
 watch(q, value => router.replace({ query: { ...route.query, q: value || undefined } }))
 
 const { data: repos } = await useFetch<RepoSummary[]>('/api/repos', { default: () => [] })
-const shownRepos = computed(() => repos.value.filter(r => `${r.owner}/${r.name} ${r.description}`.toLowerCase().includes(q.value.toLowerCase())))
+const sort = ref<'updated' | 'stars'>('updated')
+const shownRepos = computed(() => repos.value
+  .filter(r => `${r.owner}/${r.name} ${r.description} ${r.topics.join(' ')}`.toLowerCase().includes(q.value.toLowerCase()))
+  .sort((a, b) => sort.value === 'stars' ? b.stars - a.stars : 0))
 const { data: orgs } = await useFetch('/api/owners', { query: { kind: 'org', q }, default: () => [] })
 const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', q }, default: () => [] })
 </script>
@@ -34,6 +37,10 @@ const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', 
         <v-tab value="people" :prepend-icon="mdiAccountOutline" :text="`People ${people.length}`" />
       </v-tabs>
       <v-spacer />
+      <v-btn-toggle v-if="tab === 'repos'" v-model="sort" mandatory density="compact" variant="outlined" divided color="primary">
+        <v-btn value="updated" text="Recently updated" />
+        <v-btn value="stars" text="Most stars" />
+      </v-btn-toggle>
       <v-btn v-if="user && tab === 'orgs'" to="/orgs/new" :prepend-icon="mdiPlus" color="primary" variant="tonal" text="New organization" />
     </div>
 

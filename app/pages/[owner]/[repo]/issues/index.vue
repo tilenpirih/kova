@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
-import type { IssueSummary, Label } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiDeleteOutline, mdiMagnify, mdiPlus, mdiTagOutline } from '@mdi/js'
+import type { IssueSummary, Label, Milestone } from '#shared/types/issues'
+import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiDeleteOutline, mdiFlagOutline, mdiMagnify, mdiPlus, mdiTagOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 const { owner, name } = props.repo
@@ -12,10 +12,16 @@ const user = useUser()
 useHead({ title: () => `Issues · ${owner}/${name}` })
 
 // Filters live in the URL, so a filtered list can be linked and survives a reload.
-const filter = computed(() => ({ state: String(route.query.state ?? 'open'), label: route.query.label ? String(route.query.label) : undefined, q: route.query.q ? String(route.query.q) : undefined }))
+const filter = computed(() => ({
+  state: String(route.query.state ?? 'open'),
+  label: route.query.label ? String(route.query.label) : undefined,
+  milestone: route.query.milestone ? String(route.query.milestone) : undefined,
+  q: route.query.q ? String(route.query.q) : undefined,
+}))
 const setFilter = (change: Record<string, string | undefined>) => router.replace({ query: { ...route.query, ...change } })
 const { data } = await useFetch<{ counts: { open: number, closed: number }, issues: IssueSummary[] }>(`${api}/issues`, { query: filter })
 const { data: labels, refresh: refreshLabels } = await useFetch<(Label & { issues: number })[]>(`${api}/labels`)
+const { data: milestones } = await useFetch<Milestone[]>(`${api}/milestones`, { query: { state: 'all' } })
 const search = ref(filter.value.q ?? '')
 const canWrite = computed(() => props.repo.access !== 'read')
 
@@ -63,7 +69,13 @@ async function deleteLabel(id: number) {
             </v-list-item>
           </template>
         </v-select>
+        <v-select
+          v-if="milestones?.length" :model-value="filter.milestone ? Number(filter.milestone) : null" :items="milestones" item-title="title" item-value="id"
+          placeholder="Milestone" :prepend-inner-icon="mdiFlagOutline" density="compact" hide-details clearable class="max-w-56"
+          @update:model-value="(milestone: number | null) => setFilter({ milestone: milestone ? String(milestone) : undefined })"
+        />
         <v-spacer />
+        <v-btn :to="repoPath(owner, name, 'milestones')" :prepend-icon="mdiFlagOutline" variant="outlined" text="Milestones" />
         <v-btn v-if="canWrite" :prepend-icon="mdiTagOutline" variant="outlined" text="Labels" @click="labelDialog = true" />
         <v-btn v-if="user" :to="repoPath(owner, name, 'issues', 'new')" :prepend-icon="mdiPlus" color="primary" text="New issue" />
       </div>

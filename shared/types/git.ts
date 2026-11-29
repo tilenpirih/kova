@@ -5,6 +5,9 @@ export interface RepoSummary {
   private: boolean
   /** The last push (or creation). */
   updatedAt: string
+  topics: string[]
+  stars: number
+  archived: boolean
 }
 
 /** What a user may do in a repo. */
@@ -21,6 +24,12 @@ export interface Repo {
   defaultBranch: string | null
   branches: string[]
   tags: string[]
+  topics: string[]
+  stars: number
+  /** The signed-in user starred it. */
+  starred: boolean
+  /** Read-only for everyone; admins can still open its settings. */
+  archived: boolean
 }
 
 export interface Commit {
@@ -71,4 +80,11 @@ export interface RefDetail {
 export interface Blame {
   commits: Record<string, Commit>
   hunks: { sha: string, lines: string[] }[]
+}
+
+/** Code search: lines with the text, grouped by file. truncated: there were more than were sent. */
+export interface CodeSearch {
+  ref: string
+  files: { path: string, matches: { line: number, text: string }[] }[]
+  truncated: boolean
 }

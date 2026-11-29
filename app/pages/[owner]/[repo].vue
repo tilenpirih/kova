@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { mdiAlertCircleOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiHistory, mdiLockOutline, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArchiveOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiHistory, mdiLockOutline, mdiSourcePull, mdiSourceRepository, mdiStar, mdiStarOutline, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // A repo's header and tabs; the tab's page fills the rest of the window and scrolls inside itself.
 const route = useRoute()
 const owner = computed(() => String(route.params.owner))
 const name = computed(() => String(route.params.repo))
-const { data: repo, error } = await useFetch(() => `/api/repos/${owner.value}/${name.value}`)
+const { data: repo, error, refresh } = await useFetch(() => `/api/repos/${owner.value}/${name.value}`)
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true })
 useHead({ title: () => `${owner.value}/${name.value}` })
 
-// The tab from the path's third part: /owner/repo/<part>/…; tree, blob, blame, branches and tags are the code's.
-const TABS: Record<string, string> = { issues: 'issues', pull: 'pulls', pulls: 'pulls', compare: 'pulls', board: 'board', time: 'time', commits: 'commits', commit: 'commits', settings: 'settings' }
+// The tab from the path's third part: /owner/repo/<part>/…; tree, blob, blame, search, branches, tags and releases are
+// the code's.
+const TABS: Record<string, string> = { issues: 'issues', milestones: 'issues', pull: 'pulls', pulls: 'pulls', compare: 'pulls', board: 'board', time: 'time', commits: 'commits', commit: 'commits', settings: 'settings' }
 const tab = computed(() => TABS[route.path.split('/')[3] ?? ''] ?? 'code')
 
 // Clone from the address the browser used (behind a proxy, the one it forwards). SSH on port 22 gets the short form.
@@ -23,6 +24,12 @@ const cloneUrl = computed(() => cloneWith.value === 'ssh' && sshPort
   : `${url.origin}/${owner.value}/${name.value}.git`)
 const { copy, copied } = useClipboard({ copiedDuring: 1500 })
 const copyClone = () => copy(cloneUrl.value)
+
+const user = useUser()
+async function star() {
+  await $fetch(`/api/repos/${owner.value}/${name.value}/star`, { method: repo.value!.starred ? 'DELETE' : 'PUT' }).catch(toast.error)
+  await refresh()
+}
 </script>
 
 <template>
@@ -38,7 +45,13 @@ const copyClone = () => copy(cloneUrl.value)
         </span>
         <v-chip v-if="repo.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" class="shrink-0 hidden sm:flex" text="Private" />
         <v-icon v-if="repo.private" :icon="mdiLockOutline" size="16" class="sm:hidden text-medium-emphasis" aria-label="Private" />
+        <v-chip v-if="repo.archived" :prepend-icon="mdiArchiveOutline" size="small" variant="tonal" color="warning" class="shrink-0" text="Archived" />
         <v-spacer />
+        <v-btn
+          :to="user ? undefined : '/login'" :prepend-icon="repo.starred ? mdiStar : mdiStarOutline" :color="repo.starred ? 'warning' : undefined" variant="outlined"
+          size="small" class="shrink-0" :text="String(repo.stars)" :aria-label="`${repo.starred ? 'Unstar' : 'Star'} (${repo.stars})`" :aria-pressed="repo.starred"
+          @click="user && star()"
+        />
         <v-menu :close-on-content-click="false">
           <template #activator="{ props }">
             <v-btn v-bind="props" :prepend-icon="mdiCodeTags" color="primary" variant="flat" size="small" class="shrink-0" aria-label="Clone">
@@ -67,9 +80,15 @@ const copyClone = () => copy(cloneUrl.value)
           </v-card>
         </v-menu>
       </div>
-      <p v-if="repo.description" class="hidden sm:block text-body-medium text-medium-emphasis truncate">
-        {{ repo.description }}
-      </p>
+      <div v-if="repo.description || repo.topics.length" class="hidden sm:flex items-center gap-2 min-w-0">
+        <p v-if="repo.description" class="text-body-medium text-medium-emphasis truncate">
+          {{ repo.description }}
+        </p>
+        <v-chip
+          v-for="t in repo.topics" :key="t" :to="{ path: '/explore', query: { q: t } }" size="x-small" color="primary" variant="tonal" class="shrink-0"
+          :text="t"
+        />
+      </div>
       <v-tabs :model-value="tab" density="compact" color="primary" class="self-start max-w-full -mb-px">
         <v-tab value="code" :to="repoPath(owner, name)" :prepend-icon="mdiCodeTags" text="Code" />
         <v-tab value="issues" :to="repoPath(owner, name, 'issues')" :prepend-icon="mdiAlertCircleOutline" text="Issues" />

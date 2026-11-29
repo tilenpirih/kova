@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiCompassOutline, mdiHomeOutline, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiCompassOutline, mdiHomeOutline, mdiMagnify, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
 // Imported, not auto-imported: the template's v-model can't assign to an auto-import.
 import { toasts } from '~/utils/toast'
 
@@ -18,6 +18,7 @@ const theme = useTheme()
 const scheme = useColorScheme()
 // Phones and narrow tablets: the places you go most along the bottom, in reach of a thumb.
 const { smAndDown } = useDisplay()
+const palette = ref(false)
 </script>
 
 <template>
@@ -31,6 +32,10 @@ const { smAndDown } = useDisplay()
       <v-btn to="/explore" :prepend-icon="mdiCompassOutline" variant="text" class="ml-2 hidden md:flex" text="Explore" />
       <v-btn v-if="user" to="/issues" :prepend-icon="mdiAlertCircleOutline" variant="text" class="hidden md:flex" text="Issues" />
       <v-spacer />
+      <v-btn variant="tonal" class="hidden md:flex mr-2 text-medium-emphasis" :prepend-icon="mdiMagnify" @click="palette = true">
+        Go to…<v-hotkey keys="cmd+k" class="ml-3" />
+      </v-btn>
+      <v-btn :icon="mdiMagnify" class="md:hidden" aria-label="Go to a file, repository or page" @click="palette = true" />
       <template v-if="user">
         <running-timer />
         <v-menu location="bottom end">
@@ -54,6 +59,7 @@ const { smAndDown } = useDisplay()
     <v-main>
       <nuxt-page />
     </v-main>
+    <command-palette v-model="palette" />
     <v-bottom-navigation v-if="user" :active="smAndDown" grow color="primary">
       <v-btn to="/" :prepend-icon="mdiHomeOutline" stacked text="Home" />
       <v-btn to="/explore" :prepend-icon="mdiCompassOutline" stacked text="Explore" />

@@ -144,7 +144,9 @@ viewer for repos you already have, and it builds every screen the later phases n
 - [x] Blame (`git blame --porcelain`, parsed in git.ts and tested; plain text, not highlighted yet)
 - [x] Branches and tags pages (last commit, ahead/behind the default branch in one `for-each-ref`); download as
       zip/tar.gz (`git archive`, streamed)
-- [ ] ⌘K: go to file, branch, repo
+- [x] ⌘K (Vuetify's VCommandPalette, labs): go to a file, branch, repo or page, search the code; every typed word
+      must match. It runs items' onClick on Enter but follows `to` only on a click, so items navigate in onClick
+- [x] Code search (`/owner/repo/search`): `git grep -F -i` at a ref, five lines a file, 100 files, 1 MB of output
 - [ ] Polish: Pierre's dark theme is blacker than our surfaces (a diffs theme from Vuetify's colours); tree and code
       render only in the browser (SSR them via `@pierre/trees/ssr`, `@pierre/diffs/ssr` for first paint)
 
@@ -182,7 +184,9 @@ Gotchas found on the way (also in CLAUDE.md):
 - [x] Explore: repositories, organizations, people; home lists your organizations
 - [x] `pnpm seed`: demo users, organizations, repos with history, issues, a month of tracked time (`pnpm dev:demo`)
 - [x] Collaborators: added, given a role and removed in the repo's settings
-- [ ] Rename and transfer repos; topics
+- [x] Rename and transfer repos (the folder moves; old URLs don't redirect), topics, stars, archiving. Archived is
+      read-only for everyone: `accessTo` says read and `openRepo` refuses every non-GET call except admin ones (settings)
+      and `archived: true` ones (stars), since readers can open issues and comment
 - [ ] Import from a URL (`git clone --mirror`, e.g. from GitHub)
 - [ ] OAuth sign-in (GitHub, Google)
 
@@ -236,7 +240,7 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
       see the repo
 - [x] Your issues across repos (`/issues`): on you, or opened by you
 - [x] Time report: periods (this/last week, this/last month, last 30 days, this year), decimal hours, an hourly rate
-- [ ] Milestones: table and API filter exist; no pages yet
+- [x] Milestones: a page with progress and due dates, a filter on the issues list, a picker on the issue
 - [ ] "Fixes #12" in a pushed commit closes it
 - [ ] Org-wide board (issues of all an organization's repos)
 
@@ -265,8 +269,9 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 
 ### Phase 9: Extras, as needed
 
-- Releases with files; Git LFS; pull mirrors (scheduled with Nitro tasks) and push mirrors
-- Code search with `git grep` (an index such as zoekt only if that gets too slow)
+- ~~Releases with files~~ (done: `/owner/repo/releases`, new tags made from a branch, files streamed to
+  `uploads/repos/<id>/releases/<asset id>`, downloads at `/releases/download/<tag>/<name>`, counted); Git LFS; pull mirrors (scheduled with Nitro tasks) and push mirrors
+- ~~Code search with `git grep`~~ (done, per repo; an index such as zoekt only if that gets too slow)
 - Organizations and teams; wiki (a second repo per repo, as GitHub)
 - Admin: users, repos, disk use, scheduled `git maintenance`
 - i18n (@nuxtjs/i18n, as TIM); public REST API with docs

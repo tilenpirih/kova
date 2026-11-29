@@ -6,7 +6,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { commitTree, deleteRef, git, matchesPattern, mergeTree, parseBlame, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
+import { commitFiles, commitTree, deleteRef, git, grep, isRefName, matchesPattern, mergeTree, parseBlame, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
 after(() => rmSync(work, { recursive: true, force: true }))
@@ -146,4 +146,46 @@ it('pre-receive hook: protected branches refuse what the rules don\'t allow', ()
   assert.equal(push([{ pattern: 'main', push: true, force: true }], `+${first}:refs/heads/main`), 'ok')
   assert.equal(push([{ pattern: 'ma*', push: true }], ':refs/heads/main'), 'main is protected: it can\'t be deleted.')
   assert.equal(push([{ pattern: 'main', push: false }], `${main}:refs/heads/other`), 'ok', 'other branches are free')
+})
+
+it('grep: lines with the text as typed, any case, grouped by file; none is an empty list', async () => {
+  writeFileSync(join(work, 'g:1.txt'), 'Alpha\nbeta -e alpha\n')
+  sh('add', 'g:1.txt')
+  sh('commit', '-qm', 'grep')
+  const commit = sh('rev-parse', 'HEAD')
+  assert.deepEqual((await grep(dir, commit, 'ALPHA')).files, [{ path: 'g:1.txt', matches: [{ line: 1, text: 'Alpha' }, { line: 2, text: 'beta -e alpha' }] }])
+  assert.deepEqual((await grep(dir, commit, '-e alpha')).files.map(f => f.path), ['g:1.txt'])
+  assert.deepEqual((await grep(dir, commit, 'a.p')).files, [])
+  assert.equal((await grep(dir, commit, 'a', { maxBuffer: 20 })).truncated, true)
+})
+
+it('ref names: what git takes, nothing that reads as an option or a revision', async () => {
+  assert.equal(await isRefName('refs/tags/v1.2.0'), true)
+  assert.equal(await isRefName('refs/tags/release/2026-11'), true)
+  for (const bad of ['refs/tags/a b', 'refs/tags/a..b', 'refs/tags/a~1', 'refs/tags/a^', 'refs/tags/a:b', 'refs/tags/', 'refs/tags/x.lock', '--help'])
+    assert.equal(await isRefName(bad), false, bad)
+})
+
+it('commitFiles: writes, deletes and moves files without a worktree, keeping modes; bad paths refused', async () => {
+  writeFileSync(join(work, 'run.sh'), 'echo hi')
+  chmodSync(join(work, 'run.sh'), 0o755)
+  sh('add', 'run.sh')
+  sh('commit', '-qm', 'script')
+  const parent = sh('rev-parse', 'HEAD')
+  const me = { name: 'Ann', email: 'ann@x' }
+  const sha = await commitFiles(dir, parent, [
+    { path: 'run.sh', content: 'echo bye' },
+    { path: 'docs/new file.md', content: '# New' },
+    { path: 'src/b.ts', from: 'src/a.ts' },
+    { path: '*', content: null },
+  ], 'Edit in the browser', me)
+  assert.equal(sh('log', '-1', '--format=%P %an %s', sha), `${parent} Ann Edit in the browser`)
+  assert.equal(sh('show', `${sha}:run.sh`), 'echo bye')
+  assert.equal(sh('show', `${sha}:docs/new file.md`), '# New')
+  assert.equal(sh('show', `${sha}:src/b.ts`), 'a')
+  assert.match(sh('ls-tree', sha, 'run.sh'), /^100755 /)
+  assert.equal(sh('ls-tree', '--name-only', sha, 'src/a.ts', '*'), '')
+  for (const path of ['../x', '.git/config', 'a/.GIT/hooks', '.git./x', '/abs', 'a//b', 'a/'])
+    await assert.rejects(commitFiles(dir, parent, [{ path, content: 'x' }], 'bad', me), path)
+  assert.equal(sh('rev-parse', 'HEAD'), parent)
 })

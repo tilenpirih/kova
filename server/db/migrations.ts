@@ -225,4 +225,42 @@ export const MIGRATIONS = [
   ALTER TABLE comments ADD COLUMN side TEXT;
   ALTER TABLE comments ADD COLUMN commit_sha TEXT;
   `,
+
+  // 8: stars, topics (lowercase, space-separated) and archiving (read-only for everyone until unarchived).
+  `
+  CREATE TABLE stars (
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    PRIMARY KEY (user_id, repo_id)
+  );
+  CREATE INDEX stars_repo ON stars (repo_id);
+  ALTER TABLE repos ADD COLUMN topics TEXT NOT NULL DEFAULT '';
+  ALTER TABLE repos ADD COLUMN archived_at TEXT;
+  `,
+
+  // 9: releases: a tag with notes and files. The files are DATA_DIR/uploads/repos/<repo id>/releases/<asset id>.
+  `
+  CREATE TABLE releases (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    tag TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    draft INTEGER NOT NULL DEFAULT 0,
+    prerelease INTEGER NOT NULL DEFAULT 0,
+    author_id INTEGER REFERENCES users ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    UNIQUE (repo_id, tag)
+  );
+  CREATE TABLE release_assets (
+    id INTEGER PRIMARY KEY,
+    release_id INTEGER NOT NULL REFERENCES releases ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    downloads INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    UNIQUE (release_id, name)
+  );
+  `,
 ]

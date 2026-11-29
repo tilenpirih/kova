@@ -1,7 +1,9 @@
 import type { Buffer } from 'node:buffer'
 import type { Blame, Commit } from '../../shared/types/git'
 import { execFile, spawn } from 'node:child_process'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { readdir, readFile, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
@@ -36,6 +38,11 @@ export const git = async (dir: string, args: string[], options?: GitOptions) => 
 /** For output too big to hold: raw files, archives. */
 export function gitStream(dir: string, args: string[]) {
   return spawn('git', ['--git-dir', dir, ...args], { env: gitEnv, stdio: ['ignore', 'pipe', 'ignore'] }).stdout
+}
+
+/** Whether git takes `ref` (refs/heads/…, refs/tags/…) as a ref's name: no spaces, `..`, `~`, `^`, `:` and so on. */
+export async function isRefName(ref: string) {
+  return ref.startsWith('refs/') && run('git', ['check-ref-format', ref], { env: gitEnv }).then(() => true, () => false)
 }
 
 /** A new empty bare repo, its HEAD on main. */
@@ -135,8 +142,8 @@ export async function treeEntry(dir: string, commit: string, path: string) {
   const [meta = '', name] = out.split('\0')[0]!.split('\t')
   if (name !== path)
     return
-  const [, type, sha, size] = meta.split(/ +/)
-  return { type: type as 'tree' | 'blob' | 'commit', sha: sha!, size: Number(size) || 0 }
+  const [mode, type, sha, size] = meta.split(/ +/)
+  return { mode: mode!, type: type as 'tree' | 'blob' | 'commit', sha: sha!, size: Number(size) || 0 }
 }
 
 // Fields apart by the unit separator, commits by the record separator: neither appears in names or subjects.
@@ -153,6 +160,43 @@ export function parseLog(out: string): Commit[] {
 export async function log(dir: string, commit: string, { path = '', skip = 0, count = 30, range = '' } = {}) {
   const args = ['log', LOG_FORMAT, `--skip=${skip}`, `-n${count}`, '--end-of-options', commit, ...(range ? [`^${range}`] : [])]
   return parseLog(await git(dir, path ? [...args, '--', path] : args))
+}
+
+export interface GrepFile { path: string, matches: { line: number, text: string }[] }
+
+/**
+ * Lines containing `query` (as typed, any case) at `commit`, at most `perFile` a file, text files only. Stops at
+ * `maxBuffer` of output and says it was cut short. ponytail: git grep reads every blob each time; an index (zoekt) if
+ * big repos get slow.
+ */
+export async function grep(dir: string, commit: string, query: string, { perFile = 5, maxBuffer = 1024 * 1024 } = {}) {
+  let out: string
+  let truncated = false
+  try {
+    out = await git(dir, ['grep', '-n', '-I', '-z', '-i', '-F', `--max-count=${perFile}`, '-e', query, '--end-of-options', commit], { maxBuffer })
+  }
+  catch (error) {
+    const { code, stdout } = error as { code?: number | string, stdout?: Buffer }
+    if (code === 1)
+      return { files: [] as GrepFile[], truncated }
+    if (code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
+      throw error
+    // The last line may be cut in half.
+    out = String(stdout).slice(0, String(stdout).lastIndexOf('\n'))
+    truncated = true
+  }
+  const files: GrepFile[] = []
+  // <commit>:<path> NUL <line> NUL <text>; the path can hold a ':' too, so the commit is cut off by its length.
+  for (const record of out.split('\n')) {
+    const [where = '', line, ...text] = record.split('\0')
+    if (!line)
+      continue
+    const path = where.slice(commit.length + 1)
+    if (files.at(-1)?.path !== path)
+      files.push({ path, matches: [] })
+    files.at(-1)!.matches.push({ line: Number(line), text: text.join('\0').slice(0, 500) })
+  }
+  return { files, truncated }
 }
 
 /** An epoch and a zone like +0130 as ISO in that zone, the way git's %aI shows a commit's date. */
@@ -238,6 +282,58 @@ export async function mergeTree(dir: string, base: string, head: string) {
 /** A commit of `tree` with these parents; its SHA. */
 export async function commitTree(dir: string, tree: string, parents: string[], message: string, author: Person, committer?: Person) {
   return (await git(dir, ['commit-tree', tree, ...parents.flatMap(p => ['-p', p])], { input: message, env: who(author, committer) })).trim()
+}
+
+/**
+ * A path inside a repo: no empty, `.`, `..` or `.git` parts (any case, and `.git.` or `.git ` that Windows reads as it),
+ * no leading slash. `update-index --index-info` takes `.git/config` as is, so this is checked here.
+ */
+export function isSafePath(path: string) {
+  return !path.includes('\0') && path.split('/').every(part => part && part !== '.' && part !== '..' && part.toLowerCase().replace(/[. ]+$/, '') !== '.git')
+}
+
+/** A file to write (`content`), delete (`content: null`) or move here from another path (`from`) in a commit. */
+export type FileChange = { path: string, content: string | Buffer | null } | { path: string, from: string }
+
+/**
+ * A commit on `parent` (null: the first one) with these files changed, without a worktree: a throwaway index file,
+ * `read-tree`, `update-index`, `write-tree`, `commit-tree`. Returns its SHA; moves no branch. A changed file keeps
+ * its mode (executable stays executable). git refuses paths with `..`, `.git` or a leading slash.
+ */
+export async function commitFiles(dir: string, parent: string | null, changes: FileChange[], message: string, author: Person, committer?: Person) {
+  const bad = changes.flatMap(c => 'from' in c ? [c.path, c.from] : [c.path]).find(p => !isSafePath(p))
+  if (bad !== undefined)
+    throw new Error(`Not a path in a repository: ${bad}`)
+  const env = { GIT_INDEX_FILE: join(tmpdir(), `forge-index-${randomBytes(8).toString('hex')}`) }
+  const zero = '0'.repeat(parent?.length ?? 40)
+  try {
+    if (parent)
+      await git(dir, ['read-tree', parent], { env })
+    const lines: string[] = []
+    for (const change of changes) {
+      if ('from' in change) {
+        const old = parent && await treeEntry(dir, parent, change.from)
+        if (!old || old.type !== 'blob')
+          throw new Error(`No file at ${change.from}`)
+        lines.push(`${old.mode} ${old.sha}\t${change.path}`, `0 ${zero}\t${change.from}`)
+      }
+      else if (change.content === null) {
+        lines.push(`0 ${zero}\t${change.path}`)
+      }
+      else {
+        const blob = (await git(dir, ['hash-object', '-w', '--stdin'], { input: change.content })).trim()
+        const old = parent && await treeEntry(dir, parent, change.path)
+        lines.push(`${old && old.type === 'blob' ? old.mode : '100644'} ${blob}\t${change.path}`)
+      }
+    }
+    // NUL-separated, so a path can hold any character git allows.
+    await git(dir, ['update-index', '-z', '--index-info'], { env, input: lines.map(l => `${l}\0`).join('') })
+    const tree = (await git(dir, ['write-tree'], { env })).trim()
+    return await commitTree(dir, tree, parent ? [parent] : [], message, author, committer)
+  }
+  finally {
+    await rm(env.GIT_INDEX_FILE, { force: true })
+  }
 }
 
 /** Moves a ref from `old` to `sha`: fails if it moved meanwhile (someone pushed), so nothing is lost. */

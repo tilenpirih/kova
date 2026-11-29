@@ -25,6 +25,12 @@ export const ruleFor = (rules: ProtectionRule[], branch: string) => rules.find(r
 /** Whether this access reaches a level: 'none' is no one, admins included (they can change the rule). */
 const reaches = (access: Access | undefined, level: string) => level !== 'none' && hasAccess(access, level as Access)
 
+/** Whether someone may change a branch straight away (in the browser), as a push would be judged. */
+export function canPushTo(repoId: number, access: Access, branch: string) {
+  const rule = ruleFor(protectionRules(repoId), branch)
+  return hasAccess(access, 'write') && (!rule || reaches(access, rule.pushLevel))
+}
+
 /**
  * What git receive-pack needs for one push: core.hooksPath to the app's pre-receive hook (written once per start, so
  * it follows the code) and this person's rules for this repo in FORGE_RULES.

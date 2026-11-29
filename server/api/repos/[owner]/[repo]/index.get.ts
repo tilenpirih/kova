@@ -2,15 +2,21 @@ import type { Repo } from '#shared/types/git'
 
 export default defineEventHandler(async (event): Promise<Repo> => {
   const { repo, access, dir } = await openRepo(event)
+  const user = event.context.user
   const refs = await listRefs(dir)
   return {
     owner: repo.owner,
     name: repo.name,
     description: repo.description,
     private: !!repo.private,
-    access,
+    // Archived, it's read for everyone; admins keep the settings to unarchive it.
+    access: accessTo(repo, user, { archive: false }) === 'admin' ? 'admin' : access,
     defaultBranch: await defaultBranch(dir, refs),
     branches: refs.filter(r => r.kind === 'branch').map(r => r.name),
     tags: refs.filter(r => r.kind === 'tag').map(r => r.name),
+    topics: topicList(repo.topics),
+    stars: repo.stars,
+    starred: !!user && !!one('SELECT 1 FROM stars WHERE user_id = ? AND repo_id = ?', user.id, repo.id),
+    archived: !!repo.archivedAt,
   }
 })

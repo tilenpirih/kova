@@ -1,0 +1,71 @@
+<script setup lang="ts">
+import type { Repo } from '#shared/types/git'
+import { mdiSourceBranch } from '@mdi/js'
+
+// "Commit changes" for edits made in the browser: a message, and straight to the branch (if its protection allows) or
+// to a new branch to open a pull request from. Emits where the commit went.
+type Change = { path: string, content: string | null, base64?: boolean } | { path: string, from: string }
+const props = defineProps<{ repo: Repo, branch: string, parent: string, defaultMessage: string, changes: () => Change[] | Promise<Change[]>, title?: string }>()
+const emit = defineEmits<{ done: [branch: string, isNew: boolean] }>()
+const open = defineModel<boolean>({ default: false })
+const api = `/api/repos/${props.repo.owner}/${props.repo.name}`
+const user = useUser()
+
+const { data: access } = await useFetch<{ push: boolean }>(`${api}/push-access`, { query: { branch: () => props.branch } })
+const message = ref('')
+const target = ref<'branch' | 'new'>(access.value?.push ? 'branch' : 'new')
+watch(access, a => target.value = a?.push ? 'branch' : 'new')
+function freeName() {
+  let n = 1
+  while (props.repo.branches.includes(`${user.value!.name}-patch-${n}`)) n++
+  return `${user.value!.name}-patch-${n}`
+}
+const newBranch = ref(freeName())
+const saving = ref(false)
+async function commit() {
+  saving.value = true
+  try {
+    const done = await $fetch<{ branch: string }>(`${api}/contents`, {
+      method: 'POST',
+      body: {
+        branch: props.branch,
+        parent: props.parent,
+        message: message.value.trim() || props.defaultMessage,
+        newBranch: target.value === 'new' ? newBranch.value : undefined,
+        changes: await props.changes(),
+      },
+    })
+    open.value = false
+    await refreshNuxtData()
+    emit('done', done.branch, target.value === 'new')
+  }
+  catch (e) {
+    toast.error(e)
+  }
+  saving.value = false
+}
+</script>
+
+<template>
+  <v-dialog v-model="open" max-width="560">
+    <v-card :title="title ?? 'Commit changes'">
+      <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="commit">
+        <slot />
+        <v-text-field v-model="message" label="Message" :placeholder="defaultMessage" persistent-placeholder autofocus />
+        <v-radio-group v-model="target" hide-details>
+          <v-radio value="branch" :disabled="!access?.push">
+            <template #label>
+              <span>Straight to <b>{{ branch }}</b><span v-if="!access?.push" class="text-medium-emphasis"> (protected: changes go in through pull requests)</span></span>
+            </template>
+          </v-radio>
+          <v-radio value="new" label="To a new branch, and open a pull request" />
+        </v-radio-group>
+        <v-text-field v-if="target === 'new'" v-model="newBranch" label="New branch" :prepend-inner-icon="mdiSourceBranch" class="font-code" />
+        <div class="flex gap-2 justify-end">
+          <v-btn variant="text" text="Cancel" @click="open = false" />
+          <v-btn type="submit" color="primary" :loading="saving" text="Commit" />
+        </div>
+      </v-form>
+    </v-card>
+  </v-dialog>
+</template>

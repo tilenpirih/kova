@@ -1,19 +1,35 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
 import type { ProtectionRule } from '#shared/types/issues'
-import { mdiAccountPlusOutline, mdiDeleteOutline, mdiPencilOutline, mdiShieldLockOutline } from '@mdi/js'
+import { mdiAccountPlusOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiDeleteOutline, mdiPencilOutline, mdiShieldLockOutline, mdiSwapHorizontal } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}`
 useHead({ title: () => `Settings · ${owner}/${name}` })
 
-const form = reactive({ description: props.repo.description, private: props.repo.private })
-async function save() {
+const form = reactive({ description: props.repo.description, private: props.repo.private, topics: [...props.repo.topics] })
+async function save(body: Record<string, unknown> = form) {
   try {
-    await $fetch(api, { method: 'PATCH', body: form })
+    await $fetch(api, { method: 'PATCH', body })
     toast.success('Saved')
     await refreshNuxtData()
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
+
+// Rename, or move to yourself or an organization you're in.
+const user = useUser()
+const { data: orgs } = await useFetch('/api/me/orgs')
+const owners = computed(() => [...new Set([owner, user.value!.name, ...(orgs.value ?? []).map(o => o.name)])])
+const move = reactive({ owner, name })
+async function transfer() {
+  try {
+    const to = await $fetch<{ owner: string, name: string }>(`${api}/transfer`, { method: 'POST', body: move })
+    toast.success(`Now ${to.owner}/${to.name}`)
+    await navigateTo(repoPath(to.owner, to.name, 'settings'))
   }
   catch (e) {
     toast.error(e)
@@ -91,8 +107,12 @@ async function remove() {
   <div class="overflow-auto">
     <div class="page-container py-6 flex flex-col gap-6 max-w-[48rem]">
       <v-card variant="outlined" class="border-outline-variant" title="General">
-        <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save">
+        <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save()">
           <v-text-field v-model="form.description" label="Description" />
+          <v-combobox
+            v-model="form.topics" label="Topics" multiple chips closable-chips hint="Lowercase words with hyphens, so people find it: vue, self-hosted"
+            persistent-hint
+          />
           <v-switch v-model="form.private" label="Private: only members and collaborators can see it" hide-details />
           <v-btn type="submit" color="primary" class="self-start" text="Save" />
         </v-form>
@@ -162,6 +182,24 @@ async function remove() {
           </div>
           <v-btn type="submit" color="primary" class="justify-self-start" :disabled="!rule.pattern" text="Protect" />
         </v-form>
+      </v-card>
+      <v-card variant="outlined" class="border-outline-variant" title="Rename or transfer" subtitle="Clone URLs and links change with it; the old ones stop working.">
+        <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
+          <v-select v-model="move.owner" :items="owners" label="Owner" density="compact" hide-details class="min-w-40 flex-1" />
+          <v-text-field v-model="move.name" label="Name" density="compact" hide-details class="min-w-48 flex-1" />
+          <v-btn type="submit" :prepend-icon="mdiSwapHorizontal" :disabled="move.owner === owner && move.name === name" text="Move" />
+        </v-form>
+      </v-card>
+      <v-card
+        variant="outlined" class="border-warning" :title="repo.archived ? 'Unarchive this repository' : 'Archive this repository'"
+        :subtitle="repo.archived ? 'It takes pushes, issues and pull requests again.' : 'Read-only for everyone: no pushes, issues, comments or merges. You can undo it.'"
+      >
+        <div class="px-4 pb-4">
+          <v-btn
+            :prepend-icon="repo.archived ? mdiArchiveArrowUpOutline : mdiArchiveArrowDownOutline" color="warning" variant="tonal"
+            :text="repo.archived ? 'Unarchive' : 'Archive'" @click="save({ archived: !repo.archived })"
+          />
+        </div>
       </v-card>
       <v-card variant="outlined" class="border-error" title="Delete this repository" subtitle="Its code, issues and tracked time go for good.">
         <div class="flex flex-wrap gap-2 px-4 pb-4">

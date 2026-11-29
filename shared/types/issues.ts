@@ -132,3 +132,17 @@ export interface BoardColumn {
   name: string
   position: number
 }
+
+/** A release: a tag with notes (as HTML) and files. */
+export interface Release {
+  id: number
+  tag: string
+  title: string
+  body: string
+  html: string
+  draft: boolean
+  prerelease: boolean
+  author: string | null
+  createdAt: string
+  assets: { id: number, name: string, size: number, downloads: number }[]
+}

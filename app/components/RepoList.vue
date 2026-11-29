@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { RepoSummary } from '#shared/types/git'
-import { mdiLockOutline, mdiSourceRepository } from '@mdi/js'
+import { mdiLockOutline, mdiSourceRepository, mdiStarOutline } from '@mdi/js'
 
 defineProps<{ repos: RepoSummary[], hideOwner?: boolean }>()
 </script>
@@ -13,14 +13,21 @@ defineProps<{ repos: RepoSummary[], hideOwner?: boolean }>()
           <span class="flex items-center gap-2 min-w-0">
             <span class="truncate">{{ hideOwner ? r.name : `${r.owner}/${r.name}` }}</span>
             <v-icon v-if="r.private" :icon="mdiLockOutline" size="14" class="text-medium-emphasis shrink-0" aria-label="Private" />
+            <v-chip v-if="r.archived" size="x-small" variant="tonal" color="warning" class="shrink-0" text="Archived" />
           </span>
         </template>
         <template #subtitle>
           <span v-if="r.description" class="block truncate">{{ r.description }}</span>
+          <span v-if="r.topics.length" class="flex flex-wrap gap-1 mt-1">
+            <v-chip v-for="t in r.topics" :key="t" size="x-small" color="primary" variant="tonal" :text="t" />
+          </span>
           <!-- Phones: the date under the description, not beside the name. -->
           <span class="sm:hidden text-label-small" :title="fullDate(r.updatedAt)">Updated {{ timeAgo(r.updatedAt) }}</span>
         </template>
         <template #append>
+          <span v-if="r.stars" class="flex items-center gap-1 text-body-small text-medium-emphasis mr-4" :aria-label="`${r.stars} stars`">
+            <v-icon :icon="mdiStarOutline" size="16" />{{ r.stars }}
+          </span>
           <span class="hidden sm:inline text-body-small text-medium-emphasis whitespace-nowrap" :title="fullDate(r.updatedAt)">Updated {{ timeAgo(r.updatedAt) }}</span>
         </template>
       </v-list-item>

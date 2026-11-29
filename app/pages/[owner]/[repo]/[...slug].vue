@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CodeViewItem, CodeViewLineSelection } from '@pierre/diffs'
 import type { Repo, RepoView } from '#shared/types/git'
-import { mdiAccountDetailsOutline, mdiCodeTags, mdiDownload, mdiFileOutline, mdiFolder, mdiHistory, mdiSourceBranch, mdiSourceRepository, mdiTagOutline } from '@mdi/js'
+import { mdiAccountDetailsOutline, mdiCodeTags, mdiDeleteOutline, mdiDownload, mdiFileOutline, mdiFilePlusOutline, mdiFolder, mdiHistory, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiSourceBranch, mdiSourceRepository, mdiTagOutline, mdiUpload } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -27,7 +27,7 @@ const { data: view, error, status } = await useFetch<RepoView>(`${api}/view`, { 
 const { data: files } = useFetch<string[]>(`${api}/files`, { query: { commit: computed(() => view.value?.commit) }, server: false, immediate: Boolean(view.value) })
 useHead({ title: () => view.value?.path ? `${view.value.path} · ${owner}/${name}` : `${owner}/${name}` })
 
-const link = (kind: 'tree' | 'blob' | 'blame' | 'raw' | 'commits', path?: string, ref = view.value?.ref) => repoPath(owner, name, kind, ref, path)
+const link = (kind: 'tree' | 'blob' | 'blame' | 'raw' | 'commits' | 'edit', path?: string, ref = view.value?.ref) => repoPath(owner, name, kind, ref, path)
 const crumbs = computed(() => {
   const parts = view.value?.path.split('/').filter(Boolean) ?? []
   return parts.map((title, i) => ({ title, path: parts.slice(0, i + 1).join('/') }))
@@ -54,6 +54,25 @@ function onLines(selection: CodeViewLineSelection | null) {
   const range = selection?.range
   const [from, to] = range ? [Math.min(range.start, range.end), Math.max(range.start, range.end)] : []
   router.replace({ hash: from ? (from === to ? `#L${from}` : `#L${from}-L${to}`) : '' })
+}
+
+// Editing in the browser: on a branch, for people who can write (protection is checked when committing).
+const canEdit = computed(() => props.repo.access !== 'read' && !props.repo.archived && !!view.value && props.repo.branches.includes(view.value.ref))
+const deleting = ref(false)
+const uploading = ref(false)
+const uploads = ref<File[]>([])
+function base64(f: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
+    reader.onerror = reject
+    reader.readAsDataURL(f)
+  })
+}
+const uploadChanges = () => Promise.all(uploads.value.map(async f => ({ path: view.value!.path ? `${view.value!.path}/${f.name}` : f.name, content: await base64(f), base64: true })))
+function committed(to: string, isNew: boolean, path?: string) {
+  uploads.value = []
+  return navigateTo(isNew ? `${repoPath(owner, name, 'compare')}/${view.value!.ref}...${to}` : repoPath(owner, name, 'tree', to, path))
 }
 
 const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`
@@ -93,12 +112,27 @@ const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 
           <span class="text-body-small text-medium-emphasis">{{ size(blob.size) }}</span>
           <v-btn v-if="blaming" :to="link('blob', view?.path)" :prepend-icon="mdiCodeTags" size="small" variant="text" text="Code" />
           <v-btn v-else-if="blob.content != null" :to="link('blame', view?.path)" :prepend-icon="mdiAccountDetailsOutline" size="small" variant="text" text="Blame" />
+          <template v-if="canEdit && !blaming">
+            <v-btn v-if="blob.content != null" :to="link('edit', view?.path)" :icon="mdiPencilOutline" size="small" variant="text" aria-label="Edit this file" />
+            <v-btn :icon="mdiDeleteOutline" size="small" variant="text" aria-label="Delete this file" @click="deleting = true" />
+          </template>
           <v-btn :to="link('commits', view?.path)" :prepend-icon="mdiHistory" size="small" variant="text" text="History" />
           <v-btn :href="link('raw', view?.path)" target="_blank" size="small" variant="text" text="Raw" />
           <v-btn :href="`${link('raw', view?.path)}?download`" :icon="mdiDownload" size="small" variant="text" aria-label="Download" />
         </template>
         <template v-else-if="view">
+          <v-menu v-if="canEdit" location="bottom end">
+            <template #activator="{ props: menu }">
+              <v-btn v-bind="menu" :icon="mdiFilePlusOutline" size="small" variant="text" aria-label="Add a file" />
+            </template>
+            <v-list density="compact" slim>
+              <v-list-item :to="`${link('edit', view.path)}?new`" :prepend-icon="mdiFilePlusOutline" title="New file" />
+              <v-list-item :prepend-icon="mdiUpload" title="Upload files" @click="uploading = true" />
+            </v-list>
+          </v-menu>
+          <v-btn :to="{ path: repoPath(owner, name, 'search'), query: { ref: view.ref } }" :icon="mdiMagnify" size="small" variant="text" aria-label="Search the code" />
           <v-btn :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" size="small" variant="text" :text="String(repo.branches.length)" :aria-label="`${repo.branches.length} branches`" />
+          <v-btn :to="repoPath(owner, name, 'releases')" :icon="mdiPackageVariantClosed" size="small" variant="text" aria-label="Releases" />
           <v-btn :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" size="small" variant="text" :text="String(repo.tags.length)" :aria-label="`${repo.tags.length} tags`" />
           <v-menu location="bottom end">
             <template #activator="{ props: menu }">
@@ -145,5 +179,19 @@ const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 
         <article v-if="view.readme" class="markdown-body px-6 py-4 max-w-[60rem]" v-html="view.readme.html" />
       </div>
     </section>
+    <template v-if="canEdit && view">
+      <commit-dialog
+        v-if="blob" v-model="deleting" :repo="repo" :branch="view.ref" :parent="view.commit" title="Delete this file"
+        :default-message="`Delete ${view.path.split('/').at(-1)}`" :changes="() => [{ path: view!.path, content: null }]"
+        @done="(to, isNew) => committed(to, isNew, view!.path.split('/').slice(0, -1).join('/'))"
+      />
+      <commit-dialog
+        v-else v-model="uploading" :repo="repo" :branch="view.ref" :parent="view.commit" title="Upload files"
+        :default-message="uploads.length === 1 ? `Add ${uploads[0]!.name}` : 'Add files'" :changes="uploadChanges"
+        @done="(to, isNew) => committed(to, isNew, view!.path)"
+      >
+        <v-file-input v-model="uploads" multiple chips :label="`Into ${view.path || 'the top folder'}`" prepend-icon="" :prepend-inner-icon="mdiUpload" hint="Up to 25 MB at a time" persistent-hint />
+      </commit-dialog>
+    </template>
   </div>
 </template>

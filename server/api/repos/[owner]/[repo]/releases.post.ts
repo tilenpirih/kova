@@ -1,0 +1,60 @@
+import { z } from 'zod'
+
+const body = z.object({
+  id: z.number().int().optional(),
+  tag: z.string().trim().min(1).max(100),
+  /** A new tag points at this branch or commit (the default branch). */
+  target: z.string().trim().max(200).optional(),
+  title: z.string().trim().max(200).default(''),
+  body: z.string().max(65_536).default(''),
+  draft: z.boolean().default(false),
+  prerelease: z.boolean().default(false),
+})
+
+/** Creates a release (and its tag, if there's none yet), or changes one (`id`). */
+export default defineEventHandler(async event => {
+  const user = requireUser(event)
+  const { repo, access, dir } = await openRepo(event)
+  requireWrite(access)
+  const input = await readValidatedBody(event, body.parse)
+  if (one('SELECT 1 FROM releases WHERE repo_id = ? AND tag = ? AND id IS NOT ?', repo.id, input.tag, input.id ?? null))
+    throw createError({ statusCode: 409, statusMessage: `${input.tag} has a release already` })
+
+  const refs = await listRefs(dir)
+  if (!refs.some(r => r.kind === 'tag' && r.name === input.tag)) {
+    if (!await isRefName(`refs/tags/${input.tag}`))
+      throw createError({ statusCode: 400, statusMessage: `"${input.tag}" can't be a tag's name` })
+    const target = input.target || await defaultBranch(dir, refs)
+    if (!target)
+      throw createError({ statusCode: 400, statusMessage: 'The repository is empty: push something to tag first' })
+    // A lightweight tag, made only if it still doesn't exist.
+    await updateRef(dir, `refs/tags/${input.tag}`, (await openSpec(dir, target)).commit, '')
+  }
+
+  const title = input.title || input.tag
+  if (input.id) {
+    run(
+      'UPDATE releases SET tag = ?, title = ?, body = ?, draft = ?, prerelease = ? WHERE id = ? AND repo_id = ?',
+      input.tag,
+      title,
+      input.body,
+      Number(input.draft),
+      Number(input.prerelease),
+      input.id,
+      repo.id,
+    )
+    return { id: input.id }
+  }
+  return {
+    id: insert(
+      'INSERT INTO releases (repo_id, tag, title, body, draft, prerelease, author_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      repo.id,
+      input.tag,
+      title,
+      input.body,
+      Number(input.draft),
+      Number(input.prerelease),
+      user.id,
+    ),
+  }
+})
