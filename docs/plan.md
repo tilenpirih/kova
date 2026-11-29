@@ -26,7 +26,7 @@ Not goals (for now): GitLab-scale features (multi-node, LDAP/SAML, runner fleets
 | File tree | `@pierre/trees` (Apache-2.0) | Path-first, virtualized, search, git status decorations, drag/drop, context menu |
 | Code and diffs | `@pierre/diffs` (Apache-2.0) | Shiki highlighting, split/stacked diffs, line annotations (review comments), merge conflicts, virtualization, web workers |
 | Git | the `git` CLI, spawned | Complete, fast, maintained; what Gitea and GitLab (Gitaly) do too. isomorphic-git is slow and partial, nodegit is dead |
-| DB | SQLite + Prisma (Phase 2) | One file next to the repos; Prisma workflow as in TIM |
+| DB | SQLite through Node's built-in `node:sqlite`, plain SQL | One file next to the repos; no ORM, native module or query engine in memory. Prisma 7 has no adapter for `node:sqlite` (only for better-sqlite3/libsql, native builds), so the schema is `server/db/migrations.ts` |
 | SSH | `ssh2` embedded server (Phase 3) | Same process, keys straight from the DB |
 | Tooling | pnpm 12, Node 26, ESLint (@antfu), TypeScript 6, vue-tsc | Same as TIM |
 
@@ -36,7 +36,7 @@ Not goals (for now): GitLab-scale features (multi-node, LDAP/SAML, runner fleets
 browser ──HTTP──▶ Nitro (Nuxt server)
                    ├─ pages (SSR)                       app/pages/**
                    ├─ JSON API                          server/api/**
-                   ├─ git smart HTTP  /:owner/:repo.git server/routes/** ──spawn──▶ git upload-pack / receive-pack
+                   ├─ git smart HTTP  /:owner/:repo.git server/middleware/git.ts ─spawn─▶ git upload-pack / receive-pack
                    └─ git reads (tree, blob, log, diff) server/utils/git.ts ─spawn──▶ git ls-tree / cat-file / log / diff
 git client ─SSH──▶ ssh2 server :2222 (Phase 3) ──────────────────────────spawn──▶ git upload-pack / receive-pack
 
@@ -161,17 +161,24 @@ Gotchas found on the way (also in CLAUDE.md):
 - Dates render from git's own timestamp (the author's clock), not converted: the server's and the browser's time
   zones can differ.
 
-### Phase 2: Users and hosting
+### Phase 2: Users and hosting ✅ (mostly)
 
-- [ ] SQLite + Prisma: users, sessions, repos, collaborators, tokens, SSH keys
-- [ ] Sign up/in with email and password (scrypt, from TIM's `server/utils/password.ts`), session cookie, optional TOTP
-      (TIM's `totp.ts`); OAuth (GitHub, Google) later
-- [ ] First user becomes admin; open or closed registration
-- [ ] Create, rename, transfer, delete repos; public/private; description and topics
-- [ ] Clone/fetch/push over HTTP, signed in with password or a personal access token (Basic auth)
-- [ ] Permissions: owner and collaborators (read/write/admin)
-- [ ] Personal access tokens (scoped, stored hashed) and the settings pages
+- [x] SQLite (`node:sqlite`): users and organizations (one namespace), sessions, org members, repos, collaborators,
+      tokens, settings
+- [x] Sign up/in with email and password (scrypt, from TIM), session cookie (hashed token), TOTP two-factor with a QR
+      code (from TIM, RFC-tested); rate limits on sign-in, sign-up, Basic auth; cross-site POSTs refused
+- [x] First user becomes admin; open or closed registration; admins add users and make admins
+- [x] Branding (admin): site name, logo (also the favicon), Material 3 theme from one colour and a style, previewed live
+      and rendered on the server
+- [x] Organizations: create, owners and members, profile pages for users and organizations
+- [x] Create (optionally with a README commit), edit, delete repos; public/private; admins adopt repos found on disk
+- [x] Clone/fetch/push over smart HTTP (protocol v2 for fetches, partial clones), password or personal access token
+- [x] Access: site admin, owner, org owner (admin), org member (write), collaborator role, public read
+- [x] Personal access tokens (stored hashed), password change (signs out other sessions)
+- [ ] Collaborators: the table and access rules exist; the repo settings page to add them doesn't yet
+- [ ] Rename and transfer repos; topics
 - [ ] Import from a URL (`git clone --mirror`, e.g. from GitHub)
+- [ ] OAuth sign-in (GitHub, Google)
 
 ### Phase 3: SSH
 
@@ -187,10 +194,19 @@ Gotchas found on the way (also in CLAUDE.md):
 - [ ] Merge, squash or rebase via `merge-tree`; conflicts shown with `UnresolvedFile`; delete branch after merge
 - [ ] Branch protection: no force-push, required approvals, required checks (pre-receive hook)
 
-### Phase 5: Issues
+### Phase 5: Issues, board and time tracking ✅ (mostly)
 
-- [ ] Issues: markdown, labels, milestones, assignees, @mentions, `#12` links, "Fixes #12" closes it on merge
-- [ ] Markdown editor with preview; paste or drop images (stored in `DATA_DIR/uploads`)
+- [x] Issues: markdown, comments, close/reopen events, labels (starting set; manage in a dialog), assignee, @mentions,
+      `#12` links; filters (state, label, title) in the URL
+- [x] Markdown editor with a server-rendered preview
+- [x] Kanban board per repo: default columns, drag and drop, add/rename/delete columns; the last column is "done" and
+      closes what's dropped in it
+- [x] Time tracking: a stopwatch per person (in the header too), time added by hand, estimate vs spent, per-person totals
+      per issue; reports (`/time` across repos, a Time tab per repo) by person, issue, repo or day, with CSV export.
+      People with tracked time can't be deleted, so the records stay whole
+- [ ] Milestones: table and API filter exist; no pages yet
+- [ ] "Fixes #12" in a pushed commit closes it; paste or drop images into text (`DATA_DIR/uploads`)
+- [ ] Org-wide board (issues of all an organization's repos)
 
 ### Phase 6: Editing in the browser
 
@@ -199,7 +215,7 @@ Gotchas found on the way (also in CLAUDE.md):
 
 ### Phase 7: Activity, notifications, webhooks
 
-- [ ] Activity feed; watch/unwatch; in-app notifications; email over SMTP
+- [ ] Activity feed; watch/unwatch; in-app notifications; email over SMTP (assigned, mentioned, commented)
 - [ ] Webhooks: GitHub-compatible JSON (so existing tools work), Discord/Slack formats, delivery log with redeliver
 
 ### Phase 8: CI/CD
@@ -226,12 +242,11 @@ Gotchas found on the way (also in CLAUDE.md):
 My recommendation first; tell me if you want otherwise.
 
 1. **Name**: the UI says "Git" for now.
-2. **Database**: SQLite (one file, no extra container, plenty for a team) rather than Postgres. Prisma either way, so
-   moving later is a schema provider change plus a data copy.
+2. ~~Database~~: decided, SQLite through `node:sqlite` with plain SQL (see Stack).
 3. **SSH**: embedded `ssh2` rather than OpenSSH in the container with `AuthorizedKeysCommand` (Gitea's way: two
    processes and a callback script).
 4. **CI**: external CI through webhooks and the status API first (Phase 8), Actions runners only if you miss them.
-5. **Users**: multi-user from Phase 2 on, even if it's only you at first; it shapes the URLs and permissions.
+5. ~~Users~~: decided, multi-user (Phase 2 is in).
 
 ## How we work
 

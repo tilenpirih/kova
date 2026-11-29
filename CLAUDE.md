@@ -28,6 +28,13 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 - Git: everything through `server/utils/git.ts` (spawned with an argument array, never a shell string, user config
   ignored, literal pathspecs). `--end-of-options` before user-supplied refs, `--` before paths; refs and SHAs from URLs
   go through `resolveSpec`/`openCommit` first. `pnpm test` covers it.
+- Database: `node:sqlite`, plain SQL through `one`/`all`/`run`/`insert`/`transaction` (server/utils/db.ts), `?`
+  parameters only, snake_case columns aliased to camelCase. Schema changes are a new entry in `server/db/migrations.ts`,
+  never an edit of a shipped one.
+- API handlers: `readValidatedBody(event, zodSchema.parse)`; `requireUser`/`requireAdmin`; repos through
+  `openRepo(event, 'read' | 'write' | 'admin')`, which hides private repos as 404s. Watch RAM: stream big output
+  (`gitStream`, `sendStream`), don't buffer it.
+- VueUse is installed (`useClipboard`, `refDebounced`, `useNow` …): reach for it before writing a helper.
 - No link inside a link (`v-list-item :to` around a `v-btn :to`): the browser splits it and hydration fails.
 - Dates: `timeAgo`, `fullDate`, `authorDay` (app/utils/time.ts) read git's timestamp as is, so the server and the
   browser render the same thing whatever their time zones.
