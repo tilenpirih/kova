@@ -73,12 +73,11 @@ async function track(body: object) {
     notice.value = errorMessage(e)
   }
 }
-const manual = reactive({ duration: '', note: '', date: '' })
-const manualSeconds = computed(() => parseDuration(manual.duration))
-async function addTime() {
-  await track({ action: 'add', seconds: manualSeconds.value, note: manual.note, startedAt: manual.date ? new Date(`${manual.date}T09:00:00`).toISOString() : undefined })
-  Object.assign(manual, { duration: '', note: '', date: '' })
-}
+// Time typed in (from–to or a duration), new or a correction.
+const adding = ref(false)
+const editingEntry = ref<IssueDetail['time'][number]>()
+const editOpen = computed({ get: () => !!editingEntry.value, set: open => !open && (editingEntry.value = undefined) })
+const dates = useDates()
 const estimateText = ref('')
 watch(() => issue.value?.estimateMinutes, m => estimateText.value = m ? formatDuration(m * 60) : '', { immediate: true })
 function saveEstimate() {
@@ -221,18 +220,7 @@ async function deleteTime(id: number) {
                 :error="!!estimateText && parseDuration(estimateText) === undefined" @blur="saveEstimate" @keyup.enter="saveEstimate"
               />
 
-              <v-form class="flex flex-col gap-2" @submit.prevent="addTime">
-                <span class="text-label-medium text-medium-emphasis">Add time worked</span>
-                <div class="flex gap-2">
-                  <v-text-field
-                    v-model="manual.duration" placeholder="1h 30m" density="compact" hide-details
-                    :error="!!manual.duration && manualSeconds === undefined"
-                  />
-                  <v-text-field v-model="manual.date" type="date" density="compact" hide-details />
-                </div>
-                <v-text-field v-model="manual.note" placeholder="What was done (optional)" density="compact" hide-details />
-                <v-btn type="submit" :prepend-icon="mdiPlus" variant="tonal" :disabled="!manualSeconds || manualSeconds < 60" text="Add time" />
-              </v-form>
+              <v-btn :prepend-icon="mdiPlus" variant="tonal" text="Add time worked" @click="adding = true" />
 
               <template v-if="byPerson.length">
                 <v-divider />
@@ -242,15 +230,18 @@ async function deleteTime(id: number) {
                 </div>
                 <details class="text-body-small">
                   <summary class="cursor-pointer text-medium-emphasis">
-                    {{ issue.time.length }} entries
+                    {{ issue.time.length }} {{ issue.time.length === 1 ? 'entry' : 'entries' }}
                   </summary>
-                  <div v-for="t in issue.time" :key="t.id" class="flex items-center gap-2 py-1 hairline-b">
+                  <div v-for="t in issue.time" :key="t.id" class="flex items-center gap-1 py-1 hairline-b">
                     <span class="flex-1 min-w-0">
                       <b>{{ t.user }}</b> {{ t.seconds === null ? 'running' : formatDuration(t.seconds) }}
-                      <span class="text-medium-emphasis"> · {{ authorDay(t.startedAt) }}</span>
+                      <span class="text-medium-emphasis"> · {{ dates.date(t.startedAt) }} {{ dates.time(t.startedAt) }}</span>
                       <span v-if="t.note" class="block text-medium-emphasis truncate">{{ t.note }}</span>
                     </span>
-                    <v-btn v-if="t.user === user?.name && t.seconds !== null" :icon="mdiDeleteOutline" size="x-small" variant="text" aria-label="Delete entry" @click="deleteTime(t.id)" />
+                    <template v-if="t.user === user?.name && t.seconds !== null">
+                      <v-btn :icon="mdiPencilOutline" size="x-small" variant="text" aria-label="Edit entry" @click="editingEntry = t" />
+                      <v-btn :icon="mdiDeleteOutline" size="x-small" variant="text" aria-label="Delete entry" @click="deleteTime(t.id)" />
+                    </template>
                   </div>
                 </details>
               </template>
@@ -262,5 +253,7 @@ async function deleteTime(id: number) {
         </aside>
       </div>
     </div>
+    <time-entry-dialog v-model="adding" :issue="{ owner, repo: name, number: issue.number, title: issue.title }" @saved="refresh" />
+    <time-entry-dialog v-model="editOpen" :entry="editingEntry && { ...editingEntry, issue: { owner, repo: name, number: issue.number, title: issue.title } }" @saved="refresh" />
   </div>
 </template>

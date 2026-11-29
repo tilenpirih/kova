@@ -1,0 +1,343 @@
+// pnpm seed [--reset]: demo data to test with. Users in different organizations and roles, repositories with history
+// and branches, issues with labels, comments and board columns, and weeks of tracked time. It goes to NUXT_DATA_DIR,
+// or ./data-demo (never ./data by default); then `pnpm dev:demo`. Every demo account's password is DEMO_PASSWORD.
+//
+//   mira   site admin
+//   alice  owns acme            bob    acme member        carol  acme and globex member
+//   dave   owns globex          frank  globex member      erin   no organization; collaborator on acme/website
+//
+// Runs with plain node (Node 26 strips the types).
+import type { DatabaseSync } from 'node:sqlite'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { openDb } from '../server/utils/db.ts'
+import { gitEnv } from '../server/utils/git.ts'
+import { hashPassword } from '../server/utils/password.ts'
+
+export const DEMO_PASSWORD = 'demo-password'
+
+const dataDir = resolve(process.env.NUXT_DATA_DIR ?? './data-demo')
+const dbFile = join(dataDir, 'app.db')
+
+if (process.argv.includes('--reset')) {
+  for (const f of ['app.db', 'app.db-wal', 'app.db-shm', 'repos', 'uploads'])
+    rmSync(join(dataDir, f), { recursive: true, force: true })
+}
+mkdirSync(dataDir, { recursive: true })
+const db: DatabaseSync = openDb(dbFile)
+if (db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
+  console.error(`${dbFile} already has users. Seed an empty one: pnpm seed --reset (wipes ${dataDir}), or NUXT_DATA_DIR=<other folder> pnpm seed`)
+  process.exit(1)
+}
+
+// Deterministic "random", so every seed is the same.
+let state = 42
+function random() {
+  state = (state + 0x6D2B79F5) | 0
+  let t = Math.imul(state ^ (state >>> 15), 1 | state)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]!
+const iso = (d: Date) => d.toISOString().replace(/\.\d+Z$/, 'Z')
+/** `days` ago at `hour`:00 UTC, skipping weekends back to Friday. */
+function daysAgo(days: number, hour = 9) {
+  const d = new Date(Date.now() - days * 86_400_000)
+  d.setUTCHours(hour, Math.floor(random() * 60), 0, 0)
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6)
+    d.setUTCDate(d.getUTCDate() - 1)
+  return d
+}
+
+const run = (sql: string, ...params: (string | number | null)[]) => db.prepare(sql).run(...params)
+const insert = (sql: string, ...params: (string | number | null)[]) => Number(run(sql, ...params).lastInsertRowid)
+
+// Accounts.
+const USERS = [
+  { name: 'mira', fullName: 'Mira Novak', admin: true },
+  { name: 'alice', fullName: 'Alice Kranjc' },
+  { name: 'bob', fullName: 'Bob Zupan' },
+  { name: 'carol', fullName: 'Carol Horvat' },
+  { name: 'dave', fullName: 'Dave Kovač' },
+  { name: 'erin', fullName: 'Erin Golob' },
+  { name: 'frank', fullName: 'Frank Mlakar' },
+]
+const hash = await hashPassword(DEMO_PASSWORD)
+const userIds: Record<string, number> = {}
+for (const u of USERS)
+  userIds[u.name] = insert('INSERT INTO users (name, full_name, email, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?)', u.name, u.fullName, `${u.name}@demo.test`, hash, u.admin ? 1 : 0, iso(daysAgo(60)))
+
+const ORGS = [
+  { name: 'acme', fullName: 'Acme Studio', description: 'Websites and apps for our clients', members: { alice: 'owner', bob: 'member', carol: 'member' } },
+  { name: 'globex', fullName: 'Globex Systems', description: 'The platform team: APIs and docs', members: { dave: 'owner', carol: 'member', frank: 'member' } },
+]
+for (const org of ORGS) {
+  userIds[org.name] = insert(`INSERT INTO users (kind, name, full_name, description, created_at) VALUES ('org', ?, ?, ?, ?)`, org.name, org.fullName, org.description, iso(daysAgo(55)))
+  for (const [user, role] of Object.entries(org.members))
+    run('INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, ?)', userIds[org.name]!, userIds[user]!, role)
+}
+run(`INSERT INTO settings (key, value) VALUES ('name', 'Demo Forge'), ('version', ?)`, String(Date.now()))
+
+// Repositories, built commit by commit in a scratch work tree and cloned bare into place.
+interface CommitSpec { author: string, days: number, message: string, files: Record<string, string> }
+function git(cwd: string, args: string[], env: Record<string, string> = {}) {
+  return execFileSync('git', args, { cwd, env: { ...gitEnv, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }).toString()
+}
+
+function commitAll(work: string, c: CommitSpec) {
+  for (const [path, content] of Object.entries(c.files)) {
+    mkdirSync(dirname(join(work, path)), { recursive: true })
+    writeFileSync(join(work, path), content)
+  }
+  const who = USERS.find(u => u.name === c.author)!
+  const date = iso(daysAgo(c.days, 8 + Math.floor(random() * 9)))
+  git(work, ['add', '-A'])
+  git(work, ['commit', '-q', '-m', c.message], {
+    GIT_AUTHOR_NAME: who.fullName,
+    GIT_AUTHOR_EMAIL: `${who.name}@demo.test`,
+    GIT_AUTHOR_DATE: date,
+    GIT_COMMITTER_NAME: who.fullName,
+    GIT_COMMITTER_EMAIL: `${who.name}@demo.test`,
+    GIT_COMMITTER_DATE: date,
+  })
+}
+
+interface RepoSpec {
+  owner: string
+  name: string
+  description: string
+  private: boolean
+  commits: CommitSpec[]
+  branches?: Record<string, CommitSpec[]>
+  tags?: string[]
+}
+
+function createRepo(spec: RepoSpec) {
+  const work = mkdtempSync(join(tmpdir(), 'seed-'))
+  git(work, ['init', '-q', '-b', 'main'])
+  for (const c of spec.commits)
+    commitAll(work, c)
+  for (const tag of spec.tags ?? [])
+    git(work, ['tag', tag])
+  for (const [branch, commits] of Object.entries(spec.branches ?? {})) {
+    git(work, ['checkout', '-q', '-b', branch, 'main'])
+    commits.forEach(c => commitAll(work, c))
+  }
+  git(work, ['checkout', '-q', 'main'])
+  const dest = join(dataDir, 'repos', spec.owner, `${spec.name}.git`)
+  mkdirSync(dirname(dest), { recursive: true })
+  git(work, ['clone', '-q', '--bare', work, dest])
+  rmSync(work, { recursive: true, force: true })
+  const last = Math.min(...spec.commits.map(c => c.days))
+  return insert('INSERT INTO repos (owner_id, name, description, private, created_at, pushed_at) VALUES (?, ?, ?, ?, ?, ?)', userIds[spec.owner]!, spec.name, spec.description, spec.private ? 1 : 0, iso(daysAgo(Math.max(...spec.commits.map(c => c.days)) + 1)), iso(daysAgo(last, 17)))
+}
+
+const md = (title: string, body: string) => `# ${title}\n\n${body}\n`
+const REPOS: RepoSpec[] = [
+  {
+    owner: 'acme',
+    name: 'website',
+    description: 'The client\'s marketing site: Nuxt, Tailwind, a contact form',
+    private: true,
+    tags: ['v1.0.0'],
+    commits: [
+      { author: 'alice', days: 40, message: 'Start the site', files: { 'README.md': md('Acme website', 'The marketing site.\n\n```sh\npnpm install\npnpm dev\n```'), 'package.json': '{\n  "name": "acme-website",\n  "private": true,\n  "scripts": { "dev": "nuxt dev", "build": "nuxt build" }\n}\n' } },
+      { author: 'bob', days: 36, message: 'Home page hero and navigation', files: { 'pages/index.vue': '<template>\n  <section class="hero">\n    <h1>We build what you need</h1>\n    <nuxt-link to="/contact">Talk to us</nuxt-link>\n  </section>\n</template>\n', 'components/NavBar.vue': '<template>\n  <nav class="nav">\n    <nuxt-link to="/">Home</nuxt-link>\n    <nuxt-link to="/work">Work</nuxt-link>\n    <nuxt-link to="/contact">Contact</nuxt-link>\n  </nav>\n</template>\n' } },
+      { author: 'carol', days: 30, message: 'Contact form with validation', files: { 'pages/contact.vue': '<script setup lang="ts">\nconst form = reactive({ name: \'\', email: \'\', message: \'\' })\nconst sent = ref(false)\nasync function send() {\n  await $fetch(\'/api/contact\', { method: \'POST\', body: form })\n  sent.value = true\n}\n</script>\n\n<template>\n  <form @submit.prevent="send">\n    <input v-model="form.name" required placeholder="Name">\n    <input v-model="form.email" type="email" required placeholder="Email">\n    <textarea v-model="form.message" required />\n    <button>Send</button>\n    <p v-if="sent">Thanks, we\'ll be in touch.</p>\n  </form>\n</template>\n', 'server/api/contact.post.ts': 'export default defineEventHandler(async (event) => {\n  const body = await readBody(event)\n  console.log(\'contact\', body.email)\n  return { ok: true }\n})\n' } },
+      { author: 'bob', days: 22, message: 'Case studies page', files: { 'pages/work.vue': '<template>\n  <main>\n    <h1>Our work</h1>\n    <article v-for="n in 6" :key="n">Case study {{ n }}</article>\n  </main>\n</template>\n' } },
+      { author: 'alice', days: 14, message: 'Release 1.0: SEO meta, sitemap', files: { 'nuxt.config.ts': 'export default defineNuxtConfig({\n  app: { head: { title: \'Acme\' } },\n  modules: [\'@nuxtjs/sitemap\'],\n})\n' } },
+      { author: 'carol', days: 6, message: 'Fix the form on Safari: no :has() fallback', files: { 'assets/form.css': 'form { display: grid; gap: 1rem; }\n@supports not selector(:has(*)) {\n  form input:invalid { outline: 2px solid red; }\n}\n' } },
+      { author: 'bob', days: 2, message: 'Footer with the office address', files: { 'components/SiteFooter.vue': '<template>\n  <footer>\n    <p>Acme Studio · Trubarjeva 10, Ljubljana</p>\n  </footer>\n</template>\n' } },
+    ],
+    branches: {
+      'feature/dark-mode': [{ author: 'carol', days: 3, message: 'Dark mode toggle (wip)', files: { 'components/ThemeToggle.vue': '<script setup>\nconst dark = useDark()\n</script>\n\n<template>\n  <button @click="dark = !dark">{{ dark ? \'Light\' : \'Dark\' }}</button>\n</template>\n' } }],
+    },
+  },
+  {
+    owner: 'acme',
+    name: 'mobile-app',
+    description: 'Booking app for iOS and Android',
+    private: true,
+    commits: [
+      { author: 'alice', days: 28, message: 'Initial app shell', files: { 'README.md': md('Acme booking app', 'Capacitor + Vue.'), 'src/App.vue': '<template>\n  <router-view />\n</template>\n' } },
+      { author: 'carol', days: 18, message: 'Booking list screen', files: { 'src/views/Bookings.vue': '<script setup lang="ts">\nconst bookings = await fetch(\'/api/bookings\').then(r => r.json())\n</script>\n\n<template>\n  <ul>\n    <li v-for="b in bookings" :key="b.id">{{ b.title }}</li>\n  </ul>\n</template>\n' } },
+      { author: 'bob', days: 4, message: 'Push notifications setup', files: { 'src/push.ts': 'export async function registerPush() {\n  // Firebase Cloud Messaging token, sent to the API\n}\n' } },
+    ],
+  },
+  {
+    owner: 'globex',
+    name: 'api',
+    description: 'Public REST API',
+    private: true,
+    tags: ['v2.3.0'],
+    commits: [
+      { author: 'dave', days: 45, message: 'API skeleton with health check', files: { 'README.md': md('Globex API', 'REST API. `GET /health` answers `ok`.'), 'src/server.ts': 'import { createServer } from \'node:http\'\n\ncreateServer((req, res) => {\n  if (req.url === \'/health\')\n    return res.end(\'ok\')\n  res.statusCode = 404\n  res.end()\n}).listen(8080)\n' } },
+      { author: 'frank', days: 33, message: 'Customers endpoint', files: { 'src/routes/customers.ts': 'export async function listCustomers(page = 1) {\n  return db.query(\'SELECT * FROM customers ORDER BY id LIMIT 50 OFFSET $1\', [(page - 1) * 50])\n}\n' } },
+      { author: 'carol', days: 20, message: 'Rate limiting per API key', files: { 'src/rateLimit.ts': 'const hits = new Map<string, number>()\n\nexport function allow(key: string, max = 100) {\n  const n = (hits.get(key) ?? 0) + 1\n  hits.set(key, n)\n  return n <= max\n}\n' } },
+      { author: 'dave', days: 9, message: 'Invoices endpoint and tests', files: { 'src/routes/invoices.ts': 'export async function invoice(id: string) {\n  return db.one(\'SELECT * FROM invoices WHERE id = $1\', [id])\n}\n', 'test/invoices.test.ts': 'import { it } from \'node:test\'\n\nit(\'finds an invoice\', async () => {})\n' } },
+      // eslint-disable-next-line no-template-curly-in-string -- the demo file holds a template literal
+      { author: 'frank', days: 1, message: 'Pagination headers', files: { 'src/pagination.ts': 'export const linkHeader = (page: number, last: number) => `<?page=${page + 1}>; rel="next", <?page=${last}>; rel="last"`\n' } },
+    ],
+  },
+  {
+    owner: 'globex',
+    name: 'docs',
+    description: 'Public documentation for the Globex API',
+    private: false,
+    commits: [
+      { author: 'dave', days: 25, message: 'Docs: getting started', files: { 'README.md': md('Globex docs', 'Start with [getting started](getting-started.md).'), 'getting-started.md': '# Getting started\n\n1. Ask for an API key.\n2. `curl -H "Authorization: Bearer $KEY" https://api.globex.test/customers`\n' } },
+      { author: 'frank', days: 12, message: 'Docs: rate limits', files: { 'rate-limits.md': '# Rate limits\n\n100 requests a minute per key. Over that: `429`, with `Retry-After`.\n' } },
+    ],
+  },
+  {
+    owner: 'alice',
+    name: 'dotfiles',
+    description: 'My shell and editor setup',
+    private: false,
+    commits: [
+      { author: 'alice', days: 50, message: 'zsh and git config', files: { 'README.md': md('dotfiles', 'Symlink with `./install.sh`.'), '.zshrc': 'export EDITOR=nvim\nalias g=git\n', '.gitconfig': '[pull]\n  rebase = true\n' } },
+    ],
+  },
+  {
+    owner: 'erin',
+    name: 'sandbox',
+    description: 'Trying things out',
+    private: true,
+    commits: [{ author: 'erin', days: 7, message: 'Hello', files: { 'README.md': md('sandbox', 'Private experiments.') } }],
+  },
+]
+const repoIds: Record<string, number> = {}
+for (const spec of REPOS)
+  repoIds[`${spec.owner}/${spec.name}`] = createRepo(spec)
+
+// This very project as a big, real repository to browse.
+if (existsSync('.git')) {
+  const dest = join(dataDir, 'repos', 'acme', 'forge.git')
+  mkdirSync(dirname(dest), { recursive: true })
+  execFileSync('git', ['clone', '-q', '--bare', '.', dest], { env: gitEnv })
+  repoIds['acme/forge'] = insert('INSERT INTO repos (owner_id, name, description, private, created_at, pushed_at) VALUES (?, ?, ?, 0, ?, ?)', userIds.acme!, 'forge', 'This git forge itself: browse real code and history', iso(daysAgo(10)), iso(daysAgo(0, 8)))
+}
+
+// erin may push to acme/website without being in acme.
+run('INSERT INTO collaborators (repo_id, user_id, role) VALUES (?, ?, \'write\')', repoIds['acme/website']!, userIds.erin!)
+
+// Issues, labels, the board, and tracked time.
+const LABELS = [
+  ['bug', '#d73a4a', 'Something isn\'t working'],
+  ['feature', '#0e8a16', 'Something new'],
+  ['enhancement', '#a2eeef', 'Better at what it does'],
+  ['documentation', '#0075ca', 'Docs and comments'],
+  ['question', '#d876e3', 'Needs an answer'],
+  ['priority', '#e99695', 'Do it first'],
+  ['design', '#fbca04', 'Looks and feel'],
+] as const
+const COLUMNS = ['Backlog', 'To do', 'In progress', 'Review', 'Done']
+
+interface IssueSpec {
+  title: string
+  body?: string
+  author: string
+  days: number
+  labels?: string[]
+  assignee?: string
+  /** Board column 0–3 while open; closed ones are done. */
+  column?: number
+  closed?: boolean
+  estimate?: number
+  comments?: [string, string][]
+  /** [who, days ago, minutes, note]. */
+  time?: [string, number, number, string?][]
+}
+
+const ISSUES: Record<string, IssueSpec[]> = {
+  'acme/website': [
+    { title: 'Contact form doesn\'t submit on Safari 16', body: 'Steps:\n1. Open /contact in Safari 16\n2. Fill the form\n3. Nothing happens, no error\n\nWorks in Chrome and Firefox.', author: 'alice', days: 9, labels: ['bug', 'priority'], assignee: 'carol', closed: true, estimate: 240, comments: [['carol', 'It\'s the `:has()` selector in the validation styles. Fallback coming.'], ['alice', 'Confirmed fixed on the client\'s iPad, thanks!']], time: [['carol', 8, 95, 'Reproduced on BrowserStack'], ['carol', 7, 150, 'Fallback without :has()'], ['alice', 6, 20, 'Tested with the client']] },
+    { title: 'Dark mode', body: 'The client wants a dark theme that follows the system setting, with a toggle in the header.\n\nSee the design in Figma.', author: 'alice', days: 12, labels: ['feature', 'design'], assignee: 'carol', column: 2, estimate: 480, comments: [['bob', 'Use `useDark()` from VueUse, it handles the system setting.'], ['carol', 'Started on `feature/dark-mode`.']], time: [['carol', 3, 180, 'Toggle and colour tokens'], ['carol', 2, 120, 'Images and logo in dark']] },
+    { title: 'Case study pages need real content', body: 'Six placeholders on /work. Waiting for texts and photos from the client.', author: 'bob', days: 20, labels: ['enhancement'], assignee: 'bob', column: 1, estimate: 360, time: [['bob', 15, 60, 'Template for a case study']] },
+    { title: 'Lighthouse performance under 80 on mobile', body: 'Hero image is 2 MB. Serve AVIF/WebP and lazy-load the rest.', author: 'alice', days: 5, labels: ['enhancement', 'priority'], assignee: 'bob', column: 3, estimate: 180, time: [['bob', 4, 90, 'Image pipeline with @nuxt/image'], ['bob', 1, 45, 'Preload the hero font']] },
+    { title: 'Cookie banner', body: 'Only analytics needs consent. Keep it small.', author: 'alice', days: 18, labels: ['feature'], column: 0, estimate: 120 },
+    { title: 'Typo on the about page', author: 'erin', days: 3, labels: ['bug'], assignee: 'erin', closed: true, time: [['erin', 3, 10, '']] },
+    { title: 'Add the new office address to the footer', author: 'alice', days: 4, labels: ['enhancement'], assignee: 'bob', closed: true, time: [['bob', 2, 25, 'Footer component']] },
+    { title: 'Which analytics: Plausible or Matomo?', body: 'Both self-hostable. Plausible needs no cookie banner.', author: 'bob', days: 11, labels: ['question'], column: 0, comments: [['alice', 'Plausible. The client hates banners.'], ['carol', '+1 for Plausible']] },
+    { title: 'Sitemap misses the case study pages', author: 'carol', days: 2, labels: ['bug'], assignee: 'alice', column: 1, estimate: 60 },
+  ],
+  'acme/mobile-app': [
+    { title: 'Push notifications on Android 14', body: 'Permission prompt never shows on Android 14.', author: 'bob', days: 6, labels: ['bug', 'priority'], assignee: 'bob', column: 2, estimate: 300, time: [['bob', 5, 120, 'Debugging permissions'], ['bob', 4, 200, 'POST_NOTIFICATIONS at runtime']] },
+    { title: 'Offline list of bookings', author: 'alice', days: 15, labels: ['feature'], assignee: 'carol', column: 1, estimate: 600, time: [['carol', 10, 60, 'IndexedDB spike']] },
+    { title: 'App icon in the new brand colours', author: 'alice', days: 8, labels: ['design'], closed: true, assignee: 'carol', time: [['carol', 7, 40, '']] },
+  ],
+  'globex/api': [
+    { title: 'Rate limiter leaks memory', body: 'The `hits` map never forgets a key. After a week the process is at 2 GB.', author: 'dave', days: 10, labels: ['bug', 'priority'], assignee: 'carol', column: 3, estimate: 180, comments: [['carol', 'Windows that reset, and prune finished ones. PR soon.']], time: [['carol', 9, 75, 'Heap snapshot'], ['carol', 8, 110, 'Fixed windows with pruning']] },
+    { title: 'Pagination: Link headers', author: 'frank', days: 4, labels: ['feature'], assignee: 'frank', closed: true, estimate: 120, time: [['frank', 2, 95, 'Link header + tests']] },
+    { title: 'OpenAPI spec for v2', body: 'Generate it from the route definitions.', author: 'dave', days: 16, labels: ['documentation', 'feature'], assignee: 'frank', column: 2, estimate: 720, time: [['frank', 14, 180, 'Tooling research'], ['frank', 12, 240, 'First draft'], ['frank', 6, 150, 'Customers and invoices']] },
+    { title: 'Invoices: PDF download', author: 'dave', days: 8, labels: ['feature'], column: 0, estimate: 480 },
+    { title: 'Customers search is slow', body: '`ILIKE \'%term%\'` on 2M rows. Trigram index?', author: 'frank', days: 3, labels: ['enhancement'], assignee: 'dave', column: 1, estimate: 240, time: [['dave', 1, 60, 'EXPLAIN ANALYZE']] },
+  ],
+  'globex/docs': [
+    { title: 'Document the rate limit headers', author: 'dave', days: 12, labels: ['documentation'], assignee: 'frank', closed: true, time: [['frank', 11, 45, '']] },
+    { title: 'Code samples in Python', author: 'carol', days: 5, labels: ['documentation', 'enhancement'], column: 0 },
+  ],
+  'acme/forge': [
+    { title: 'Email notifications', body: 'Assigned, mentioned, commented. SMTP settings in the admin.', author: 'alice', days: 2, labels: ['feature'], assignee: 'alice', column: 1, estimate: 480 },
+    { title: 'Pull requests', author: 'bob', days: 2, labels: ['feature', 'priority'], column: 0, estimate: 2400 },
+  ],
+}
+
+for (const [repo, issues] of Object.entries(ISSUES)) {
+  const repoId = repoIds[repo]
+  if (!repoId)
+    continue
+  const labelIds = Object.fromEntries(LABELS.map(([name, color, description]) => [name, insert('INSERT INTO labels (repo_id, name, color, description) VALUES (?, ?, ?, ?)', repoId, name, color, description)]))
+  const columnIds = COLUMNS.map((name, i) => insert('INSERT INTO board_columns (repo_id, name, position) VALUES (?, ?, ?)', repoId, name, i))
+  issues.forEach((spec, i) => {
+    const created = daysAgo(spec.days, 9)
+    const closed = spec.closed ? daysAgo(Math.max(0, spec.days - 3), 16) : null
+    const issueId = insert(
+      `INSERT INTO issues (repo_id, number, title, body, author_id, assignee_id, column_id, position, estimate_minutes, closed_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      repoId,
+      i + 1,
+      spec.title,
+      spec.body ?? '',
+      userIds[spec.author]!,
+      spec.assignee ? userIds[spec.assignee]! : null,
+      spec.closed ? columnIds.at(-1)! : columnIds[spec.column ?? 0]!,
+      i,
+      spec.estimate ?? null,
+      closed ? iso(closed) : null,
+      iso(created),
+      iso(closed ?? created),
+    )
+    for (const label of spec.labels ?? [])
+      run('INSERT INTO issue_labels (issue_id, label_id) VALUES (?, ?)', issueId, labelIds[label]!)
+    spec.comments?.forEach(([author, body], j) =>
+      run('INSERT INTO comments (issue_id, author_id, body, created_at) VALUES (?, ?, ?, ?)', issueId, userIds[author]!, body, iso(new Date(created.getTime() + (j + 1) * 3_600_000 * 5))))
+    if (closed)
+      run(`INSERT INTO comments (issue_id, author_id, body, kind, created_at) VALUES (?, ?, '', 'closed', ?)`, issueId, userIds[spec.assignee ?? spec.author]!, iso(closed))
+    for (const [who, days, minutes, note] of spec.time ?? [])
+      run('INSERT INTO time_entries (issue_id, user_id, started_at, seconds, note) VALUES (?, ?, ?, ?, ?)', issueId, userIds[who]!, iso(daysAgo(days, 8 + Math.floor(random() * 6))), minutes * 60, note ?? '')
+  })
+}
+
+// A month of everyday work on top: short entries by each organization's people on their open issues.
+const open = db.prepare(`SELECT i.id, r.owner_id AS orgId FROM issues i JOIN repos r ON r.id = i.repo_id WHERE i.closed_at IS NULL`).all() as { id: number, orgId: number }[]
+const members = db.prepare('SELECT org_id AS orgId, user_id AS userId FROM org_members').all() as { orgId: number, userId: number }[]
+const NOTES = ['', 'Review', 'Pairing', 'Fixes after review', 'Investigation', 'Tests', 'Call with the client']
+for (let day = 1; day <= 30; day++) {
+  for (const { orgId, userId } of members) {
+    if (random() < 0.35)
+      continue
+    const issue = pick(open.filter(o => o.orgId === orgId))
+    if (issue)
+      run('INSERT INTO time_entries (issue_id, user_id, started_at, seconds, note) VALUES (?, ?, ?, ?, ?)', issue.id, userId, iso(daysAgo(day, 9 + Math.floor(random() * 7))), (15 + Math.floor(random() * 12) * 15) * 60, pick(NOTES))
+  }
+}
+// bob's stopwatch is running: the header shows it when signed in as bob.
+const darkMode = db.prepare(`SELECT i.id FROM issues i WHERE i.repo_id = ? AND i.title = 'Lighthouse performance under 80 on mobile'`).get(repoIds['acme/website']!) as { id: number }
+run('INSERT INTO time_entries (issue_id, user_id, started_at) VALUES (?, ?, ?)', darkMode.id, userIds.bob!, iso(new Date(Date.now() - 40 * 60_000)))
+
+const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
+console.log(`Seeded ${dataDir}: ${count('users')} users and organizations, ${count('repos')} repositories, ${count('issues')} issues, ${count('time_entries')} time entries.`)
+console.log(`Sign in as mira (admin), alice, bob, carol, dave, erin or frank with the password "${DEMO_PASSWORD}". Then: pnpm dev:demo`)

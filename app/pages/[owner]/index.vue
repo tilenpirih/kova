@@ -64,7 +64,7 @@ async function removeMember(user: string) {
     </v-tabs>
 
     <template v-if="tab === 'repos'">
-      <repo-list v-if="repos?.length" :repos="repos" :show-owner="false" />
+      <repo-list v-if="repos?.length" :repos="repos" hide-owner />
       <v-empty-state v-else :icon="mdiSourceRepository" headline="No repositories here yet" />
     </template>
 

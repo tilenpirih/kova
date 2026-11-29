@@ -2,7 +2,7 @@ import type { SQLInputValue, StatementSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { MIGRATIONS } from '../db/migrations'
+import { MIGRATIONS } from '../db/migrations.ts'
 
 // SQLite through Node's own node:sqlite: no ORM, no native module, no query engine in memory. Queries are plain SQL
 // with ? parameters; columns come back as written, so alias snake_case ones (full_name AS fullName).

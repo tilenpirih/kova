@@ -21,6 +21,9 @@ let view: CodeView | undefined
 function options(): CodeViewOptions<undefined, undefined> {
   return {
     theme: { light: 'pierre-light', dark: 'pierre-dark' },
+    // The code on the page's own surface, not the theme's pure white or near-black. Inside the shadow root, in its
+    // last layer; Vuetify's --v-theme-* custom properties reach in.
+    unsafeCSS: ':host { --diffs-light-bg: rgb(var(--v-theme-surface)); --diffs-dark-bg: rgb(var(--v-theme-surface)); }',
     themeType: theme.current.value.dark ? 'dark' : 'light',
     diffStyle: props.diffStyle ?? 'split',
     stickyHeaders: true,

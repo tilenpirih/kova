@@ -2,7 +2,7 @@
 import type { RepoSummary } from '#shared/types/git'
 import { mdiLockOutline, mdiSourceRepository } from '@mdi/js'
 
-defineProps<{ repos: RepoSummary[], showOwner?: boolean }>()
+defineProps<{ repos: RepoSummary[], hideOwner?: boolean }>()
 </script>
 
 <template>
@@ -14,7 +14,7 @@ defineProps<{ repos: RepoSummary[], showOwner?: boolean }>()
       >
         <template #title>
           <span class="flex items-center gap-2">
-            {{ showOwner === false ? r.name : `${r.owner}/${r.name}` }}
+            {{ hideOwner ? r.name : `${r.owner}/${r.name}` }}
             <v-chip v-if="r.private" :prepend-icon="mdiLockOutline" size="x-small" variant="outlined" text="Private" />
           </span>
         </template>

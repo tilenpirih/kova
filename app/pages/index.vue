@@ -1,24 +1,59 @@
 <script setup lang="ts">
-import { mdiPlus, mdiSourceRepository } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiCompassOutline, mdiPlus, mdiSourceRepository, mdiTimerOutline } from '@mdi/js'
 
-useHead({ title: 'Repositories' })
+// Signed in: your repositories, with your organizations beside them. Otherwise: what's public.
+useHead({ title: 'Home' })
 const user = useUser()
 const { data: repos } = await useFetch('/api/repos')
+const { data: orgs } = await useFetch('/api/me/orgs', { immediate: !!user.value, default: () => [] })
 </script>
 
 <template>
-  <div class="page-container py-8 flex flex-col gap-4">
-    <div class="flex items-center gap-2">
-      <h1 class="text-headline-small">
-        {{ user ? 'Repositories' : 'Explore' }}
-      </h1>
-      <v-spacer />
-      <v-btn v-if="user" to="/new" :prepend-icon="mdiPlus" color="primary" text="New repository" />
-    </div>
-    <repo-list v-if="repos?.length" :repos="repos" />
-    <v-empty-state
-      v-else :icon="mdiSourceRepository" headline="No repositories yet"
-      :text="user ? 'Create one, or adopt repositories already on disk in Site administration.' : 'Sign in to see private repositories.'"
-    />
+  <div class="page-container py-6 grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+    <aside v-if="user" class="flex flex-col gap-3 order-2 lg:order-1">
+      <div class="flex items-center">
+        <h2 class="text-title-small flex-1">
+          Your organizations
+        </h2>
+        <v-btn to="/orgs/new" :icon="mdiPlus" size="small" variant="text" aria-label="New organization" />
+      </div>
+      <v-list v-if="orgs.length" density="compact" class="py-0 bg-transparent">
+        <v-list-item v-for="o in orgs" :key="o.name" :to="`/${o.name}`" rounded="lg">
+          <template #prepend>
+            <v-avatar color="tertiary" size="28" rounded="lg" class="text-label-large">
+              {{ o.name[0]!.toUpperCase() }}
+            </v-avatar>
+          </template>
+          <v-list-item-title>{{ o.name }}</v-list-item-title>
+          <template #append>
+            <span class="text-label-small text-medium-emphasis">{{ o.role }}</span>
+          </template>
+        </v-list-item>
+      </v-list>
+      <p v-else class="text-body-small text-medium-emphasis">
+        You're not in any organization yet.
+      </p>
+      <v-divider />
+      <v-list density="compact" class="py-0 bg-transparent" nav>
+        <v-list-item to="/explore?tab=orgs" :prepend-icon="mdiAccountGroupOutline" title="All organizations" rounded="lg" />
+        <v-list-item to="/explore" :prepend-icon="mdiCompassOutline" title="Explore" rounded="lg" />
+        <v-list-item to="/time" :prepend-icon="mdiTimerOutline" title="Time tracking" rounded="lg" />
+      </v-list>
+    </aside>
+
+    <section class="flex flex-col gap-4 min-w-0 order-1 lg:order-2" :class="{ 'lg:col-span-2': !user }">
+      <div class="flex items-center gap-2">
+        <h1 class="text-headline-small">
+          {{ user ? 'Repositories' : 'Explore' }}
+        </h1>
+        <v-spacer />
+        <v-btn v-if="user" to="/new" :prepend-icon="mdiPlus" color="primary" text="New" />
+      </div>
+      <repo-list v-if="repos?.length" :repos="repos" />
+      <v-empty-state
+        v-else :icon="mdiSourceRepository" headline="No repositories yet"
+        :text="user ? 'Create one, or adopt repositories already on disk in Site administration.' : 'Sign in to see private repositories.'"
+      />
+    </section>
   </div>
 </template>

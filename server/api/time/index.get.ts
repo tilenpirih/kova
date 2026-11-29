@@ -2,7 +2,7 @@ import type { SQLInputValue } from 'node:sqlite'
 
 /**
  * Tracked time across the repos where the user has write access (the teams they're on), for reports:
- * ?owner=<user or org>, ?repo=<owner/name>, ?user=<name>, ?from=YYYY-MM-DD, ?to=YYYY-MM-DD (inclusive).
+ * ?owner=<user or org>, ?repo=<owner/name>, ?user=<name>, ?from and ?to (UTC instants, from inclusive, to exclusive).
  * Without write access anywhere, a user sees only their own time.
  */
 export default defineEventHandler(event => {
@@ -30,13 +30,17 @@ export default defineEventHandler(event => {
     where.push('u.name = ?')
     params.push(String(query.user))
   }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(String(query.from))) {
+  // Instants in UTC: the page turns the user's local days into them.
+  const instant = (value: unknown) => typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? new Date(value).toISOString().replace(/\.\d+Z$/, 'Z') : undefined
+  const from = instant(query.from)
+  const to = instant(query.to)
+  if (from) {
     where.push('t.started_at >= ?')
-    params.push(`${query.from}T00:00:00Z`)
+    params.push(from)
   }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(String(query.to))) {
-    where.push('t.started_at <= ?')
-    params.push(`${query.to}T23:59:59Z`)
+  if (to) {
+    where.push('t.started_at < ?')
+    params.push(to)
   }
   // ponytail: the newest 2000 entries; a report over more should be paged or summed in SQL.
   return queryTime(where, params)

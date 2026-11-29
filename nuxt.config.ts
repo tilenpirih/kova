@@ -3,6 +3,8 @@ import vuetifyConfig from './vuetify.config'
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
+  // NUXT_BUILD_DIR: a second dev server (pnpm dev:demo) next to the usual one, each with its own build folder.
+  buildDir: process.env.NUXT_BUILD_DIR || undefined,
   devtools: { enabled: true },
   app: {
     head: {
@@ -19,7 +21,22 @@ export default defineNuxtConfig({
     'vuetify-nuxt-module',
     '@nuxt/fonts',
     '@vueuse/nuxt',
+    '@pinia/nuxt',
+    'dayjs-nuxt',
   ],
+  // Dates as in DAS-PDR: stored in UTC, shown in the user's (or the browser's) time zone and formats (stores/dates.ts).
+  dayjs: {
+    locales: ['en'],
+    plugins: ['relativeTime', 'utc', 'timezone', 'localizedFormat'],
+    defaultLocale: 'en',
+    defaultTimezone: 'UTC',
+  },
+  vite: {
+    // dayjs and its plugins are CommonJS: pre-bundled, or dev reloads the page the first time it meets them.
+    optimizeDeps: {
+      include: ['dayjs', 'dayjs/plugin/relativeTime', 'dayjs/plugin/utc', 'dayjs/plugin/timezone', 'dayjs/plugin/localizedFormat', 'dayjs/locale/en'],
+    },
+  },
   // The families are named in layers.css (--font-ui, --font-code), self-hosted at build time.
   fonts: {
     defaults: { subsets: ['latin', 'latin-ext'] },

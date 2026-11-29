@@ -5,6 +5,10 @@ export interface SessionUser {
   fullName: string
   email: string
   isAdmin: boolean
+  /** Display preferences; null: the browser's time zone, the default formats. */
+  timezone: string | null
+  dateFormat: string | null
+  timeFormat: string | null
 }
 
 /** The site's own settings (admin → Branding). */

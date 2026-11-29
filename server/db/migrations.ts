@@ -143,4 +143,15 @@ export const MIGRATIONS = [
   CREATE INDEX time_entries_user ON time_entries (user_id, started_at);
   CREATE UNIQUE INDEX time_entries_running ON time_entries (user_id) WHERE seconds IS NULL;
   `,
+
+  // 3: how each person sees dates and times (null: the browser's zone, the defaults), and what each session is.
+  `
+  ALTER TABLE users ADD COLUMN timezone TEXT;
+  ALTER TABLE users ADD COLUMN date_format TEXT;
+  ALTER TABLE users ADD COLUMN time_format TEXT;
+  ALTER TABLE sessions ADD COLUMN created_at TEXT;
+  ALTER TABLE sessions ADD COLUMN last_seen_at TEXT;
+  ALTER TABLE sessions ADD COLUMN user_agent TEXT NOT NULL DEFAULT '';
+  ALTER TABLE sessions ADD COLUMN ip TEXT NOT NULL DEFAULT '';
+  `,
 ]

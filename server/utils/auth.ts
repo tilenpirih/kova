@@ -7,29 +7,54 @@ declare module 'h3' {
   interface H3EventContext {
     /** Set by server/middleware/context.ts from the session cookie. */
     user?: SessionUser
+    /** The session's row id, to mark "this device" in the list of sessions. */
+    sessionId?: number
     site: Site
   }
 }
 
 const COOKIE = 'session'
 const TTL_DAYS = 30
+// When a session was last used is written at most this often, not on every request.
+const TOUCH_AFTER_MS = 5 * 60_000
 
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
-export const USER_COLUMNS = 'u.id, u.name, u.full_name AS fullName, u.email, u.is_admin AS isAdmin'
+export const USER_COLUMNS = `u.id, u.name, u.full_name AS fullName, u.email, u.is_admin AS isAdmin, u.timezone, u.date_format AS dateFormat,
+  u.time_format AS timeFormat`
 type UserRow = Omit<SessionUser, 'isAdmin'> & { isAdmin: number }
 const toUser = ({ isAdmin, ...row }: UserRow): SessionUser => ({ ...row, isAdmin: !!isAdmin })
 
 export function sessionUser(event: H3Event) {
   const token = getCookie(event, COOKIE)
-  const row = token && one<UserRow>(`SELECT ${USER_COLUMNS} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`, hashToken(token), now())
-  return row ? toUser(row) : undefined
+  const row = token && one<UserRow & { sessionId: number, lastSeenAt: string | null }>(
+    `SELECT ${USER_COLUMNS}, s.rowid AS sessionId, s.last_seen_at AS lastSeenAt FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ? AND s.expires_at > ?`,
+    hashToken(token),
+    now(),
+  )
+  if (!row)
+    return undefined
+  const { sessionId, lastSeenAt, ...user } = row
+  if (!lastSeenAt || Date.now() - Date.parse(lastSeenAt) > TOUCH_AFTER_MS)
+    run('UPDATE sessions SET last_seen_at = ?, ip = ? WHERE rowid = ?', now(), clientIp(event), sessionId)
+  event.context.sessionId = sessionId
+  return toUser(user)
 }
 
 export function startSession(event: H3Event, userId: number) {
   const token = randomBytes(32).toString('base64url')
   const expires = new Date(Date.now() + TTL_DAYS * 86_400_000)
   run('DELETE FROM sessions WHERE expires_at < ?', now())
-  run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', hashToken(token), userId, expires.toISOString())
+  run(
+    'INSERT INTO sessions (token_hash, user_id, expires_at, created_at, last_seen_at, user_agent, ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    hashToken(token),
+    userId,
+    expires.toISOString(),
+    now(),
+    now(),
+    (getHeader(event, 'user-agent') ?? '').slice(0, 300),
+    clientIp(event),
+  )
   // Secure only over https: a LAN install on plain http must still be able to sign in.
   const secure = getRequestURL(event, { xForwardedProto: true }).protocol === 'https:'
   setCookie(event, COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', expires, secure })

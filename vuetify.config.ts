@@ -103,6 +103,7 @@ export default {
     VSelect: { variant: 'outlined', color: 'primary', autoSelectFirst: true },
     VAutocomplete: { variant: 'outlined', color: 'primary', autoSelectFirst: true },
     VCombobox: { variant: 'outlined', color: 'primary' },
+    VFileInput: { variant: 'outlined', color: 'primary', prependIcon: null },
     VCheckbox: { color: 'primary' },
     VSwitch: { color: 'primary', inset: true },
     VTabs: { sliderVariant: 'primary' },

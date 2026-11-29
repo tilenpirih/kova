@@ -59,6 +59,11 @@
   color-scheme: dark;
 }
 
+/* Nuxt DevTools' element (dev only) is inline after the app and made the page 24 px taller than the window. */
+devframes-onboard {
+  position: fixed;
+}
+
 /* READMEs (server/utils/markdown.ts). */
 .markdown-body {
   line-height: 1.6;

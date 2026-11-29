@@ -25,3 +25,7 @@ logs
 
 # Repositories and the database (local dev)
 data
+
+# Demo data (pnpm seed)
+data-demo
+.nuxt-demo
