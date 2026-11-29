@@ -1,0 +1,5 @@
+// UnoCSS writes the utility classes (uno.config.ts): Vuetify's own would be a second, conflicting copy.
+@use 'vuetify/settings' with (
+  $color-pack: false,
+  $utilities: false
+);

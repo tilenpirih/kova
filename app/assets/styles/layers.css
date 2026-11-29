@@ -1,0 +1,31 @@
+/* The layers' order is declared in nuxt.config.ts, in a <style> at the top of <head>. */
+
+/* The UnoCSS reset is off, so drop the browser's heading and paragraph margins: spacing comes from gap and m-* classes. */
+@layer uno-base {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p {
+    margin: 0;
+  }
+}
+
+/* @nuxt/fonts finds the families in these --font-* variables and self-hosts them. Vuetify reads --v-font-*;
+   UnoCSS's font-body / font-heading / font-code too. The code font is for the trees, diffs and file views. */
+:root {
+  --page-max: 80rem;
+  --font-ui: 'Inter';
+  --font-code: 'JetBrains Mono';
+  --v-font-body: var(--font-ui), system-ui, sans-serif;
+  --v-font-heading: var(--font-ui), system-ui, sans-serif;
+  --v-font-code: var(--font-code), ui-monospace, monospace;
+}
+
+/* A thin divider line on plain elements, in the theme's border colour. (No CSS reset runs, so UnoCSS border-*
+   classes set only a width; Vuetify components have their own `border` prop.) */
+.hairline-b {
+  border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
