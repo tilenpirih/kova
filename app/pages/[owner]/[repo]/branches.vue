@@ -1,0 +1,74 @@
+<script setup lang="ts">
+import type { RefDetail, Repo } from '#shared/types/git'
+import { mdiDownload, mdiMagnify, mdiSourceBranch, mdiTagOutline } from '@mdi/js'
+
+const props = defineProps<{ repo: Repo }>()
+// /owner/repo/branches and /tags: each with its last commit, a branch with how far it is from the default one.
+definePageMeta({ alias: '/:owner()/:repo()/tags' })
+const { owner, name } = props.repo
+const route = useRoute()
+const kind = computed(() => route.path.endsWith('/tags') ? 'tag' : 'branch')
+useHead({ title: () => `${kind.value === 'tag' ? 'Tags' : 'Branches'} · ${owner}/${name}` })
+
+const { data: refs } = await useFetch<RefDetail[]>(`/api/repos/${owner}/${name}/refs`)
+const search = ref('')
+const shown = computed(() => (refs.value ?? [])
+  .filter(r => r.kind === kind.value && r.name.toLowerCase().includes(search.value?.toLowerCase() ?? ''))
+  // The default branch first.
+  .sort((a, b) => Number(b.name === props.repo.defaultBranch && b.kind === 'branch') - Number(a.name === props.repo.defaultBranch && a.kind === 'branch')))
+const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, name, 'archive', ref)}.${format}`
+</script>
+
+<template>
+  <div class="overflow-auto">
+    <div class="page-container py-4 flex flex-col gap-3 max-w-[64rem]">
+      <div class="flex flex-wrap items-center gap-2">
+        <v-btn-toggle :model-value="kind" mandatory density="compact" variant="outlined" divided color="primary">
+          <v-btn value="branch" :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" :text="`${repo.branches.length} Branches`" />
+          <v-btn value="tag" :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" :text="`${repo.tags.length} Tags`" />
+        </v-btn-toggle>
+        <v-text-field
+          v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="kind === 'tag' ? 'Find a tag' : 'Find a branch'" density="compact" hide-details clearable
+          class="w-full sm:w-auto sm:min-w-56 sm:max-w-80"
+        />
+      </div>
+      <v-card variant="outlined" class="border-outline-variant">
+        <v-list v-if="shown.length" class="py-0" lines="two">
+          <v-list-item v-for="r in shown" :key="r.name" class="hairline-b">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <nuxt-link :to="repoPath(owner, name, 'tree', r.name)" class="font-code text-body-medium font-500 text-primary no-underline hover:underline break-all">
+                {{ r.name }}
+              </nuxt-link>
+              <v-chip v-if="r.kind === 'branch' && r.name === repo.defaultBranch" size="x-small" variant="tonal" color="primary" text="Default" />
+              <span v-else-if="r.kind === 'branch'" class="text-body-small text-medium-emphasis" :title="`Compared with ${repo.defaultBranch}`">
+                {{ r.behind }} behind · {{ r.ahead }} ahead
+              </span>
+            </div>
+            <div class="flex items-center gap-2 text-body-small text-medium-emphasis min-w-0 mt-1">
+              <user-avatar :name="r.commit.author" :size="18" />
+              <nuxt-link :to="repoPath(owner, name, 'commit', r.commit.sha)" class="text-medium-emphasis no-underline hover:underline truncate">
+                {{ r.commit.subject }}
+              </nuxt-link>
+              <span class="shrink-0" :title="fullDate(r.commit.date)">· {{ timeAgo(r.commit.date) }}</span>
+            </div>
+            <template #append>
+              <v-menu location="bottom end">
+                <template #activator="{ props: menu }">
+                  <v-btn v-bind="menu" :icon="mdiDownload" variant="text" size="small" :aria-label="`Download ${r.name}`" />
+                </template>
+                <v-list density="compact" slim>
+                  <v-list-item :href="archive(r.name, 'zip')" title="ZIP" />
+                  <v-list-item :href="archive(r.name, 'tar.gz')" title="tar.gz" />
+                </v-list>
+              </v-menu>
+            </template>
+          </v-list-item>
+        </v-list>
+        <v-empty-state
+          v-else :icon="kind === 'tag' ? mdiTagOutline : mdiSourceBranch" :headline="search ? 'Nothing matches' : kind === 'tag' ? 'No tags yet' : 'No branches yet'"
+          :text="kind === 'tag' && !search ? 'Push one with git push --tags.' : undefined"
+        />
+      </v-card>
+    </div>
+  </div>
+</template>

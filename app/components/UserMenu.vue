@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountCircleOutline, mdiAccountGroupOutline, mdiCogOutline, mdiCompassOutline, mdiLogout, mdiShieldCrownOutline, mdiTimerOutline } from '@mdi/js'
+import { mdiAccountCircleOutline, mdiAccountGroupOutline, mdiAlertCircleOutline, mdiCogOutline, mdiCompassOutline, mdiLogout, mdiShieldCrownOutline, mdiTimerOutline } from '@mdi/js'
 
 // The account menu, as TIM's: who you are, where to go (the current page in the primary colour), appearance.
 const user = useUser()
@@ -31,6 +31,7 @@ async function logout() {
       <v-divider />
       <v-list role="group" nav slim density="compact" color="primary">
         <v-list-item :to="`/${user.name}`" exact :prepend-icon="mdiAccountCircleOutline" rounded="lg" title="Your profile" />
+        <v-list-item to="/issues" :prepend-icon="mdiAlertCircleOutline" rounded="lg" title="Your issues" />
         <v-list-item to="/explore?tab=orgs" :prepend-icon="mdiAccountGroupOutline" rounded="lg" title="Organizations" />
         <v-list-item to="/explore" exact :prepend-icon="mdiCompassOutline" rounded="lg" title="Explore" />
         <v-list-item to="/time" :prepend-icon="mdiTimerOutline" rounded="lg" title="Time tracking" />

@@ -18,6 +18,8 @@ export interface Site {
   color: string
   /** Material's scheme style (app/utils/theme.ts STYLES). */
   style: string
+  /** Theme colours set by hand ('#rrggbb' by name), over the scheme's. */
+  colors: { light: Partial<Record<string, string>>, dark: Partial<Record<string, string>> }
   /** The uploaded logo's file extension; '' for the built-in icon. */
   logo: string
   registration: 'open' | 'closed'

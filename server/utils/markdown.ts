@@ -19,7 +19,7 @@ export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = tr
     const resolved = new URL(url, `http://x/${dir ? `${dir}/` : ''}`)
     return `/${repo}/${kind}/${ref.split('/').map(encodeURIComponent).join('/')}${resolved.pathname}${resolved.hash}`
   }
-  return sanitizeHtml(md.render(source), {
+  const html = sanitizeHtml(md.render(source), {
     allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'del', 'details', 'summary', 'picture', 'source'],
     allowedAttributes: {
       'a': ['href', 'name', 'id', 'title'],
@@ -33,4 +33,6 @@ export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = tr
       img: (tag, attribs) => ({ tagName: tag, attribs: attribs.src ? { ...attribs, src: inRepo('raw', attribs.src) } : attribs }),
     },
   })
+  // Task lists (`- [ ]`, `- [x]`), added after sanitizing: the checkbox is our markup, never the author's.
+  return html.replace(/<li>(<p>)?\[([ x])\] /gi, (_, p = '', mark) => `<li class="task">${p}<input type="checkbox" disabled${mark === ' ' ? '' : ' checked'}> `)
 }

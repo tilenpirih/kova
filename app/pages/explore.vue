@@ -28,7 +28,7 @@ const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', 
       <v-text-field v-model="search" :prepend-inner-icon="mdiMagnify" placeholder="Search" density="compact" hide-details clearable class="max-w-80 min-w-56" />
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <v-tabs v-model="tab" inset color="primary" density="compact" class="max-w-full">
+      <v-tabs v-model="tab" color="primary" density="compact" class="hairline-b">
         <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`Repositories ${shownRepos.length}`" />
         <v-tab value="orgs" :prepend-icon="mdiAccountGroupOutline" :text="`Organizations ${orgs.length}`" />
         <v-tab value="people" :prepend-icon="mdiAccountOutline" :text="`People ${people.length}`" />

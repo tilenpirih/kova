@@ -32,20 +32,25 @@ export function requireWrite(access: Access) {
     throw createError({ statusCode: 403, statusMessage: 'You need write access to this repository' })
 }
 
-const ISSUE_COLUMNS = `i.id, i.number, i.title, i.closed_at AS closedAt, i.created_at AS createdAt, i.updated_at AS updatedAt,
+const ISSUE_COLUMNS = `i.id, ro.name AS owner, r.name AS repo, i.number, i.title, i.closed_at AS closedAt, i.created_at AS createdAt, i.updated_at AS updatedAt,
   i.position, i.column_id AS columnId, i.estimate_minutes AS estimateMinutes, a.name AS author,
   m.id AS milestoneId, m.title AS milestoneTitle,
   (SELECT count(*) FROM comments c WHERE c.issue_id = i.id AND c.kind = 'comment') AS comments,
   (SELECT coalesce(sum(t.seconds), 0) FROM time_entries t WHERE t.issue_id = i.id) AS spentSeconds`
-const ISSUE_JOINS = `FROM issues i LEFT JOIN users a ON a.id = i.author_id LEFT JOIN milestones m ON m.id = i.milestone_id`
+const ISSUE_JOINS = `FROM issues i JOIN repos r ON r.id = i.repo_id JOIN users ro ON ro.id = r.owner_id
+  LEFT JOIN users a ON a.id = i.author_id LEFT JOIN milestones m ON m.id = i.milestone_id`
 
 type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone' | 'assignees'> & { id: number, milestoneId: number | null, milestoneTitle: string | null }
 
-/** Issues of a repo matching `where` (SQL on `i`), newest first, with their labels and assignees. */
-export function queryIssues(repoId: number, where: string[] = [], params: SQLInputValue[] = [], limit = 200): (IssueSummary & { id: number })[] {
+/**
+ * Issues matching `where` (SQL on `i` and its repo `r`) with their labels and assignees: a repo's newest first, or with
+ * no repo, across repos (`where` limits them to the visible ones) the last changed first.
+ */
+export function queryIssues(repoId: number | null, where: string[] = [], params: SQLInputValue[] = [], limit = 200): (IssueSummary & { id: number })[] {
   const rows = all<IssueListRow>(
-    `SELECT ${ISSUE_COLUMNS} ${ISSUE_JOINS} WHERE ${['i.repo_id = ?', ...where].join(' AND ')} ORDER BY i.number DESC LIMIT ${limit}`,
-    repoId,
+    `SELECT ${ISSUE_COLUMNS} ${ISSUE_JOINS} WHERE ${[repoId ? 'i.repo_id = ?' : '1', ...where].join(' AND ')}
+     ORDER BY ${repoId ? 'i.number' : 'i.updated_at'} DESC LIMIT ${limit}`,
+    ...(repoId ? [repoId] : []),
     ...params,
   )
   const labels = labelsOf(rows.map(r => r.id))

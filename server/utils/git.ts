@@ -1,5 +1,5 @@
 import type { Buffer } from 'node:buffer'
-import type { Commit } from '../../shared/types/git'
+import type { Blame, Commit } from '../../shared/types/git'
 import { execFile, spawn } from 'node:child_process'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -153,4 +153,47 @@ export function parseLog(out: string): Commit[] {
 export async function log(dir: string, commit: string, { path = '', skip = 0, count = 30 } = {}) {
   const args = ['log', LOG_FORMAT, `--skip=${skip}`, `-n${count}`, '--end-of-options', commit]
   return parseLog(await git(dir, path ? [...args, '--', path] : args))
+}
+
+/** An epoch and a zone like +0130 as ISO in that zone, the way git's %aI shows a commit's date. */
+function isoAt(epoch: number, tz: string) {
+  const minutes = (tz.startsWith('-') ? -1 : 1) * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(3, 5)))
+  return `${new Date((epoch + minutes * 60) * 1000).toISOString().slice(0, 19)}${tz.slice(0, 3)}:${tz.slice(3, 5)}`
+}
+
+/**
+ * `git blame --porcelain`: each line is a "<sha> <old> <new> [<count>]" header, the commit's fields the first time it
+ * shows up ("author …", "summary …"), then the line itself after a tab. Neighbouring lines of one commit become a hunk.
+ */
+export function parseBlame(out: string): Blame {
+  const fields: Record<string, Record<string, string>> = {}
+  const hunks: Blame['hunks'] = []
+  let sha = ''
+  for (const line of out.split('\n')) {
+    if (line.startsWith('\t')) {
+      const last = hunks.at(-1)
+      if (last?.sha === sha)
+        last.lines.push(line.slice(1))
+      else
+        hunks.push({ sha, lines: [line.slice(1)] })
+      continue
+    }
+    const header = /^([0-9a-f]{40,64}) \d+ \d+/.exec(line)
+    if (header) {
+      sha = header[1]!
+      fields[sha] ??= {}
+      continue
+    }
+    const space = line.indexOf(' ')
+    if (sha && space > 0)
+      fields[sha]![line.slice(0, space)] = line.slice(space + 1)
+  }
+  const commits = Object.fromEntries(Object.entries(fields).map(([sha, f]) => [sha, {
+    sha,
+    subject: f.summary ?? '',
+    author: f.author ?? '',
+    email: (f['author-mail'] ?? '').replace(/^<|>$/g, ''),
+    date: isoAt(Number(f['author-time']), f['author-tz'] ?? '+0000'),
+  }]))
+  return { commits, hunks }
 }

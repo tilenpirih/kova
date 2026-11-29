@@ -26,7 +26,7 @@ async function create() {
 <template>
   <div class="flex flex-col gap-4">
     <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
-    <v-table class="border rounded-lg">
+    <v-table class="hairline rounded-lg">
       <thead>
         <tr>
           <th>User</th><th>Email</th><th>Repos</th><th>2FA</th><th>Joined</th><th>Admin</th>

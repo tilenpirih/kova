@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import type { CodeViewItem, CodeViewLineSelection } from '@pierre/diffs'
 import type { Repo, RepoView } from '#shared/types/git'
-import { mdiDownload, mdiFileOutline, mdiFolder, mdiHistory, mdiSourceRepository } from '@mdi/js'
+import { mdiAccountDetailsOutline, mdiCodeTags, mdiDownload, mdiFileOutline, mdiFolder, mdiHistory, mdiSourceBranch, mdiSourceRepository, mdiTagOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
 // The code: /owner/repo (the default branch), /owner/repo/tree/<ref>/<path> and /blob/<ref>/<path>. Either prefix
-// opens files and directories alike; the path decides. One page for the whole repo, so the file tree keeps its state.
+// opens files and directories alike; the path decides. /blame/<ref>/<path> shows a file's lines with their commits.
+// One page for the whole repo, so the file tree keeps its state.
 definePageMeta({
   // /owner/repo itself: without the alias the parent page matches it alone (it outranks an optional catch-all).
   alias: '/:owner()/:repo()',
   key: route => `${route.params.owner}/${route.params.repo}`,
-  validate: route => ['', 'tree', 'blob'].includes([route.params.slug].flat()[0] ?? ''),
+  validate: route => ['', 'tree', 'blob', 'blame'].includes([route.params.slug].flat()[0] ?? ''),
 })
 
 const route = useRoute()
@@ -20,12 +21,13 @@ const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}`
 
 const spec = computed(() => [route.params.slug].flat().slice(1).join('/') || props.repo.defaultBranch || '')
+const blaming = computed(() => [route.params.slug].flat()[0] === 'blame')
 const { data: view, error, status } = await useFetch<RepoView>(`${api}/view`, { query: { spec }, immediate: Boolean(spec.value) })
 // The tree's paths load in the browser only (it's client-side), once per commit.
 const { data: files } = useFetch<string[]>(`${api}/files`, { query: { commit: computed(() => view.value?.commit) }, server: false, immediate: Boolean(view.value) })
 useHead({ title: () => view.value?.path ? `${view.value.path} · ${owner}/${name}` : `${owner}/${name}` })
 
-const link = (kind: 'tree' | 'blob' | 'raw' | 'commits', path?: string, ref = view.value?.ref) => repoPath(owner, name, kind, ref, path)
+const link = (kind: 'tree' | 'blob' | 'blame' | 'raw' | 'commits', path?: string, ref = view.value?.ref) => repoPath(owner, name, kind, ref, path)
 const crumbs = computed(() => {
   const parts = view.value?.path.split('/').filter(Boolean) ?? []
   return parts.map((title, i) => ({ title, path: parts.slice(0, i + 1).join('/') }))
@@ -34,7 +36,8 @@ const crumbs = computed(() => {
 // The tree's id for the current path: a directory's ends in '/'.
 const treeSelected = computed(() => view.value?.type === 'tree' && view.value.path ? `${view.value.path}/` : view.value?.path)
 const onTreeSelect = (id: string) => navigateTo(link(id.endsWith('/') ? 'tree' : 'blob', id.replace(/\/$/, '')))
-const onRefChange = (ref: string) => navigateTo(link(view.value?.type ?? 'tree', view.value?.path, ref))
+const onRefChange = (ref: string) => navigateTo(link(blaming.value ? 'blame' : view.value?.type ?? 'tree', view.value?.path, ref))
+const archive = (format: 'zip' | 'tar.gz') => `${repoPath(owner, name, 'archive', view.value?.ref)}.${format}`
 
 const IMAGE = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|bmp)$/i
 const blob = computed(() => view.value?.blob)
@@ -88,9 +91,25 @@ const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 
         <v-spacer />
         <template v-if="blob">
           <span class="text-body-small text-medium-emphasis">{{ size(blob.size) }}</span>
+          <v-btn v-if="blaming" :to="link('blob', view?.path)" :prepend-icon="mdiCodeTags" size="small" variant="text" text="Code" />
+          <v-btn v-else-if="blob.content != null" :to="link('blame', view?.path)" :prepend-icon="mdiAccountDetailsOutline" size="small" variant="text" text="Blame" />
           <v-btn :to="link('commits', view?.path)" :prepend-icon="mdiHistory" size="small" variant="text" text="History" />
           <v-btn :href="link('raw', view?.path)" target="_blank" size="small" variant="text" text="Raw" />
           <v-btn :href="`${link('raw', view?.path)}?download`" :icon="mdiDownload" size="small" variant="text" aria-label="Download" />
+        </template>
+        <template v-else-if="view">
+          <v-btn :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" size="small" variant="text" :text="String(repo.branches.length)" :aria-label="`${repo.branches.length} branches`" />
+          <v-btn :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" size="small" variant="text" :text="String(repo.tags.length)" :aria-label="`${repo.tags.length} tags`" />
+          <v-menu location="bottom end">
+            <template #activator="{ props: menu }">
+              <v-btn v-bind="menu" :icon="mdiDownload" size="small" variant="text" :aria-label="`Download ${view.ref}`" />
+            </template>
+            <v-list density="compact" slim>
+              <v-list-subheader :title="`Download ${view.ref}`" />
+              <v-list-item :href="archive('zip')" title="ZIP" />
+              <v-list-item :href="archive('tar.gz')" title="tar.gz" />
+            </v-list>
+          </v-menu>
         </template>
       </div>
 
@@ -104,6 +123,7 @@ const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 
       </div>
 
       <v-alert v-if="error" type="warning" variant="tonal" class="m-4 flex-none" :text="error.statusMessage || 'Not found'" />
+      <blame-view v-else-if="blob && blaming" class="flex-1 min-h-0" :owner="owner" :name="name" :spec="spec" />
       <template v-else-if="blob">
         <code-view v-if="items.length" :key="blob.sha" class="flex-1 min-h-0" :items="items" :selected-lines="lines" @select="onLines" />
         <div v-else-if="IMAGE.test(view!.path)" class="flex-1 overflow-auto p-6 flex justify-center items-start">

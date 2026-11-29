@@ -54,3 +54,19 @@ export interface CommitDetail extends Commit {
   parents: string[]
   body: string
 }
+
+/** A branch or tag on the branches page: its commit, and for a branch how far it is from the default one. */
+export interface RefDetail {
+  name: string
+  kind: 'branch' | 'tag'
+  commit: Commit
+  /** Commits the default branch doesn't have, and that it has and this one doesn't. */
+  ahead: number
+  behind: number
+}
+
+/** Who last changed each line: runs of lines from one commit, in order. */
+export interface Blame {
+  commits: Record<string, Commit>
+  hunks: { sha: string, lines: string[] }[]
+}

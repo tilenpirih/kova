@@ -1,8 +1,13 @@
 import { z } from 'zod'
+import { themeColors } from '../../../vuetify.config'
+
+const hex = z.string().regex(/^#[0-9a-f]{6}$/i)
+const overrides = z.partialRecord(z.enum(themeColors as [string, ...string[]]), hex)
 
 const body = z.object({
   name: z.string().trim().min(1).max(60),
-  color: z.union([z.literal(''), z.string().regex(/^#[0-9a-f]{6}$/i)]),
+  color: z.union([z.literal(''), hex]),
+  colors: z.object({ light: overrides, dark: overrides }),
   style: z.enum(['tonalSpot', 'vibrant', 'expressive', 'fidelity', 'neutral', 'monochrome']),
   registration: z.enum(['open', 'closed']),
 })

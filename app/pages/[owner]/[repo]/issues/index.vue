@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
 import type { IssueSummary, Label } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiCommentOutline, mdiDeleteOutline, mdiMagnify, mdiPlus, mdiTagOutline, mdiTimerOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiDeleteOutline, mdiMagnify, mdiPlus, mdiTagOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 const { owner, name } = props.repo
@@ -70,28 +70,7 @@ async function deleteLabel(id: number) {
 
       <v-card v-if="data?.issues.length" variant="outlined" class="border-outline-variant">
         <v-list class="py-0">
-          <v-list-item v-for="i in data.issues" :key="i.number" :to="repoPath(owner, name, 'issues', String(i.number))" class="hairline-b py-2">
-            <template #prepend>
-              <v-icon :icon="i.state === 'open' ? mdiAlertCircleOutline : mdiCheckCircleOutline" :color="i.state === 'open' ? 'success' : 'tertiary'" />
-            </template>
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-title-small">{{ i.title }}</span>
-              <issue-label v-for="l in i.labels" :key="l.id" :name="l.name" :color="l.color" size="small" />
-            </div>
-            <div class="text-body-small text-medium-emphasis mt-1">
-              #{{ i.number }} opened {{ timeAgo(i.createdAt) }} by {{ i.author ?? 'someone' }}
-              <template v-if="i.milestone">
-                · {{ i.milestone.title }}
-              </template>
-            </div>
-            <template #append>
-              <div class="flex items-center gap-3 text-body-small text-medium-emphasis">
-                <span v-if="i.spentSeconds" class="hidden sm:flex items-center gap-1" title="Time tracked"><v-icon :icon="mdiTimerOutline" size="16" />{{ formatDuration(i.spentSeconds) }}</span>
-                <avatar-stack :names="i.assignees" />
-                <span v-if="i.comments" class="hidden sm:flex items-center gap-1"><v-icon :icon="mdiCommentOutline" size="16" />{{ i.comments }}</span>
-              </div>
-            </template>
-          </v-list-item>
+          <issue-row v-for="i in data.issues" :key="i.number" :issue="i" />
         </v-list>
       </v-card>
       <v-empty-state v-else :icon="mdiCheckCircleOutline" :headline="filter.state === 'open' ? 'No open issues' : 'Nothing here'" />

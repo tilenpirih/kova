@@ -2,7 +2,8 @@ import type { ThemeDefinition } from 'vuetify'
 import type { ExternalVuetifyOptions } from 'vuetify-nuxt-module'
 
 // Material 3's tonal-spot scheme seeded with indigo #3f51b5 (a placeholder until there's a brand). Status colours from
-// TIM: they pass 4.5:1 as text, as a chip and as a tonal variant. Git's own meanings: success = added/open/merged,
+// TIM: they pass 4.5:1 as text, as a chip and as a tonal variant; their containers are tones 90/10 (dark 30/90) of their
+// own palettes, as Material's are. Git's own meanings: success = added/open/merged,
 // error = deleted/closed, warning = modified/conflict.
 const light: ThemeDefinition = {
   dark: false,
@@ -38,10 +39,16 @@ const light: ThemeDefinition = {
     'on-error-container': '#410002',
     'success': '#276b2c',
     'on-success': '#ffffff',
+    'success-container': '#abf4a5',
+    'on-success-container': '#002204',
     'warning': '#9a4a00',
     'on-warning': '#ffffff',
+    'warning-container': '#ffdbc7',
+    'on-warning-container': '#311300',
     'info': '#0d5bb5',
     'on-info': '#ffffff',
+    'info-container': '#d7e3ff',
+    'on-info-container': '#001b3f',
   },
   // Vuetify's 0.6 leaves field labels, hints and card subtitles under 4.5:1; 0.75 passes on every surface.
   variables: { 'medium-emphasis-opacity': 0.75 },
@@ -81,10 +88,16 @@ const dark: ThemeDefinition = {
     'on-error-container': '#ffdad6',
     'success': '#81c784',
     'on-success': '#000000',
+    'success-container': '#075317',
+    'on-success-container': '#abf4a5',
     'warning': '#ffb74d',
     'on-warning': '#000000',
+    'warning-container': '#733600',
+    'on-warning-container': '#ffdbc7',
     'info': '#90caf9',
     'on-info': '#000000',
+    'info-container': '#00458f',
+    'on-info-container': '#d7e3ff',
   },
   variables: { 'medium-emphasis-opacity': 0.75 },
 }

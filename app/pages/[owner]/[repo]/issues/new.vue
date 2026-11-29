@@ -45,7 +45,7 @@ async function submit() {
     <v-form class="page-container py-6 flex flex-col gap-3 max-w-[56rem]" @submit.prevent="submit">
       <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
       <v-text-field v-model="form.title" label="Title" autofocus />
-      <markdown-editor v-model="form.body" :owner="owner" :repo="name" :rows="10" />
+      <markdown-editor v-model="form.body" :owner="owner" :repo="name" :rows="10" @submit="form.title && submit()" />
       <div v-if="canWrite" class="flex flex-wrap gap-3">
         <v-select v-model="form.labels" :items="labels ?? []" item-title="name" item-value="id" label="Labels" multiple chips closable-chips class="min-w-64" hide-details />
         <v-autocomplete

@@ -34,6 +34,12 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 - API handlers: `readValidatedBody(event, zodSchema.parse)`; `requireUser`/`requireAdmin`; repos through
   `openRepo(event, 'read' | 'write' | 'admin')`, which hides private repos as 404s. Watch RAM: stream big output
   (`gitStream`, `sendStream`), don't buffer it.
+- Notifications: `toast.success('Saved')`, `$fetch(…).catch(toast.error)` (app/utils/toast.ts, Vuetify's snackbar queue
+  in app.vue). No per-page `v-snackbar`; an error that belongs to a form stays a `v-alert` beside it.
+- Borders: no CSS reset, so UnoCSS's `border` sets only a width. Use `hairline`, `hairline-b`, `hairline-r`
+  (layers.css) or a Vuetify component's `border` prop.
+- Pictures from users: `<lazy-image-cropper>` crops square to 256 px WebP in the browser (no image library on the
+  server); issue text uploads through `<markdown-editor>`.
 - VueUse is installed (`useClipboard`, `refDebounced`, `useNow` …): reach for it before writing a helper.
 - Vuetify: ask the `vuetify-mcp` server (.mcp.json) about components and props before hand-building UI. Vuetify 4 has
   VDateInput, VTimePicker, VEmptyState, VHotkey in core and labs such as VCommandPalette, VPie, VHeatmap (enable labs in

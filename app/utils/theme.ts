@@ -4,7 +4,7 @@ import { argbFromHex, Hct, hexFromArgb, SchemeExpressive, SchemeFidelity, Scheme
 import vuetifyConfig from '~~/vuetify.config'
 
 // The site's theme from one seed colour, as Material 3 builds a scheme (same approach as TIM's generator). Colours
-// Material has no role for (success, warning, info) stay as in vuetify.config.ts.
+// Material has no role for (success, warning, info) stay as in vuetify.config.ts. Colours the admin set by hand win.
 
 /** Material's styles: how colourful the scheme is and how far its other colours stray from the seed. */
 export const STYLES = {
@@ -60,8 +60,8 @@ export function palette(color: string, style: string) {
 }
 
 /** Puts the site's colours on Vuetify's themes, or back to vuetify.config.ts's when it has none. */
-export function applyBrand(theme: ThemeInstance, site: Pick<Site, 'color' | 'style'>) {
+export function applyBrand(theme: ThemeInstance, site: Pick<Site, 'color' | 'style' | 'colors'>) {
   const generated = /^#[0-9a-f]{6}$/i.test(site.color) ? palette(site.color, site.style) : undefined
   for (const name of ['light', 'dark'] as const)
-    Object.assign(theme.themes.value[name]!.colors, vuetifyConfig.theme.themes[name].colors, generated?.[name])
+    Object.assign(theme.themes.value[name]!.colors, vuetifyConfig.theme.themes[name].colors, generated?.[name], site.colors?.[name])
 }

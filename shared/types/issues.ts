@@ -17,6 +17,9 @@ export interface Milestone {
 }
 
 export interface IssueSummary {
+  /** Its repo. */
+  owner: string
+  repo: string
   number: number
   title: string
   state: 'open' | 'closed'

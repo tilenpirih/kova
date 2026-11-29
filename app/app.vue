@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiCompassOutline, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiCompassOutline, mdiHomeOutline, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
+// Imported, not auto-imported: the template's v-model can't assign to an auto-import.
+import { toasts } from '~/utils/toast'
 
 const site = useSite()
 const user = useUser()
@@ -14,6 +16,8 @@ await useFetch('/api/users/avatars', { key: 'avatars', default: () => ({}) })
 // Signed out, a plain light/dark button; signed in, the account menu has the full switch.
 const theme = useTheme()
 const scheme = useColorScheme()
+// Phones and narrow tablets: the places you go most along the bottom, in reach of a thumb.
+const { smAndDown } = useDisplay()
 </script>
 
 <template>
@@ -25,6 +29,7 @@ const scheme = useColorScheme()
         <span class="text-title-medium truncate hidden sm:inline">{{ site.name }}</span>
       </nuxt-link>
       <v-btn to="/explore" :prepend-icon="mdiCompassOutline" variant="text" class="ml-2 hidden md:flex" text="Explore" />
+      <v-btn v-if="user" to="/issues" :prepend-icon="mdiAlertCircleOutline" variant="text" class="hidden md:flex" text="Issues" />
       <v-spacer />
       <template v-if="user">
         <running-timer />
@@ -49,5 +54,13 @@ const scheme = useColorScheme()
     <v-main>
       <nuxt-page />
     </v-main>
+    <v-bottom-navigation v-if="user" :active="smAndDown" grow color="primary">
+      <v-btn to="/" :prepend-icon="mdiHomeOutline" stacked text="Home" />
+      <v-btn to="/explore" :prepend-icon="mdiCompassOutline" stacked text="Explore" />
+      <v-btn to="/issues" :prepend-icon="mdiAlertCircleOutline" stacked text="Issues" />
+      <v-btn to="/time" :prepend-icon="mdiTimerOutline" stacked text="Time" />
+    </v-bottom-navigation>
+    <!-- toast() (app/utils/toast.ts): up to four stacked behind each other, spread out and paused on hover. -->
+    <v-snackbar-queue v-model="toasts" location="bottom end" total-visible="4" display-strategy="overflow" collapsed closable timer="bottom" />
   </v-app>
 </template>

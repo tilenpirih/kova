@@ -26,6 +26,9 @@
 
 /* A thin divider line on plain elements, in the theme's border colour. (No CSS reset runs, so UnoCSS border-*
    classes set only a width; Vuetify components have their own `border` prop.) */
+.hairline {
+  border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
 .hairline-b {
   border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
@@ -57,6 +60,58 @@
 }
 .v-theme--dark file-tree-container {
   color-scheme: dark;
+}
+
+/* A tab with `to` takes its colour only while its own route is active (VBtn), but /issues/2 is still the Issues tab:
+   the tabs' model picks the tab, so the colour follows that. Every v-tabs here is color="primary". */
+.v-tab--selected {
+  color: rgb(var(--v-theme-primary));
+}
+
+/* toast() (app/utils/toast.ts): a container colour, its border and icon in the strong colour of the same kind. */
+.toast .v-snackbar__wrapper {
+  border: 1px solid rgba(var(--toast), 0.6);
+}
+.toast .v-snackbar__prepend .v-icon {
+  color: rgb(var(--toast));
+}
+.toast--success {
+  --toast: var(--v-theme-success);
+}
+.toast--info {
+  --toast: var(--v-theme-info);
+}
+.toast--warning {
+  --toast: var(--v-theme-warning);
+}
+.toast--error {
+  --toast: var(--v-theme-error);
+}
+
+/* Admin → Branding → Every colour: plain <button>s, and no reset takes the browser's look off them. */
+.color-swatch {
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.color-swatch:hover,
+.color-swatch:focus-visible {
+  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
+}
+
+/* The phone's bottom navigation as Material 3's navigation bar: the current place marked by a pill behind its icon. */
+.v-bottom-navigation .v-btn--active > .v-btn__overlay {
+  opacity: 0;
+}
+.v-bottom-navigation .v-btn .v-btn__prepend {
+  padding: 4px 20px;
+  border-radius: 16px;
+  transition: background-color 0.2s;
+}
+.v-bottom-navigation .v-btn--active .v-btn__prepend {
+  background: rgb(var(--v-theme-secondary-container));
+  color: rgb(var(--v-theme-on-secondary-container));
 }
 
 /* Nuxt DevTools' element (dev only) is inline after the app and made the page 24 px taller than the window. */
@@ -93,6 +148,14 @@ devframes-onboard {
 }
 .markdown-body :where(ul, ol) {
   padding-left: 2em;
+}
+.markdown-body li.task {
+  list-style: none;
+}
+.markdown-body li.task > input,
+.markdown-body li.task > p > input {
+  margin: 0 0.4em 0 -1.4em;
+  vertical-align: middle;
 }
 .markdown-body a {
   color: rgb(var(--v-theme-primary));

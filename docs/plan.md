@@ -141,8 +141,9 @@ viewer for repos you already have, and it builds every screen the later phases n
 - [x] Commit log with paging, grouped by day; commit page with a changed-files tree (git status) beside all diffs,
       split/unified remembered, patch loaded in the browser
 - [ ] Code blocks in READMEs highlighted (Shiki)
-- [ ] Blame
-- [ ] Branches and tags pages; download as zip/tar.gz (`git archive`)
+- [x] Blame (`git blame --porcelain`, parsed in git.ts and tested; plain text, not highlighted yet)
+- [x] Branches and tags pages (last commit, ahead/behind the default branch in one `for-each-ref`); download as
+      zip/tar.gz (`git archive`, streamed)
 - [ ] ⌘K: go to file, branch, repo
 - [ ] Polish: Pierre's dark theme is blacker than our surfaces (a diffs theme from Vuetify's colours); tree and code
       render only in the browser (SSR them via `@pierre/trees/ssr`, `@pierre/diffs/ssr` for first paint)
@@ -168,8 +169,8 @@ Gotchas found on the way (also in CLAUDE.md):
 - [x] Sign up/in with email and password (scrypt, from TIM), session cookie (hashed token), TOTP two-factor with a QR
       code (from TIM, RFC-tested); rate limits on sign-in, sign-up, Basic auth; cross-site POSTs refused
 - [x] First user becomes admin; open or closed registration; admins add users and make admins
-- [x] Branding (admin): site name, logo (also the favicon), Material 3 theme from one colour and a style, previewed live
-      and rendered on the server
+- [x] Branding (admin): site name, logo (also the favicon, cropped square), Material 3 theme from one colour and a
+      style, and every theme colour by hand on top (light and dark), previewed live and rendered on the server
 - [x] Organizations: create, owners and members, profile pages for users and organizations
 - [x] Create (optionally with a README commit), edit, delete repos; public/private; admins adopt repos found on disk
 - [x] Clone/fetch/push over smart HTTP (protocol v2 for fetches, partial clones), password or personal access token
@@ -180,7 +181,7 @@ Gotchas found on the way (also in CLAUDE.md):
 - [x] Sessions: device, address, sign-in and last-seen; sign out one or all others
 - [x] Explore: repositories, organizations, people; home lists your organizations
 - [x] `pnpm seed`: demo users, organizations, repos with history, issues, a month of tracked time (`pnpm dev:demo`)
-- [ ] Collaborators: the table and access rules exist; the repo settings page to add them doesn't yet
+- [x] Collaborators: added, given a role and removed in the repo's settings
 - [ ] Rename and transfer repos; topics
 - [ ] Import from a URL (`git clone --mirror`, e.g. from GitHub)
 - [ ] OAuth sign-in (GitHub, Google)
@@ -203,7 +204,8 @@ Gotchas found on the way (also in CLAUDE.md):
 
 - [x] Issues: markdown, comments, close/reopen events, labels (starting set; manage in a dialog), assignee, @mentions,
       `#12` links; filters (state, label, title) in the URL
-- [x] Markdown editor with a server-rendered preview
+- [x] Markdown editor: toolbar, shortcuts (Ctrl+B/I/E/K, Ctrl+Enter sends), task lists, a server-rendered preview.
+      A textarea on purpose: the text stays markdown as typed (see To decide)
 - [x] Kanban board per repo: default columns, drag and drop, add/rename/delete columns; the last column is "done" and
       closes what's dropped in it
 - [x] Time tracking: a stopwatch per person (in the header too), time added by hand, estimate vs spent, per-person totals
@@ -211,15 +213,22 @@ Gotchas found on the way (also in CLAUDE.md):
       People with tracked time can't be deleted, so the records stay whole
 - [x] Time typed in: from–to or a duration, on an issue or from the report (any issue); entries can be corrected
 - [x] Board: animated moves, a card menu (up, down, to a column) for phones and keyboards
-- [x] Several assignees per issue; profile pictures (cropped in the browser), else initials on a colour from the name
+- [x] Several assignees per issue; profile pictures (cropped with vue-advanced-cropper, 256 px WebP), else initials on a
+      colour from the name
+- [x] Pictures pasted, dropped or attached into issue text (`DATA_DIR/uploads/repos/<id>`), shown only to those who can
+      see the repo
+- [x] Your issues across repos (`/issues`): on you, or opened by you
 - [x] Time report: periods (this/last week, this/last month, last 30 days, this year), decimal hours, an hourly rate
 - [ ] Milestones: table and API filter exist; no pages yet
-- [ ] "Fixes #12" in a pushed commit closes it; paste or drop images into text (`DATA_DIR/uploads`)
+- [ ] "Fixes #12" in a pushed commit closes it
 - [ ] Org-wide board (issues of all an organization's repos)
 
 ### Phone and PWA
 
-- [x] Phone layouts: compact repo header, inset tabs that scroll, lists and reports that stack, board columns that snap
+- [x] Phone layouts: compact repo header, tabs that scroll, lists and reports that stack, board columns that snap
+- [x] Bottom navigation on phones (Home, Explore, Issues, Time), Material 3's pill on the current one
+- [x] Notifications stacked as in TIM (Vuetify's snackbar queue, no vue-sonner): container colours, a timer, paused on
+      hover
 - [ ] PWA: manifest from the site's name and logo, installable, offline page
 
 ### Phase 6: Editing in the browser
@@ -261,6 +270,10 @@ My recommendation first; tell me if you want otherwise.
    processes and a callback script).
 4. **CI**: external CI through webhooks and the status API first (Phase 8), Actions runners only if you miss them.
 5. ~~Users~~: decided, multi-user (Phase 2 is in).
+6. **Markdown editor**: a textarea with a toolbar, so issue text stays markdown exactly as typed (code, tables,
+   ```` ```suggestion ```` blocks for Phase 4). Tiptap if WYSIWYG is wanted: it would round-trip through markdown and
+   can lose what it doesn't model.
+7. **Tabs**: underline tabs (as GitHub and GitLab) instead of inset ones.
 
 ## How we work
 

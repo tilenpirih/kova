@@ -9,9 +9,6 @@ const dates = useDates()
 const route = useRoute()
 const router = useRouter()
 const tab = computed({ get: () => String(route.query.tab ?? 'profile'), set: t => router.replace({ query: { tab: t } }) })
-const notice = ref<{ type: 'success' | 'error', text: string }>()
-const fail = (e: unknown) => notice.value = { type: 'error', text: errorMessage(e) }
-const saved = (text: string) => notice.value = { type: 'success', text }
 
 // Profile and how dates and times show. Saved, the page reloads its user so every date follows at once.
 const TIMEZONES = Intl.supportedValuesOf('timeZone')
@@ -27,42 +24,42 @@ async function saveProfile() {
   try {
     await $fetch('/api/me', { method: 'PATCH', body: profile })
     user.value = { ...user.value!, ...profile }
-    saved('Saved')
+    toast.success('Saved')
   }
   catch (e) {
-    fail(e)
+    toast.error(e)
   }
 }
 
-// Profile picture: cropped to a square and shrunk to 256 px here, so the server needs no image library.
+// Profile picture: picked, cropped in <image-cropper>, uploaded.
 const { data: avatars } = useNuxtData<Record<string, string>>('avatars')
 const avatarInput = ref<HTMLInputElement>()
-async function uploadAvatar(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (!file)
-    return
+const avatarFile = ref<File>()
+const uploading = ref(false)
+function pickAvatar(event: Event) {
+  const input = event.target as HTMLInputElement
+  avatarFile.value = input.files?.[0]
+  input.value = ''
+}
+async function uploadAvatar(picture: Blob) {
+  uploading.value = true
   try {
-    const image = await createImageBitmap(file)
-    const side = Math.min(image.width, image.height)
-    const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 256 })
-    canvas.getContext('2d')!.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 256, 256)
-    // Browsers that can't write WebP (Safari) give PNG; the server takes both.
-    const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/webp', 0.88))
     const form = new FormData()
-    form.append('avatar', blob!, 'avatar')
+    form.append('avatar', picture, 'avatar')
     await $fetch('/api/me/avatar', { method: 'POST', body: form })
     await refreshNuxtData('avatars')
-    saved('Picture saved')
+    avatarFile.value = undefined
+    toast.success('Picture saved')
   }
   catch (e) {
-    fail(e)
+    toast.error(e)
   }
   finally {
-    (event.target as HTMLInputElement).value = ''
+    uploading.value = false
   }
 }
 async function removeAvatar() {
-  await $fetch('/api/me/avatar', { method: 'DELETE' }).catch(fail)
+  await $fetch('/api/me/avatar', { method: 'DELETE' }).catch(toast.error)
   await refreshNuxtData('avatars')
 }
 
@@ -78,18 +75,18 @@ async function createToken() {
     await refreshTokens()
   }
   catch (e) {
-    fail(e)
+    toast.error(e)
   }
 }
 async function deleteToken(id: number) {
-  await $fetch(`/api/me/tokens/${id}`, { method: 'DELETE' }).catch(fail)
+  await $fetch(`/api/me/tokens/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refreshTokens()
 }
 
 // Where this account is signed in.
 const { data: sessions, refresh: refreshSessions } = await useFetch('/api/me/sessions')
 async function signOut(id: number | 'others') {
-  await $fetch(`/api/me/sessions/${id}`, { method: 'DELETE' }).catch(fail)
+  await $fetch(`/api/me/sessions/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refreshSessions()
 }
 /** "Chrome on Linux" from a user agent. */
@@ -104,11 +101,11 @@ async function changePassword() {
   try {
     await $fetch('/api/me/password', { method: 'PUT', body: password })
     Object.assign(password, { current: '', password: '' })
-    saved('Password changed; other devices are signed out')
+    toast.success('Password changed; other devices are signed out')
     await refreshSessions()
   }
   catch (e) {
-    fail(e)
+    toast.error(e)
   }
 }
 
@@ -121,11 +118,11 @@ async function enableTotp() {
   try {
     await $fetch('/api/me/totp', { method: 'POST', body: { code: code.value } })
     code.value = ''
-    saved('Two-factor sign-in is on. git over HTTP now needs an access token instead of the password.')
+    toast.success('Two-factor sign-in is on. git over HTTP now needs an access token instead of the password.')
     await refreshTotp()
   }
   catch (e) {
-    fail(e)
+    toast.error(e)
   }
 }
 async function disableTotp() {
@@ -135,7 +132,7 @@ async function disableTotp() {
     await refreshTotp()
   }
   catch (e) {
-    fail(e)
+    toast.error(e)
   }
 }
 </script>
@@ -145,10 +142,7 @@ async function disableTotp() {
     <h1 class="text-headline-small">
       Settings
     </h1>
-    <v-snackbar :model-value="!!notice" :color="notice?.type" timeout="5000" @update:model-value="notice = undefined">
-      {{ notice?.text }}
-    </v-snackbar>
-    <v-tabs v-model="tab" inset color="primary" density="compact" class="self-start max-w-full">
+    <v-tabs v-model="tab" color="primary" density="compact" class="hairline-b">
       <v-tab value="profile" :prepend-icon="mdiAccountOutline" text="Profile" />
       <v-tab value="security" :prepend-icon="mdiShieldLockOutline" text="Security" />
       <v-tab value="tokens" :prepend-icon="mdiKeyOutline" text="Tokens" />
@@ -166,7 +160,8 @@ async function disableTotp() {
               </div>
               <span class="text-body-small text-medium-emphasis">Without one, your initials show on a colour of your own.</span>
             </div>
-            <input ref="avatarInput" type="file" accept="image/*" hidden @change="uploadAvatar">
+            <input ref="avatarInput" type="file" accept="image/*" hidden @change="pickAvatar">
+            <lazy-image-cropper v-if="avatarFile" :file="avatarFile" title="Your picture" :loading="uploading" @save="uploadAvatar" @cancel="avatarFile = undefined" />
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
             <v-text-field v-model="profile.fullName" label="Full name" hide-details />

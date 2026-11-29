@@ -24,9 +24,9 @@ const copyClone = () => copy(cloneUrl.value)
 </script>
 
 <template>
-  <div v-if="repo" class="flex flex-col h-[calc(100dvh_-_var(--v-layout-top))]">
+  <div v-if="repo" class="flex flex-col h-[calc(100dvh_-_var(--v-layout-top)_-_var(--v-layout-bottom))]">
     <!-- Compact on phones: one line for the name and Clone, no description, the tabs scrolling sideways. -->
-    <header class="hairline-b px-3 sm:px-4 pt-2 sm:pt-3 pb-2 flex flex-col gap-1">
+    <header class="hairline-b px-3 sm:px-4 pt-2 sm:pt-3 flex flex-col gap-1">
       <div class="flex items-center gap-2 text-title-medium sm:text-title-large min-w-0">
         <v-icon :icon="mdiSourceRepository" size="20" class="text-medium-emphasis shrink-0" />
         <span class="flex items-center gap-1 min-w-0">
@@ -54,13 +54,13 @@ const copyClone = () => copy(cloneUrl.value)
       <p v-if="repo.description" class="hidden sm:block text-body-medium text-medium-emphasis truncate">
         {{ repo.description }}
       </p>
-      <v-tabs :model-value="tab" inset density="compact" color="primary" class="self-start max-w-full mt-1">
-        <v-tab value="code" :to="repoPath(owner, name)" :active="tab === 'code'" :prepend-icon="mdiCodeTags" text="Code" />
-        <v-tab value="issues" :to="repoPath(owner, name, 'issues')" :active="tab === 'issues'" :prepend-icon="mdiAlertCircleOutline" text="Issues" />
-        <v-tab value="board" :to="repoPath(owner, name, 'board')" :active="tab === 'board'" :prepend-icon="mdiViewColumnOutline" text="Board" />
-        <v-tab v-if="repo.access !== 'read'" value="time" :to="repoPath(owner, name, 'time')" :active="tab === 'time'" :prepend-icon="mdiTimerOutline" text="Time" />
-        <v-tab value="commits" :to="repoPath(owner, name, 'commits')" :active="tab === 'commits'" :prepend-icon="mdiHistory" text="Commits" />
-        <v-tab v-if="repo.access === 'admin'" value="settings" :to="repoPath(owner, name, 'settings')" :active="tab === 'settings'" :prepend-icon="mdiCogOutline" text="Settings" />
+      <v-tabs :model-value="tab" density="compact" color="primary" class="self-start max-w-full -mb-px">
+        <v-tab value="code" :to="repoPath(owner, name)" :prepend-icon="mdiCodeTags" text="Code" />
+        <v-tab value="issues" :to="repoPath(owner, name, 'issues')" :prepend-icon="mdiAlertCircleOutline" text="Issues" />
+        <v-tab value="board" :to="repoPath(owner, name, 'board')" :prepend-icon="mdiViewColumnOutline" text="Board" />
+        <v-tab v-if="repo.access !== 'read'" value="time" :to="repoPath(owner, name, 'time')" :prepend-icon="mdiTimerOutline" text="Time" />
+        <v-tab value="commits" :to="repoPath(owner, name, 'commits')" :prepend-icon="mdiHistory" text="Commits" />
+        <v-tab v-if="repo.access === 'admin'" value="settings" :to="repoPath(owner, name, 'settings')" :prepend-icon="mdiCogOutline" text="Settings" />
       </v-tabs>
     </header>
     <nuxt-page :repo="repo" class="flex-1 min-h-0" />

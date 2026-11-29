@@ -11,7 +11,6 @@ const api = `/api/repos/${owner}/${name}/board`
 useHead({ title: () => `Board · ${owner}/${name}` })
 
 const { data, refresh } = await useFetch<{ columns: BoardColumn[], issues: IssueSummary[], canWrite: boolean }>(api)
-const error = ref('')
 const inColumn = (id: number) => (data.value?.issues ?? []).filter(i => i.columnId === id)
 
 /** Puts an issue into a column, before another one (or last), half-way between its new neighbours so nothing else moves. */
@@ -32,7 +31,7 @@ async function place(issue: IssueSummary, columnId: number, beforeNumber?: numbe
     await $fetch(`/api/repos/${owner}/${name}/issues/${issue.number}`, { method: 'PATCH', body: { columnId, position } })
   }
   catch (e) {
-    error.value = errorMessage(e)
+    toast.error(e)
   }
   await refresh()
 }
@@ -62,7 +61,7 @@ async function columns(body: object) {
     await refresh()
   }
   catch (e) {
-    error.value = errorMessage(e)
+    toast.error(e)
   }
 }
 const renaming = ref<number>()
@@ -72,9 +71,6 @@ const newColumn = ref('')
 
 <template>
   <div class="flex flex-col">
-    <v-snackbar :model-value="!!error" color="error" timeout="4000" @update:model-value="error = ''">
-      {{ error }}
-    </v-snackbar>
     <div class="flex-1 min-h-0 overflow-x-auto snap-x snap-mandatory md:snap-none">
       <div class="flex gap-3 p-3 sm:p-4 h-full">
         <section

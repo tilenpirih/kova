@@ -32,9 +32,10 @@ export default defineNuxtConfig({
     defaultTimezone: 'UTC',
   },
   vite: {
-    // dayjs and its plugins are CommonJS: pre-bundled, or dev reloads the page the first time it meets them.
+    // Pre-bundled up front, or dev bundles them the first time a page meets them and loads a second copy of Vue: dayjs
+    // and its plugins (CommonJS), and the lazily loaded cropper.
     optimizeDeps: {
-      include: ['dayjs', 'dayjs/plugin/relativeTime', 'dayjs/plugin/utc', 'dayjs/plugin/timezone', 'dayjs/plugin/localizedFormat', 'dayjs/locale/en'],
+      include: ['dayjs', 'dayjs/plugin/relativeTime', 'dayjs/plugin/utc', 'dayjs/plugin/timezone', 'dayjs/plugin/localizedFormat', 'dayjs/locale/en', 'vue-advanced-cropper'],
     },
   },
   // The families are named in layers.css (--font-ui, --font-code), self-hosted at build time.

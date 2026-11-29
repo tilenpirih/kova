@@ -19,14 +19,13 @@ const assigneeSearch = ref('')
 const { data: people } = useFetch('/api/users', { query: { q: refDebounced(assigneeSearch, 250) }, server: false, immediate: !!user.value })
 const { data: timer } = await useTimer()
 
-const notice = ref('')
 async function patch(body: object) {
   try {
     await $fetch(api.value, { method: 'PATCH', body })
     await refresh()
   }
   catch (e) {
-    notice.value = errorMessage(e)
+    toast.error(e)
   }
 }
 
@@ -53,11 +52,11 @@ async function postComment(close?: boolean) {
     await refresh()
   }
   catch (e) {
-    notice.value = errorMessage(e)
+    toast.error(e)
   }
 }
 async function deleteComment(id: number) {
-  await $fetch(`${api.value}/comments/${id}`, { method: 'DELETE' }).catch(e => notice.value = errorMessage(e))
+  await $fetch(`${api.value}/comments/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refresh()
 }
 
@@ -70,7 +69,7 @@ async function track(body: object) {
     await Promise.all([refresh(), refreshNuxtData(['timer'])])
   }
   catch (e) {
-    notice.value = errorMessage(e)
+    toast.error(e)
   }
 }
 // Time typed in (from–to or a duration), new or a correction.
@@ -91,16 +90,13 @@ const byPerson = computed(() => {
   return [...totals].sort((a, b) => b[1] - a[1])
 })
 async function deleteTime(id: number) {
-  await $fetch(`/api/time/${id}`, { method: 'DELETE' }).catch(e => notice.value = errorMessage(e))
+  await $fetch(`/api/time/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refresh()
 }
 </script>
 
 <template>
   <div v-if="issue" class="overflow-auto">
-    <v-snackbar :model-value="!!notice" color="error" timeout="4000" @update:model-value="notice = ''">
-      {{ notice }}
-    </v-snackbar>
     <div class="page-container py-6 flex flex-col gap-4">
       <header class="flex flex-col gap-2 hairline-b pb-4">
         <div v-if="editing" class="flex gap-2">
@@ -128,7 +124,7 @@ async function deleteTime(id: number) {
               <b>{{ issue.author ?? 'Someone' }}</b> <span class="text-medium-emphasis" :title="fullDate(issue.createdAt)">{{ timeAgo(issue.createdAt) }}</span>
             </div>
             <div v-if="editing" class="p-3 flex flex-col gap-2">
-              <markdown-editor v-model="draft.body" :owner="owner" :repo="name" :rows="8" />
+              <markdown-editor v-model="draft.body" :owner="owner" :repo="name" :rows="8" @submit="saveEdit" />
               <div class="flex gap-2 justify-end">
                 <v-btn variant="text" text="Cancel" @click="editing = false" />
                 <v-btn color="primary" text="Save" @click="saveEdit" />
@@ -156,7 +152,7 @@ async function deleteTime(id: number) {
           </template>
 
           <div v-if="user" class="flex flex-col gap-2">
-            <markdown-editor v-model="comment" :owner="owner" :repo="name" placeholder="Leave a comment" :rows="4" />
+            <markdown-editor v-model="comment" :owner="owner" :repo="name" placeholder="Leave a comment" :rows="4" @submit="comment.trim() && postComment()" />
             <div class="flex gap-2 justify-end">
               <v-btn
                 v-if="issue.canEdit" variant="outlined" :prepend-icon="issue.state === 'open' ? mdiCheckCircleOutline : mdiAlertCircleOutline"

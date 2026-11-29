@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { repoDir, resolveSpec, treeEntry } from '../server/utils/git.ts'
+import { git, parseBlame, repoDir, resolveSpec, treeEntry } from '../server/utils/git.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
 after(() => rmSync(work, { recursive: true, force: true }))
@@ -44,4 +44,17 @@ it('repo names stay inside the data folder', () => {
   assert.equal(repoDir('/data', 'tilko', 'tim'), '/data/repos/tilko/tim.git')
   for (const [owner, name] of [['..', 'x'], ['a', '..'], ['a', '.git'], ['a/b', 'c'], ['a', 'b/../../c'], ['', 'x']])
     assert.equal(repoDir('/data', owner!, name!), undefined, `${owner}/${name}`)
+})
+
+it('blame: lines grouped by the commit that last changed them, dates in the author\'s zone', async () => {
+  writeFileSync(join(work, 'b.txt'), 'one\ntwo\nthree\n')
+  sh('add', 'b.txt')
+  execFileSync('git', ['-C', work, '-c', 'user.name=Ann', '-c', 'user.email=ann@x', 'commit', '-qm', 'three lines'], { env: { ...process.env, GIT_AUTHOR_DATE: '2026-01-02T03:04:05+0130' } })
+  const first = sh('rev-parse', 'HEAD')
+  writeFileSync(join(work, 'b.txt'), 'one\n\tTWO\nthree\n')
+  sh('commit', '-qam', 'louder')
+  const second = sh('rev-parse', 'HEAD')
+  const { commits, hunks } = parseBlame(await git(dir, ['blame', '--porcelain', second, '--', 'b.txt']))
+  assert.deepEqual(hunks, [{ sha: first, lines: ['one'] }, { sha: second, lines: ['\tTWO'] }, { sha: first, lines: ['three'] }])
+  assert.deepEqual(commits[first], { sha: first, subject: 'three lines', author: 'Ann', email: 'ann@x', date: '2026-01-02T03:04:05+01:30' })
 })
