@@ -234,6 +234,10 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
       People with tracked time can't be deleted, so the records stay whole
 - [x] Time typed in: from–to or a duration, on an issue or from the report (any issue); entries can be corrected
 - [x] Board: animated moves, a card menu (up, down, to a column) for phones and keyboards
+- [x] Board drag and drop on pointer events (`useDragSort`, no library): a lifted copy follows the pointer, a gap opens
+      where it lands and the cards slide aside, it glides into place on drop; touch starts on a long press (a swipe
+      still scrolls), the board and columns scroll at their edges, Escape puts it back. Columns drag by their header
+      ("done" stays last) or move from their menu. A filter (words, "Mine") on top
 - [x] Several assignees per issue; profile pictures (cropped with vue-advanced-cropper, 256 px WebP), else initials on a
       colour from the name
 - [x] Pictures pasted, dropped or attached into issue text (`DATA_DIR/uploads/repos/<id>`), shown only to those who can

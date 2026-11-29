@@ -44,6 +44,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   (layers.css) or a Vuetify component's `border` prop.
 - Pictures from users: `<lazy-image-cropper>` crops square to 256 px WebP in the browser (no image library on the
   server); issue text uploads through `<markdown-editor>`.
+- Drag to sort: `useDragSort` (app/composables), pointer events and the model, as the board uses it. Not HTML5 drag
+  and drop (no touch, no gap, the browser's ghost).
 - VueUse is installed (`useClipboard`, `refDebounced`, `useNow` …): reach for it before writing a helper.
 - Vuetify: ask the `vuetify-mcp` server (.mcp.json) about components and props before hand-building UI. Vuetify 4 has
   VDateInput, VTimePicker, VEmptyState, VHotkey in core and labs such as VCommandPalette, VPie, VHeatmap (enable labs in

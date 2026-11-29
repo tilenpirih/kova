@@ -231,3 +231,40 @@ devframes-onboard {
   border: 0;
   border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
+
+/* useDragSort: the lifted copy that follows the pointer, and the page while something is dragged. */
+/* !important: the copy keeps the item's classes, whose own position and margins would win. */
+.drag-ghost {
+  position: fixed !important;
+  left: 0 !important;
+  top: 0 !important;
+  margin: 0 !important;
+  z-index: 3000;
+  pointer-events: none;
+  will-change: translate;
+  transition:
+    rotate 150ms cubic-bezier(0.2, 0, 0, 1),
+    scale 150ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 150ms;
+}
+.drag-ghost.lifted {
+  rotate: 2deg;
+  scale: 1.03;
+  box-shadow:
+    0 12px 28px rgb(0 0 0 / 0.22),
+    0 4px 10px rgb(0 0 0 / 0.12);
+}
+.drag-ghost.dropping {
+  transition:
+    translate 200ms cubic-bezier(0.2, 0, 0, 1),
+    rotate 200ms cubic-bezier(0.2, 0, 0, 1),
+    scale 200ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 200ms;
+}
+.drag-sorting,
+.drag-sorting * {
+  cursor: grabbing !important;
+  user-select: none;
+  /* Snapping would pull every small auto-scroll step back. */
+  scroll-snap-type: none !important;
+}

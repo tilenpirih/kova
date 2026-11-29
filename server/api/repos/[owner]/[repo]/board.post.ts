@@ -31,6 +31,9 @@ export default defineEventHandler(async event => {
       run('DELETE FROM board_columns WHERE id = ?', input.id)
     }
     if (input.action === 'move') {
+      // "Done" is the last column and stays last.
+      if (input.id === ids.at(-1) || input.position >= ids.length - 1)
+        throw createError({ statusCode: 400, statusMessage: 'The last column stays last' })
       const rest = ids.filter(id => id !== input.id)
       order([...rest.slice(0, input.position), input.id, ...rest.slice(input.position)])
     }
