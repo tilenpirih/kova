@@ -49,7 +49,7 @@ async function deleteLabel(id: number) {
           <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="`${data?.counts.closed ?? 0} Closed`" />
         </v-btn-toggle>
         <v-text-field
-          v-model="search" :prepend-inner-icon="mdiMagnify" placeholder="Search titles" density="compact" hide-details clearable class="min-w-56 max-w-96"
+          v-model="search" :prepend-inner-icon="mdiMagnify" placeholder="Search titles" density="compact" hide-details clearable class="w-full sm:w-auto sm:min-w-56 sm:max-w-96"
           @keyup.enter="setFilter({ q: search || undefined })" @click:clear="setFilter({ q: undefined })"
         />
         <v-select
@@ -86,11 +86,11 @@ async function deleteLabel(id: number) {
             </div>
             <template #append>
               <div class="flex items-center gap-3 text-body-small text-medium-emphasis">
-                <span v-if="i.spentSeconds" class="flex items-center gap-1" title="Time tracked"><v-icon :icon="mdiTimerOutline" size="16" />{{ formatDuration(i.spentSeconds) }}</span>
+                <span v-if="i.spentSeconds" class="hidden sm:flex items-center gap-1" title="Time tracked"><v-icon :icon="mdiTimerOutline" size="16" />{{ formatDuration(i.spentSeconds) }}</span>
                 <v-avatar v-if="i.assignee" color="primary" size="24" class="text-label-small" :title="`Assigned to ${i.assignee}`">
                   {{ i.assignee[0]!.toUpperCase() }}
                 </v-avatar>
-                <span v-if="i.comments" class="flex items-center gap-1"><v-icon :icon="mdiCommentOutline" size="16" />{{ i.comments }}</span>
+                <span v-if="i.comments" class="hidden sm:flex items-center gap-1"><v-icon :icon="mdiCommentOutline" size="16" />{{ i.comments }}</span>
               </div>
             </template>
           </v-list-item>

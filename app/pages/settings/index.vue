@@ -119,7 +119,7 @@ async function disableTotp() {
     <v-tabs v-model="tab" inset color="primary" density="compact" class="self-start max-w-full">
       <v-tab value="profile" :prepend-icon="mdiAccountOutline" text="Profile" />
       <v-tab value="security" :prepend-icon="mdiShieldLockOutline" text="Security" />
-      <v-tab value="tokens" :prepend-icon="mdiKeyOutline" text="Access tokens" />
+      <v-tab value="tokens" :prepend-icon="mdiKeyOutline" text="Tokens" />
     </v-tabs>
 
     <template v-if="tab === 'profile'">

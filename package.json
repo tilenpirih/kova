@@ -13,7 +13,7 @@
     "typecheck": "nuxt typecheck",
     "test": "node --test 'test/**/*.test.ts'",
     "seed": "node scripts/seed.ts",
-    "dev:demo": "NUXT_BUILD_DIR=.nuxt-demo NUXT_DATA_DIR=./data-demo nuxt dev --port 3001"
+    "dev:demo": "NUXT_BUILD_DIR=.nuxt-demo NUXT_DATA_DIR=./data-demo nuxt dev --host 127.0.0.1 --port 3001"
   },
   "dependencies": {
     "@material/material-color-utilities": "^0.3.0",

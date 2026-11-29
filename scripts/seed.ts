@@ -321,15 +321,17 @@ for (const [repo, issues] of Object.entries(ISSUES)) {
   })
 }
 
-// A month of everyday work on top: short entries by each organization's people on their open issues.
-const open = db.prepare(`SELECT i.id, r.owner_id AS orgId FROM issues i JOIN repos r ON r.id = i.repo_id WHERE i.closed_at IS NULL`).all() as { id: number, orgId: number }[]
+// A month of everyday work on top: short entries by each organization's people on the open issues assigned to them.
+const open = db.prepare(`SELECT i.id, r.owner_id AS orgId, i.assignee_id AS assigneeId FROM issues i JOIN repos r ON r.id = i.repo_id WHERE i.closed_at IS NULL`).all() as { id: number, orgId: number, assigneeId: number | null }[]
 const members = db.prepare('SELECT org_id AS orgId, user_id AS userId FROM org_members').all() as { orgId: number, userId: number }[]
 const NOTES = ['', 'Review', 'Pairing', 'Fixes after review', 'Investigation', 'Tests', 'Call with the client']
 for (let day = 1; day <= 30; day++) {
   for (const { orgId, userId } of members) {
-    if (random() < 0.35)
+    // Not every day on the board's work: meetings, other projects, days off.
+    if (random() < 0.65)
       continue
-    const issue = pick(open.filter(o => o.orgId === orgId))
+    // Their own issues: what they're assigned to.
+    const issue = pick(open.filter(o => o.orgId === orgId && o.assigneeId === userId))
     if (issue)
       run('INSERT INTO time_entries (issue_id, user_id, started_at, seconds, note) VALUES (?, ?, ?, ?, ?)', issue.id, userId, iso(daysAgo(day, 9 + Math.floor(random() * 7))), (15 + Math.floor(random() * 12) * 15) * 60, pick(NOTES))
   }
