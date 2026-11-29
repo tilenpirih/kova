@@ -104,6 +104,15 @@ export default {
     VAutocomplete: { variant: 'outlined', color: 'primary', autoSelectFirst: true },
     VCombobox: { variant: 'outlined', color: 'primary' },
     VFileInput: { variant: 'outlined', color: 'primary', prependIcon: null },
+    // From TIM: the calendar menu hangs on the field's plain <div>, where aria-expanded/-haspopup aren't allowed and
+    // aria-controls/-owns point at a menu that isn't rendered yet. null removes them; the date can still be typed.
+    VDateInput: {
+      variant: 'outlined',
+      color: 'primary',
+      menuProps: { activatorProps: { 'aria-haspopup': null, 'aria-expanded': null, 'aria-controls': null, 'aria-owns': null } },
+    },
+    VDatePicker: { color: 'primary' },
+    VTimePicker: { color: 'primary' },
     VCheckbox: { color: 'primary' },
     VSwitch: { color: 'primary', inset: true },
     VTabs: { sliderVariant: 'primary' },

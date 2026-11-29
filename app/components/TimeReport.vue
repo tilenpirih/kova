@@ -72,8 +72,8 @@ function exportCsv() {
 <template>
   <div class="flex flex-col gap-3">
     <div class="grid gap-2 grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
-      <v-text-field v-model="filters.from" type="date" label="From" density="compact" hide-details class="sm:max-w-44" />
-      <v-text-field v-model="filters.to" type="date" label="To" density="compact" hide-details class="sm:max-w-44" />
+      <date-field v-model="filters.from" label="From" density="compact" hide-details class="sm:max-w-48" />
+      <date-field v-model="filters.to" label="To" density="compact" hide-details class="sm:max-w-48" />
       <v-select
         v-if="!repo" v-model="filters.owner" :items="[user!.name, ...orgs.map(o => o.name)]" label="Organization" clearable
         density="compact" hide-details class="sm:max-w-52"

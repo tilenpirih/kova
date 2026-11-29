@@ -30,7 +30,7 @@ export const useDates = defineStore('dates', () => {
   /** A UTC instant in the user's zone. */
   const local = (date?: ConfigType) => dayjs(date).tz(timezone.value)
   /** A wall-clock date and time typed in the user's zone (a date field, a time field), as a UTC ISO string. */
-  const toUtc = (date: string, time = '00:00') => dayjs.tz(`${date} ${time}`, 'YYYY-MM-DD HH:mm', timezone.value).utc().format()
+  const toUtc = (date: string, time = '00:00') => dayjs.tz(`${date}T${time}`, timezone.value).utc().format('YYYY-MM-DDTHH:mm:ss[Z]')
 
   return {
     timezone,
@@ -41,6 +41,8 @@ export const useDates = defineStore('dates', () => {
     toUtc,
     /** "29.11.2026". */
     date: (d?: ConfigType) => local(d).format(dateFormat.value),
+    /** A calendar day (a date picker's Date, no time zone) in the user's format. */
+    formatDay: (d: unknown) => dayjs(d as ConfigType).format(dateFormat.value),
     /** "14:30". */
     time: (d?: ConfigType) => local(d).format(timeFormat.value),
     /** "29.11.2026 14:30", for a title next to `ago`. */

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 const body = z.object({
-  startedAt: z.iso.datetime().optional(),
+  startedAt: z.iso.datetime({ offset: true }).optional(),
   seconds: z.number().int().min(60).max(24 * 3600).optional(),
   note: z.string().trim().max(500).optional(),
 })

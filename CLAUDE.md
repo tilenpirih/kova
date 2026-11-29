@@ -35,6 +35,11 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   `openRepo(event, 'read' | 'write' | 'admin')`, which hides private repos as 404s. Watch RAM: stream big output
   (`gitStream`, `sendStream`), don't buffer it.
 - VueUse is installed (`useClipboard`, `refDebounced`, `useNow` …): reach for it before writing a helper.
+- Vuetify: ask the `vuetify-mcp` server (.mcp.json) about components and props before hand-building UI. Vuetify 4 has
+  VDateInput, VTimePicker, VEmptyState, VHotkey in core and labs such as VCommandPalette, VPie, VHeatmap (enable labs in
+  vuetify.config.ts `labComponents`). Dates and times in forms: `<date-field>` ('YYYY-MM-DD') and `<time-field>`
+  ('HH:mm'), which follow the user's formats.
+- Dates: stores/dates.ts (`useDates()`): stored in UTC, shown in the user's zone and formats.
 - No link inside a link (`v-list-item :to` around a `v-btn :to`): the browser splits it and hydration fails.
 - Dates: `timeAgo`, `fullDate`, `authorDay` (app/utils/time.ts) read git's timestamp as is, so the server and the
   browser render the same thing whatever their time zones.

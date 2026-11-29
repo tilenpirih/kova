@@ -8,7 +8,7 @@ const body = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('add'),
     seconds: z.number().int().min(60).max(24 * 3600),
-    startedAt: z.iso.datetime().optional(),
+    startedAt: z.iso.datetime({ offset: true }).optional(),
     note: z.string().trim().max(500).default(''),
   }),
 ])

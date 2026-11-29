@@ -70,11 +70,11 @@ async function save() {
           v-if="!issue && !entry" v-model="picked" v-model:search="search" :items="found" :item-title="(i: { repo: string, number: number, title: string }) => `${i.repo}#${i.number} ${i.title}`"
           return-object :prepend-inner-icon="mdiMagnify" label="Issue" placeholder="Search by title or #number" no-filter hide-details
         />
-        <v-text-field v-model="form.day" type="date" label="Day" hide-details />
-        <div class="flex items-center gap-2">
-          <v-text-field v-model="form.from" type="time" label="From" hide-details />
-          <span class="text-medium-emphasis">–</span>
-          <v-text-field v-model="form.to" type="time" label="To" hide-details />
+        <date-field v-model="form.day" label="Day" hide-details />
+        <div class="flex items-start gap-2">
+          <time-field v-model="form.from" label="From" />
+          <span class="text-medium-emphasis pt-4">–</span>
+          <time-field v-model="form.to" label="To" />
         </div>
         <v-text-field
           v-if="!(form.from && form.to)" v-model="form.duration" label="Or how long" placeholder="1h 30m, 90m, 1.5h"
