@@ -10,7 +10,7 @@ const body = z.discriminatedUnion('action', [
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event, 'admin')
   const input = await readValidatedBody(event, body.parse)
-  const hook = one<HookRow>('SELECT id, url, secret, events FROM webhooks WHERE id = ? AND repo_id = ?', Number(getRouterParam(event, 'id')), repo.id)
+  const hook = one<HookRow>('SELECT id, url, secret, events, format FROM webhooks WHERE id = ? AND repo_id = ?', Number(getRouterParam(event, 'id')), repo.id)
   if (!hook)
     throw createError({ statusCode: 404, statusMessage: 'No such webhook' })
   if (input.action === 'active') {
@@ -18,7 +18,7 @@ export default defineEventHandler(async event => {
     return { ok: true }
   }
   if (input.action === 'ping')
-    return deliver(hook, 'ping', JSON.stringify({ zen: 'Keep it light.', hook_id: hook.id, repository: { id: repo.id, full_name: `${repo.owner}/${repo.name}` } }))
+    return deliver(hook, 'ping', pingBody(hook, repo))
   const old = one<{ event: string, payload: string }>('SELECT event, payload FROM webhook_deliveries WHERE id = ? AND webhook_id = ?', input.delivery, hook.id)
   if (!old)
     throw createError({ statusCode: 404, statusMessage: 'No such delivery' })

@@ -286,7 +286,8 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
       HMAC-signed with a secret, a ping when added; the last 50 deliveries per hook with what went out and came back,
       sent again with a click; pause, delete. Pushes, merges and edits in the browser all go through `refMoved`.
       No redirects followed; only admins point one inside the network
-- [ ] Webhook formats for Discord and Slack
+- [x] Webhook formats for Slack (Mattermost and Rocket.Chat take it too) and Discord: one line with a link per event,
+      a push's commits under it (server/utils/chat.ts, tested)
 
 ### Phase 8: CI/CD
 

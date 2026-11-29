@@ -402,4 +402,9 @@ export const MIGRATIONS = [
     PRIMARY KEY (user_id, issue_id, path)
   );
   `,
+
+  // 15: a webhook's format: GitHub's JSON, or a chat message for Slack (and Mattermost, Rocket.Chat) or Discord.
+  `
+  ALTER TABLE webhooks ADD COLUMN format TEXT NOT NULL DEFAULT 'github' CHECK (format IN ('github', 'slack', 'discord'));
+  `,
 ]

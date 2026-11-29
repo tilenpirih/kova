@@ -95,6 +95,8 @@ export interface CodeSearch {
 export interface Webhook {
   id: number
   url: string
+  /** github: GitHub's JSON; slack, discord: a chat message. */
+  format: string
   /** Whether it has a secret to sign with (the secret itself isn't shown again). */
   signed: boolean
   events: string[]

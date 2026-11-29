@@ -6,8 +6,9 @@ import { createHmac, randomUUID } from 'node:crypto'
 // logged (the last 50 per hook) and can be sent again.
 
 export const HOOK_EVENTS = ['push', 'issues', 'issue_comment', 'pull_request'] as const
+export const HOOK_FORMATS = ['github', 'slack', 'discord'] as const
 export type HookEvent = typeof HOOK_EVENTS[number] | 'ping'
-export interface HookRow { id: number, url: string, secret: string, events: string }
+export interface HookRow { id: number, url: string, secret: string, events: string, format: typeof HOOK_FORMATS[number] }
 
 let origin = ''
 /** The address the site was last opened at, for links in payloads when NUXT_BASE_URL isn't set. */
@@ -16,13 +17,14 @@ const siteUrl = () => String(useRuntimeConfig().baseUrl || origin || 'http://loc
 
 /** Sends an event to the repo's active webhooks that want it, in the background: never waits, never throws. */
 export async function emitHook(repo: RepoRow, event: HookEvent, payload: object, senderId: number | null) {
-  const hooks = all<HookRow>('SELECT id, url, secret, events FROM webhooks WHERE repo_id = ? AND active = 1', repo.id)
+  const hooks = all<HookRow>('SELECT id, url, secret, events, format FROM webhooks WHERE repo_id = ? AND active = 1', repo.id)
     .filter(h => event === 'ping' || h.events.split(' ').includes(event))
   if (!hooks.length)
     return
   try {
-    const body = JSON.stringify({ ...payload, repository: await repoPayload(repo), sender: userPayload(senderId) })
-    await Promise.all(hooks.map(h => deliver(h, event, body)))
+    const full = { ...payload, repository: await repoPayload(repo), sender: userPayload(senderId) }
+    const json = JSON.stringify(full)
+    await Promise.all(hooks.map(h => deliver(h, event, h.format === 'github' ? json : chatBody(h.format, event, full))))
   }
   catch (error) {
     console.warn(`[webhooks] ${repo.owner}/${repo.name} ${event}: ${(error as Error).message}`)
@@ -160,4 +162,10 @@ export function pushHook(repo: RepoRow, ref: { old: string, sha: string, ref: st
     head_commit: list.at(-1) ?? null,
     pusher: { name: pusher.login, email: '' },
   }, senderId)
+}
+
+/** GitHub's ping: sent when a hook is added, and by its "Send a ping" button. */
+export function pingBody(hook: HookRow, repo: RepoRow) {
+  const payload = { zen: 'Keep it light.', hook_id: hook.id, hook: { id: hook.id, type: 'Repository', events: hook.events.split(' '), active: true, config: { url: hook.url, content_type: 'json' } }, repository: { id: repo.id, full_name: `${repo.owner}/${repo.name}` } }
+  return hook.format === 'github' ? JSON.stringify(payload) : chatBody(hook.format, 'ping', payload)
 }

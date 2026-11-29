@@ -13,10 +13,15 @@ const EVENTS = [
   { value: 'issues', title: 'Issues' },
   { value: 'issue_comment', title: 'Comments' },
 ]
+const FORMATS = [
+  { value: 'github', title: 'JSON', hint: 'GitHub\'s payloads and headers: for CI servers and tools' },
+  { value: 'slack', title: 'Slack', hint: 'A chat message; Mattermost and Rocket.Chat take it too' },
+  { value: 'discord', title: 'Discord', hint: 'A chat message for a Discord channel\'s webhook' },
+]
 const eventNames = (events: string[]) => events.map(e => EVENTS.find(x => x.value === e)?.title ?? e).join(', ')
 const ok = (status: number | null | undefined) => status != null && status >= 200 && status < 300
 
-const emptyHook = () => ({ url: '', secret: '', events: ['push', 'pull_request'] })
+const emptyHook = () => ({ url: '', secret: '', events: ['push', 'pull_request'], format: 'github' })
 const form = reactive(emptyHook())
 const adding = ref(false)
 async function add() {
@@ -76,37 +81,36 @@ function pretty(json: string) {
     variant="outlined" class="border-outline-variant" title="Webhooks"
     subtitle="A POST to a URL when something happens here, in GitHub's format: CI servers and chat bots understand it."
   >
-    <v-list v-if="hooks?.length" class="py-0">
+    <div v-if="hooks?.length">
       <template v-for="h in hooks" :key="h.id">
-        <v-list-item class="hairline-b" lines="two">
-          <template #prepend>
-            <v-icon
-              :icon="h.lastStatus === undefined ? mdiCircleOutline : ok(h.lastStatus) ? mdiCheckCircle : mdiAlertCircle"
-              :color="h.lastStatus === undefined ? undefined : ok(h.lastStatus) ? 'success' : 'error'"
-              :aria-label="h.lastStatus === undefined ? 'Nothing sent yet' : `Last delivery: ${h.lastStatus ?? 'no answer'}`"
-            />
-          </template>
-          <v-list-item-title class="font-code text-body-medium" :class="{ 'text-disabled': !h.active }">
-            {{ h.url }}
-          </v-list-item-title>
-          <v-list-item-subtitle>
-            {{ eventNames(h.events) }}{{ h.signed ? ' · signed' : '' }}{{ h.active ? '' : ' · paused' }}
-          </v-list-item-subtitle>
-          <template #append>
-            <div class="flex items-center">
-              <v-switch
-                :model-value="h.active" density="compact" hide-details color="primary" class="mr-1" :aria-label="h.active ? 'Pause' : 'Resume'"
-                @update:model-value="act(h, { action: 'active', active: !!$event })"
-              />
-              <v-btn :icon="mdiSend" variant="text" size="small" aria-label="Send a ping" title="Send a ping" @click="act(h, { action: 'ping' })" />
-              <v-btn
-                :icon="mdiHistory" :variant="open === h.id ? 'tonal' : 'text'" size="small" :aria-expanded="open === h.id" aria-label="Deliveries"
-                title="Deliveries" @click="toggle(h.id)"
-              />
-              <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Delete the webhook to ${h.url}`" @click="remove(h)" />
+        <!-- The URL and what it gets first; the controls beside it, or under it on a phone. -->
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 hairline-b">
+          <v-icon
+            :icon="h.lastStatus === undefined ? mdiCircleOutline : ok(h.lastStatus) ? mdiCheckCircle : mdiAlertCircle"
+            :color="h.lastStatus === undefined ? undefined : ok(h.lastStatus) ? 'success' : 'error'"
+            :aria-label="h.lastStatus === undefined ? 'Nothing sent yet' : `Last delivery: ${h.lastStatus ?? 'no answer'}`"
+          />
+          <div class="flex-1 min-w-48">
+            <div class="font-code text-body-medium break-all" :class="{ 'text-disabled': !h.active }">
+              {{ h.url }}
             </div>
-          </template>
-        </v-list-item>
+            <div class="text-body-small text-medium-emphasis">
+              {{ h.format === 'github' ? '' : `${FORMATS.find(f => f.value === h.format)?.title} · ` }}{{ eventNames(h.events) }}{{ h.signed ? ' · signed' : '' }}{{ h.active ? '' : ' · paused' }}
+            </div>
+          </div>
+          <div class="flex items-center ml-auto">
+            <v-switch
+              :model-value="h.active" density="compact" hide-details color="primary" class="mr-1" :aria-label="h.active ? 'Pause' : 'Resume'"
+              @update:model-value="act(h, { action: 'active', active: !!$event })"
+            />
+            <v-btn :icon="mdiSend" variant="text" size="small" aria-label="Send a ping" title="Send a ping" @click="act(h, { action: 'ping' })" />
+            <v-btn
+              :icon="mdiHistory" :variant="open === h.id ? 'tonal' : 'text'" size="small" :aria-expanded="open === h.id" aria-label="Deliveries"
+              title="Deliveries" @click="toggle(h.id)"
+            />
+            <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Delete the webhook to ${h.url}`" @click="remove(h)" />
+          </div>
+        </div>
         <v-expand-transition>
           <div v-if="open === h.id" class="hairline-b bg-surface-container-low">
             <p v-if="!deliveries.length" class="p-4 text-body-medium text-medium-emphasis">
@@ -139,11 +143,17 @@ function pretty(json: string) {
           </div>
         </v-expand-transition>
       </template>
-    </v-list>
+    </div>
     <v-form class="flex flex-col gap-3 p-4" @submit.prevent="add">
       <v-text-field v-model="form.url" label="Payload URL" placeholder="ci.example.com/hook" hide-details="auto" />
+      <div class="flex flex-wrap items-center gap-3">
+        <v-btn-toggle v-model="form.format" mandatory density="compact" variant="outlined" divided color="primary">
+          <v-btn v-for="f in FORMATS" :key="f.value" :value="f.value" :text="f.title" size="small" />
+        </v-btn-toggle>
+        <span class="text-body-small text-medium-emphasis">{{ FORMATS.find(f => f.value === form.format)?.hint }}</span>
+      </div>
       <v-text-field
-        v-model="form.secret" label="Secret (optional)" type="password" autocomplete="new-password"
+        v-if="form.format === 'github'" v-model="form.secret" label="Secret (optional)" type="password" autocomplete="new-password"
         hint="Signs each payload (X-Hub-Signature-256), so the other end knows it's from here" persistent-hint
       />
       <div>
