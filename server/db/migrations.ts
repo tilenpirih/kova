@@ -414,4 +414,9 @@ export const MIGRATIONS = [
   ALTER TABLE repos ADD COLUMN mirror_synced_at TEXT;
   ALTER TABLE repos ADD COLUMN mirror_error TEXT;
   `,
+
+  // 17: whether someone wants their notifications by email too (when the server has SMTP).
+  `
+  ALTER TABLE users ADD COLUMN email_notifications INTEGER NOT NULL DEFAULT 1;
+  `,
 ]

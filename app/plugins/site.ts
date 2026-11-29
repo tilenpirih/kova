@@ -5,7 +5,7 @@ export default defineNuxtPlugin(nuxtApp => {
   const user = useUser()
   if (import.meta.server) {
     const context = useRequestEvent()?.context
-    site.value = context!.site
+    site.value = { ...context!.site, mail: !!useRuntimeConfig().smtpUrl }
     user.value = context?.user ?? null
   }
   nuxtApp.hook('vuetify:ready', vuetify => applyBrand(vuetify.theme, site.value))

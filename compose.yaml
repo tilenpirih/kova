@@ -8,9 +8,14 @@ services:
       - '2222:2222'
     volumes:
       - forge-data:/data
-    # Behind a proxy on another port, or SSH published on another one: the clone URLs show this port.
     # environment:
+    #   # SSH published on another port: the clone URLs show this one.
     #   NUXT_PUBLIC_SSH_PORT: 22
+    #   # The address links in webhooks and emails use (else the one the site was last opened at).
+    #   NUXT_BASE_URL: https://git.example.com
+    #   # Notifications by email too: smtp://user:password@host:587 (smtps:// for TLS from the start).
+    #   NUXT_SMTP_URL: smtp://git%40example.com:password@smtp.example.com:587
+    #   NUXT_SMTP_FROM: Git <git@example.com>
     restart: unless-stopped
 
 volumes:

@@ -9,6 +9,8 @@ export interface SessionUser {
   timezone: string | null
   dateFormat: string | null
   timeFormat: string | null
+  /** Notifications by email too (when the server has SMTP). */
+  emailNotifications: boolean
 }
 
 /** The site's own settings (admin → Branding). */
@@ -25,6 +27,8 @@ export interface Site {
   registration: 'open' | 'closed'
   /** Changes on every save: the logo URL carries it, so browsers fetch a new one. */
   version: string
+  /** Not a setting: whether this server sends email (NUXT_SMTP_URL), as pages see it. */
+  mail?: boolean
 }
 
 /** Something that happened in a repo, for the activity feed. */

@@ -83,6 +83,8 @@ function upsert(repo: RepoRow, userId: number, issueId: number, reason: string, 
   const user = userById(userId)
   if (!user || !accessTo(repo, user))
     return
+  if (user.emailNotifications)
+    email(repo, user.email, issueId, reason, activityId)
   run(
     `INSERT INTO notifications (user_id, issue_id, reason, activity_id, read_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?)
      ON CONFLICT (user_id, issue_id) DO UPDATE SET reason = excluded.reason, activity_id = excluded.activity_id, read_at = NULL, updated_at = excluded.updated_at`,
@@ -91,5 +93,50 @@ function upsert(repo: RepoRow, userId: number, issueId: number, reason: string, 
     reason,
     activityId,
     now(),
+  )
+}
+
+const WHY: Record<string, string> = {
+  mention: 'you were mentioned',
+  assigned: 'it\'s assigned to you',
+  author: 'you opened it',
+  participating: 'you commented on it',
+  watching: 'you watch this repository',
+}
+const DID: Record<string, string> = {
+  issue_opened: 'opened this issue',
+  pull_opened: 'opened this pull request',
+  issue_closed: 'closed it',
+  pull_closed: 'closed it',
+  pull_merged: 'merged it',
+  issue_reopened: 'reopened it',
+  pull_reopened: 'reopened it',
+  comment: 'commented',
+  review: 'reviewed it',
+  assigned: 'assigned you',
+}
+
+/** The notification by email (mail.ts: only with SMTP): what happened, the text, a link, and why it came. */
+function email(repo: RepoRow, to: string, issueId: number, reason: string, activityId: number) {
+  const issue = one<{ number: number, title: string, body: string, isPull: number }>(
+    'SELECT i.number, i.title, i.body, p.issue_id IS NOT NULL AS isPull FROM issues i LEFT JOIN pull_requests p ON p.issue_id = i.id WHERE i.id = ?',
+    issueId,
+  )
+  const a = one<{ kind: string, actor: string | null, comment: number | null, review: string | null }>(
+    `SELECT a.kind, u.name AS actor, json_extract(a.data, '$.comment') AS comment, json_extract(a.data, '$.review') AS review
+     FROM activity a LEFT JOIN users u ON u.id = a.actor_id WHERE a.id = ?`,
+    activityId,
+  )
+  if (!issue || !a)
+    return
+  const text = a.comment ? one<{ body: string }>('SELECT body FROM comments WHERE id = ?', a.comment)?.body : a.kind.endsWith('_opened') ? issue.body : ''
+  const did = a.kind === 'review' ? (a.review === 'approved' ? 'approved these changes' : 'asked for changes') : DID[a.kind] ?? a.kind
+  const site = siteUrl()
+  const url = `${site}/${repo.owner}/${repo.name}/${issue.isPull ? 'pull' : 'issues'}/${issue.number}`
+  sendMail(
+    to,
+    `[${repo.owner}/${repo.name}] ${issue.title} (#${issue.number})`,
+    `${a.actor ?? 'Someone'} ${did}.${text ? `\n\n${text}` : ''}\n\n${url}\n\n--\nYou're getting this because ${WHY[reason] ?? reason}. Emails off: ${site}/settings`,
+    { 'List-ID': `${repo.owner}/${repo.name} <${repo.name}.${repo.owner}.${new URL(site).hostname}>` },
   )
 }

@@ -283,7 +283,8 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
       (the eye by the star; owners and organization members watch theirs), in-app notifications: one per person and
       issue, unread again on news, for its author, assignees, commenters, @mentions and watchers; the bell (Inbox in
       the phone's bottom navigation), read when opened. All from server/utils/events.ts, which feeds webhooks too
-- [ ] Email over SMTP for notifications (assigned, mentioned, commented)
+- [x] Email over SMTP for notifications (nodemailer; `NUXT_SMTP_URL`, `NUXT_SMTP_FROM`): each notification also as a
+      plain-text email with the text, a link and why it came; a switch in Settings → Profile (shown when SMTP is set)
 - [x] Webhooks (repo settings): push, issues, issue_comment, pull_request in GitHub's JSON and headers (and Gitea's),
       HMAC-signed with a secret, a ping when added; the last 50 deliveries per hook with what went out and came back,
       sent again with a click; pause, delete. Pushes, merges and edits in the browser all go through `refMoved`.

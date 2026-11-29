@@ -20,9 +20,9 @@ const TOUCH_AFTER_MS = 5 * 60_000
 
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
 export const USER_COLUMNS = `u.id, u.name, u.full_name AS fullName, u.email, u.is_admin AS isAdmin, u.timezone, u.date_format AS dateFormat,
-  u.time_format AS timeFormat`
-type UserRow = Omit<SessionUser, 'isAdmin'> & { isAdmin: number }
-const toUser = ({ isAdmin, ...row }: UserRow): SessionUser => ({ ...row, isAdmin: !!isAdmin })
+  u.time_format AS timeFormat, u.email_notifications AS emailNotifications`
+type UserRow = Omit<SessionUser, 'isAdmin' | 'emailNotifications'> & { isAdmin: number, emailNotifications: number }
+const toUser = ({ isAdmin, emailNotifications, ...row }: UserRow): SessionUser => ({ ...row, isAdmin: !!isAdmin, emailNotifications: !!emailNotifications })
 
 /** A user as a session has them, by id (for git over SSH, signed in by a key). */
 export function userById(id: number) {

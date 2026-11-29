@@ -13,7 +13,8 @@ export interface HookRow { id: number, url: string, secret: string, events: stri
 let origin = ''
 /** The address the site was last opened at, for links in payloads when NUXT_BASE_URL isn't set. */
 export const rememberOrigin = (o: string) => origin = o
-const siteUrl = () => String(useRuntimeConfig().baseUrl || origin || 'http://localhost:3000').replace(/\/$/, '')
+/** The site's address for links that leave the site (webhooks, email): NUXT_BASE_URL, else the last one it was opened at. */
+export const siteUrl = () => String(useRuntimeConfig().baseUrl || origin || 'http://localhost:3000').replace(/\/$/, '')
 
 /** Sends an event to the repo's active webhooks that want it, in the background: never waits, never throws. */
 export async function emitHook(repo: RepoRow, event: HookEvent, payload: object, senderId: number | null) {

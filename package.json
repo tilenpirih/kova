@@ -27,6 +27,7 @@
     "dayjs": "^1.11.23",
     "dayjs-nuxt": "^2.1.11",
     "markdown-it": "^15.0.3",
+    "nodemailer": "^10.6.1",
     "nuxt": "^4.7.0",
     "pinia": "^4.1.0",
     "sanitize-html": "^2.18.2",

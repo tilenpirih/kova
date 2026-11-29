@@ -18,7 +18,9 @@ const profile = reactive({
   timezone: user.value!.timezone,
   dateFormat: (user.value!.dateFormat ?? dates.dateFormat) as typeof DATE_FORMATS[number],
   timeFormat: (user.value!.timeFormat ?? dates.timeFormat) as typeof TIME_FORMATS[number]['value'],
+  emailNotifications: user.value!.emailNotifications,
 })
+const site = useSite()
 const preview = computed(() => dates.local().tz(profile.timezone ?? dates.timezone).format(`${profile.dateFormat} ${profile.timeFormat}`))
 async function saveProfile() {
   try {
@@ -198,6 +200,15 @@ async function disableTotp() {
           <p class="text-body-medium text-medium-emphasis">
             Now: <b>{{ preview }}</b>
           </p>
+          <template v-if="site.mail">
+            <h3 class="text-title-small mt-2">
+              Notifications
+            </h3>
+            <v-switch
+              v-model="profile.emailNotifications" color="primary" hide-details
+              label="Email them to me too: mentions, assignments, and news in what I opened, commented on or watch"
+            />
+          </template>
           <v-btn type="submit" color="primary" class="self-start" text="Save" />
         </v-form>
       </v-card>

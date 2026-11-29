@@ -7,6 +7,7 @@ const body = z.object({
   timezone: z.string().refine(tz => Intl.supportedValuesOf('timeZone').includes(tz) || tz === 'UTC', 'Unknown time zone').nullable().optional(),
   dateFormat: z.enum(['DD.MM.YYYY', 'YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY']).nullable().optional(),
   timeFormat: z.enum(['HH:mm', 'hh:mm A']).nullable().optional(),
+  emailNotifications: z.boolean().optional(),
 })
 
 /** The user's profile and how they see dates and times. */
@@ -15,12 +16,12 @@ export default defineEventHandler(async event => {
   const input = await readValidatedBody(event, body.parse)
   if (input.email && one('SELECT 1 FROM users WHERE email = ? AND id != ?', input.email, user.id))
     throw createError({ statusCode: 409, statusMessage: 'Another account has this email' })
-  const columns = { fullName: 'full_name', email: 'email', timezone: 'timezone', dateFormat: 'date_format', timeFormat: 'time_format' } as const
+  const columns = { fullName: 'full_name', email: 'email', timezone: 'timezone', dateFormat: 'date_format', timeFormat: 'time_format', emailNotifications: 'email_notifications' } as const
   transaction(() => {
     for (const [key, column] of Object.entries(columns)) {
       const value = input[key as keyof typeof input]
       if (value !== undefined)
-        run(`UPDATE users SET ${column} = ? WHERE id = ?`, value, user.id)
+        run(`UPDATE users SET ${column} = ? WHERE id = ?`, typeof value === 'boolean' ? Number(value) : value, user.id)
     }
   })
   return { ok: true }

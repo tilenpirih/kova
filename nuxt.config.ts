@@ -50,6 +50,10 @@ export default defineNuxtConfig({
     dataDir: './data',
     // NUXT_BASE_URL: the site's address in webhook payloads; else the one it was last opened at.
     baseUrl: '',
+    // NUXT_SMTP_URL (smtp://user:password@host:587, smtps:// for TLS from the start) turns on notification emails, from
+    // NUXT_SMTP_FROM ("Git <git@example.com>"; else noreply at the site's host).
+    smtpUrl: '',
+    smtpFrom: '',
     public: {
       // NUXT_PUBLIC_SSH_PORT: git over SSH listens here and clone URLs show it; 0 turns SSH off.
       sshPort: 2222,
