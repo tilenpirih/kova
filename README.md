@@ -29,15 +29,15 @@ pnpm dev:demo       # http://127.0.0.1:3001, next to pnpm dev
 Users in different organizations and roles, repositories with history and branches, issues on boards, and a month of
 tracked time. Every account's password is `demo-password` (scripts/seed.ts):
 
-| User | Who |
-|---|---|
-| mira | site admin |
-| alice | owns the acme organization |
-| bob | acme member; his stopwatch is running |
-| carol | in acme and globex |
-| dave | owns globex |
-| frank | globex member |
-| erin | in no organization; collaborator on acme/website |
+| User  | Who                                              |
+| ----- | ------------------------------------------------ |
+| mira  | site admin                                       |
+| alice | owns the acme organization                       |
+| bob   | acme member; his stopwatch is running            |
+| carol | in acme and globex                               |
+| dave  | owns globex                                      |
+| frank | globex member                                    |
+| erin  | in no organization; collaborator on acme/website |
 
 Open the demo at `127.0.0.1`, not `localhost`: browsers share cookies between ports of one host, so signing in on one
 server would sign you out of the other.
