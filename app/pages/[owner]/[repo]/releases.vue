@@ -95,7 +95,7 @@ async function removeAsset(r: Release, id: number) {
             <span :title="fullDate(r.createdAt)">{{ timeAgo(r.createdAt) }}</span>
           </div>
           <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-          <article v-if="r.body" class="markdown-body" v-html="r.html" />
+          <article v-if="r.body" v-highlight class="markdown-body" v-html="r.html" />
 
           <div class="flex flex-col">
             <span class="text-label-large text-medium-emphasis mb-1">Files</span>

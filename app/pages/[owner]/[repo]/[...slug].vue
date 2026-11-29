@@ -189,7 +189,7 @@ const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 
           />
         </v-list>
         <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-        <article v-if="view.readme" class="markdown-body px-6 py-4 max-w-[60rem]" v-html="view.readme.html" />
+        <article v-if="view.readme" v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="view.readme.html" />
       </div>
     </section>
     <template v-if="canEdit && view">

@@ -141,7 +141,8 @@ viewer for repos you already have, and it builds every screen the later phases n
       1 MB cutoffs
 - [x] Commit log with paging, grouped by day; commit page with a changed-files tree (git status) beside all diffs,
       split/unified remembered, patch loaded in the browser
-- [ ] Code blocks in READMEs highlighted (Shiki)
+- [x] Code blocks in READMEs, issues, releases and the editor's preview highlighted (`v-highlight`): in the browser,
+      with the Shiki @pierre/diffs already has, loaded only on pages with code blocks; both themes in CSS variables
 - [x] Blame (`git blame --porcelain`, parsed in git.ts and tested; plain text, not highlighted yet)
 - [x] Branches and tags pages (last commit, ahead/behind the default branch in one `for-each-ref`); download as
       zip/tar.gz (`git archive`, streamed)

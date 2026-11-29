@@ -268,3 +268,15 @@ devframes-onboard {
   /* Snapping would pull every small auto-scroll step back. */
   scroll-snap-type: none !important;
 }
+
+/* Highlighted code blocks in markdown (app/utils/highlight.ts): Shiki's colours for both themes are in variables. */
+pre.highlighted code span {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+}
+.v-theme--dark pre.highlighted code span {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style);
+  font-weight: var(--shiki-dark-font-weight);
+}

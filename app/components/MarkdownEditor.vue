@@ -143,6 +143,6 @@ function onPick(event: Event) {
       :rows="rows ?? 6" auto-grow variant="plain" hide-details class="px-3" @keydown="onKeydown"
     />
     <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-    <div v-else class="markdown-body px-4 py-3 min-h-24" v-html="preview || '<p>Nothing to preview</p>'" />
+    <div v-else v-highlight class="markdown-body px-4 py-3 min-h-24" v-html="preview || '<p>Nothing to preview</p>'" />
   </v-sheet>
 </template>

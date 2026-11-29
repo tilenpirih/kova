@@ -212,7 +212,7 @@ async function deleteTime(id: number) {
               </div>
             </div>
             <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-            <article v-else class="markdown-body px-4 py-3" v-html="issue.html || '<p><em>No description.</em></p>'" />
+            <article v-else v-highlight class="markdown-body px-4 py-3" v-html="issue.html || '<p><em>No description.</em></p>'" />
           </v-card>
 
           <template v-for="c in issue.thread" :key="c.id">
@@ -231,7 +231,7 @@ async function deleteTime(id: number) {
                 <v-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" aria-label="Delete comment" @click="deleteComment(c.id)" />
               </div>
               <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server -->
-              <article v-if="c.html" class="markdown-body px-4 py-3" v-html="c.html" />
+              <article v-if="c.html" v-highlight class="markdown-body px-4 py-3" v-html="c.html" />
             </v-card>
             <div v-else class="flex flex-wrap items-center gap-x-2 pl-4 text-body-small text-medium-emphasis">
               <v-icon
