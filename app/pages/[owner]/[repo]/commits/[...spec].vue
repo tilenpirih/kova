@@ -45,6 +45,7 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
                 <nuxt-link :to="repoPath(owner, name, 'commit', c.sha)" class="text-on-surface no-underline hover:underline">
                   {{ c.subject }}
                 </nuxt-link>
+                <check-icon :state="data?.checks[c.sha]" class="ml-1 align-text-bottom" />
               </v-list-item-title>
               <v-list-item-subtitle>
                 {{ c.author }} committed <span :title="fullDate(c.date)">{{ timeAgo(c.date) }}</span>

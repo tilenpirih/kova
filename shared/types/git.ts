@@ -112,3 +112,15 @@ export interface WebhookDelivery {
   durationMs: number
   createdAt: string
 }
+
+export type CheckState = 'pending' | 'success' | 'failure' | 'error'
+
+/** A commit status from an outside CI: the latest for one context ("ci/build"). */
+export interface CommitCheck {
+  context: string
+  state: CheckState
+  description: string
+  targetUrl: string
+  creator: string | null
+  updatedAt: string
+}

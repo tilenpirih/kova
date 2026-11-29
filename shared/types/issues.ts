@@ -1,3 +1,5 @@
+import type { CommitCheck } from './git'
+
 export interface Label {
   id: number
   name: string
@@ -57,6 +59,8 @@ export interface ProtectionRule {
   pushLevel: 'none' | 'write' | 'admin'
   mergeLevel: 'write' | 'admin'
   requiredApprovals: number
+  /** Status contexts that must be 'success' on a pull request's head before it merges. */
+  requiredChecks: string[]
   allowForcePush: boolean
   allowDeletion: boolean
 }
@@ -78,6 +82,9 @@ export interface PullDetail extends PullSummary {
   approvals: string[]
   changesRequested: string[]
   requiredApprovals: number
+  /** What an outside CI says about its head, and which of them the base branch needs. */
+  checks: CommitCheck[]
+  requiredChecks: string[]
   /** Why the viewer can't merge it now; null: they can. */
   blocked: string | null
   canReview: boolean

@@ -83,6 +83,12 @@ const checks = computed(() => {
           <span>{{ c.text }}</span>
         </div>
       </div>
+      <template v-if="pull.checks.length || pull.requiredChecks.length">
+        <v-divider />
+        <div class="px-4 py-2">
+          <commit-checks :checks="pull.checks" :required="pull.requiredChecks" />
+        </div>
+      </template>
       <v-divider />
       <div class="flex flex-wrap items-center gap-2 p-4">
         <span v-if="pull.blocked" class="flex-1 min-w-48 text-body-small text-medium-emphasis">{{ pull.blocked }}.</span>

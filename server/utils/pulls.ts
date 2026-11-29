@@ -12,16 +12,16 @@ import { join, resolve } from 'node:path'
 // Pull requests and protected branches. A pull request is an issue (issues.ts) with a pull_requests row; merging
 // happens in git without a worktree (git.ts mergeTree, commitTree, rebaseOnto, updateRef).
 
-type RuleRow = Omit<ProtectionRule, 'allowForcePush' | 'allowDeletion'> & { allowForcePush: number, allowDeletion: number }
+type RuleRow = Omit<ProtectionRule, 'allowForcePush' | 'allowDeletion' | 'requiredChecks'> & { allowForcePush: number, allowDeletion: number, requiredChecks: string }
 
 /** A repo's protected branches, exact names first: a name wins over a pattern that also matches, as on GitLab. */
 export function protectionRules(repoId: number): ProtectionRule[] {
   return all<RuleRow>(
     `SELECT id, pattern, push_level AS pushLevel, merge_level AS mergeLevel, required_approvals AS requiredApprovals,
-       allow_force_push AS allowForcePush, allow_deletion AS allowDeletion
+       allow_force_push AS allowForcePush, allow_deletion AS allowDeletion, required_checks AS requiredChecks
      FROM protected_branches WHERE repo_id = ? ORDER BY instr(pattern, '*') > 0, pattern`,
     repoId,
-  ).map(r => ({ ...r, allowForcePush: !!r.allowForcePush, allowDeletion: !!r.allowDeletion }))
+  ).map(r => ({ ...r, allowForcePush: !!r.allowForcePush, allowDeletion: !!r.allowDeletion, requiredChecks: JSON.parse(r.requiredChecks) as string[] }))
 }
 
 export const ruleFor = (rules: ProtectionRule[], branch: string) => rules.find(r => matchesPattern(r.pattern, branch))
@@ -219,6 +219,8 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
 
   const { approvals, changesRequested } = reviews(issue.id, issue.authorId)
   const requiredApprovals = rule?.requiredApprovals ?? 0
+  const checks = headSha ? commitChecks(repo.id, headSha) : []
+  const requiredChecks = rule?.requiredChecks ?? []
   const mergeLevel = rule?.mergeLevel ?? 'write'
   const blocked = !user
     ? 'Sign in to merge'
@@ -238,7 +240,7 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
                     ? `${changesRequested.join(', ')} asked for changes`
                     : approvals.length < requiredApprovals
                       ? `It needs ${requiredApprovals - approvals.length} more ${requiredApprovals - approvals.length === 1 ? 'approval' : 'approvals'}`
-                      : null
+                      : checksBlock(checks, requiredChecks)
   const headRule = ruleFor(rules, pull.head)
   const defaultBranchName = await defaultBranch(dir, await listRefs(dir))
   return {
@@ -258,6 +260,8 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
     approvals,
     changesRequested,
     requiredApprovals,
+    checks,
+    requiredChecks,
     blocked,
     canReview: !!user && user.id !== issue.authorId && hasAccess(access, 'write') && !merged && !issue.closedAt,
     canDeleteBranch: (merged || !!issue.closedAt) && !!headNow && hasAccess(access, 'write') && pull.head !== defaultBranchName && (!headRule || headRule.allowDeletion),

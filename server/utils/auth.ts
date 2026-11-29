@@ -88,10 +88,21 @@ export async function checkPassword(login: string, password: string) {
 
 /**
  * Basic auth, for git over HTTP and API clients: a personal access token, or the password of an account without
- * two-factor sign-in (those have to use a token).
+ * two-factor sign-in (those have to use a token). Or a token alone, as Bearer.
  */
 export async function basicAuthUser(event: H3Event) {
   const header = getHeader(event, 'authorization')
+  // API clients: "Bearer <token>" or GitHub's "token <token>", a personal access token alone.
+  const bare = /^(?:Bearer|token) (\S+)$/i.exec(header ?? '')?.[1]
+  if (bare) {
+    rateLimit(event, `basic:${clientIp(event)}`, 60, 5)
+    const row = one<UserRow & { tokenId: number }>(`SELECT ${USER_COLUMNS}, t.id AS tokenId FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`, hashToken(bare))
+    if (!row)
+      return
+    const { tokenId, ...user } = row
+    run('UPDATE tokens SET last_used_at = ? WHERE id = ?', now(), tokenId)
+    return toUser(user)
+  }
   if (!header?.startsWith('Basic '))
     return
   const decoded = Buffer.from(header.slice(6), 'base64').toString()

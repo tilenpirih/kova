@@ -290,4 +290,23 @@ export const MIGRATIONS = [
   );
   CREATE INDEX webhook_deliveries_hook ON webhook_deliveries (webhook_id, id);
   `,
+
+  // 11: commit statuses from an outside CI (the latest per commit and context), and checks a protected branch needs.
+  `
+  CREATE TABLE commit_statuses (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    sha TEXT NOT NULL,
+    context TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('pending', 'success', 'failure', 'error')),
+    description TEXT NOT NULL DEFAULT '',
+    target_url TEXT NOT NULL DEFAULT '',
+    creator_id INTEGER REFERENCES users ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    UNIQUE (repo_id, sha, context)
+  );
+  -- A JSON array of contexts that must be 'success' on a pull request's head before it merges.
+  ALTER TABLE protected_branches ADD COLUMN required_checks TEXT NOT NULL DEFAULT '[]';
+  `,
 ]

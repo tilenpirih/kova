@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CommitDetail, Repo } from '#shared/types/git'
+import type { CommitCheck, CommitDetail, Repo } from '#shared/types/git'
 import { mdiFileTreeOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
@@ -10,6 +10,8 @@ const { data: commit, error } = await useFetch<CommitDetail>(() => `/api/repos/$
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true })
 useHead({ title: () => `${commit.value?.subject} · ${owner}/${name}` })
+// What an outside CI said about it.
+const { data: status } = await useFetch<{ checks: CommitCheck[] }>(() => `/api/repos/${owner}/${name}/statuses/${commit.value?.sha}`, { immediate: !!commit.value })
 
 const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 'split', maxAge: 365 * 24 * 60 * 60 })
 </script>
@@ -21,6 +23,7 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
         {{ commit.subject }}
       </h1>
       <pre v-if="commit.body" class="font-body text-body-medium whitespace-pre-wrap m-0">{{ commit.body }}</pre>
+      <commit-checks v-if="status?.checks.length" :checks="status.checks" />
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-body-small text-medium-emphasis">
         <span><span class="font-500 text-high-emphasis">{{ commit.author }}</span> committed <span :title="fullDate(commit.date)">{{ timeAgo(commit.date) }}</span></span>
         <span v-for="p in commit.parents" :key="p">

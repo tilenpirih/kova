@@ -73,7 +73,9 @@ const PUSH_LEVELS = [
 const MERGE_LEVELS = PUSH_LEVELS.slice(1)
 const APPROVALS = Array.from({ length: 11 }, (_, n) => ({ title: n ? String(n) : 'None', value: n }))
 const { data: rules, refresh: refreshRules } = await useFetch<ProtectionRule[]>(`${api}/protection`)
-const emptyRule = () => ({ pattern: props.repo.defaultBranch ?? 'main', pushLevel: 'none', mergeLevel: 'write', requiredApprovals: 0, allowForcePush: false, allowDeletion: false })
+const emptyRule = () => ({ pattern: props.repo.defaultBranch ?? 'main', pushLevel: 'none', mergeLevel: 'write', requiredApprovals: 0, requiredChecks: [] as string[], allowForcePush: false, allowDeletion: false })
+// Contexts the repo's CI has reported, to require.
+const { data: contexts } = await useFetch<string[]>(`${api}/statuses`, { default: () => [] })
 const rule = reactive(emptyRule())
 const levelName = (value: string) => PUSH_LEVELS.find(l => l.value === value)!.short
 async function saveRule() {
@@ -161,13 +163,13 @@ async function remove() {
         <v-list v-if="rules?.length" class="py-0">
           <v-list-item
             v-for="r in rules" :key="r.id" :prepend-icon="mdiShieldLockOutline" lines="three" class="hairline-b"
-            :subtitle="`Push: ${levelName(r.pushLevel)} · merge: ${levelName(r.mergeLevel)}${r.requiredApprovals ? ` · ${r.requiredApprovals} ${r.requiredApprovals === 1 ? 'approval' : 'approvals'}` : ''}${r.allowForcePush ? ' · force-push allowed' : ''}${r.allowDeletion ? ' · can be deleted' : ''}`"
+            :subtitle="`Push: ${levelName(r.pushLevel)} · merge: ${levelName(r.mergeLevel)}${r.requiredApprovals ? ` · ${r.requiredApprovals} ${r.requiredApprovals === 1 ? 'approval' : 'approvals'}` : ''}${r.requiredChecks.length ? ` · checks: ${r.requiredChecks.join(', ')}` : ''}${r.allowForcePush ? ' · force-push allowed' : ''}${r.allowDeletion ? ' · can be deleted' : ''}`"
           >
             <template #title>
               <span class="font-code">{{ r.pattern }}</span>
             </template>
             <template #append>
-              <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="`Edit ${r.pattern}`" @click="Object.assign(rule, r)" />
+              <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="`Edit ${r.pattern}`" @click="Object.assign(rule, { ...r, requiredChecks: [...r.requiredChecks] })" />
               <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Unprotect ${r.pattern}`" @click="removeRule(r.id)" />
             </template>
           </v-list-item>
@@ -181,6 +183,10 @@ async function remove() {
             <v-switch v-model="rule.allowForcePush" label="Allow force-push" color="primary" hide-details density="compact" />
             <v-switch v-model="rule.allowDeletion" label="Allow deleting it" color="primary" hide-details density="compact" />
           </div>
+          <v-combobox
+            v-model="rule.requiredChecks" :items="contexts" label="Checks that must pass" multiple chips closable-chips class="sm:col-span-2"
+            hint="Commit statuses from your CI (ci/build …): a pull request merges once these say success" persistent-hint
+          />
           <v-btn type="submit" color="primary" :prepend-icon="mdiShieldLockOutline" class="justify-self-start" :disabled="!rule.pattern" text="Protect" />
         </v-form>
       </v-card>

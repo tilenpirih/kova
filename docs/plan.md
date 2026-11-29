@@ -223,7 +223,7 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - [x] Protected branches as GitLab's: who can push (no one / write / admin), who can merge (write / admin), approvals
       needed, force-push, deletion; patterns (`release/*`). Enforced by a pre-receive hook on HTTP and SSH pushes
       (core.hooksPath on their command line; the app passes this person's rules in the environment)
-- [ ] Required status checks (with Phase 8)
+- [x] Required status checks: a protected branch lists contexts that must say success on a pull request's head
 - [ ] Roles: read / write / admin today (GitLab's Reporter / Developer / Maintainer). A "maintain" role between write
       and admin, if GitLab's Maintainer-vs-Owner split is wanted: a new migration (the role CHECK constraints)
 
@@ -282,7 +282,10 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 
 ### Phase 8: CI/CD
 
-- [ ] Commit status API and checks on PRs, for an external CI (Woodpecker, Drone, Jenkins) that listens to webhooks
+- [x] Commit status API and checks on PRs, for an external CI (Woodpecker, Drone, Jenkins) that listens to webhooks:
+      `POST /api/repos/<owner>/<repo>/statuses/<sha>` with GitHub's fields (state, context, description, target_url)
+      and a personal access token (`Authorization: Bearer …`, `token …` or Basic; the API takes them now, not only
+      git). The latest per context; shown on pull requests (with Details links), commits and commit lists
 - [ ] Later, maybe: accept Forgejo Actions runners, which run GitHub Actions YAML. Most value, most work
 
 ### Phase 9: Extras, as needed
