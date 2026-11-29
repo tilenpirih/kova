@@ -45,16 +45,17 @@ export default defineEventHandler(async event => {
     )
     return { id: input.id }
   }
-  return {
-    id: insert(
-      'INSERT INTO releases (repo_id, tag, title, body, draft, prerelease, author_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      repo.id,
-      input.tag,
-      title,
-      input.body,
-      Number(input.draft),
-      Number(input.prerelease),
-      user.id,
-    ),
-  }
+  const id = insert(
+    'INSERT INTO releases (repo_id, tag, title, body, draft, prerelease, author_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    repo.id,
+    input.tag,
+    title,
+    input.body,
+    Number(input.draft),
+    Number(input.prerelease),
+    user.id,
+  )
+  if (!input.draft)
+    releaseEvent(repo, input.tag, title, user.id)
+  return { id }
 })

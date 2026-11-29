@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { ACTIVITY_BACKFILL, WATCH_BACKFILL } from '../server/db/migrations.ts'
 import { openDb } from '../server/utils/db.ts'
 import { gitEnv } from '../server/utils/git.ts'
 import { hashPassword } from '../server/utils/password.ts'
@@ -446,6 +447,10 @@ run('INSERT INTO protected_branches (repo_id, pattern, push_level, merge_level, 
 // bob's stopwatch is running: the header shows it when signed in as bob.
 const darkMode = db.prepare(`SELECT i.id FROM issues i WHERE i.repo_id = ? AND i.title = 'Lighthouse performance under 80 on mobile'`).get(repoIds['acme/website']!) as { id: number }
 run('INSERT INTO time_entries (issue_id, user_id, started_at) VALUES (?, ?, ?)', darkMode.id, userIds.bob!, iso(new Date(Date.now() - 40 * 60_000)))
+
+// Who watches what, and the activity feed, from what's here now (as the migrations do for a database with data).
+db.exec(WATCH_BACKFILL)
+db.exec(ACTIVITY_BACKFILL)
 
 const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
 console.log(`Seeded ${dataDir}: ${count('users')} users and organizations, ${count('repos')} repositories, ${count('issues')} issues, ${count('time_entries')} time entries.`)

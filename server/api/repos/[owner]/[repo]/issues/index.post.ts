@@ -38,6 +38,6 @@ export default defineEventHandler(async event => {
     }
     return { number: next, id }
   })
-  issueHook(repo, id, 'opened', user.id)
+  issueEvent(repo, id, 'opened', user.id)
   return { number }
 })

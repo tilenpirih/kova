@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAccountOutline, mdiClose, mdiPlus, mdiSourceRepository } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAccountOutline, mdiClose, mdiPlus, mdiPulse, mdiSourceRepository } from '@mdi/js'
 
 // A user's or organization's page: their repos; an organization's members, which its owners manage here.
 const route = useRoute()
@@ -62,12 +62,15 @@ async function removeMember(user: string) {
     <v-tabs v-model="tab" density="compact" color="primary" class="hairline-b">
       <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`Repositories ${repos?.length ?? ''}`" />
       <v-tab v-if="owner.kind === 'org'" value="members" :prepend-icon="mdiAccountGroupOutline" :text="`Members ${owner.members.length}`" />
+      <v-tab v-else value="activity" :prepend-icon="mdiPulse" text="Activity" />
     </v-tabs>
 
     <template v-if="tab === 'repos'">
       <repo-list v-if="repos?.length" :repos="repos" hide-owner />
       <v-empty-state v-else :icon="mdiSourceRepository" headline="No repositories here yet" />
     </template>
+
+    <activity-feed v-else-if="tab === 'activity'" :user="owner.name" />
 
     <template v-else>
       <v-alert v-if="memberError" type="error" variant="tonal" density="compact" :text="memberError" />

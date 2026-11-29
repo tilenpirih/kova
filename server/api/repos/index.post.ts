@@ -45,6 +45,7 @@ export default defineEventHandler(async event => {
     await gitInit(dir)
   }
   const id = insert('INSERT INTO repos (owner_id, name, description, private) VALUES (?, ?, ?, ?)', owner.id, input.name, input.description, input.private ? 1 : 0)
+  run('INSERT INTO watches (user_id, repo_id) VALUES (?, ?)', user.id, id)
   if (input.importUrl) {
     run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), id)
   }

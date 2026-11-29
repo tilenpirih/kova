@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiCompassOutline, mdiDownloadOutline, mdiHomeOutline, mdiMagnify, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCompassOutline, mdiDownloadOutline, mdiHomeOutline, mdiMagnify, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
 // Imported, not auto-imported: the template's v-model can't assign to an auto-import.
 import { toasts } from '~/utils/toast'
 
@@ -20,6 +20,9 @@ const scheme = useColorScheme()
 // Phones and narrow tablets: the places you go most along the bottom, in reach of a thumb.
 const { smAndDown } = useDisplay()
 const palette = ref(false)
+// Filled in by the bell (NotificationsBell), for the bottom navigation's Inbox too.
+const { data: notificationCount } = useNuxtData<{ unread: number }>('notifications-count')
+const unread = computed(() => notificationCount.value?.unread ?? 0)
 </script>
 
 <template>
@@ -39,6 +42,8 @@ const palette = ref(false)
       <v-btn :icon="mdiMagnify" class="md:hidden" aria-label="Go to a file, repository or page" @click="palette = true" />
       <template v-if="user">
         <running-timer />
+        <!-- Phones: in the bottom navigation instead (Inbox). Still here, it keeps the count fresh for both. -->
+        <notifications-bell class="hidden md:flex" />
         <v-menu location="bottom end">
           <template #activator="{ props }">
             <v-btn v-bind="props" :icon="mdiPlus" aria-label="Create" />
@@ -66,6 +71,13 @@ const palette = ref(false)
       <v-btn to="/" :prepend-icon="mdiHomeOutline" stacked text="Home" />
       <v-btn to="/explore" :prepend-icon="mdiCompassOutline" stacked text="Explore" />
       <v-btn to="/issues" :prepend-icon="mdiAlertCircleOutline" stacked text="Issues" />
+      <v-btn to="/notifications" stacked text="Inbox" :aria-label="unread ? `Inbox, ${unread} unread` : 'Inbox'">
+        <template #prepend>
+          <v-badge :model-value="unread > 0" dot color="primary">
+            <v-icon :icon="mdiBellOutline" />
+          </v-badge>
+        </template>
+      </v-btn>
       <v-btn to="/time" :prepend-icon="mdiTimerOutline" stacked text="Time" />
     </v-bottom-navigation>
     <!-- toast() (app/utils/toast.ts): up to four stacked behind each other, spread out and paused on hover. -->

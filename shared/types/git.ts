@@ -28,6 +28,8 @@ export interface Repo {
   stars: number
   /** The signed-in user starred it. */
   starred: boolean
+  /** The signed-in user watches it: notifications from its issues and pull requests, its activity in their feed. */
+  watching: boolean
   /** Read-only for everyone; admins can still open its settings. */
   archived: boolean
 }

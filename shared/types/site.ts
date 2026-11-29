@@ -26,3 +26,32 @@ export interface Site {
   /** Changes on every save: the logo URL carries it, so browsers fetch a new one. */
   version: string
 }
+
+/** Something that happened in a repo, for the activity feed. */
+export interface ActivityItem {
+  id: number
+  /** push, issue_opened, issue_closed, issue_reopened, pull_opened, pull_merged, pull_closed, pull_reopened, comment, review, release. */
+  kind: string
+  actor: string | null
+  owner: string
+  repo: string
+  issue: { number: number, title: string, pull: boolean } | null
+  /** A push: ref, count, commits (sha, message), deleted. A review: review ('approved', 'changes_requested'). A release: tag, title. */
+  data: Record<string, any>
+  /** The start of a comment's or review's text. */
+  excerpt: string | null
+  createdAt: string
+}
+
+/** An issue or pull request someone follows, with what happened in it last. */
+export interface NotificationItem {
+  id: number
+  /** Why it reached them: mention, assigned, author, participating, watching. */
+  reason: string
+  unread: boolean
+  updatedAt: string
+  owner: string
+  repo: string
+  issue: { number: number, title: string, pull: boolean, state: 'open' | 'closed' | 'merged' }
+  last: { kind: string, actor: string | null } | null
+}

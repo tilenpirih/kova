@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAlertCircleOutline, mdiArchiveOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiHistory, mdiLockOutline, mdiSourcePull, mdiSourceRepository, mdiStar, mdiStarOutline, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArchiveOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiEye, mdiEyeOutline, mdiHistory, mdiLockOutline, mdiSourcePull, mdiSourceRepository, mdiStar, mdiStarOutline, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // A repo's header and tabs; the tab's page fills the rest of the window and scrolls inside itself.
 const route = useRoute()
@@ -30,6 +30,12 @@ async function star() {
   await $fetch(`/api/repos/${owner.value}/${name.value}/star`, { method: repo.value!.starred ? 'DELETE' : 'PUT' }).catch(toast.error)
   await refresh()
 }
+async function watchRepo() {
+  const was = repo.value!.watching
+  await $fetch(`/api/repos/${owner.value}/${name.value}/watch`, { method: was ? 'DELETE' : 'PUT' }).catch(toast.error)
+  toast.success(was ? 'Not watching: only what you take part in notifies you' : 'Watching: its issues and pull requests notify you')
+  await refresh()
+}
 </script>
 
 <template>
@@ -47,6 +53,11 @@ async function star() {
         <v-icon v-if="repo.private" :icon="mdiLockOutline" size="16" class="sm:hidden text-medium-emphasis" aria-label="Private" />
         <v-chip v-if="repo.archived" :prepend-icon="mdiArchiveOutline" size="small" variant="tonal" color="warning" class="shrink-0" text="Archived" />
         <v-spacer />
+        <v-btn
+          v-if="user" :icon="repo.watching ? mdiEye : mdiEyeOutline" :color="repo.watching ? 'primary' : undefined" variant="text" size="small" class="shrink-0"
+          :aria-label="repo.watching ? 'Stop watching' : 'Watch'" :title="repo.watching ? 'Watching: click to stop' : 'Watch: hear about every issue and pull request'"
+          :aria-pressed="repo.watching" @click="watchRepo"
+        />
         <v-btn
           :to="user ? undefined : '/login'" :prepend-icon="repo.starred ? mdiStar : mdiStarOutline" :color="repo.starred ? 'warning' : undefined" variant="outlined"
           size="small" class="shrink-0" :text="String(repo.stars)" :aria-label="`${repo.starred ? 'Unstar' : 'Star'} (${repo.stars})`" :aria-pressed="repo.starred"

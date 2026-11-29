@@ -26,14 +26,18 @@ export default defineEventHandler(async event => {
   if ((!writer && !author) || (!writer && metadata))
     throw createError({ statusCode: 403, statusMessage: 'You need write access to this repository' })
 
+  let added: number[] = []
   const changed = transaction(() => {
     const set = (column: string, value: string | number | null) => run(`UPDATE issues SET ${column} = ? WHERE id = ?`, value, issue.id)
     if (input.title !== undefined)
       set('title', input.title)
     if (input.body !== undefined)
       set('body', input.body)
-    if (input.assignees)
+    if (input.assignees) {
+      const before = new Set(all<{ id: number }>('SELECT user_id AS id FROM issue_assignees WHERE issue_id = ?', issue.id).map(r => r.id))
       setAssignees(issue.id, input.assignees)
+      added = all<{ id: number }>('SELECT user_id AS id FROM issue_assignees WHERE issue_id = ?', issue.id).map(r => r.id).filter(id => !before.has(id))
+    }
     if (input.milestone !== undefined)
       set('milestone_id', input.milestone === null ? null : one<{ id: number }>('SELECT id FROM milestones WHERE id = ? AND repo_id = ?', input.milestone, repo.id)?.id ?? null)
     if (input.estimateMinutes !== undefined)
@@ -65,7 +69,8 @@ export default defineEventHandler(async event => {
       return state
     }
   })
+  assignedEvent(repo, issue.id, added, user.id)
   if (changed)
-    issueHook(repo, issue.id, changed === 'closed' ? 'closed' : 'reopened', user.id)
+    issueEvent(repo, issue.id, changed === 'closed' ? 'closed' : 'reopened', user.id)
   return { ok: true }
 })

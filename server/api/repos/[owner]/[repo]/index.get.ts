@@ -17,6 +17,7 @@ export default defineEventHandler(async (event): Promise<Repo> => {
     topics: topicList(repo.topics),
     stars: repo.stars,
     starred: !!user && !!one('SELECT 1 FROM stars WHERE user_id = ? AND repo_id = ?', user.id, repo.id),
+    watching: !!user && !!one('SELECT 1 FROM watches WHERE user_id = ? AND repo_id = ?', user.id, repo.id),
     archived: !!repo.archivedAt,
   }
 })

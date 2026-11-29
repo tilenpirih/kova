@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiCompassOutline, mdiPlus, mdiSourceRepository, mdiTimerOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiCompassOutline, mdiPlus, mdiPulse, mdiSourceRepository, mdiTimerOutline } from '@mdi/js'
 
 // Signed in: your repositories, with your organizations beside them. Otherwise: what's public.
 useHead({ title: 'Home' })
 const user = useUser()
 const { data: repos } = await useFetch('/api/repos')
 const { data: orgs } = await useFetch('/api/me/orgs', { immediate: !!user.value, default: () => [] })
+// Signed in: what happened in the repos you watch, or your repositories; the tab is in the URL.
+const route = useRoute()
+const tab = computed({
+  get: () => route.query.tab === 'repos' || !user.value ? 'repos' : 'activity',
+  set: t => navigateTo({ query: { ...route.query, tab: t === 'activity' ? undefined : t } }, { replace: true }),
+})
 </script>
 
 <template>
@@ -43,17 +49,24 @@ const { data: orgs } = await useFetch('/api/me/orgs', { immediate: !!user.value,
 
     <section class="flex flex-col gap-4 min-w-0 order-1 lg:order-2" :class="{ 'lg:col-span-2': !user }">
       <div class="flex items-center gap-2">
-        <h1 class="text-headline-small">
-          {{ user ? 'Repositories' : 'Explore' }}
+        <h1 v-if="!user" class="text-headline-small">
+          Explore
         </h1>
+        <v-tabs v-else v-model="tab" density="compact" color="primary">
+          <v-tab value="activity" :prepend-icon="mdiPulse" text="Activity" />
+          <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`Repositories ${repos?.length ?? ''}`" />
+        </v-tabs>
         <v-spacer />
         <v-btn v-if="user" to="/new" :prepend-icon="mdiPlus" color="primary" text="New" />
       </div>
-      <repo-list v-if="repos?.length" :repos="repos" />
-      <v-empty-state
-        v-else :icon="mdiSourceRepository" headline="No repositories yet"
-        :text="user ? 'Create one, or adopt repositories already on disk in Site administration.' : 'Sign in to see private repositories.'"
-      />
+      <activity-feed v-if="tab === 'activity'" />
+      <template v-else>
+        <repo-list v-if="repos?.length" :repos="repos" />
+        <v-empty-state
+          v-else :icon="mdiSourceRepository" headline="No repositories yet"
+          :text="user ? 'Create one, or adopt repositories already on disk in Site administration.' : 'Sign in to see private repositories.'"
+        />
+      </template>
     </section>
   </div>
 </template>

@@ -33,6 +33,6 @@ export default defineEventHandler(async event => {
     return { number: next, id }
   })
   await git(dir, ['update-ref', `refs/pull/${number}/head`, head.commit])
-  issueHook(repo, id, 'opened', user.id)
+  issueEvent(repo, id, 'opened', user.id)
   return { number }
 })

@@ -3,6 +3,32 @@
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`
 
+/** Owners and organization members watch the repos there (migration 12; the seed after it fills a database). */
+export const WATCH_BACKFILL = `
+  INSERT OR IGNORE INTO watches (user_id, repo_id) SELECT r.owner_id, r.id FROM repos r JOIN users u ON u.id = r.owner_id WHERE u.kind = 'user';
+  INSERT OR IGNORE INTO watches (user_id, repo_id) SELECT m.user_id, r.id FROM repos r JOIN org_members m ON m.org_id = r.owner_id;
+`
+
+/** The activity feed from issues, comments and releases already there (migration 13, and the seed). */
+export const ACTIVITY_BACKFILL = `
+  INSERT INTO activity (repo_id, actor_id, kind, issue_id, created_at)
+    SELECT i.repo_id, i.author_id, CASE WHEN p.issue_id IS NULL THEN 'issue_opened' ELSE 'pull_opened' END, i.id, i.created_at
+    FROM issues i LEFT JOIN pull_requests p ON p.issue_id = i.id;
+  INSERT INTO activity (repo_id, actor_id, kind, issue_id, data, created_at)
+    SELECT i.repo_id, c.author_id,
+      CASE c.kind
+        WHEN 'comment' THEN 'comment'
+        WHEN 'merged' THEN 'pull_merged'
+        WHEN 'closed' THEN CASE WHEN p.issue_id IS NULL THEN 'issue_closed' ELSE 'pull_closed' END
+        WHEN 'reopened' THEN CASE WHEN p.issue_id IS NULL THEN 'issue_reopened' ELSE 'pull_reopened' END
+        ELSE 'review'
+      END,
+      i.id, json_object('comment', c.id, 'review', c.kind), c.created_at
+    FROM comments c JOIN issues i ON i.id = c.issue_id LEFT JOIN pull_requests p ON p.issue_id = i.id;
+  INSERT INTO activity (repo_id, actor_id, kind, data, created_at)
+    SELECT repo_id, author_id, 'release', json_object('tag', tag, 'title', title), created_at FROM releases WHERE draft = 0;
+`
+
 export const MIGRATIONS = [
   // 1: accounts, organizations, repositories, the site's settings.
   `
@@ -308,5 +334,51 @@ export const MIGRATIONS = [
   );
   -- A JSON array of contexts that must be 'success' on a pull request's head before it merges.
   ALTER TABLE protected_branches ADD COLUMN required_checks TEXT NOT NULL DEFAULT '[]';
+  `,
+
+  // 12: what happened (the activity feed), who watches a repo, and notifications: one per person and issue or pull
+  // request, unread again whenever something new happens in it. Owners and organization members watch what's there.
+  `
+  CREATE TABLE activity (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    actor_id INTEGER REFERENCES users ON DELETE SET NULL,
+    -- push, issue_opened, issue_closed, issue_reopened, pull_opened, pull_merged, pull_closed, pull_reopened,
+    -- comment, review, assigned, release
+    kind TEXT NOT NULL,
+    issue_id INTEGER REFERENCES issues ON DELETE CASCADE,
+    -- JSON: a push's ref, commits and count; a comment's id; a release's tag.
+    data TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX activity_repo ON activity (repo_id, id);
+  CREATE INDEX activity_actor ON activity (actor_id, id);
+  CREATE TABLE watches (
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    PRIMARY KEY (user_id, repo_id)
+  );
+  CREATE INDEX watches_repo ON watches (repo_id);
+  ${WATCH_BACKFILL}
+  CREATE TABLE notifications (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    -- Why it reached them: mention, assigned, author, participating, watching.
+    reason TEXT NOT NULL,
+    activity_id INTEGER REFERENCES activity ON DELETE SET NULL,
+    read_at TEXT,
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    UNIQUE (user_id, issue_id)
+  );
+  CREATE INDEX notifications_user ON notifications (user_id, updated_at);
+  `,
+
+  // 13: the activity feed from what happened before it existed: issues and pull requests opened, comments, reviews,
+  // closes, merges and releases.
+  `
+  ${ACTIVITY_BACKFILL}
+  CREATE INDEX activity_time ON activity (created_at);
   `,
 ]

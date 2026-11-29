@@ -3,6 +3,9 @@ import type { IssueComment, IssueDetail, TimeEntry } from '#shared/types/issues'
 export default defineEventHandler(async (event): Promise<IssueDetail> => {
   const { repo, access, dir, issue } = await openIssue(event)
   const user = event.context.user
+  // Seen: its notification is read.
+  if (user)
+    run('UPDATE notifications SET read_at = ? WHERE user_id = ? AND issue_id = ? AND read_at IS NULL', now(), user.id, issue.id)
   const canWrite = hasAccess(access, 'write')
   const summary = queryIssues(repo.id, ['i.id = ?'], [issue.id])[0]!
   const ref = await defaultBranch(dir, await listRefs(dir)) ?? 'main'

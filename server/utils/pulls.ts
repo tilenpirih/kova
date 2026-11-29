@@ -104,7 +104,7 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
     for (const c of commits)
       closeIssues(repo, [...c.message.matchAll(CLOSING)].map(m => Number(m[1])), userId, c.id)
   }
-  pushHook(repo, moved, commits, userId)
+  pushEvent(repo, moved, commits, userId)
 }
 
 /**
@@ -125,7 +125,7 @@ export function closeIssues(repo: RepoRow, numbers: number[], userId: number | n
     return [fixed.id]
   }))
   for (const id of closed)
-    issueHook(repo, id, 'closed', userId)
+    issueEvent(repo, id, 'closed', userId)
 }
 
 export interface PullRow {
@@ -312,7 +312,7 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
     run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), repo.id)
     closeIssues(repo, fixes, user.id, `#${issue.number}`)
   })
-  issueHook(repo, issue.id, 'closed', user.id)
+  issueEvent(repo, issue.id, 'closed', user.id)
   await refMoved(dir, repo, user.id, { old: base, sha, ref: `refs/heads/${pull.base}` }).catch(() => {})
   return { sha }
 }
