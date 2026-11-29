@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { RefDetail, Repo } from '#shared/types/git'
-import { mdiDownload, mdiMagnify, mdiSourceBranch, mdiTagOutline } from '@mdi/js'
+import { mdiDeleteOutline, mdiDownload, mdiMagnify, mdiSourceBranch, mdiSourcePull, mdiTagOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 // /owner/repo/branches and /tags: each with its last commit, a branch with how far it is from the default one.
@@ -10,7 +10,19 @@ const route = useRoute()
 const kind = computed(() => route.path.endsWith('/tags') ? 'tag' : 'branch')
 useHead({ title: () => `${kind.value === 'tag' ? 'Tags' : 'Branches'} · ${owner}/${name}` })
 
-const { data: refs } = await useFetch<RefDetail[]>(`/api/repos/${owner}/${name}/refs`)
+const { data: refs, refresh } = await useFetch<RefDetail[]>(`/api/repos/${owner}/${name}/refs`)
+const user = useUser()
+const canWrite = props.repo.access !== 'read'
+async function remove(branch: string) {
+  try {
+    await $fetch(`/api/repos/${owner}/${name}/branches/${branch}`, { method: 'DELETE' })
+    toast.success(`${branch} deleted`)
+    await Promise.all([refresh(), refreshNuxtData()])
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
 const search = ref('')
 const shown = computed(() => (refs.value ?? [])
   .filter(r => r.kind === kind.value && r.name.toLowerCase().includes(search.value?.toLowerCase() ?? ''))
@@ -24,8 +36,8 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
     <div class="page-container py-4 flex flex-col gap-3 max-w-[64rem]">
       <div class="flex flex-wrap items-center gap-2">
         <v-btn-toggle :model-value="kind" mandatory density="compact" variant="outlined" divided color="primary">
-          <v-btn value="branch" :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" :text="`${repo.branches.length} Branches`" />
-          <v-btn value="tag" :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" :text="`${repo.tags.length} Tags`" />
+          <v-btn value="branch" :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" :text="`${repo.branches.length} ${repo.branches.length === 1 ? 'Branch' : 'Branches'}`" />
+          <v-btn value="tag" :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" :text="`${repo.tags.length} ${repo.tags.length === 1 ? 'Tag' : 'Tags'}`" />
         </v-btn-toggle>
         <v-text-field
           v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="kind === 'tag' ? 'Find a tag' : 'Find a branch'" density="compact" hide-details clearable
@@ -52,6 +64,17 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
               <span class="shrink-0" :title="fullDate(r.commit.date)">· {{ timeAgo(r.commit.date) }}</span>
             </div>
             <template #append>
+              <template v-if="r.kind === 'branch' && r.name !== repo.defaultBranch">
+                <v-btn
+                  v-if="r.pull" :to="repoPath(owner, name, 'pull', String(r.pull))" :prepend-icon="mdiSourcePull" variant="tonal" color="success" size="small"
+                  :text="`#${r.pull}`" class="mr-1"
+                />
+                <v-btn
+                  v-else-if="user && r.ahead" :to="`${repoPath(owner, name, 'compare')}/${repo.defaultBranch}...${r.name}`" :icon="mdiSourcePull" variant="text"
+                  size="small" :aria-label="`Open a pull request from ${r.name}`"
+                />
+                <v-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Delete ${r.name}`" @click="remove(r.name)" />
+              </template>
               <v-menu location="bottom end">
                 <template #activator="{ props: menu }">
                   <v-btn v-bind="menu" :icon="mdiDownload" variant="text" size="small" :aria-label="`Download ${r.name}`" />

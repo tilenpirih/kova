@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAlertCircleOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiHistory, mdiLockOutline, mdiSourceRepository, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiHistory, mdiLockOutline, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // A repo's header and tabs; the tab's page fills the rest of the window and scrolls inside itself.
 const route = useRoute()
@@ -10,15 +10,17 @@ if (error.value)
   throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true })
 useHead({ title: () => `${owner.value}/${name.value}` })
 
-// The tab from the route's name (owner-repo-commits-spec, owner-repo-issues-number …).
-const TABS = ['issues', 'board', 'time', 'commits', 'settings']
-const tab = computed(() => {
-  const page = String(route.name).replace(/^owner-repo-?/, '').split('-')[0]!.replace(/^commit$/, 'commits')
-  return TABS.includes(page) ? page : 'code'
-})
+// The tab from the path's third part: /owner/repo/<part>/…; tree, blob, blame, branches and tags are the code's.
+const TABS: Record<string, string> = { issues: 'issues', pull: 'pulls', pulls: 'pulls', compare: 'pulls', board: 'board', time: 'time', commits: 'commits', commit: 'commits', settings: 'settings' }
+const tab = computed(() => TABS[route.path.split('/')[3] ?? ''] ?? 'code')
 
-// Clone over HTTP from the address the browser used (behind a proxy, the one it forwards).
-const cloneUrl = computed(() => `${useRequestURL({ xForwardedHost: true, xForwardedProto: true }).origin}/${owner.value}/${name.value}.git`)
+// Clone from the address the browser used (behind a proxy, the one it forwards). SSH on port 22 gets the short form.
+const url = useRequestURL({ xForwardedHost: true, xForwardedProto: true })
+const sshPort = Number(useRuntimeConfig().public.sshPort)
+const cloneWith = useCookie<'http' | 'ssh'>('clone_with', { default: () => 'http', maxAge: 365 * 86_400 })
+const cloneUrl = computed(() => cloneWith.value === 'ssh' && sshPort
+  ? sshPort === 22 ? `git@${url.hostname}:${owner.value}/${name.value}.git` : `ssh://git@${url.hostname}:${sshPort}/${owner.value}/${name.value}.git`
+  : `${url.origin}/${owner.value}/${name.value}.git`)
 const { copy, copied } = useClipboard({ copiedDuring: 1500 })
 const copyClone = () => copy(cloneUrl.value)
 </script>
@@ -43,7 +45,21 @@ const copyClone = () => copy(cloneUrl.value)
               <span class="hidden sm:inline">Clone</span>
             </v-btn>
           </template>
-          <v-card max-width="420" title="Clone over HTTP" subtitle="Sign in with your username and password, or an access token.">
+          <v-card max-width="440" title="Clone">
+            <template #append>
+              <v-btn-toggle v-if="sshPort" v-model="cloneWith" mandatory density="compact" variant="outlined" divided color="primary">
+                <v-btn value="http" text="HTTP" />
+                <v-btn value="ssh" text="SSH" />
+              </v-btn-toggle>
+            </template>
+            <v-card-subtitle class="pb-2">
+              <template v-if="cloneWith === 'ssh' && sshPort">
+                With an <nuxt-link to="/settings?tab=keys" class="text-primary">SSH key</nuxt-link> of yours.
+              </template>
+              <template v-else>
+                Sign in with your username and password, or an access token.
+              </template>
+            </v-card-subtitle>
             <div class="flex items-center gap-1 px-4 pb-4">
               <v-text-field :model-value="cloneUrl" readonly density="compact" hide-details class="font-code" @focus="($event.target as HTMLInputElement).select()" />
               <v-btn :icon="copied ? mdiCheckboxMarkedCircleOutline : mdiContentCopy" variant="text" aria-label="Copy clone URL" @click="copyClone" />
@@ -57,6 +73,7 @@ const copyClone = () => copy(cloneUrl.value)
       <v-tabs :model-value="tab" density="compact" color="primary" class="self-start max-w-full -mb-px">
         <v-tab value="code" :to="repoPath(owner, name)" :prepend-icon="mdiCodeTags" text="Code" />
         <v-tab value="issues" :to="repoPath(owner, name, 'issues')" :prepend-icon="mdiAlertCircleOutline" text="Issues" />
+        <v-tab value="pulls" :to="repoPath(owner, name, 'pulls')" :prepend-icon="mdiSourcePull" text="Pull requests" />
         <v-tab value="board" :to="repoPath(owner, name, 'board')" :prepend-icon="mdiViewColumnOutline" text="Board" />
         <v-tab v-if="repo.access !== 'read'" value="time" :to="repoPath(owner, name, 'time')" :prepend-icon="mdiTimerOutline" text="Time" />
         <v-tab value="commits" :to="repoPath(owner, name, 'commits')" :prepend-icon="mdiHistory" text="Commits" />

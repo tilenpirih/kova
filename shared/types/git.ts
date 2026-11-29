@@ -63,6 +63,8 @@ export interface RefDetail {
   /** Commits the default branch doesn't have, and that it has and this one doesn't. */
   ahead: number
   behind: number
+  /** An open pull request from this branch. */
+  pull: number | null
 }
 
 /** Who last changed each line: runs of lines from one commit, in order. */

@@ -3,6 +3,8 @@ import { mdiAccountCircleOutline, mdiAccountGroupOutline, mdiAlertCircleOutline,
 
 // The account menu, as TIM's: who you are, where to go (the current page in the primary colour), appearance.
 const user = useUser()
+const route = useRoute()
+const exploreTab = computed(() => route.path === '/explore' ? String(route.query.tab ?? 'repos') : undefined)
 async function logout() {
   await $fetch('/api/auth/logout', { method: 'POST' })
   reloadNuxtApp({ path: '/' })
@@ -32,8 +34,9 @@ async function logout() {
       <v-list role="group" nav slim density="compact" color="primary">
         <v-list-item :to="`/${user.name}`" exact :prepend-icon="mdiAccountCircleOutline" rounded="lg" title="Your profile" />
         <v-list-item to="/issues" :prepend-icon="mdiAlertCircleOutline" rounded="lg" title="Your issues" />
-        <v-list-item to="/explore?tab=orgs" :prepend-icon="mdiAccountGroupOutline" rounded="lg" title="Organizations" />
-        <v-list-item to="/explore" exact :prepend-icon="mdiCompassOutline" rounded="lg" title="Explore" />
+        <!-- Both are /explore (the router ignores the query): the tab says which one is current. -->
+        <v-list-item to="/explore?tab=orgs" :active="exploreTab === 'orgs'" :prepend-icon="mdiAccountGroupOutline" rounded="lg" title="Organizations" />
+        <v-list-item to="/explore" :active="!!exploreTab && exploreTab !== 'orgs'" :prepend-icon="mdiCompassOutline" rounded="lg" title="Explore" />
         <v-list-item to="/time" :prepend-icon="mdiTimerOutline" rounded="lg" title="Time tracking" />
         <v-list-item to="/settings" :prepend-icon="mdiCogOutline" rounded="lg" title="Settings" />
         <v-list-item v-if="user.isAdmin" to="/admin" :prepend-icon="mdiShieldCrownOutline" rounded="lg" title="Site administration" />

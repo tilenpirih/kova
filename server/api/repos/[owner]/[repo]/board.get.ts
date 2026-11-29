@@ -14,7 +14,7 @@ export default defineEventHandler(async event => {
     columns = all<BoardColumn>('SELECT id, name, position FROM board_columns WHERE repo_id = ? ORDER BY position', repo.id)
   }
   const since = new Date(Date.now() - 14 * 86_400_000).toISOString()
-  const issues = queryIssues(repo.id, ['(i.closed_at IS NULL OR i.closed_at > ?)'], [since], 1000)
+  const issues = queryIssues(repo.id, [ONLY_ISSUES, '(i.closed_at IS NULL OR i.closed_at > ?)'], [since], 1000)
   const first = columns[0]?.id ?? null
   const done = columns.at(-1)?.id ?? null
   return {

@@ -24,6 +24,12 @@ export const USER_COLUMNS = `u.id, u.name, u.full_name AS fullName, u.email, u.i
 type UserRow = Omit<SessionUser, 'isAdmin'> & { isAdmin: number }
 const toUser = ({ isAdmin, ...row }: UserRow): SessionUser => ({ ...row, isAdmin: !!isAdmin })
 
+/** A user as a session has them, by id (for git over SSH, signed in by a key). */
+export function userById(id: number) {
+  const row = one<UserRow>(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ? AND u.kind = 'user'`, id)
+  return row && toUser(row)
+}
+
 export function sessionUser(event: H3Event) {
   const token = getCookie(event, COOKIE)
   const row = token && one<UserRow & { sessionId: number, lastSeenAt: string | null }>(
@@ -121,7 +127,7 @@ export function requireAdmin(event: H3Event) {
 }
 
 // Names that are pages or routes of their own (/login, /admin, /api …), so no user or organization can take them.
-const RESERVED = new Set(['admin', 'api', 'assets', 'avatars', 'explore', 'time', 'help', 'issues', 'login', 'logout', 'new', 'notifications', 'org', 'orgs', 'pulls', 'register', 'repo', 'repos', 'settings', 'site', 'user', 'users', '_nuxt', 'favicon.ico', 'robots.txt'])
+const RESERVED = new Set(['admin', 'api', 'assets', 'avatars', 'compare', 'explore', 'time', 'help', 'issues', 'login', 'logout', 'new', 'notifications', 'org', 'orgs', 'pulls', 'register', 'repo', 'repos', 'settings', 'site', 'user', 'users', '_nuxt', 'favicon.ico', 'robots.txt'])
 
 /** Throws unless `name` can be a new user's or organization's. */
 export function assertFreeName(name: string) {

@@ -5,7 +5,7 @@ export default defineEventHandler(event => {
   const user = requireUser(event)
   const query = getQuery(event)
   const visible = visibleRepos(user)
-  const where = [visible.where, query.filter === 'created' ? 'i.author_id = ?' : 'i.id IN (SELECT issue_id FROM issue_assignees WHERE user_id = ?)']
+  const where = [visible.where, 'i.id NOT IN (SELECT issue_id FROM pull_requests)', query.filter === 'created' ? 'i.author_id = ?' : 'i.id IN (SELECT issue_id FROM issue_assignees WHERE user_id = ?)']
   const params: SQLInputValue[] = [...visible.params, user.id]
   const counts = one<{ open: number, closed: number }>(
     `SELECT count(*) FILTER (WHERE i.closed_at IS NULL) AS open, count(*) FILTER (WHERE i.closed_at IS NOT NULL) AS closed

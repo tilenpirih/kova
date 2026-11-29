@@ -23,11 +23,13 @@ Everything lives in `data/` (or `$NUXT_DATA_DIR`): `app.db` (SQLite) and the bar
 
 ```sh
 pnpm seed --reset   # into data-demo/ (never data/), wiping it first
-pnpm dev:demo       # http://127.0.0.1:3001, next to pnpm dev
+pnpm dev:demo       # http://127.0.0.1:3001 (SSH on 2223), next to pnpm dev (SSH on 2222)
 ```
 
 Users in different organizations and roles, repositories with history and branches, issues on boards (several with more
-than one person on them), and three months of tracked time, so "last month" in the time report is a full one. Every account's password is `demo-password` (scripts/seed.ts):
+than one person on them), and three months of tracked time, so "last month" in the time report is a full one.
+acme/website has pull requests (one approved and ready to merge, a draft, one merged) and a protected `main` that takes
+changes only through them. Every account's password is `demo-password` (scripts/seed.ts):
 
 | User         | Who                                              |
 | ------------ | ------------------------------------------------ |

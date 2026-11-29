@@ -158,6 +158,10 @@ const REPOS: RepoSpec[] = [
     ],
     branches: {
       'feature/dark-mode': [{ author: 'carol', days: 3, message: 'Dark mode toggle (wip)', files: { 'components/ThemeToggle.vue': '<script setup>\nconst dark = useDark()\n</script>\n\n<template>\n  <button @click="dark = !dark">{{ dark ? \'Light\' : \'Dark\' }}</button>\n</template>\n' } }],
+      'feature/blog': [
+        { author: 'hana', days: 5, message: 'Blog list page', files: { 'pages/blog/index.vue': '<script setup lang="ts">\nconst { data: posts } = await useAsyncData(() => queryCollection(\'blog\').order(\'date\', \'DESC\').all())\n</script>\n\n<template>\n  <main>\n    <h1>Blog</h1>\n    <nuxt-link v-for="p in posts" :key="p.path" :to="p.path">{{ p.title }}</nuxt-link>\n  </main>\n</template>\n' } },
+        { author: 'hana', days: 4, message: 'Blog post page with previous and next', files: { 'pages/blog/[slug].vue': '<script setup lang="ts">\nconst route = useRoute()\nconst { data: post } = await useAsyncData(() => queryCollection(\'blog\').path(route.path).first())\n</script>\n\n<template>\n  <article>\n    <h1>{{ post?.title }}</h1>\n    <ContentRenderer v-if="post" :value="post" />\n  </article>\n</template>\n' } },
+      ],
     },
   },
   {
@@ -390,6 +394,55 @@ for (let day = 92; day >= 1; day--) {
     }
   }
 }
+// Pull requests on acme/website: one approved and ready, a draft, and one merged weeks ago (its branch deleted, as
+// usually after a merge; refs/pull/<n>/head keeps it). main takes changes only through them, with one approval.
+const websiteId = repoIds['acme/website']!
+const websiteDir = join(dataDir, 'repos', 'acme', 'website.git')
+const rev = (spec: string) => git(websiteDir, ['rev-parse', spec]).trim()
+interface PullSpec { title: string, body: string, author: string, days: number, head: string, sha: string, draft?: boolean, merged?: { base: string, sha: string, by: string, days: number }, thread?: [string, string, string?][] }
+function pullRequest(spec: PullSpec) {
+  const number = (db.prepare('SELECT max(number) + 1 AS n FROM issues WHERE repo_id = ?').get(websiteId) as { n: number }).n
+  const created = daysAgo(spec.days, 10)
+  const closed = spec.merged ? iso(daysAgo(spec.merged.days, 15)) : null
+  const issueId = insert('INSERT INTO issues (repo_id, number, title, body, author_id, closed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', websiteId, number, spec.title, spec.body, userIds[spec.author]!, closed, iso(created), closed ?? iso(created))
+  run('INSERT INTO pull_requests (issue_id, head, base, draft, head_sha, merge_base, merge_sha, merged_at, merged_by) VALUES (?, ?, \'main\', ?, ?, ?, ?, ?, ?)', issueId, spec.head, spec.draft ? 1 : 0, spec.merged ? spec.sha : null, spec.merged?.base ?? null, spec.merged?.sha ?? null, closed, spec.merged ? userIds[spec.merged.by]! : null)
+  spec.thread?.forEach(([author, body, kind], j) =>
+    run('INSERT INTO comments (issue_id, author_id, body, kind, created_at) VALUES (?, ?, ?, ?, ?)', issueId, userIds[author]!, body, kind ?? 'comment', iso(new Date(created.getTime() + (j + 1) * 3_600_000 * 4))))
+  if (spec.merged)
+    run('INSERT INTO comments (issue_id, author_id, body, kind, created_at) VALUES (?, ?, \'merge\', \'merged\', ?)', issueId, userIds[spec.merged.by]!, closed)
+  git(websiteDir, ['update-ref', `refs/pull/${number}/head`, spec.sha])
+}
+const caseStudies = git(websiteDir, ['log', '--format=%H', '--grep=^Case studies page$', 'main']).trim()
+pullRequest({
+  title: 'Case studies page',
+  body: 'Six placeholders for now; the real ones come with #3.',
+  author: 'bob',
+  days: 23,
+  head: 'feature/case-studies',
+  sha: caseStudies,
+  merged: { base: rev(`${caseStudies}^`), sha: caseStudies, by: 'alice', days: 22 },
+  thread: [['alice', 'Looks good.', 'approved']],
+})
+pullRequest({
+  title: 'Dark mode toggle',
+  body: 'A toggle in the header that follows the system setting until you pick.\n\nPart of the dark mode work.',
+  author: 'carol',
+  days: 3,
+  head: 'feature/dark-mode',
+  sha: rev('feature/dark-mode'),
+  thread: [['bob', 'Could it remember the choice in a cookie, so the first paint is right?'], ['carol', 'Good idea, next commit.'], ['gregor', 'Works on Safari too.', 'approved']],
+})
+pullRequest({
+  title: 'Blog: list and post pages',
+  body: 'Uses Nuxt Content. Still missing: pagination, RSS.',
+  author: 'hana',
+  days: 4,
+  head: 'feature/blog',
+  sha: rev('feature/blog'),
+  draft: true,
+})
+run('INSERT INTO protected_branches (repo_id, pattern, push_level, merge_level, required_approvals) VALUES (?, \'main\', \'none\', \'write\', 1)', websiteId)
+
 // bob's stopwatch is running: the header shows it when signed in as bob.
 const darkMode = db.prepare(`SELECT i.id FROM issues i WHERE i.repo_id = ? AND i.title = 'Lighthouse performance under 80 on mobile'`).get(repoIds['acme/website']!) as { id: number }
 run('INSERT INTO time_entries (issue_id, user_id, started_at) VALUES (?, ?, ?)', darkMode.id, userIds.bob!, iso(new Date(Date.now() - 40 * 60_000)))

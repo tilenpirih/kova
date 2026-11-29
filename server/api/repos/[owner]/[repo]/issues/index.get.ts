@@ -4,7 +4,7 @@ import type { SQLInputValue } from 'node:sqlite'
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event)
   const query = getQuery(event)
-  const where: string[] = []
+  const where: string[] = [ONLY_ISSUES]
   const params: SQLInputValue[] = []
   if (query.state !== 'all')
     where.push(query.state === 'closed' ? 'i.closed_at IS NOT NULL' : 'i.closed_at IS NULL')
@@ -25,7 +25,8 @@ export default defineEventHandler(async event => {
     params.push(`%${String(query.q).replace(/[%_\\]/g, '\\$&')}%`)
   }
   const counts = one<{ open: number, closed: number }>(
-    'SELECT count(*) FILTER (WHERE closed_at IS NULL) AS open, count(*) FILTER (WHERE closed_at IS NOT NULL) AS closed FROM issues WHERE repo_id = ?',
+    `SELECT count(*) FILTER (WHERE closed_at IS NULL) AS open, count(*) FILTER (WHERE closed_at IS NOT NULL) AS closed FROM issues
+     WHERE repo_id = ? AND id NOT IN (SELECT issue_id FROM pull_requests)`,
     repo.id,
   )!
   return { counts, issues: queryIssues(repo.id, where, params) }

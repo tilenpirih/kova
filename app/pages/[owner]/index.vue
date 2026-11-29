@@ -14,7 +14,8 @@ const tab = ref('repos')
 const member = reactive({ name: '', role: 'member' as 'member' | 'owner' })
 const memberError = ref('')
 const search = ref('')
-const { data: found } = useFetch('/api/users', { query: { q: refDebounced(search, 250) }, server: false })
+// Only for those who add members: the user search is for signed-in people.
+const { data: found } = useFetch('/api/users', { query: { q: refDebounced(search, 250) }, server: false, immediate: !!owner.value?.canManage })
 
 async function addMember() {
   memberError.value = ''
@@ -39,12 +40,12 @@ async function removeMember(user: string) {
 
 <template>
   <div v-if="owner" class="page-container py-8 flex flex-col gap-4">
-    <div class="flex items-center gap-4">
+    <div class="flex flex-wrap items-center gap-4">
       <user-avatar v-if="owner.kind === 'user'" :name="owner.name" :size="64" :tooltip="false" />
       <v-avatar v-else color="tertiary" size="64" class="text-headline-small" rounded="lg">
         {{ owner.name[0]!.toUpperCase() }}
       </v-avatar>
-      <div>
+      <div class="flex-1 min-w-48">
         <h1 class="text-headline-small">
           {{ owner.fullName || owner.name }}
         </h1>
@@ -55,7 +56,6 @@ async function removeMember(user: string) {
           </template>
         </p>
       </div>
-      <v-spacer />
       <v-btn v-if="owner.canCreate" :to="{ path: '/new', query: { owner: owner.name } }" :prepend-icon="mdiPlus" color="primary" text="New repository" />
     </div>
 

@@ -1,0 +1,270 @@
+import type { H3Event } from 'h3'
+import type { Access } from '#shared/types/git'
+import type { ProtectionRule, PullDetail } from '#shared/types/issues'
+import type { SessionUser } from '#shared/types/site'
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+// Pull requests and protected branches. A pull request is an issue (issues.ts) with a pull_requests row; merging
+// happens in git without a worktree (git.ts mergeTree, commitTree, rebaseOnto, updateRef).
+
+type RuleRow = Omit<ProtectionRule, 'allowForcePush' | 'allowDeletion'> & { allowForcePush: number, allowDeletion: number }
+
+/** A repo's protected branches, exact names first: a name wins over a pattern that also matches, as on GitLab. */
+export function protectionRules(repoId: number): ProtectionRule[] {
+  return all<RuleRow>(
+    `SELECT id, pattern, push_level AS pushLevel, merge_level AS mergeLevel, required_approvals AS requiredApprovals,
+       allow_force_push AS allowForcePush, allow_deletion AS allowDeletion
+     FROM protected_branches WHERE repo_id = ? ORDER BY instr(pattern, '*') > 0, pattern`,
+    repoId,
+  ).map(r => ({ ...r, allowForcePush: !!r.allowForcePush, allowDeletion: !!r.allowDeletion }))
+}
+
+export const ruleFor = (rules: ProtectionRule[], branch: string) => rules.find(r => matchesPattern(r.pattern, branch))
+
+/** Whether this access reaches a level: 'none' is no one, admins included (they can change the rule). */
+const reaches = (access: Access | undefined, level: string) => level !== 'none' && hasAccess(access, level as Access)
+
+/**
+ * What git receive-pack needs for one push: core.hooksPath to the app's pre-receive hook (written once per start, so
+ * it follows the code) and this person's rules for this repo in FORGE_RULES.
+ */
+let hooksDir = ''
+export function receivePackHook(dataDir: string, repoId: number, access: Access) {
+  const dir = join(dataDir, 'hooks')
+  if (hooksDir !== dir) {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'pre-receive'), preReceiveHook(process.execPath))
+    chmodSync(join(dir, 'pre-receive'), 0o755)
+    hooksDir = dir
+  }
+  const rules = protectionRules(repoId).map(r => ({ pattern: r.pattern, push: reaches(access, r.pushLevel), force: r.allowForcePush, delete: r.allowDeletion }))
+  return { args: ['-c', `core.hooksPath=${dir}`], env: { FORGE_RULES: JSON.stringify(rules) } }
+}
+
+export interface PullRow {
+  issueId: number
+  head: string
+  base: string
+  draft: number
+  headSha: string | null
+  mergeBase: string | null
+  mergeSha: string | null
+  mergedAt: string | null
+  mergedBy: string | null
+}
+
+export function findPull(issueId: number) {
+  return one<PullRow>(
+    `SELECT p.issue_id AS issueId, p.head, p.base, p.draft, p.head_sha AS headSha, p.merge_base AS mergeBase, p.merge_sha AS mergeSha,
+       p.merged_at AS mergedAt, u.name AS mergedBy
+     FROM pull_requests p LEFT JOIN users u ON u.id = p.merged_by WHERE p.issue_id = ?`,
+    issueId,
+  )
+}
+
+/** A ref's commit, or null. Refs here are refs/heads/<a branch name checked when saved> or refs/pull/<n>/head. */
+async function refSha(dir: string, ref: string) {
+  return (await git(dir, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).catch(() => '')).trim() || null
+}
+
+/** Commits on b that aren't on a, and the other way round. */
+async function counts(dir: string, a: string, b: string) {
+  const [behind = 0, ahead = 0] = (await git(dir, ['rev-list', '--left-right', '--count', `${a}...${b}`])).trim().split(/\s+/).map(Number)
+  return { ahead, behind }
+}
+
+/** Each reviewer's last word: approved or changes requested. Its author's own reviews don't count. */
+function reviews(issueId: number, authorId: number | null) {
+  const rows = all<{ name: string, kind: string }>(
+    `SELECT u.name, c.kind FROM comments c JOIN users u ON u.id = c.author_id
+     WHERE c.issue_id = ? AND c.author_id IS NOT ? AND c.id = (
+       SELECT max(id) FROM comments c2 WHERE c2.issue_id = c.issue_id AND c2.author_id = c.author_id AND c2.kind IN ('approved', 'changes_requested'))`,
+    issueId,
+    authorId,
+  )
+  return { approvals: rows.filter(r => r.kind === 'approved').map(r => r.name), changesRequested: rows.filter(r => r.kind === 'changes_requested').map(r => r.name) }
+}
+
+export interface PullContext {
+  dir: string
+  repo: { id: number, owner: string, name: string }
+  access: Access
+  issue: { id: number, number: number, title: string, body: string, authorId: number | null, closedAt: string | null }
+  pull: PullRow
+  user?: SessionUser
+}
+
+/** Where a pull request stands: its commits now (or when merged), whether it merges cleanly, who may merge it. */
+export async function pullDetail({ dir, repo, access, issue, pull, user }: PullContext): Promise<PullDetail> {
+  const rules = protectionRules(repo.id)
+  const rule = ruleFor(rules, pull.base)
+  const merged = !!pull.mergedAt
+  const headNow = await refSha(dir, `refs/heads/${pull.head}`)
+  const baseSha = await refSha(dir, `refs/heads/${pull.base}`)
+  // A deleted head branch: what refs/pull/<n>/head kept.
+  const headSha = merged ? pull.headSha : headNow ?? await refSha(dir, `refs/pull/${issue.number}/head`)
+  // Kept current for those who fetch pull requests (git fetch origin pull/7/head).
+  if (!merged && headNow)
+    await git(dir, ['update-ref', `refs/pull/${issue.number}/head`, headNow]).catch(() => {})
+  const mergeBase = merged ? pull.mergeBase : headSha && baseSha ? (await git(dir, ['merge-base', baseSha, headSha]).catch(() => '')).trim() || null : null
+  const { ahead, behind } = merged && headSha && mergeBase
+    ? { ahead: (await counts(dir, mergeBase, headSha)).ahead, behind: 0 }
+    : headSha && baseSha ? await counts(dir, baseSha, headSha) : { ahead: 0, behind: 0 }
+
+  let state: PullDetail['state']
+  let conflicts: string[] = []
+  if (merged) {
+    state = 'merged'
+  }
+  else if (issue.closedAt) {
+    state = 'closed'
+  }
+  else if (!headNow || !baseSha) {
+    state = 'gone'
+  }
+  else if (!ahead) {
+    state = 'empty'
+  }
+  else {
+    conflicts = (await mergeTree(dir, baseSha, headNow)).conflicts
+    state = conflicts.length ? 'conflicts' : 'clean'
+  }
+
+  const { approvals, changesRequested } = reviews(issue.id, issue.authorId)
+  const requiredApprovals = rule?.requiredApprovals ?? 0
+  const mergeLevel = rule?.mergeLevel ?? 'write'
+  const blocked = !user
+    ? 'Sign in to merge'
+    : !hasAccess(access, mergeLevel)
+        ? `Only ${mergeLevel === 'admin' ? 'admins' : 'people with write access'} can merge into ${pull.base}`
+        : state === 'conflicts'
+          ? 'It has conflicts with the base branch'
+          : state === 'gone'
+            ? 'A branch it needs was deleted'
+            : state === 'empty'
+              ? 'Nothing to merge: the base already has these commits'
+              : state !== 'clean'
+                ? `It's ${state}`
+                : pull.draft
+                  ? 'It\'s still a draft'
+                  : requiredApprovals && changesRequested.length
+                    ? `${changesRequested.join(', ')} asked for changes`
+                    : approvals.length < requiredApprovals
+                      ? `It needs ${requiredApprovals - approvals.length} more ${requiredApprovals - approvals.length === 1 ? 'approval' : 'approvals'}`
+                      : null
+  const headRule = ruleFor(rules, pull.head)
+  const defaultBranchName = await defaultBranch(dir, await listRefs(dir))
+  return {
+    head: pull.head,
+    base: pull.base,
+    draft: !!pull.draft,
+    mergedAt: pull.mergedAt,
+    headSha,
+    baseSha,
+    mergeBase,
+    ahead,
+    behind,
+    state,
+    conflicts,
+    mergeSha: pull.mergeSha,
+    mergedBy: pull.mergedBy,
+    approvals,
+    changesRequested,
+    requiredApprovals,
+    blocked,
+    canReview: !!user && user.id !== issue.authorId && hasAccess(access, 'write') && !merged && !issue.closedAt,
+    canDeleteBranch: (merged || !!issue.closedAt) && !!headNow && hasAccess(access, 'write') && pull.head !== defaultBranchName && (!headRule || headRule.allowDeletion),
+  }
+}
+
+// "Fixes #12", "closes #3", "resolved #9" …
+const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:\s+(?::\s+)?|:\s+)#(\d+)\b/gi
+
+/**
+ * Merges a pull request into its base: a merge commit, one squashed commit, or its commits rebased on top. Checked
+ * again first (someone may have pushed); the base moves only if it's still where it was. Closes the issues it says it
+ * fixes.
+ */
+export async function mergePull(context: PullContext & { user: SessionUser }, method: 'merge' | 'squash' | 'rebase') {
+  const { dir, repo, issue, pull, user } = context
+  const detail = await pullDetail(context)
+  if (detail.blocked)
+    throw createError({ statusCode: 409, statusMessage: detail.blocked })
+  const base = detail.baseSha!
+  const head = detail.headSha!
+  const mergeBase = detail.mergeBase!
+  const me = { name: user.fullName || user.name, email: user.email }
+  let sha: string | undefined
+  if (method === 'rebase') {
+    sha = await rebaseOnto(dir, pull.base, mergeBase, head, me)
+    if (!sha)
+      throw createError({ statusCode: 409, statusMessage: 'Its commits don\'t apply on the base one by one: merge or squash instead' })
+  }
+  else {
+    const { tree } = await mergeTree(dir, base, head)
+    if (method === 'squash') {
+      const subjects = await git(dir, ['log', '--reverse', '--format=* %s', `${mergeBase}..${head}`])
+      const author = issue.authorId ? one<{ name: string, email: string }>(`SELECT coalesce(nullif(full_name, ''), name) AS name, email FROM users WHERE id = ?`, issue.authorId) : undefined
+      sha = await commitTree(dir, tree!, [base], `${issue.title} (#${issue.number})\n\n${subjects}`, author ?? me, me)
+    }
+    else {
+      sha = await commitTree(dir, tree!, [base, head], `Merge pull request #${issue.number} from ${pull.head}\n\n${issue.title}\n`, me)
+    }
+  }
+  await updateRef(dir, `refs/heads/${pull.base}`, sha, base).catch(() => {
+    throw createError({ statusCode: 409, statusMessage: `${pull.base} moved while merging: try again` })
+  })
+
+  const messages = await git(dir, ['log', '--format=%B', `${mergeBase}..${head}`]).catch(() => '')
+  const fixes = new Set([...`${issue.title}\n${issue.body}\n${messages}`.matchAll(CLOSING)].map(m => Number(m[1])))
+  transaction(() => {
+    run('UPDATE pull_requests SET head_sha = ?, merge_base = ?, merge_sha = ?, merged_at = ?, merged_by = ? WHERE issue_id = ?', head, mergeBase, sha, now(), user.id, issue.id)
+    run('UPDATE issues SET closed_at = ?, updated_at = ? WHERE id = ?', now(), now(), issue.id)
+    run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'merged\')', issue.id, user.id, method)
+    run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), repo.id)
+    for (const number of fixes) {
+      const fixed = one<{ id: number }>(
+        `SELECT i.id FROM issues i WHERE i.repo_id = ? AND i.number = ? AND i.closed_at IS NULL AND i.id NOT IN (SELECT issue_id FROM pull_requests)`,
+        repo.id,
+        number,
+      )
+      if (fixed) {
+        run('UPDATE issues SET closed_at = ?, updated_at = ? WHERE id = ?', now(), now(), fixed.id)
+        run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'closed\')', fixed.id, user.id, `#${issue.number}`)
+      }
+    }
+  })
+  return { sha }
+}
+
+/** The pull request named by the route's :number, as openIssue opens an issue; 404 for an issue that isn't one. */
+export async function openPull(event: H3Event, need: Access = 'read') {
+  const opened = await openIssue(event, need)
+  const pull = findPull(opened.issue.id)
+  if (!pull)
+    throw createError({ statusCode: 404, statusMessage: 'No such pull request' })
+  const { dir, repo, access, issue } = opened
+  return { ...opened, pull, context: { dir, repo, access, issue, pull, user: event.context.user } as PullContext }
+}
+
+/** A branch by exact name (no ref expressions), or a 404 naming it. */
+export async function openBranch(dir: string, name: string) {
+  const ref = (await listRefs(dir)).find(r => r.kind === 'branch' && r.name === name)
+  if (!ref)
+    throw createError({ statusCode: 404, statusMessage: `No branch ${name}` })
+  return ref
+}
+
+// ponytail: past this a diff says it's too big; per-file patches on demand if huge pull requests matter.
+const MAX_PATCH = 8 * 1024 * 1024
+
+/** The diff from the merge base to the head, as a pull request shows it; null when too big. */
+export async function rangePatch(dir: string, from: string, to: string) {
+  return git(dir, ['diff', '--find-renames', '--no-color', '--no-ext-diff', '--no-textconv', from, to], { maxBuffer: MAX_PATCH })
+    .catch((error: { code?: string }) => {
+      if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
+        return null
+      throw error
+    })
+}

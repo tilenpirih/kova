@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
+import type { Commit } from '#shared/types/git'
 import type { IssueDetail, Label } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiDeleteOutline, mdiPencilOutline, mdiPlay, mdiPlus, mdiStop, mdiTimerOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiDeleteOutline, mdiFileDocumentMultipleOutline, mdiHistory, mdiPencilOutline, mdiPlay, mdiPlus, mdiSourceMerge, mdiSourcePull, mdiStop, mdiTimerOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
+// An issue, or a pull request (an issue with branches: /pull/<n> is this page too, with its commits, files and merge
+// box). Each URL sends to the other when it's the other kind, so old links keep working.
+definePageMeta({ alias: '/:owner()/:repo()/pull/:number()' })
 const { owner, name } = props.repo
 const route = useRoute()
 const number = computed(() => String(route.params.number))
@@ -13,7 +17,26 @@ const user = useUser()
 const { data: issue, error, refresh } = await useFetch<IssueDetail>(api)
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true })
-useHead({ title: () => `${issue.value?.title} · Issue #${number.value}` })
+const pull = computed(() => issue.value?.pullDetail)
+if (issue.value && !!pull.value !== route.path.includes('/pull/'))
+  await navigateTo(repoPath(owner, name, pull.value ? 'pull' : 'issues', number.value), { replace: true })
+useHead({ title: () => `${issue.value?.title} · ${pull.value ? 'Pull request' : 'Issue'} #${number.value}` })
+
+// A pull request's tabs, in the URL: ?tab=commits, ?tab=files.
+const router = useRouter()
+const pullTab = computed({ get: () => String(route.query.tab ?? 'conversation'), set: tab => router.replace({ query: { ...route.query, tab: tab === 'conversation' ? undefined : tab } }) })
+const { data: commits } = useFetch<Commit[]>(() => `/api/repos/${owner}/${name}/pulls/${number.value}/commits`, { server: false, immediate: !!pull.value, default: () => [] })
+const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 'split', maxAge: 365 * 24 * 60 * 60 })
+const stateChip = computed(() => {
+  const p = pull.value
+  if (p?.mergedAt)
+    return { icon: mdiSourceMerge, color: 'tertiary', text: 'Merged' }
+  if (issue.value?.state === 'closed')
+    return { icon: p ? mdiCloseCircle : mdiCheckCircleOutline, color: p ? 'error' : 'tertiary', text: 'Closed' }
+  if (p?.draft)
+    return { icon: mdiSourcePull, color: undefined, text: 'Draft' }
+  return { icon: p ? mdiSourcePull : mdiAlertCircleOutline, color: 'success', text: 'Open' }
+})
 const { data: labels } = await useFetch<Label[]>(`/api/repos/${owner}/${name}/labels`, { immediate: !!issue.value?.canWrite })
 const assigneeSearch = ref('')
 const { data: people } = useFetch('/api/users', { query: { q: refDebounced(assigneeSearch, 250) }, server: false, immediate: !!user.value })
@@ -49,6 +72,27 @@ async function postComment(close?: boolean) {
     comment.value = ''
     if (close !== undefined)
       await $fetch(api.value, { method: 'PATCH', body: { state: close ? 'closed' : 'open' } })
+    await refresh()
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
+async function review(state: 'approved' | 'changes_requested') {
+  try {
+    await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/review`, { method: 'POST', body: { state, body: comment.value } })
+    comment.value = ''
+    await refresh()
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
+// Comments on lines of the diff: in the files tab under their line, in the conversation with where they are.
+const lineComments = computed(() => issue.value?.thread.filter(c => c.path) ?? [])
+async function commentOnLine(at: { path: string, line: number, side: 'additions' | 'deletions', body: string }) {
+  try {
+    await $fetch(`${api.value}/comments`, { method: 'POST', body: at })
     await refresh()
   }
   catch (e) {
@@ -107,16 +151,52 @@ async function deleteTime(id: number) {
           <v-spacer />
           <v-btn v-if="issue.canEdit" :prepend-icon="mdiPencilOutline" variant="outlined" size="small" text="Edit" @click="edit" />
         </h1>
-        <div class="flex items-center gap-2 text-body-medium">
-          <v-chip
-            :prepend-icon="issue.state === 'open' ? mdiAlertCircleOutline : mdiCheckCircleOutline" :color="issue.state === 'open' ? 'success' : 'tertiary'"
-            variant="flat" :text="issue.state === 'open' ? 'Open' : 'Closed'"
-          />
-          <span class="text-medium-emphasis"><b>{{ issue.author ?? 'Someone' }}</b> opened this {{ timeAgo(issue.createdAt) }}</span>
+        <div class="flex flex-wrap items-center gap-2 text-body-medium">
+          <v-chip :prepend-icon="stateChip.icon" :color="stateChip.color" variant="flat" :text="stateChip.text" />
+          <span v-if="pull" class="text-medium-emphasis flex flex-wrap items-center gap-1">
+            <b>{{ (pull.mergedAt ? pull.mergedBy : issue.author) ?? 'Someone' }}</b> {{ pull.mergedAt ? 'merged' : 'wants to merge' }} {{ pull.ahead }} {{ pull.ahead === 1 ? 'commit' : 'commits' }} into
+            <nuxt-link :to="repoPath(owner, name, 'tree', pull.base)" class="branch-chip">{{ pull.base }}</nuxt-link>
+            <v-icon :icon="mdiArrowLeft" size="14" />
+            <nuxt-link :to="repoPath(owner, name, 'tree', pull.head)" class="branch-chip">{{ pull.head }}</nuxt-link>
+          </span>
+          <span v-else class="text-medium-emphasis"><b>{{ issue.author ?? 'Someone' }}</b> opened this {{ timeAgo(issue.createdAt) }}</span>
         </div>
+        <v-tabs v-if="pull" v-model="pullTab" density="compact" color="primary" class="-mb-4 mt-1">
+          <v-tab value="conversation" :prepend-icon="mdiCommentTextMultipleOutline" text="Conversation" />
+          <v-tab value="commits" :prepend-icon="mdiHistory" :text="`Commits ${pull.ahead}`" />
+          <v-tab value="files" :prepend-icon="mdiFileDocumentMultipleOutline" text="Files changed" />
+        </v-tabs>
       </header>
 
-      <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <!-- A pull request's commits and files, the width of the page. -->
+      <v-card v-if="pull && pullTab === 'commits'" variant="outlined" class="border-outline-variant">
+        <v-list class="py-0">
+          <v-list-item v-for="c in commits" :key="c.sha" :to="repoPath(owner, name, 'commit', c.sha)" class="hairline-b">
+            <template #prepend>
+              <user-avatar :name="c.author" :size="28" class="mr-3" />
+            </template>
+            <v-list-item-title>{{ c.subject }}</v-list-item-title>
+            <v-list-item-subtitle>{{ c.author }} · {{ timeAgo(c.date) }}</v-list-item-subtitle>
+            <template #append>
+              <code class="font-code text-body-small text-medium-emphasis">{{ c.sha.slice(0, 7) }}</code>
+            </template>
+          </v-list-item>
+        </v-list>
+      </v-card>
+      <div v-else-if="pull && pullTab === 'files'" class="flex flex-col gap-2 -mx-4 sm:-mx-6 lg:-mx-8">
+        <div class="flex justify-end px-4">
+          <v-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
+            <v-btn value="split" text="Split" size="small" />
+            <v-btn value="unified" text="Unified" size="small" />
+          </v-btn-toggle>
+        </div>
+        <commit-diff
+          class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch`" :diff-style="diffStyle"
+          :threads="lineComments" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" @comment="commentOnLine"
+        />
+      </div>
+
+      <div v-show="!pull || pullTab === 'conversation'" class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section class="flex flex-col gap-4 min-w-0">
           <v-card variant="outlined" class="border-outline-variant">
             <div class="flex items-center gap-2 px-4 py-2 bg-surface-container-low text-body-small hairline-b">
@@ -135,29 +215,52 @@ async function deleteTime(id: number) {
           </v-card>
 
           <template v-for="c in issue.thread" :key="c.id">
-            <v-card v-if="c.kind === 'comment'" variant="outlined" class="border-outline-variant">
+            <v-card v-if="['comment', 'approved', 'changes_requested'].includes(c.kind)" variant="outlined" :class="c.kind === 'approved' ? 'border-success' : c.kind === 'changes_requested' ? 'border-error' : 'border-outline-variant'">
               <div class="flex items-center gap-2 px-4 py-1 bg-surface-container-low text-body-small hairline-b">
                 <user-avatar v-if="c.author" :name="c.author" :size="22" />
-                <b>{{ c.author ?? 'Someone' }}</b> <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
+                <b>{{ c.author ?? 'Someone' }}</b>
+                <span v-if="c.kind === 'approved'" class="flex items-center gap-1 text-success"><v-icon :icon="mdiCheckCircle" size="16" />approved these changes</span>
+                <span v-else-if="c.kind === 'changes_requested'" class="flex items-center gap-1 text-error"><v-icon :icon="mdiCloseCircle" size="16" />asked for changes</span>
+                <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
+                <nuxt-link v-if="c.path" :to="{ query: { tab: 'files' } }" class="text-primary font-code truncate min-w-0">
+                  {{ c.path }}:{{ c.line }}
+                </nuxt-link>
+                <v-chip v-if="c.path && c.commitSha && pull?.headSha && c.commitSha !== pull.headSha" size="x-small" variant="outlined" text="Outdated" />
                 <v-spacer />
                 <v-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" aria-label="Delete comment" @click="deleteComment(c.id)" />
               </div>
               <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server -->
-              <article class="markdown-body px-4 py-3" v-html="c.html" />
+              <article v-if="c.html" class="markdown-body px-4 py-3" v-html="c.html" />
             </v-card>
-            <div v-else class="flex items-center gap-2 pl-4 text-body-small text-medium-emphasis">
-              <v-icon :icon="c.kind === 'closed' ? mdiCheckCircleOutline : mdiAlertCircleOutline" :color="c.kind === 'closed' ? 'tertiary' : 'success'" size="18" />
-              <b>{{ c.author ?? 'Someone' }}</b> {{ c.kind }} this {{ timeAgo(c.createdAt) }}
+            <div v-else class="flex flex-wrap items-center gap-x-2 pl-4 text-body-small text-medium-emphasis">
+              <v-icon
+                :icon="c.kind === 'merged' ? mdiSourceMerge : c.kind === 'closed' ? mdiCheckCircleOutline : mdiAlertCircleOutline"
+                :color="c.kind === 'reopened' ? 'success' : 'tertiary'" size="18"
+              />
+              <b>{{ c.author ?? 'Someone' }}</b> {{ c.kind }} this
+              <template v-if="c.kind === 'merged' && c.source">
+                ({{ ({ merge: 'merge commit', squash: 'squashed', rebase: 'rebased' } as Record<string, string>)[c.source] ?? c.source }})
+              </template>
+              <template v-if="c.kind === 'closed' && c.source">
+                in <nuxt-link :to="repoPath(owner, name, 'pull', c.source.slice(1))" class="text-primary">{{ c.source }}</nuxt-link>
+              </template>
+              {{ timeAgo(c.createdAt) }}
             </div>
           </template>
+
+          <pull-merge-box v-if="pull" :pull="pull" :owner="owner" :name="name" :number="issue.number" :can-edit="issue.canEdit" @changed="refresh" />
 
           <div v-if="user" class="flex flex-col gap-2">
             <markdown-editor v-model="comment" :owner="owner" :repo="name" placeholder="Leave a comment" :rows="4" @submit="comment.trim() && postComment()" />
             <div class="flex gap-2 justify-end">
               <v-btn
-                v-if="issue.canEdit" variant="outlined" :prepend-icon="issue.state === 'open' ? mdiCheckCircleOutline : mdiAlertCircleOutline"
-                :text="issue.state === 'open' ? (comment.trim() ? 'Close with comment' : 'Close issue') : 'Reopen'" @click="postComment(issue.state === 'open')"
+                v-if="issue.canEdit && !pull?.mergedAt" variant="outlined" :prepend-icon="issue.state === 'open' ? mdiCheckCircleOutline : mdiAlertCircleOutline"
+                :text="issue.state === 'open' ? (comment.trim() ? 'Close with comment' : pull ? 'Close pull request' : 'Close issue') : 'Reopen'" @click="postComment(issue.state === 'open')"
               />
+              <template v-if="pull?.canReview">
+                <v-btn variant="outlined" color="error" text="Ask for changes" @click="review('changes_requested')" />
+                <v-btn variant="tonal" color="success" :prepend-icon="mdiCheckCircle" text="Approve" @click="review('approved')" />
+              </template>
               <v-btn color="primary" :disabled="!comment.trim()" text="Comment" @click="postComment()" />
             </div>
           </div>

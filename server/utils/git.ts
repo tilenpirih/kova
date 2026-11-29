@@ -149,9 +149,9 @@ export function parseLog(out: string): Commit[] {
   })
 }
 
-/** Commits from `commit` back, those that touched `path` if one is given. */
-export async function log(dir: string, commit: string, { path = '', skip = 0, count = 30 } = {}) {
-  const args = ['log', LOG_FORMAT, `--skip=${skip}`, `-n${count}`, '--end-of-options', commit]
+/** Commits from `commit` back, those that touched `path` if one is given, and only those `range` (a SHA) lacks. */
+export async function log(dir: string, commit: string, { path = '', skip = 0, count = 30, range = '' } = {}) {
+  const args = ['log', LOG_FORMAT, `--skip=${skip}`, `-n${count}`, '--end-of-options', commit, ...(range ? [`^${range}`] : [])]
   return parseLog(await git(dir, path ? [...args, '--', path] : args))
 }
 
@@ -196,4 +196,118 @@ export function parseBlame(out: string): Blame {
     date: isoAt(Number(f['author-time']), f['author-tz'] ?? '+0000'),
   }]))
   return { commits, hunks }
+}
+
+/**
+ * What an SSH client asks to run: `git-upload-pack '/owner/repo.git'` (ssh:// URLs) or `git-receive-pack 'owner/repo'`
+ * (git@host:owner/repo). The service and the repo, or undefined for anything else: no shell, no other command.
+ */
+export function parseSshCommand(command: string) {
+  const match = /^(git-upload-pack|git-receive-pack) '\/?([\w-][\w.-]*)\/([\w-][\w.-]*?)(?:\.git)?\/?'$/.exec(command.trim())
+  return match ? { service: match[1] as 'git-upload-pack' | 'git-receive-pack', owner: match[2]!, name: match[3]! } : undefined
+}
+
+export interface Person { name: string, email: string }
+function who(author: Person, committer = author) {
+  return {
+    GIT_AUTHOR_NAME: author.name,
+    GIT_AUTHOR_EMAIL: author.email,
+    GIT_COMMITTER_NAME: committer.name,
+    GIT_COMMITTER_EMAIL: committer.email,
+  }
+}
+
+/**
+ * Merges `head` into `base` in memory (`git merge-tree`, no worktree): the merged tree, or the paths in conflict.
+ * Both are full SHAs.
+ */
+export async function mergeTree(dir: string, base: string, head: string) {
+  try {
+    return { tree: (await git(dir, ['merge-tree', '--write-tree', '--name-only', '--no-messages', base, head])).trim(), conflicts: [] as string[] }
+  }
+  catch (error) {
+    // Exit 1: conflicts. The first line is still a tree, with conflict markers; then the paths.
+    const out = String((error as { stdout?: Buffer }).stdout ?? '')
+    if ((error as { code?: number }).code !== 1 || !out)
+      throw error
+    const [, ...paths] = out.trim().split('\n')
+    return { tree: null, conflicts: [...new Set(paths.filter(Boolean))] }
+  }
+}
+
+/** A commit of `tree` with these parents; its SHA. */
+export async function commitTree(dir: string, tree: string, parents: string[], message: string, author: Person, committer?: Person) {
+  return (await git(dir, ['commit-tree', tree, ...parents.flatMap(p => ['-p', p])], { input: message, env: who(author, committer) })).trim()
+}
+
+/** Moves a ref from `old` to `sha`: fails if it moved meanwhile (someone pushed), so nothing is lost. */
+export async function updateRef(dir: string, ref: string, sha: string, old: string) {
+  await git(dir, ['update-ref', ref, sha, old])
+}
+
+/** Deletes a ref if it's still at `old`. */
+export async function deleteRef(dir: string, ref: string, old: string) {
+  await git(dir, ['update-ref', '-d', ref, old])
+}
+
+/**
+ * The commits mergeBase..head replayed on `baseBranch` (a rebase without a worktree, `git replay`): the new tip, or
+ * undefined if one of them conflicts. Nothing is moved; the caller updates the branch.
+ */
+export async function rebaseOnto(dir: string, baseBranch: string, mergeBase: string, head: string, committer: Person) {
+  try {
+    const out = await git(dir, ['replay', '--ref-action=print', '--advance', baseBranch, `${mergeBase}..${head}`], { env: who(committer) })
+    return /^update \S+ ([0-9a-f]+)/m.exec(out)?.[1]
+  }
+  catch (error) {
+    if ((error as { code?: number }).code === 1)
+      return undefined
+    throw error
+  }
+}
+
+/** Branch protection patterns: a name, or `*` for any run of characters (release/*, *-stable). */
+export function matchesPattern(pattern: string, branch: string) {
+  return new RegExp(`^${pattern.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(branch)
+}
+
+/**
+ * The pre-receive hook git runs for HTTP and SSH pushes (core.hooksPath on their command line, never in the repos).
+ * The app decides what this person may do and passes it in FORGE_RULES (JSON: [{ pattern, push, force, delete }]);
+ * the hook only looks at what git knows: is the branch deleted, is it a force push. CommonJS: the file has no
+ * extension. `node` is the server's own executable.
+ */
+export function preReceiveHook(node: string) {
+  return `#!${node}
+// Branch protection: written by the app on start (server/utils/git.ts preReceiveHook), any edit is overwritten.
+const { execFileSync } = require('node:child_process')
+const rules = JSON.parse(process.env.FORGE_RULES || '[]')
+const zero = /^0+$/
+const match = (pattern, branch) => new RegExp('^' + pattern.split('*').map(p => p.replace(/[.+?^\${}()|[\\]\\\\]/g, '\\\\$&')).join('.*') + '$').test(branch)
+const ancestor = (a, b) => { try { execFileSync('git', ['merge-base', '--is-ancestor', a, b]); return true } catch { return false } }
+const refused = []
+for (const line of require('node:fs').readFileSync(0, 'utf8').split('\\n').filter(Boolean)) {
+  const [old, sha, ref] = line.split(' ')
+  if (!ref.startsWith('refs/heads/'))
+    continue
+  const branch = ref.slice(11)
+  const rule = rules.find(r => match(r.pattern, branch))
+  if (!rule)
+    continue
+  if (zero.test(sha)) {
+    if (!rule.delete)
+      refused.push(branch + ' is protected: it can\\'t be deleted.')
+  }
+  else if (!rule.push) {
+    refused.push(branch + ' is protected: changes go in through a pull request.')
+  }
+  else if (!zero.test(old) && !rule.force && !ancestor(old, sha)) {
+    refused.push(branch + ' is protected: no force-push.')
+  }
+}
+if (refused.length) {
+  console.error(refused.join('\\n'))
+  process.exit(1)
+}
+`
 }

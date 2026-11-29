@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountOutline, mdiCameraOutline, mdiCellphone, mdiContentCopy, mdiDeleteOutline, mdiKeyOutline, mdiLaptop, mdiShieldCheckOutline, mdiShieldLockOutline } from '@mdi/js'
+import { mdiAccountOutline, mdiCameraOutline, mdiCellphone, mdiContentCopy, mdiDeleteOutline, mdiKeyChainVariant, mdiKeyOutline, mdiLaptop, mdiShieldCheckOutline, mdiShieldLockOutline } from '@mdi/js'
 import { renderSVG } from 'uqr'
 
 definePageMeta({ middleware: 'auth' })
@@ -83,6 +83,25 @@ async function deleteToken(id: number) {
   await refreshTokens()
 }
 
+// SSH keys, for git over SSH: the line from ~/.ssh/id_ed25519.pub.
+const { data: keys, refresh: refreshKeys } = await useFetch('/api/me/keys')
+const newKey = reactive({ name: '', key: '' })
+async function addKey() {
+  try {
+    const { fingerprint } = await $fetch<{ fingerprint: string }>('/api/me/keys', { method: 'POST', body: newKey })
+    Object.assign(newKey, { name: '', key: '' })
+    toast.success(`Key added: ${fingerprint}`)
+    await refreshKeys()
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
+async function deleteKey(id: number) {
+  await $fetch(`/api/me/keys/${id}`, { method: 'DELETE' }).catch(toast.error)
+  await refreshKeys()
+}
+
 // Where this account is signed in.
 const { data: sessions, refresh: refreshSessions } = await useFetch('/api/me/sessions')
 async function signOut(id: number | 'others') {
@@ -146,6 +165,7 @@ async function disableTotp() {
       <v-tab value="profile" :prepend-icon="mdiAccountOutline" text="Profile" />
       <v-tab value="security" :prepend-icon="mdiShieldLockOutline" text="Security" />
       <v-tab value="tokens" :prepend-icon="mdiKeyOutline" text="Tokens" />
+      <v-tab value="keys" :prepend-icon="mdiKeyChainVariant" text="SSH keys" />
     </v-tabs>
 
     <template v-if="tab === 'profile'">
@@ -190,7 +210,7 @@ async function disableTotp() {
         </template>
         <v-list class="py-0">
           <v-list-item
-            v-for="s in sessions" :key="s.id" :prepend-icon="/Android|iPhone|iPad/.test(s.userAgent) ? mdiCellphone : mdiLaptop" :title="device(s.userAgent)"
+            v-for="s in sessions" :key="s.id" :prepend-icon="/Android|iPhone|iPad/.test(s.userAgent) ? mdiCellphone : mdiLaptop" :title="device(s.userAgent)" lines="three"
             :subtitle="`${s.ip || 'unknown address'} · signed in ${s.createdAt ? dates.datetime(s.createdAt) : 'earlier'} · active ${s.lastSeenAt ? dates.ago(s.lastSeenAt) : '—'}`"
             class="hairline-b"
           >
@@ -239,6 +259,31 @@ async function disableTotp() {
         </v-form>
       </v-card>
     </template>
+
+    <v-card v-if="tab === 'keys'" variant="outlined" class="border-outline-variant" title="SSH keys" subtitle="Clone and push over SSH with one of these, no password asked.">
+      <div class="flex flex-col gap-3 px-4 pb-4">
+        <v-list v-if="keys?.length" density="compact" class="py-0">
+          <v-list-item
+            v-for="k in keys" :key="k.id" :prepend-icon="mdiKeyChainVariant" :title="k.name" lines="three"
+            :subtitle="`${k.type} · ${k.fingerprint} · added ${dates.ago(k.createdAt)} · ${k.lastUsedAt ? `last used ${dates.ago(k.lastUsedAt)}` : 'never used'}`"
+          >
+            <template #append>
+              <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Delete ${k.name}`" @click="deleteKey(k.id)" />
+            </template>
+          </v-list-item>
+        </v-list>
+        <v-form class="flex flex-col gap-2" @submit.prevent="addKey">
+          <v-textarea
+            v-model="newKey.key" label="Public key" placeholder="ssh-ed25519 AAAA… you@laptop" rows="3" auto-grow class="font-code"
+            hint="The line from ~/.ssh/id_ed25519.pub; ssh-keygen -t ed25519 makes one." persistent-hint
+          />
+          <div class="flex flex-wrap gap-2">
+            <v-text-field v-model="newKey.name" label="Name (else the key's comment)" density="compact" hide-details class="min-w-56" />
+            <v-btn type="submit" color="primary" :disabled="!newKey.key.trim()" text="Add key" />
+          </div>
+        </v-form>
+      </div>
+    </v-card>
 
     <v-card v-if="tab === 'tokens'" variant="outlined" class="border-outline-variant" title="Access tokens" subtitle="Use one as the password for git over HTTP, or for API clients.">
       <div class="flex flex-col gap-3 px-4 pb-4">

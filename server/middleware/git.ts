@@ -39,9 +39,10 @@ export default defineEventHandler(async event => {
   // Protocol v2 (git ≥ 2.18 asks for it) lets a fetch ask for only the refs it wants. receive-pack has no v2.
   const v2 = !push && /version=2/.test(getHeader(event, 'git-protocol') ?? '')
   const dir = repoDir(useRuntimeConfig(event).dataDir, repo!.owner, repo!.name)!
-  // Partial clones (--filter=blob:none) for big repos.
-  const args = ['-c', 'uploadpack.allowFilter=true', service.slice(4), '--stateless-rpc', ...(advertise ? ['--advertise-refs'] : []), dir]
-  const child = spawn('git', args, { env: v2 ? { ...gitEnv, GIT_PROTOCOL: 'version=2' } : gitEnv })
+  // Partial clones (--filter=blob:none) for big repos; a push goes through the branch protection hook.
+  const hook = push ? receivePackHook(useRuntimeConfig(event).dataDir, repo!.id, access!) : undefined
+  const args = [...(hook?.args ?? ['-c', 'uploadpack.allowFilter=true']), service.slice(4), '--stateless-rpc', ...(advertise ? ['--advertise-refs'] : []), dir]
+  const child = spawn('git', args, { env: { ...gitEnv, ...hook?.env, ...(v2 && { GIT_PROTOCOL: 'version=2' }) } })
   child.stderr.on('data', (chunk: Buffer) => console.warn(`[git ${service}] ${repo!.owner}/${repo!.name}: ${chunk.toString().trim()}`))
 
   const out = new PassThrough()

@@ -12,4 +12,7 @@ shellEmulator: true
 
 allowBuilds:
   '@parcel/watcher': true
+  # ssh2's optional native crypto (and cpu-features for it): it runs in plain JS without them, no compiler needed.
+  cpu-features: false
   esbuild: true
+  ssh2: false

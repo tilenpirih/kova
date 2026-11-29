@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
-import { mdiAccountPlusOutline, mdiDeleteOutline } from '@mdi/js'
+import type { ProtectionRule } from '#shared/types/issues'
+import { mdiAccountPlusOutline, mdiDeleteOutline, mdiPencilOutline, mdiShieldLockOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 const { owner, name } = props.repo
@@ -45,6 +46,33 @@ async function addCollaborator() {
 async function removeCollaborator(name: string) {
   await $fetch(`${api}/collaborators/${name}`, { method: 'DELETE' }).catch(toast.error)
   await refreshCollaborators()
+}
+
+// Protected branches, as GitLab's: who pushes straight to them, who merges into them, what that needs.
+const PUSH_LEVELS = [
+  { title: 'No one: only through pull requests', short: 'no one', value: 'none' },
+  { title: 'People with write access', short: 'write access', value: 'write' },
+  { title: 'Admins', short: 'admins', value: 'admin' },
+]
+const MERGE_LEVELS = PUSH_LEVELS.slice(1)
+const { data: rules, refresh: refreshRules } = await useFetch<ProtectionRule[]>(`${api}/protection`)
+const emptyRule = () => ({ pattern: props.repo.defaultBranch ?? 'main', pushLevel: 'none', mergeLevel: 'write', requiredApprovals: 0, allowForcePush: false, allowDeletion: false })
+const rule = reactive(emptyRule())
+const levelName = (value: string) => PUSH_LEVELS.find(l => l.value === value)!.short
+async function saveRule() {
+  try {
+    await $fetch(`${api}/protection`, { method: 'POST', body: rule })
+    Object.assign(rule, emptyRule())
+    toast.success('Saved')
+    await refreshRules()
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
+async function removeRule(id: number) {
+  await $fetch(`${api}/protection/${id}`, { method: 'DELETE' }).catch(toast.error)
+  await refreshRules()
 }
 
 const confirmName = ref('')
@@ -97,8 +125,42 @@ async function remove() {
               </v-list-item>
             </template>
           </v-autocomplete>
-          <v-select v-model="invite.role" :items="ROLES" label="Role" density="compact" hide-details class="min-w-48 flex-1" />
+          <v-select v-model="invite.role" :items="ROLES" label="Role" density="compact" hide-details class="min-w-36 flex-1">
+            <template #selection="{ item }">
+              {{ item.title.split(':')[0] }}
+            </template>
+          </v-select>
           <v-btn type="submit" color="primary" :prepend-icon="mdiAccountPlusOutline" :disabled="!invite.name" text="Add" />
+        </v-form>
+      </v-card>
+      <v-card
+        variant="outlined" class="border-outline-variant" title="Protected branches"
+        subtitle="Who may push straight to a branch, and who may merge pull requests into it. A pattern like release/* covers many."
+      >
+        <v-list v-if="rules?.length" class="py-0">
+          <v-list-item
+            v-for="r in rules" :key="r.id" :prepend-icon="mdiShieldLockOutline" lines="three" class="hairline-b"
+            :subtitle="`Push: ${levelName(r.pushLevel)} · merge: ${levelName(r.mergeLevel)}${r.requiredApprovals ? ` · ${r.requiredApprovals} ${r.requiredApprovals === 1 ? 'approval' : 'approvals'}` : ''}${r.allowForcePush ? ' · force-push allowed' : ''}${r.allowDeletion ? ' · can be deleted' : ''}`"
+          >
+            <template #title>
+              <span class="font-code">{{ r.pattern }}</span>
+            </template>
+            <template #append>
+              <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="`Edit ${r.pattern}`" @click="Object.assign(rule, r)" />
+              <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Unprotect ${r.pattern}`" @click="removeRule(r.id)" />
+            </template>
+          </v-list-item>
+        </v-list>
+        <v-form class="grid gap-3 p-4 sm:grid-cols-2" @submit.prevent="saveRule">
+          <v-combobox v-model="rule.pattern" :items="repo.branches" label="Branch or pattern" hint="A name, or * for any part: release/*" persistent-hint class="sm:col-span-2" />
+          <v-select v-model="rule.pushLevel" :items="PUSH_LEVELS" label="Who can push" hide-details />
+          <v-select v-model="rule.mergeLevel" :items="MERGE_LEVELS" label="Who can merge pull requests" hide-details />
+          <v-number-input v-model="rule.requiredApprovals" :min="0" :max="20" label="Approvals needed to merge" control-variant="split" hide-details />
+          <div class="flex flex-col">
+            <v-switch v-model="rule.allowForcePush" label="Allow force-push" hide-details density="compact" />
+            <v-switch v-model="rule.allowDeletion" label="Allow deleting it" hide-details density="compact" />
+          </div>
+          <v-btn type="submit" color="primary" class="justify-self-start" :disabled="!rule.pattern" text="Protect" />
         </v-form>
       </v-card>
       <v-card variant="outlined" class="border-error" title="Delete this repository" subtitle="Its code, issues and tracked time go for good.">

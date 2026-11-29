@@ -48,6 +48,10 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // NUXT_DATA_DIR: repositories in <dataDir>/repos/<owner>/<name>.git. Relative to the working directory.
     dataDir: './data',
+    public: {
+      // NUXT_PUBLIC_SSH_PORT: git over SSH listens here and clone URLs show it; 0 turns SSH off.
+      sshPort: 2222,
+    },
   },
   vuetify: {
     moduleOptions: {

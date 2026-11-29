@@ -37,6 +37,51 @@ export interface IssueSummary {
   createdAt: string
   updatedAt: string
   closedAt: string | null
+  /** Set on a pull request. */
+  pull: PullSummary | null
+}
+
+/** A pull request's branches and whether it's in, as lists show it. */
+export interface PullSummary {
+  head: string
+  base: string
+  draft: boolean
+  mergedAt: string | null
+}
+
+/** A protected branch (or pattern of them), as GitLab's: who pushes, who merges, approvals, force-push, deletion. */
+export interface ProtectionRule {
+  id: number
+  pattern: string
+  /** none: only through pull requests. */
+  pushLevel: 'none' | 'write' | 'admin'
+  mergeLevel: 'write' | 'admin'
+  requiredApprovals: number
+  allowForcePush: boolean
+  allowDeletion: boolean
+}
+
+/** Where a pull request stands, and what the viewer may do with it. */
+export interface PullDetail extends PullSummary {
+  /** Its commits now, or when it was merged. null: the branch is gone. */
+  headSha: string | null
+  baseSha: string | null
+  mergeBase: string | null
+  /** Commits it brings, and commits the base has that it doesn't. */
+  ahead: number
+  behind: number
+  state: 'clean' | 'conflicts' | 'merged' | 'closed' | 'gone' | 'empty'
+  conflicts: string[]
+  mergeSha: string | null
+  mergedBy: string | null
+  /** People whose last review approves, or asks for changes. */
+  approvals: string[]
+  changesRequested: string[]
+  requiredApprovals: number
+  /** Why the viewer can't merge it now; null: they can. */
+  blocked: string | null
+  canReview: boolean
+  canDeleteBranch: boolean
 }
 
 export interface IssueComment {
@@ -45,10 +90,18 @@ export interface IssueComment {
   /** Markdown as written, and as sanitized HTML. */
   source: string
   html: string
-  /** 'comment', or an event: 'closed', 'reopened'. */
+  /**
+   * 'comment'; a review: 'approved', 'changes_requested'; or an event: 'closed' (body: the pull request that fixed it),
+   * 'reopened', 'merged' (body: how).
+   */
   kind: string
   createdAt: string
   canEdit: boolean
+  /** On a line of a pull request's diff; commitSha: its head then. */
+  path: string | null
+  line: number | null
+  side: 'additions' | 'deletions' | null
+  commitSha: string | null
 }
 
 export interface TimeEntry {
@@ -62,6 +115,8 @@ export interface TimeEntry {
 }
 
 export interface IssueDetail extends IssueSummary {
+  /** A pull request's state; null for an issue. */
+  pullDetail: PullDetail | null
   source: string
   html: string
   thread: IssueComment[]

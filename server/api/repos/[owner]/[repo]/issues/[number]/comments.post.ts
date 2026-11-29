@@ -1,12 +1,35 @@
 import { z } from 'zod'
 
-const body = z.object({ body: z.string().trim().min(1).max(65_536) })
+const body = z.object({
+  body: z.string().trim().min(1).max(65_536),
+  // On a line of a pull request's diff.
+  path: z.string().min(1).max(4096).optional(),
+  line: z.number().int().min(1).optional(),
+  side: z.enum(['additions', 'deletions']).optional(),
+})
 
+/** A comment, or on a pull request also one on a line of its diff (remembering the head commit it was written on). */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
-  const { issue } = await openIssue(event)
+  const { issue, repo, access, dir } = await openIssue(event)
   const input = await readValidatedBody(event, body.parse)
-  const id = insert('INSERT INTO comments (issue_id, author_id, body) VALUES (?, ?, ?)', issue.id, user.id, input.body)
+  let commitSha: string | null = null
+  if (input.path) {
+    const pull = findPull(issue.id)
+    if (!pull || !input.line || !input.side)
+      throw createError({ statusCode: 400, statusMessage: 'Line comments are for pull requests: a path, line and side' })
+    commitSha = (await pullDetail({ dir, repo, access, issue, pull, user })).headSha
+  }
+  const id = insert(
+    'INSERT INTO comments (issue_id, author_id, body, path, line, side, commit_sha) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    issue.id,
+    user.id,
+    input.body,
+    input.path ?? null,
+    input.path ? input.line! : null,
+    input.path ? input.side! : null,
+    commitSha,
+  )
   run('UPDATE issues SET updated_at = ? WHERE id = ?', now(), issue.id)
   return { id }
 })

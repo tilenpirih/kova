@@ -109,14 +109,15 @@ function exportCsv() {
     <v-chip-group :model-value="period" mandatory selected-class="text-primary" class="py-0" @update:model-value="(title: string) => Object.assign(filters, PERIODS.find(p => p.title === title))">
       <v-chip v-for="p in PERIODS" :key="p.title" :value="p.title" :text="p.title" variant="outlined" filter />
     </v-chip-group>
+    <!-- Fields at their own width, wrapping to a new line rather than squeezing until a date doesn't fit. -->
     <div class="grid gap-2 grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
-      <date-field v-model="filters.from" label="From" density="compact" hide-details class="sm:max-w-48" />
-      <date-field v-model="filters.to" label="To" density="compact" hide-details class="sm:max-w-48" />
+      <date-field v-model="filters.from" label="From" density="compact" hide-details class="sm:flex-none sm:w-44" />
+      <date-field v-model="filters.to" label="To" density="compact" hide-details class="sm:flex-none sm:w-44" />
       <v-select
         v-if="!repo" v-model="filters.owner" :items="[user!.name, ...orgs.map(o => o.name)]" label="Organization" clearable
-        density="compact" hide-details class="sm:max-w-52"
+        density="compact" hide-details class="sm:flex-none sm:w-48"
       />
-      <v-select v-model="filters.user" :items="people" label="Person" clearable density="compact" hide-details class="sm:max-w-44" />
+      <v-select v-model="filters.user" :items="people" label="Person" clearable density="compact" hide-details class="sm:flex-none sm:w-44" />
       <v-btn-toggle v-model="group" mandatory density="compact" variant="outlined" divided color="primary" class="col-span-2 overflow-x-auto">
         <v-btn value="user" text="Person" />
         <v-btn value="issue" text="Issue" />
@@ -134,9 +135,9 @@ function exportCsv() {
         <span class="text-body-medium text-medium-emphasis">{{ hours(total) }} h</span>
         <v-spacer />
         <div class="flex items-center gap-2">
-          <v-text-field
-            v-model.number="rate" type="number" min="0" placeholder="Rate" density="compact" hide-details class="w-28"
-            suffix="/ h" aria-label="Hourly rate"
+          <v-number-input
+            v-model="rate" :min="0" :step="5" :precision="null" control-variant="stacked" placeholder="Rate" density="compact" hide-details
+            class="w-36" suffix="/ h" aria-label="Hourly rate"
           />
           <v-select v-model="currency" :items="['EUR', 'USD', 'GBP', 'CHF']" density="compact" hide-details class="w-24" aria-label="Currency" />
         </div>
@@ -203,12 +204,27 @@ function exportCsv() {
   align-items: center;
   padding: 0.4rem 0;
 }
+/* Phones: the issue on a line of its own, then when, how long and the buttons. */
 @media (max-width: 599px) {
   .time-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'issue issue issue' 'when spent actions';
+    gap: 0.25rem 0.75rem;
+  }
+  .time-row > :nth-child(1) {
+    grid-area: when;
   }
   .time-row > :nth-child(2) {
     display: none;
+  }
+  .time-row > :nth-child(3) {
+    grid-area: issue;
+  }
+  .time-row > :nth-child(4) {
+    grid-area: spent;
+  }
+  .time-row > :nth-child(5) {
+    grid-area: actions;
   }
 }
 </style>

@@ -168,4 +168,61 @@ export const MIGRATIONS = [
   UPDATE issues SET assignee_id = NULL;
   ALTER TABLE users ADD COLUMN avatar TEXT;
   `,
+
+  // 5: SSH keys for git over SSH (server/plugins/ssh.ts). A key signs in one account only, found by its fingerprint.
+  `
+  CREATE TABLE ssh_keys (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    -- As in authorized_keys: "<type> <base64>", without the comment.
+    public_key TEXT NOT NULL,
+    -- SHA256:<base64>, as ssh-keygen -l prints it.
+    fingerprint TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    last_used_at TEXT
+  );
+  CREATE INDEX ssh_keys_user ON ssh_keys (user_id);
+  `,
+
+  // 6: pull requests and protected branches. A pull request is an issue with a row here (one numbering, and its
+  // comments, labels, people and tracked time work as an issue's); reviews are comments of kind 'approved' or
+  // 'changes_requested', and merging leaves one of kind 'merged'.
+  `
+  CREATE TABLE pull_requests (
+    issue_id INTEGER PRIMARY KEY REFERENCES issues ON DELETE CASCADE,
+    -- Branches of the same repo.
+    head TEXT NOT NULL,
+    base TEXT NOT NULL,
+    draft INTEGER NOT NULL DEFAULT 0,
+    -- Once merged, what it was: the head and merge base then (the branches move on), the result, who and when.
+    head_sha TEXT,
+    merge_base TEXT,
+    merge_sha TEXT,
+    merged_at TEXT,
+    merged_by INTEGER REFERENCES users ON DELETE SET NULL
+  );
+  -- As GitLab's protected branches: who may push (no one: only through pull requests), who may merge, approvals
+  -- needed, force-push and deletion. A pattern is a branch name or has * in it (release/*).
+  CREATE TABLE protected_branches (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    pattern TEXT NOT NULL,
+    push_level TEXT NOT NULL DEFAULT 'none' CHECK (push_level IN ('none', 'write', 'admin')),
+    merge_level TEXT NOT NULL DEFAULT 'write' CHECK (merge_level IN ('write', 'admin')),
+    required_approvals INTEGER NOT NULL DEFAULT 0,
+    allow_force_push INTEGER NOT NULL DEFAULT 0,
+    allow_deletion INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (repo_id, pattern)
+  );
+  `,
+
+  // 7: comments on a line of a pull request's diff: the file, the line, which side (deletions: the old file), and the
+  // head commit then, so a comment on code that has changed since shows as outdated.
+  `
+  ALTER TABLE comments ADD COLUMN path TEXT;
+  ALTER TABLE comments ADD COLUMN line INTEGER;
+  ALTER TABLE comments ADD COLUMN side TEXT;
+  ALTER TABLE comments ADD COLUMN commit_sha TEXT;
+  `,
 ]

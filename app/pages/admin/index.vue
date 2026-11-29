@@ -130,10 +130,17 @@ async function removeLogo() {
 
           <v-card variant="outlined" class="border-outline-variant md:col-span-2" title="Theme" subtitle="One colour; Material 3 builds the light and dark schemes from it. The page shows it as you pick.">
             <div class="flex flex-wrap gap-6 px-4 pb-4">
-              <v-color-picker
-                :model-value="draft.color || '#3f51b5'" mode="hex" :modes="['hex']" show-swatches :swatches="SWATCHES" elevation="0"
-                @update:model-value="(c: string) => draft.color = c.slice(0, 7)"
-              />
+              <!-- In the browser only: its eyedropper button exists only where the browser has one, so the server's HTML
+                   can't match. -->
+              <client-only>
+                <v-color-picker
+                  :model-value="draft.color || '#3f51b5'" mode="hex" :modes="['hex']" show-swatches :swatches="SWATCHES" elevation="0"
+                  @update:model-value="(c: string) => draft.color = c.slice(0, 7)"
+                />
+                <template #fallback>
+                  <div class="w-75 h-100" />
+                </template>
+              </client-only>
               <div class="flex flex-col gap-3 min-w-64 flex-1">
                 <v-select v-model="draft.style" :items="STYLE_ITEMS" label="Style" class="flex-none" />
                 <v-btn :prepend-icon="mdiRestore" variant="text" class="self-start" text="Built-in colours" @click="draft.color = ''" />

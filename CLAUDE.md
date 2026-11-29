@@ -28,6 +28,10 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 - Git: everything through `server/utils/git.ts` (spawned with an argument array, never a shell string, user config
   ignored, literal pathspecs). `--end-of-options` before user-supplied refs, `--` before paths; refs and SHAs from URLs
   go through `resolveSpec`/`openCommit` first. `pnpm test` covers it.
+- Pull requests: issues with a `pull_requests` row (`queryIssues` gives `pull`; `ONLY_ISSUES`/`ONLY_PULLS` filter).
+  Merging and branch protection live in server/utils/pulls.ts; git plumbing (mergeTree, commitTree, rebaseOnto,
+  updateRef with the old SHA, preReceiveHook) in git.ts, tested in test/git.test.ts. Every receive-pack goes through
+  `receivePackHook` (HTTP and SSH alike).
 - Database: `node:sqlite`, plain SQL through `one`/`all`/`run`/`insert`/`transaction` (server/utils/db.ts), `?`
   parameters only, snake_case columns aliased to camelCase. Schema changes are a new entry in `server/db/migrations.ts`,
   never an edit of a shipped one.

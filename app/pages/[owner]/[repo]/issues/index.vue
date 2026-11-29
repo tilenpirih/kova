@@ -82,12 +82,13 @@ async function deleteLabel(id: number) {
           <v-alert v-if="labelError" type="error" variant="tonal" density="compact" :text="labelError" />
           <v-list density="compact" class="py-0">
             <v-list-item v-for="l in labels" :key="l.id" @click="Object.assign(labelForm, { id: l.id, name: l.name, color: l.color, description: l.description })">
-              <div class="flex items-center gap-3">
+              <!-- The description under the label on phones, beside it where there's room. -->
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <issue-label :name="l.name" :color="l.color" />
-                <span class="text-body-small text-medium-emphasis">{{ l.description }}</span>
+                <span class="text-body-small text-medium-emphasis min-w-40 flex-1">{{ l.description }}</span>
               </div>
               <template #append>
-                <span class="text-body-small text-medium-emphasis mr-2">{{ l.issues }} open</span>
+                <span class="text-body-small text-medium-emphasis mr-2 whitespace-nowrap">{{ l.issues }} open</span>
                 <v-btn :icon="mdiDeleteOutline" size="small" variant="text" :aria-label="`Delete ${l.name}`" @click.stop="deleteLabel(l.id)" />
               </template>
             </v-list-item>

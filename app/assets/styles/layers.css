@@ -32,6 +32,9 @@
 .hairline-b {
   border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
+.hairline-t {
+  border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
 .hairline-r {
   border-right: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
@@ -112,6 +115,34 @@
 .v-bottom-navigation .v-btn--active .v-btn__prepend {
   background: rgb(var(--v-theme-secondary-container));
   color: rgb(var(--v-theme-on-secondary-container));
+}
+
+/* Vuetify keeps a card's title and subtitle on one line and cuts the rest: on a phone that loses what they say. */
+.v-card-title,
+.v-card-subtitle {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A branch name, as in a pull request's "into main ← feature". */
+.branch-chip {
+  font-family: var(--v-font-code);
+  font-size: 0.8125rem;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgb(var(--v-theme-secondary-container));
+  color: rgb(var(--v-theme-on-secondary-container));
+  text-decoration: none;
+}
+
+/* A line's comments in a diff (DiffThread): a card on the page's surface, not the line's selection colour. */
+.diff-thread {
+  margin: 6px 8px;
+  border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 8px;
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
+  white-space: normal;
 }
 
 /* Nuxt DevTools' element (dev only) is inline after the app and made the page 24 px taller than the window. */

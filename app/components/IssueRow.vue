@@ -1,24 +1,36 @@
 <script setup lang="ts">
 import type { IssueSummary } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiCommentOutline, mdiTimerOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiCloseCircleOutline, mdiCommentOutline, mdiSourceMerge, mdiSourcePull, mdiTimerOutline } from '@mdi/js'
 
-// One issue in a list: a repo's (`repo` off), or yours across repos, which names its repo.
-defineProps<{ issue: IssueSummary, showRepo?: boolean }>()
+// One issue or pull request in a list: a repo's, or yours across repos (`showRepo`), which names its repo.
+const props = defineProps<{ issue: IssueSummary, showRepo?: boolean }>()
+const look = computed(() => {
+  const { pull, state } = props.issue
+  if (!pull)
+    return state === 'open' ? { icon: mdiAlertCircleOutline, color: 'success' } : { icon: mdiCheckCircleOutline, color: 'tertiary' }
+  if (pull.mergedAt)
+    return { icon: mdiSourceMerge, color: 'tertiary' }
+  return state === 'open' ? { icon: mdiSourcePull, color: pull.draft ? undefined : 'success' } : { icon: mdiCloseCircleOutline, color: 'error' }
+})
 </script>
 
 <template>
-  <v-list-item :to="repoPath(issue.owner, issue.repo, 'issues', String(issue.number))" class="hairline-b py-2">
+  <v-list-item :to="repoPath(issue.owner, issue.repo, issue.pull ? 'pull' : 'issues', String(issue.number))" class="hairline-b py-2">
     <template #prepend>
-      <v-icon :icon="issue.state === 'open' ? mdiAlertCircleOutline : mdiCheckCircleOutline" :color="issue.state === 'open' ? 'success' : 'tertiary'" />
+      <v-icon :icon="look.icon" :color="look.color" />
     </template>
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-title-small">{{ issue.title }}</span>
+      <v-chip v-if="issue.pull?.draft && issue.state === 'open'" size="x-small" variant="outlined" text="Draft" />
       <issue-label v-for="l in issue.labels" :key="l.id" :name="l.name" :color="l.color" size="small" />
     </div>
     <div class="text-body-small text-medium-emphasis mt-1">
       <template v-if="showRepo">
         {{ issue.owner }}/{{ issue.repo }}
-      </template>#{{ issue.number }} opened {{ timeAgo(issue.createdAt) }} by {{ issue.author ?? 'someone' }}
+      </template>#{{ issue.number }} {{ issue.pull?.mergedAt ? `merged ${timeAgo(issue.pull.mergedAt)}` : `opened ${timeAgo(issue.createdAt)}` }} by {{ issue.author ?? 'someone' }}
+      <template v-if="issue.pull">
+        · <span class="font-code">{{ issue.pull.head }} → {{ issue.pull.base }}</span>
+      </template>
       <template v-if="issue.milestone">
         · {{ issue.milestone.title }}
       </template>

@@ -1,10 +1,12 @@
+import type { Buffer } from 'node:buffer'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { git, parseBlame, repoDir, resolveSpec, treeEntry } from '../server/utils/git.ts'
+import { commitTree, deleteRef, git, matchesPattern, mergeTree, parseBlame, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
 after(() => rmSync(work, { recursive: true, force: true }))
@@ -57,4 +59,91 @@ it('blame: lines grouped by the commit that last changed them, dates in the auth
   const { commits, hunks } = parseBlame(await git(dir, ['blame', '--porcelain', second, '--', 'b.txt']))
   assert.deepEqual(hunks, [{ sha: first, lines: ['one'] }, { sha: second, lines: ['\tTWO'] }, { sha: first, lines: ['three'] }])
   assert.deepEqual(commits[first], { sha: first, subject: 'three lines', author: 'Ann', email: 'ann@x', date: '2026-01-02T03:04:05+01:30' })
+})
+
+it('ssh: git\'s two commands for a repo, nothing else', () => {
+  assert.deepEqual(parseSshCommand(`git-upload-pack '/acme/forge.git'`), { service: 'git-upload-pack', owner: 'acme', name: 'forge' })
+  assert.deepEqual(parseSshCommand(`git-receive-pack 'acme/my.site'`), { service: 'git-receive-pack', owner: 'acme', name: 'my.site' })
+  for (const bad of [`sh -c 'id'`, `git-upload-pack '/acme/forge.git'; id`, `git-upload-pack '../../etc'`, `git-upload-pack '/acme/../x.git'`, `git-upload-archive '/acme/forge.git'`, `git-upload-pack '/a/b/c.git'`, `git-upload-pack /acme/forge.git`])
+    assert.equal(parseSshCommand(bad), undefined, bad)
+})
+
+it('pull requests: merge, conflicts and rebase without a worktree; a moved branch isn\'t overwritten', async () => {
+  const me = { name: 'Merger', email: 'm@x' }
+  sh('checkout', '-q', '-b', 'pr-base')
+  writeFileSync(join(work, 'base.txt'), 'one\n')
+  sh('add', 'base.txt')
+  sh('commit', '-qm', 'base')
+  sh('checkout', '-q', '-b', 'pr-feature')
+  writeFileSync(join(work, 'feature.txt'), 'new\n')
+  sh('add', 'feature.txt')
+  sh('commit', '-qm', 'feature')
+  sh('checkout', '-q', '-b', 'pr-clash', 'pr-base')
+  writeFileSync(join(work, 'base.txt'), 'clash\n')
+  sh('commit', '-qam', 'clash')
+  sh('checkout', '-q', 'pr-base')
+  writeFileSync(join(work, 'base.txt'), 'two\n')
+  sh('commit', '-qam', 'base moves on')
+  const base = sh('rev-parse', 'pr-base')
+  const feature = sh('rev-parse', 'pr-feature')
+
+  const clean = await mergeTree(dir, base, feature)
+  assert.equal(clean.conflicts.length, 0)
+  const merge = await commitTree(dir, clean.tree!, [base, feature], 'Merge pull request #1\n', me)
+  await assert.rejects(updateRef(dir, 'refs/heads/pr-base', merge, feature), 'the old value guards the update')
+  await updateRef(dir, 'refs/heads/pr-base', merge, base)
+  assert.equal(sh('log', '-1', '--format=%P %cn', 'pr-base'), `${base} ${feature} Merger`)
+  assert.equal(sh('show', 'pr-base:feature.txt'), 'new')
+
+  assert.deepEqual(await mergeTree(dir, merge, sh('rev-parse', 'pr-clash')), { tree: null, conflicts: ['base.txt'] })
+
+  const tip = await rebaseOnto(dir, 'pr-base', sh('merge-base', merge, feature), sh('rev-parse', 'pr-clash'), me)
+  assert.equal(tip, undefined, 'a conflicting rebase gives nothing')
+  writeFileSync(join(work, 'other.txt'), 'x\n')
+  sh('checkout', '-q', '-b', 'pr-rebase', base)
+  sh('add', 'other.txt')
+  sh('commit', '-qm', 'other')
+  const rebased = await rebaseOnto(dir, 'pr-base', base, sh('rev-parse', 'pr-rebase'), me)
+  assert.equal(sh('log', '-1', '--format=%P %s %cn', rebased!), `${merge} other Merger`)
+  assert.equal(sh('rev-parse', 'pr-base'), merge, 'rebaseOnto moves nothing')
+  await deleteRef(dir, 'refs/heads/pr-rebase', sh('rev-parse', 'pr-rebase'))
+  assert.equal(sh('branch', '--list', 'pr-rebase'), '')
+  sh('checkout', '-q', 'main')
+})
+
+it('branch patterns', () => {
+  assert.ok(matchesPattern('main', 'main'))
+  assert.ok(!matchesPattern('main', 'main2'))
+  assert.ok(matchesPattern('release/*', 'release/1.0'))
+  assert.ok(matchesPattern('release/*', 'release/1/hotfix'))
+  assert.ok(!matchesPattern('release/*', 'release'))
+  assert.ok(matchesPattern('*-stable', '2.x-stable'))
+  assert.ok(!matchesPattern('v1.0', 'v1x0'), 'a dot is a dot')
+})
+
+it('pre-receive hook: protected branches refuse what the rules don\'t allow', () => {
+  const bare = join(work, 'protected.git')
+  const hooks = join(work, 'hooks-test')
+  execFileSync('git', ['init', '-q', '--bare', bare])
+  mkdirSync(hooks)
+  writeFileSync(join(hooks, 'pre-receive'), preReceiveHook(process.execPath))
+  chmodSync(join(hooks, 'pre-receive'), 0o755)
+  const push = (rules: object[], ...args: string[]) => {
+    try {
+      execFileSync('git', ['-C', work, 'push', '-q', '--receive-pack', `git -c core.hooksPath=${hooks} receive-pack`, bare, ...args], { env: { ...process.env, FORGE_RULES: JSON.stringify(rules) }, stdio: 'pipe' })
+      return 'ok'
+    }
+    catch (error) {
+      return String((error as { stderr: Buffer }).stderr).match(/remote: (.*protected.*)/)?.[1]?.trim() ?? 'refused'
+    }
+  }
+  const main = sh('rev-parse', 'main')
+  const first = sh('rev-list', '--max-parents=0', 'main')
+  assert.equal(push([], `${first}:refs/heads/main`), 'ok', 'no rules, no limits')
+  assert.equal(push([{ pattern: 'main', push: false }], `${main}:refs/heads/main`), 'main is protected: changes go in through a pull request.')
+  assert.equal(push([{ pattern: 'main', push: true }], `${main}:refs/heads/main`), 'ok', 'a fast-forward')
+  assert.equal(push([{ pattern: 'main', push: true }], `+${first}:refs/heads/main`), 'main is protected: no force-push.')
+  assert.equal(push([{ pattern: 'main', push: true, force: true }], `+${first}:refs/heads/main`), 'ok')
+  assert.equal(push([{ pattern: 'ma*', push: true }], ':refs/heads/main'), 'main is protected: it can\'t be deleted.')
+  assert.equal(push([{ pattern: 'main', push: false }], `${main}:refs/heads/other`), 'ok', 'other branches are free')
 })

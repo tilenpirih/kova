@@ -186,19 +186,36 @@ Gotchas found on the way (also in CLAUDE.md):
 - [ ] Import from a URL (`git clone --mirror`, e.g. from GitHub)
 - [ ] OAuth sign-in (GitHub, Google)
 
-### Phase 3: SSH
+### Phase 3: SSH ✅
 
-- [ ] `ssh2` server on :2222 with users' keys from the DB, running upload-pack/receive-pack
-- [ ] Host key created on first start in `DATA_DIR`
+- [x] `ssh2` server on :2222 (`NUXT_PUBLIC_SSH_PORT`, 0 turns it off) with users' keys from the DB, running
+      upload-pack/receive-pack with the same access rules as HTTP; protocol v2, partial clones; a friendly no for a shell
+- [x] Host key (ed25519) created on first start in `DATA_DIR/ssh_host_ed25519_key`
+- [x] SSH keys in Settings (fingerprint, last used); the Clone menu offers HTTP or SSH
+- Known limit: OpenSSH 10.1+ clients warn that the key exchange isn't post-quantum (ssh2 has no ML-KEM). If that
+  matters: OpenSSH's sshd with `AuthorizedKeysCommand` pointing at the app, as Gitea's "external SSH" mode
 
-### Phase 4: Pull requests and code review
+### Phase 4: Pull requests and code review (mostly)
 
-- [ ] Compare branches (merge base, `CodeView`)
-- [ ] Pull requests: description, commits, files changed; open/merged/closed; `refs/pull/N/head`; drafts
-- [ ] Review: line comments as diffs line annotations, threads, ```` ```suggestion ```` blocks, resolve, approve or
-      request changes, "viewed" per file
-- [ ] Merge, squash or rebase via `merge-tree`; conflicts shown with `UnresolvedFile`; delete branch after merge
-- [ ] Branch protection: no force-push, required approvals, required checks (pre-receive hook)
+A pull request is an issue with a `pull_requests` row (Gitea's way): one numbering, and comments, labels, people and
+time tracking work on it unchanged. Reviews are comments of kind `approved` / `changes_requested`.
+
+- [x] Compare branches (`/compare/<base>...<head>`): commits, files, whether it merges cleanly, an open one for the pair
+- [x] Pull requests: description, commits, files changed; open/merged/closed; `refs/pull/N/head`; drafts; listed apart
+      from issues; branches show their open pull request
+- [x] Review: approve or ask for changes (not your own), counted per reviewer's last word
+- [x] Line comments as diffs line annotations (the gutter's "+"), threads with replies, shown in the conversation with
+      their file and line, "outdated" once the head moved on
+- [ ] Review: ```` ```suggestion ```` blocks, resolve a thread, "viewed" per file, a review that gathers comments
+- [x] Merge, squash or rebase without a worktree (`merge-tree`, `commit-tree`, `git replay`), the base moved only if
+      it's still where it was; "Fixes #12" in the title, text or commits closes it; delete the branch after
+- [ ] Conflicts shown with `UnresolvedFile` and resolved in the browser (now: the conflicting files are listed)
+- [x] Protected branches as GitLab's: who can push (no one / write / admin), who can merge (write / admin), approvals
+      needed, force-push, deletion; patterns (`release/*`). Enforced by a pre-receive hook on HTTP and SSH pushes
+      (core.hooksPath on their command line; the app passes this person's rules in the environment)
+- [ ] Required status checks (with Phase 8)
+- [ ] Roles: read / write / admin today (GitLab's Reporter / Developer / Maintainer). A "maintain" role between write
+      and admin, if GitLab's Maintainer-vs-Owner split is wanted: a new migration (the role CHECK constraints)
 
 ### Phase 5: Issues, board and time tracking ✅ (mostly)
 
@@ -259,6 +276,12 @@ Gotchas found on the way (also in CLAUDE.md):
 - Image and compose file (Phase 0 box), config through `NUXT_*` env (`DATA_DIR`, `BASE_URL`, `SSH_PORT`, `SMTP_*`)
 - Backups: `sqlite3 app.db ".backup …"` plus the repos folder (restic/rsync); repos are plain git
 - Health endpoint, logs
+
+## Comparison page
+
+`/compare` (not linked, noindex): this forge next to Gitea, Forgejo, GitLab CE and GitHub, feature by feature, for the
+landing page later. The data is in app/pages/compare.vue; "check" cells are to verify against their docs, and their
+memory is to measure on the same machine before anything goes public.
 
 ## To decide
 

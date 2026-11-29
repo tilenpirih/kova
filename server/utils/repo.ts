@@ -77,7 +77,11 @@ export async function openSpec(dir: string, spec: string) {
   const at = await resolveSpec(dir, spec)
   if (!at)
     throw createError({ statusCode: 404, statusMessage: 'Branch, tag or commit not found' })
-  return { ...at, path: at.path.replace(/\/+$/, '') }
+  const path = at.path.replace(/\/+$/, '')
+  // git refuses a path out of the repo anyway, but with an error (a 500): no such file is the answer.
+  if (path.split('/').some(part => part === '..' || part === '.'))
+    throw createError({ statusCode: 404, statusMessage: 'No such file or directory' })
+  return { ...at, path }
 }
 
 /** SQL for the repos a user can see (`r` is repos), with its parameters. */

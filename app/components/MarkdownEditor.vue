@@ -124,12 +124,12 @@ function onPick(event: Event) {
 
 <template>
   <v-sheet border rounded="lg" @paste="onPaste" @dragover="($event.dataTransfer?.types.includes('Files')) && $event.preventDefault()" @drop="onDrop">
-    <div class="flex items-center hairline-b">
+    <div class="flex flex-wrap items-center hairline-b">
       <v-tabs v-model="tab" density="compact" color="primary" class="shrink-0">
         <v-tab value="write" text="Write" />
         <v-tab value="preview" text="Preview" />
       </v-tabs>
-      <div v-if="tab === 'write'" class="flex items-center overflow-x-auto px-1 ml-auto" role="toolbar" aria-label="Formatting">
+      <div v-if="tab === 'write'" class="flex items-center overflow-x-auto max-w-full px-1 ml-auto" role="toolbar" aria-label="Formatting">
         <v-btn
           v-for="t in TOOLS" :key="t.label" v-tooltip="t.key ? `${t.label} (${mod}${t.key.toUpperCase()})` : t.label"
           :icon="t.icon" :aria-label="t.label" variant="text" size="small" density="comfortable" @click="t.run"
