@@ -33,16 +33,15 @@ export function requireWrite(access: Access) {
 }
 
 const ISSUE_COLUMNS = `i.id, i.number, i.title, i.closed_at AS closedAt, i.created_at AS createdAt, i.updated_at AS updatedAt,
-  i.position, i.column_id AS columnId, i.estimate_minutes AS estimateMinutes, a.name AS author, s.name AS assignee,
+  i.position, i.column_id AS columnId, i.estimate_minutes AS estimateMinutes, a.name AS author,
   m.id AS milestoneId, m.title AS milestoneTitle,
   (SELECT count(*) FROM comments c WHERE c.issue_id = i.id AND c.kind = 'comment') AS comments,
   (SELECT coalesce(sum(t.seconds), 0) FROM time_entries t WHERE t.issue_id = i.id) AS spentSeconds`
-const ISSUE_JOINS = `FROM issues i LEFT JOIN users a ON a.id = i.author_id LEFT JOIN users s ON s.id = i.assignee_id
-  LEFT JOIN milestones m ON m.id = i.milestone_id`
+const ISSUE_JOINS = `FROM issues i LEFT JOIN users a ON a.id = i.author_id LEFT JOIN milestones m ON m.id = i.milestone_id`
 
-type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone'> & { id: number, milestoneId: number | null, milestoneTitle: string | null }
+type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone' | 'assignees'> & { id: number, milestoneId: number | null, milestoneTitle: string | null }
 
-/** Issues of a repo matching `where` (SQL on `i`), newest first, with their labels. */
+/** Issues of a repo matching `where` (SQL on `i`), newest first, with their labels and assignees. */
 export function queryIssues(repoId: number, where: string[] = [], params: SQLInputValue[] = [], limit = 200): (IssueSummary & { id: number })[] {
   const rows = all<IssueListRow>(
     `SELECT ${ISSUE_COLUMNS} ${ISSUE_JOINS} WHERE ${['i.repo_id = ?', ...where].join(' AND ')} ORDER BY i.number DESC LIMIT ${limit}`,
@@ -50,10 +49,12 @@ export function queryIssues(repoId: number, where: string[] = [], params: SQLInp
     ...params,
   )
   const labels = labelsOf(rows.map(r => r.id))
+  const assignees = assigneesOf(rows.map(r => r.id))
   return rows.map(({ milestoneId, milestoneTitle, ...r }) => ({
     ...r,
     state: r.closedAt ? 'closed' : 'open',
     labels: labels.get(r.id) ?? [],
+    assignees: assignees.get(r.id) ?? [],
     milestone: milestoneId ? { id: milestoneId, title: milestoneTitle! } : null,
   }))
 }
@@ -72,6 +73,28 @@ export function labelsOf(issueIds: number[]) {
   for (const { issueId, ...label } of rows)
     map.set(issueId, [...(map.get(issueId) ?? []), label])
   return map
+}
+
+/** Issue id → the names of the people on it. */
+export function assigneesOf(issueIds: number[]) {
+  const map = new Map<number, string[]>()
+  if (!issueIds.length)
+    return map
+  const rows = all<{ issueId: number, name: string }>(
+    `SELECT ia.issue_id AS issueId, u.name FROM issue_assignees ia JOIN users u ON u.id = ia.user_id
+     WHERE ia.issue_id IN (${issueIds.map(() => '?').join(',')}) ORDER BY u.name`,
+    ...issueIds,
+  )
+  for (const { issueId, name } of rows)
+    map.set(issueId, [...(map.get(issueId) ?? []), name])
+  return map
+}
+
+/** Replaces the people on an issue with these (user names; a 400 for one that doesn't exist). */
+export function setAssignees(issueId: number, names: string[]) {
+  run('DELETE FROM issue_assignees WHERE issue_id = ?', issueId)
+  for (const name of new Set(names))
+    run('INSERT INTO issue_assignees (issue_id, user_id) VALUES (?, ?)', issueId, userId(name))
 }
 
 /** Replaces an issue's labels with these (ids of the repo's own labels only). */

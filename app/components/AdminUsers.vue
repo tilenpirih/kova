@@ -35,8 +35,8 @@ async function create() {
       <tbody>
         <tr v-for="u in users" :key="u.id">
           <td>
-            <nuxt-link :to="`/${u.name}`" class="text-primary">
-              {{ u.name }}
+            <nuxt-link :to="`/${u.name}`" class="text-primary flex items-center gap-2">
+              <user-avatar :name="u.name" :size="24" :tooltip="false" />{{ u.name }}
             </nuxt-link>
           </td>
           <td>{{ u.email }}</td>

@@ -9,6 +9,8 @@ useHead({
   titleTemplate: title => title ? `${title} · ${site.value.name}` : site.value.name,
   link: [{ rel: 'icon', href: logo }],
 })
+// Who has a profile picture (UserAvatar), once per page load; refreshed when you change yours.
+await useFetch('/api/users/avatars', { key: 'avatars', default: () => ({}) })
 // Signed out, a plain light/dark button; signed in, the account menu has the full switch.
 const theme = useTheme()
 const scheme = useColorScheme()

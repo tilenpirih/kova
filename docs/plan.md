@@ -211,6 +211,8 @@ Gotchas found on the way (also in CLAUDE.md):
       People with tracked time can't be deleted, so the records stay whole
 - [x] Time typed in: from–to or a duration, on an issue or from the report (any issue); entries can be corrected
 - [x] Board: animated moves, a card menu (up, down, to a column) for phones and keyboards
+- [x] Several assignees per issue; profile pictures (cropped in the browser), else initials on a colour from the name
+- [x] Time report: periods (this/last week, this/last month, last 30 days, this year), decimal hours, an hourly rate
 - [ ] Milestones: table and API filter exist; no pages yet
 - [ ] "Fixes #12" in a pushed commit closes it; paste or drop images into text (`DATA_DIR/uploads`)
 - [ ] Org-wide board (issues of all an organization's repos)

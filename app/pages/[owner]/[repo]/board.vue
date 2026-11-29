@@ -141,15 +141,13 @@ const newColumn = ref('')
                 </div>
                 <div class="flex items-center gap-2 text-body-small text-medium-emphasis pr-2">
                   <span>#{{ i.number }}</span>
-                  <span v-if="i.spentSeconds || i.estimateMinutes" class="flex items-center gap-1">
-                    <v-icon :icon="mdiTimerOutline" size="14" />{{ formatDuration(i.spentSeconds) }}<template v-if="i.estimateMinutes">
-                      / {{ formatDuration(i.estimateMinutes * 60) }}
-                    </template>
+                  <span v-if="i.spentSeconds || i.estimateMinutes" class="flex items-center gap-1" :class="{ 'text-error': i.estimateMinutes && i.spentSeconds > i.estimateMinutes * 60 }">
+                    <v-icon :icon="mdiTimerOutline" size="14" />
+                    <template v-if="i.spentSeconds">{{ formatDuration(i.spentSeconds) }}</template>
+                    <template v-if="i.estimateMinutes">{{ i.spentSeconds ? '/' : 'est.' }} {{ formatDuration(i.estimateMinutes * 60) }}</template>
                   </span>
                   <v-spacer />
-                  <v-avatar v-if="i.assignee" color="primary" size="22" class="text-label-small" :title="i.assignee">
-                    {{ i.assignee[0]!.toUpperCase() }}
-                  </v-avatar>
+                  <avatar-stack :names="i.assignees" :size="22" />
                 </div>
               </div>
             </div>

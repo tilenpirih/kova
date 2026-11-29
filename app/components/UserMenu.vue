@@ -13,16 +13,12 @@ async function logout() {
   <v-menu v-if="user" location="bottom end" :offset="6">
     <template #activator="{ props }">
       <v-btn v-bind="props" icon variant="text" class="mr-1 sm:mr-2" :aria-label="`Account menu: ${user.name}`">
-        <v-avatar color="primary" size="34" class="text-label-large">
-          {{ user.name[0]!.toUpperCase() }}
-        </v-avatar>
+        <user-avatar :name="user.name" :size="34" :tooltip="false" />
       </v-btn>
     </template>
     <v-card min-width="280" rounded="xl">
       <div class="flex items-center gap-3 px-4 pt-4 pb-3">
-        <v-avatar color="primary" size="44" class="text-title-medium">
-          {{ user.name[0]!.toUpperCase() }}
-        </v-avatar>
+        <user-avatar :name="user.name" :size="44" :tooltip="false" />
         <div class="min-w-0">
           <div class="text-title-small truncate">
             {{ user.fullName || user.name }}

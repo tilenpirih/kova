@@ -121,7 +121,7 @@ export function requireAdmin(event: H3Event) {
 }
 
 // Names that are pages or routes of their own (/login, /admin, /api …), so no user or organization can take them.
-const RESERVED = new Set(['admin', 'api', 'assets', 'explore', 'help', 'issues', 'login', 'logout', 'new', 'notifications', 'org', 'orgs', 'pulls', 'register', 'repo', 'repos', 'settings', 'site', 'user', 'users', '_nuxt', 'favicon.ico', 'robots.txt'])
+const RESERVED = new Set(['admin', 'api', 'assets', 'avatars', 'explore', 'time', 'help', 'issues', 'login', 'logout', 'new', 'notifications', 'org', 'orgs', 'pulls', 'register', 'repo', 'repos', 'settings', 'site', 'user', 'users', '_nuxt', 'favicon.ico', 'robots.txt'])
 
 /** Throws unless `name` can be a new user's or organization's. */
 export function assertFreeName(name: string) {

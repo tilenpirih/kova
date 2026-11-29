@@ -13,7 +13,7 @@ export default defineEventHandler(async event => {
     params.push(Number(query.label))
   }
   if (query.assignee) {
-    where.push('s.name = ?')
+    where.push('i.id IN (SELECT ia.issue_id FROM issue_assignees ia JOIN users u ON u.id = ia.user_id WHERE u.name = ?)')
     params.push(String(query.assignee))
   }
   if (query.milestone) {

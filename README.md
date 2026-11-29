@@ -26,18 +26,20 @@ pnpm seed --reset   # into data-demo/ (never data/), wiping it first
 pnpm dev:demo       # http://127.0.0.1:3001, next to pnpm dev
 ```
 
-Users in different organizations and roles, repositories with history and branches, issues on boards, and a month of
-tracked time. Every account's password is `demo-password` (scripts/seed.ts):
+Users in different organizations and roles, repositories with history and branches, issues on boards (several with more
+than one person on them), and three months of tracked time, so "last month" in the time report is a full one. Every account's password is `demo-password` (scripts/seed.ts):
 
-| User  | Who                                              |
-| ----- | ------------------------------------------------ |
-| mira  | site admin                                       |
-| alice | owns the acme organization                       |
-| bob   | acme member; his stopwatch is running            |
-| carol | in acme and globex                               |
-| dave  | owns globex                                      |
-| frank | globex member                                    |
-| erin  | in no organization; collaborator on acme/website |
+| User         | Who                                              |
+| ------------ | ------------------------------------------------ |
+| mira         | site admin                                       |
+| alice        | owns the acme organization                       |
+| bob          | acme member; his stopwatch is running            |
+| carol        | in acme and globex                               |
+| dave         | owns globex                                      |
+| frank        | globex member                                    |
+| erin         | in no organization; collaborator on acme/website |
+| gregor, hana | acme members                                     |
+| ivan, jana   | globex members                                   |
 
 Open the demo at `127.0.0.1`, not `localhost`: browsers share cookies between ports of one host, so signing in on one
 server would sign you out of the other.

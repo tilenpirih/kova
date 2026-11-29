@@ -40,7 +40,8 @@ async function removeMember(user: string) {
 <template>
   <div v-if="owner" class="page-container py-8 flex flex-col gap-4">
     <div class="flex items-center gap-4">
-      <v-avatar :color="owner.kind === 'org' ? 'tertiary' : 'primary'" size="64" class="text-headline-small" rounded="lg">
+      <user-avatar v-if="owner.kind === 'user'" :name="owner.name" :size="64" :tooltip="false" />
+      <v-avatar v-else color="tertiary" size="64" class="text-headline-small" rounded="lg">
         {{ owner.name[0]!.toUpperCase() }}
       </v-avatar>
       <div>
@@ -75,9 +76,7 @@ async function removeMember(user: string) {
           <!-- No :to on the row: it holds a select and a button (no controls inside a link). -->
           <v-list-item v-for="m in owner.members" :key="m.name" :subtitle="m.name" class="hairline-b">
             <template #prepend>
-              <v-avatar color="primary" size="32">
-                {{ m.name[0]!.toUpperCase() }}
-              </v-avatar>
+              <user-avatar :name="m.name" :size="32" class="mr-3" />
             </template>
             <v-list-item-title>
               <nuxt-link :to="`/${m.name}`" class="text-on-surface no-underline hover:underline">

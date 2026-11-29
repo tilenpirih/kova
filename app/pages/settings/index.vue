@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountOutline, mdiCellphone, mdiContentCopy, mdiDeleteOutline, mdiKeyOutline, mdiLaptop, mdiShieldCheckOutline, mdiShieldLockOutline } from '@mdi/js'
+import { mdiAccountOutline, mdiCameraOutline, mdiCellphone, mdiContentCopy, mdiDeleteOutline, mdiKeyOutline, mdiLaptop, mdiShieldCheckOutline, mdiShieldLockOutline } from '@mdi/js'
 import { renderSVG } from 'uqr'
 
 definePageMeta({ middleware: 'auth' })
@@ -32,6 +32,38 @@ async function saveProfile() {
   catch (e) {
     fail(e)
   }
+}
+
+// Profile picture: cropped to a square and shrunk to 256 px here, so the server needs no image library.
+const { data: avatars } = useNuxtData<Record<string, string>>('avatars')
+const avatarInput = ref<HTMLInputElement>()
+async function uploadAvatar(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (!file)
+    return
+  try {
+    const image = await createImageBitmap(file)
+    const side = Math.min(image.width, image.height)
+    const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 256 })
+    canvas.getContext('2d')!.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 256, 256)
+    // Browsers that can't write WebP (Safari) give PNG; the server takes both.
+    const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/webp', 0.88))
+    const form = new FormData()
+    form.append('avatar', blob!, 'avatar')
+    await $fetch('/api/me/avatar', { method: 'POST', body: form })
+    await refreshNuxtData('avatars')
+    saved('Picture saved')
+  }
+  catch (e) {
+    fail(e)
+  }
+  finally {
+    (event.target as HTMLInputElement).value = ''
+  }
+}
+async function removeAvatar() {
+  await $fetch('/api/me/avatar', { method: 'DELETE' }).catch(fail)
+  await refreshNuxtData('avatars')
 }
 
 // Personal access tokens: for git over HTTP (instead of the password) and API clients.
@@ -125,6 +157,17 @@ async function disableTotp() {
     <template v-if="tab === 'profile'">
       <v-card variant="outlined" class="border-outline-variant" title="Profile" :subtitle="`@${user?.name}`">
         <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="saveProfile">
+          <div class="flex flex-wrap items-center gap-4">
+            <user-avatar :name="user!.name" :size="72" :tooltip="false" />
+            <div class="flex flex-col gap-1">
+              <div class="flex gap-2">
+                <v-btn :prepend-icon="mdiCameraOutline" variant="tonal" color="primary" text="Upload picture" @click="avatarInput?.click()" />
+                <v-btn v-if="avatars?.[user!.name]" variant="text" text="Remove" @click="removeAvatar" />
+              </div>
+              <span class="text-body-small text-medium-emphasis">Without one, your initials show on a colour of your own.</span>
+            </div>
+            <input ref="avatarInput" type="file" accept="image/*" hidden @change="uploadAvatar">
+          </div>
           <div class="grid gap-3 sm:grid-cols-2">
             <v-text-field v-model="profile.fullName" label="Full name" hide-details />
             <v-text-field v-model="profile.email" label="Email" type="email" hide-details />

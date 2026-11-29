@@ -5,7 +5,7 @@ const body = z.object({
   body: z.string().max(65_536).optional(),
   state: z.enum(['open', 'closed']).optional(),
   labels: z.array(z.number().int()).max(50).optional(),
-  assignee: z.string().nullable().optional(),
+  assignees: z.array(z.string()).max(20).optional(),
   milestone: z.number().int().nullable().optional(),
   estimateMinutes: z.number().int().min(0).max(100_000).nullable().optional(),
   columnId: z.number().int().nullable().optional(),
@@ -22,7 +22,7 @@ export default defineEventHandler(async event => {
   const input = await readValidatedBody(event, body.parse)
   const writer = hasAccess(access, 'write')
   const author = issue.authorId === user.id
-  const metadata = ['labels', 'assignee', 'milestone', 'estimateMinutes', 'columnId', 'position'].some(k => k in input)
+  const metadata = ['labels', 'assignees', 'milestone', 'estimateMinutes', 'columnId', 'position'].some(k => k in input)
   if ((!writer && !author) || (!writer && metadata))
     throw createError({ statusCode: 403, statusMessage: 'You need write access to this repository' })
 
@@ -32,8 +32,8 @@ export default defineEventHandler(async event => {
       set('title', input.title)
     if (input.body !== undefined)
       set('body', input.body)
-    if (input.assignee !== undefined)
-      set('assignee_id', input.assignee ? userId(input.assignee) : null)
+    if (input.assignees)
+      setAssignees(issue.id, input.assignees)
     if (input.milestone !== undefined)
       set('milestone_id', input.milestone === null ? null : one<{ id: number }>('SELECT id FROM milestones WHERE id = ? AND repo_id = ?', input.milestone, repo.id)?.id ?? null)
     if (input.estimateMinutes !== undefined)

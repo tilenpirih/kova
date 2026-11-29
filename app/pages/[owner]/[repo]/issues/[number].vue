@@ -123,7 +123,8 @@ async function deleteTime(id: number) {
       <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section class="flex flex-col gap-4 min-w-0">
           <v-card variant="outlined" class="border-outline-variant">
-            <div class="px-4 py-2 bg-surface-container-low text-body-small hairline-b">
+            <div class="flex items-center gap-2 px-4 py-2 bg-surface-container-low text-body-small hairline-b">
+              <user-avatar v-if="issue.author" :name="issue.author" :size="22" />
               <b>{{ issue.author ?? 'Someone' }}</b> <span class="text-medium-emphasis" :title="fullDate(issue.createdAt)">{{ timeAgo(issue.createdAt) }}</span>
             </div>
             <div v-if="editing" class="p-3 flex flex-col gap-2">
@@ -140,6 +141,7 @@ async function deleteTime(id: number) {
           <template v-for="c in issue.thread" :key="c.id">
             <v-card v-if="c.kind === 'comment'" variant="outlined" class="border-outline-variant">
               <div class="flex items-center gap-2 px-4 py-1 bg-surface-container-low text-body-small hairline-b">
+                <user-avatar v-if="c.author" :name="c.author" :size="22" />
                 <b>{{ c.author ?? 'Someone' }}</b> <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
                 <v-spacer />
                 <v-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" aria-label="Delete comment" @click="deleteComment(c.id)" />
@@ -172,12 +174,28 @@ async function deleteTime(id: number) {
 
         <aside class="flex flex-col gap-4">
           <div class="flex flex-col gap-1">
-            <span class="text-label-large text-medium-emphasis">Assignee</span>
+            <span class="text-label-large text-medium-emphasis">Assignees</span>
             <v-autocomplete
-              v-if="issue.canWrite" v-model:search="assigneeSearch" :model-value="issue.assignee" :items="[...new Set([issue.assignee, ...(people ?? []).map(p => p.name)].filter(Boolean))]"
-              placeholder="No one" clearable density="compact" hide-details @update:model-value="(assignee: string | null) => patch({ assignee })"
-            />
-            <span v-else class="text-body-medium">{{ issue.assignee ?? 'No one' }}</span>
+              v-if="issue.canWrite" v-model:search="assigneeSearch" :model-value="issue.assignees" :items="[...new Set([...issue.assignees, ...(people ?? []).map(p => p.name)])]"
+              multiple chips closable-chips placeholder="No one" density="compact" hide-details @update:model-value="(assignees: string[]) => patch({ assignees })"
+            >
+              <template #chip="{ props: chip, item }">
+                <v-chip v-bind="chip" size="small" class="pl-1">
+                  <user-avatar :name="item" :size="18" :tooltip="false" class="mr-1" />{{ item }}
+                </v-chip>
+              </template>
+              <template #item="{ props: itemProps, item }">
+                <v-list-item v-bind="itemProps">
+                  <template #prepend>
+                    <user-avatar :name="item" :size="24" :tooltip="false" class="mr-3" />
+                  </template>
+                </v-list-item>
+              </template>
+            </v-autocomplete>
+            <div v-else class="flex flex-wrap gap-2">
+              <span v-for="a in issue.assignees" :key="a" class="flex items-center gap-1 text-body-medium"><user-avatar :name="a" :size="22" />{{ a }}</span>
+              <span v-if="!issue.assignees.length" class="text-body-medium">No one</span>
+            </div>
           </div>
           <div class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">Labels</span>
@@ -224,8 +242,9 @@ async function deleteTime(id: number) {
 
               <template v-if="byPerson.length">
                 <v-divider />
-                <div v-for="[person, seconds] in byPerson" :key="person" class="flex justify-between text-body-medium">
-                  <nuxt-link :to="`/${person}`" class="text-primary">{{ person }}</nuxt-link>
+                <div v-for="[person, seconds] in byPerson" :key="person" class="flex items-center gap-2 text-body-medium">
+                  <user-avatar :name="person" :size="22" />
+                  <nuxt-link :to="`/${person}`" class="text-primary flex-1">{{ person }}</nuxt-link>
                   <span>{{ formatDuration(seconds) }}</span>
                 </div>
                 <details class="text-body-small">

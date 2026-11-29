@@ -5,6 +5,7 @@
 //   mira   site admin
 //   alice  owns acme            bob    acme member        carol  acme and globex member
 //   dave   owns globex          frank  globex member      erin   no organization; collaborator on acme/website
+//   gregor, hana  acme members      ivan, jana  globex members
 //
 // Runs with plain node (Node 26 strips the types).
 import type { DatabaseSync } from 'node:sqlite'
@@ -63,6 +64,10 @@ const USERS = [
   { name: 'dave', fullName: 'Dave Kovač' },
   { name: 'erin', fullName: 'Erin Golob' },
   { name: 'frank', fullName: 'Frank Mlakar' },
+  { name: 'gregor', fullName: 'Gregor Vidmar' },
+  { name: 'hana', fullName: 'Hana Zorman' },
+  { name: 'ivan', fullName: 'Ivan Kos' },
+  { name: 'jana', fullName: 'Jana Turk' },
 ]
 const hash = await hashPassword(DEMO_PASSWORD)
 const userIds: Record<string, number> = {}
@@ -70,8 +75,8 @@ for (const u of USERS)
   userIds[u.name] = insert('INSERT INTO users (name, full_name, email, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?)', u.name, u.fullName, `${u.name}@demo.test`, hash, u.admin ? 1 : 0, iso(daysAgo(60)))
 
 const ORGS = [
-  { name: 'acme', fullName: 'Acme Studio', description: 'Websites and apps for our clients', members: { alice: 'owner', bob: 'member', carol: 'member' } },
-  { name: 'globex', fullName: 'Globex Systems', description: 'The platform team: APIs and docs', members: { dave: 'owner', carol: 'member', frank: 'member' } },
+  { name: 'acme', fullName: 'Acme Studio', description: 'Websites and apps for our clients', members: { alice: 'owner', bob: 'member', carol: 'member', gregor: 'member', hana: 'member' } },
+  { name: 'globex', fullName: 'Globex Systems', description: 'The platform team: APIs and docs', members: { dave: 'owner', carol: 'member', frank: 'member', ivan: 'member', jana: 'member' } },
 ]
 for (const org of ORGS) {
   userIds[org.name] = insert(`INSERT INTO users (kind, name, full_name, description, created_at) VALUES ('org', ?, ?, ?, ?)`, org.name, org.fullName, org.description, iso(daysAgo(55)))
@@ -241,7 +246,7 @@ interface IssueSpec {
   author: string
   days: number
   labels?: string[]
-  assignee?: string
+  assignees?: string[]
   /** Board column 0–3 while open; closed ones are done. */
   column?: number
   closed?: boolean
@@ -253,36 +258,74 @@ interface IssueSpec {
 
 const ISSUES: Record<string, IssueSpec[]> = {
   'acme/website': [
-    { title: 'Contact form doesn\'t submit on Safari 16', body: 'Steps:\n1. Open /contact in Safari 16\n2. Fill the form\n3. Nothing happens, no error\n\nWorks in Chrome and Firefox.', author: 'alice', days: 9, labels: ['bug', 'priority'], assignee: 'carol', closed: true, estimate: 240, comments: [['carol', 'It\'s the `:has()` selector in the validation styles. Fallback coming.'], ['alice', 'Confirmed fixed on the client\'s iPad, thanks!']], time: [['carol', 8, 95, 'Reproduced on BrowserStack'], ['carol', 7, 150, 'Fallback without :has()'], ['alice', 6, 20, 'Tested with the client']] },
-    { title: 'Dark mode', body: 'The client wants a dark theme that follows the system setting, with a toggle in the header.\n\nSee the design in Figma.', author: 'alice', days: 12, labels: ['feature', 'design'], assignee: 'carol', column: 2, estimate: 480, comments: [['bob', 'Use `useDark()` from VueUse, it handles the system setting.'], ['carol', 'Started on `feature/dark-mode`.']], time: [['carol', 3, 180, 'Toggle and colour tokens'], ['carol', 2, 120, 'Images and logo in dark']] },
-    { title: 'Case study pages need real content', body: 'Six placeholders on /work. Waiting for texts and photos from the client.', author: 'bob', days: 20, labels: ['enhancement'], assignee: 'bob', column: 1, estimate: 360, time: [['bob', 15, 60, 'Template for a case study']] },
-    { title: 'Lighthouse performance under 80 on mobile', body: 'Hero image is 2 MB. Serve AVIF/WebP and lazy-load the rest.', author: 'alice', days: 5, labels: ['enhancement', 'priority'], assignee: 'bob', column: 3, estimate: 180, time: [['bob', 4, 90, 'Image pipeline with @nuxt/image'], ['bob', 1, 45, 'Preload the hero font']] },
+    { title: 'Contact form doesn\'t submit on Safari 16', body: 'Steps:\n1. Open /contact in Safari 16\n2. Fill the form\n3. Nothing happens, no error\n\nWorks in Chrome and Firefox.', author: 'alice', days: 9, labels: ['bug', 'priority'], assignees: ['carol'], closed: true, estimate: 240, comments: [['carol', 'It\'s the `:has()` selector in the validation styles. Fallback coming.'], ['alice', 'Confirmed fixed on the client\'s iPad, thanks!']], time: [['carol', 8, 95, 'Reproduced on BrowserStack'], ['carol', 7, 150, 'Fallback without :has()'], ['alice', 6, 20, 'Tested with the client']] },
+    { title: 'Dark mode', body: 'The client wants a dark theme that follows the system setting, with a toggle in the header.\n\nSee the design in Figma.', author: 'alice', days: 12, labels: ['feature', 'design'], assignees: ['carol', 'hana'], column: 2, estimate: 480, comments: [['bob', 'Use `useDark()` from VueUse, it handles the system setting.'], ['carol', 'Started on `feature/dark-mode`.']], time: [['carol', 3, 180, 'Toggle and colour tokens'], ['carol', 2, 120, 'Images and logo in dark']] },
+    { title: 'Case study pages need real content', body: 'Six placeholders on /work. Waiting for texts and photos from the client.', author: 'bob', days: 20, labels: ['enhancement'], assignees: ['bob', 'hana'], column: 1, estimate: 360, time: [['bob', 15, 60, 'Template for a case study']] },
+    { title: 'Lighthouse performance under 80 on mobile', body: 'Hero image is 2 MB. Serve AVIF/WebP and lazy-load the rest.', author: 'alice', days: 5, labels: ['enhancement', 'priority'], assignees: ['bob', 'gregor'], column: 3, estimate: 180, time: [['bob', 4, 90, 'Image pipeline with @nuxt/image'], ['bob', 1, 45, 'Preload the hero font']] },
     { title: 'Cookie banner', body: 'Only analytics needs consent. Keep it small.', author: 'alice', days: 18, labels: ['feature'], column: 0, estimate: 120 },
-    { title: 'Typo on the about page', author: 'erin', days: 3, labels: ['bug'], assignee: 'erin', closed: true, time: [['erin', 3, 10, '']] },
-    { title: 'Add the new office address to the footer', author: 'alice', days: 4, labels: ['enhancement'], assignee: 'bob', closed: true, time: [['bob', 2, 25, 'Footer component']] },
+    { title: 'Typo on the about page', author: 'erin', days: 3, labels: ['bug'], assignees: ['erin'], closed: true, time: [['erin', 3, 10, '']] },
+    { title: 'Add the new office address to the footer', author: 'alice', days: 4, labels: ['enhancement'], assignees: ['bob'], closed: true, time: [['bob', 2, 25, 'Footer component']] },
     { title: 'Which analytics: Plausible or Matomo?', body: 'Both self-hostable. Plausible needs no cookie banner.', author: 'bob', days: 11, labels: ['question'], column: 0, comments: [['alice', 'Plausible. The client hates banners.'], ['carol', '+1 for Plausible']] },
-    { title: 'Sitemap misses the case study pages', author: 'carol', days: 2, labels: ['bug'], assignee: 'alice', column: 1, estimate: 60 },
+    { title: 'Sitemap misses the case study pages', author: 'carol', days: 2, labels: ['bug'], assignees: ['alice'], column: 1, estimate: 60 },
   ],
   'acme/mobile-app': [
-    { title: 'Push notifications on Android 14', body: 'Permission prompt never shows on Android 14.', author: 'bob', days: 6, labels: ['bug', 'priority'], assignee: 'bob', column: 2, estimate: 300, time: [['bob', 5, 120, 'Debugging permissions'], ['bob', 4, 200, 'POST_NOTIFICATIONS at runtime']] },
-    { title: 'Offline list of bookings', author: 'alice', days: 15, labels: ['feature'], assignee: 'carol', column: 1, estimate: 600, time: [['carol', 10, 60, 'IndexedDB spike']] },
-    { title: 'App icon in the new brand colours', author: 'alice', days: 8, labels: ['design'], closed: true, assignee: 'carol', time: [['carol', 7, 40, '']] },
+    { title: 'Push notifications on Android 14', body: 'Permission prompt never shows on Android 14.', author: 'bob', days: 6, labels: ['bug', 'priority'], assignees: ['bob', 'hana'], column: 2, estimate: 300, time: [['bob', 5, 120, 'Debugging permissions'], ['bob', 4, 200, 'POST_NOTIFICATIONS at runtime']] },
+    { title: 'Offline list of bookings', author: 'alice', days: 15, labels: ['feature'], assignees: ['carol', 'gregor'], column: 1, estimate: 600, time: [['carol', 10, 60, 'IndexedDB spike']] },
+    { title: 'App icon in the new brand colours', author: 'alice', days: 8, labels: ['design'], closed: true, assignees: ['carol'], time: [['carol', 7, 40, '']] },
   ],
   'globex/api': [
-    { title: 'Rate limiter leaks memory', body: 'The `hits` map never forgets a key. After a week the process is at 2 GB.', author: 'dave', days: 10, labels: ['bug', 'priority'], assignee: 'carol', column: 3, estimate: 180, comments: [['carol', 'Windows that reset, and prune finished ones. PR soon.']], time: [['carol', 9, 75, 'Heap snapshot'], ['carol', 8, 110, 'Fixed windows with pruning']] },
-    { title: 'Pagination: Link headers', author: 'frank', days: 4, labels: ['feature'], assignee: 'frank', closed: true, estimate: 120, time: [['frank', 2, 95, 'Link header + tests']] },
-    { title: 'OpenAPI spec for v2', body: 'Generate it from the route definitions.', author: 'dave', days: 16, labels: ['documentation', 'feature'], assignee: 'frank', column: 2, estimate: 720, time: [['frank', 14, 180, 'Tooling research'], ['frank', 12, 240, 'First draft'], ['frank', 6, 150, 'Customers and invoices']] },
+    { title: 'Rate limiter leaks memory', body: 'The `hits` map never forgets a key. After a week the process is at 2 GB.', author: 'dave', days: 10, labels: ['bug', 'priority'], assignees: ['carol', 'dave'], column: 3, estimate: 180, comments: [['carol', 'Windows that reset, and prune finished ones. PR soon.']], time: [['carol', 9, 75, 'Heap snapshot'], ['carol', 8, 110, 'Fixed windows with pruning']] },
+    { title: 'Pagination: Link headers', author: 'frank', days: 4, labels: ['feature'], assignees: ['frank'], closed: true, estimate: 120, time: [['frank', 2, 95, 'Link header + tests']] },
+    { title: 'OpenAPI spec for v2', body: 'Generate it from the route definitions.', author: 'dave', days: 16, labels: ['documentation', 'feature'], assignees: ['frank', 'ivan', 'jana'], column: 2, estimate: 720, time: [['frank', 14, 180, 'Tooling research'], ['frank', 12, 240, 'First draft'], ['frank', 6, 150, 'Customers and invoices']] },
     { title: 'Invoices: PDF download', author: 'dave', days: 8, labels: ['feature'], column: 0, estimate: 480 },
-    { title: 'Customers search is slow', body: '`ILIKE \'%term%\'` on 2M rows. Trigram index?', author: 'frank', days: 3, labels: ['enhancement'], assignee: 'dave', column: 1, estimate: 240, time: [['dave', 1, 60, 'EXPLAIN ANALYZE']] },
+    { title: 'Customers search is slow', body: '`ILIKE \'%term%\'` on 2M rows. Trigram index?', author: 'frank', days: 3, labels: ['enhancement'], assignees: ['dave', 'jana'], column: 1, estimate: 240, time: [['dave', 1, 60, 'EXPLAIN ANALYZE']] },
   ],
   'globex/docs': [
-    { title: 'Document the rate limit headers', author: 'dave', days: 12, labels: ['documentation'], assignee: 'frank', closed: true, time: [['frank', 11, 45, '']] },
+    { title: 'Document the rate limit headers', author: 'dave', days: 12, labels: ['documentation'], assignees: ['frank'], closed: true, time: [['frank', 11, 45, '']] },
     { title: 'Code samples in Python', author: 'carol', days: 5, labels: ['documentation', 'enhancement'], column: 0 },
   ],
   'acme/forge': [
-    { title: 'Email notifications', body: 'Assigned, mentioned, commented. SMTP settings in the admin.', author: 'alice', days: 2, labels: ['feature'], assignee: 'alice', column: 1, estimate: 480 },
+    { title: 'Email notifications', body: 'Assigned, mentioned, commented. SMTP settings in the admin.', author: 'alice', days: 2, labels: ['feature'], assignees: ['alice'], column: 1, estimate: 480 },
     { title: 'Pull requests', author: 'bob', days: 2, labels: ['feature', 'priority'], column: 0, estimate: 2400 },
   ],
+}
+
+// More work to fill the boards and the reports: realistic titles, one to three people each, open and done.
+const MORE: Record<string, { members: string[], titles: string[] }> = {
+  'acme/website': {
+    members: ['alice', 'bob', 'carol', 'gregor', 'hana'],
+    titles: ['Newsletter sign-up in the footer', 'Blog: list and post pages', 'Team page with photos', 'Contact form spam protection', '404 page in the brand style', 'Open Graph images per page', 'Fonts load late on 3G', 'Cookie-free analytics', 'Careers page', 'Accessibility audit fixes', 'Pricing table on mobile', 'Redirects from the old site'],
+  },
+  'acme/mobile-app': {
+    members: ['alice', 'bob', 'carol', 'gregor', 'hana'],
+    titles: ['Sign in with Apple', 'Booking reminders', 'Pull to refresh', 'Dark mode', 'Crash on rotating the calendar', 'Cancel a booking', 'Deep links from emails', 'Release 1.2 to the stores'],
+  },
+  'globex/api': {
+    members: ['dave', 'carol', 'frank', 'ivan', 'jana'],
+    titles: ['Webhooks for new invoices', 'API keys: rotate without downtime', 'Audit log endpoint', 'Bulk import customers from CSV', 'Postgres 18 upgrade', 'Slow query on /orders', 'Idempotency keys for POST', 'Health check includes the database', 'Remove the v1 endpoints'],
+  },
+  'globex/docs': {
+    members: ['dave', 'frank', 'ivan', 'jana'],
+    titles: ['Webhooks guide', 'Changelog page', 'Error codes reference', 'Postman collection'],
+  },
+}
+const LABEL_NAMES = LABELS.map(([name]) => name)
+for (const [repo, { members, titles }] of Object.entries(MORE)) {
+  for (const title of titles) {
+    const days = 5 + Math.floor(random() * 80)
+    const closed = random() < 0.4
+    const team = [...members].sort(() => random() - 0.5).slice(0, 1 + Math.floor(random() * (random() < 0.4 ? 3 : 1)))
+    ISSUES[repo]!.push({
+      title,
+      author: pick(members),
+      days,
+      labels: [...new Set([pick(LABEL_NAMES), ...(random() < 0.3 ? [pick(LABEL_NAMES)] : [])])],
+      assignees: random() < 0.85 ? team : [],
+      closed,
+      column: Math.floor(random() * 4),
+      estimate: random() < 0.8 ? (4 + Math.floor(random() * 36)) * 60 : undefined,
+    })
+  }
 }
 
 for (const [repo, issues] of Object.entries(ISSUES)) {
@@ -295,14 +338,13 @@ for (const [repo, issues] of Object.entries(ISSUES)) {
     const created = daysAgo(spec.days, 9)
     const closed = spec.closed ? daysAgo(Math.max(0, spec.days - 3), 16) : null
     const issueId = insert(
-      `INSERT INTO issues (repo_id, number, title, body, author_id, assignee_id, column_id, position, estimate_minutes, closed_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO issues (repo_id, number, title, body, author_id, column_id, position, estimate_minutes, closed_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       repoId,
       i + 1,
       spec.title,
       spec.body ?? '',
       userIds[spec.author]!,
-      spec.assignee ? userIds[spec.assignee]! : null,
       spec.closed ? columnIds.at(-1)! : columnIds[spec.column ?? 0]!,
       i,
       spec.estimate ?? null,
@@ -310,30 +352,42 @@ for (const [repo, issues] of Object.entries(ISSUES)) {
       iso(created),
       iso(closed ?? created),
     )
+    for (const person of spec.assignees ?? [])
+      run('INSERT INTO issue_assignees (issue_id, user_id) VALUES (?, ?)', issueId, userIds[person]!)
     for (const label of spec.labels ?? [])
       run('INSERT INTO issue_labels (issue_id, label_id) VALUES (?, ?)', issueId, labelIds[label]!)
     spec.comments?.forEach(([author, body], j) =>
       run('INSERT INTO comments (issue_id, author_id, body, created_at) VALUES (?, ?, ?, ?)', issueId, userIds[author]!, body, iso(new Date(created.getTime() + (j + 1) * 3_600_000 * 5))))
     if (closed)
-      run(`INSERT INTO comments (issue_id, author_id, body, kind, created_at) VALUES (?, ?, '', 'closed', ?)`, issueId, userIds[spec.assignee ?? spec.author]!, iso(closed))
+      run(`INSERT INTO comments (issue_id, author_id, body, kind, created_at) VALUES (?, ?, '', 'closed', ?)`, issueId, userIds[spec.assignees?.[0] ?? spec.author]!, iso(closed))
     for (const [who, days, minutes, note] of spec.time ?? [])
       run('INSERT INTO time_entries (issue_id, user_id, started_at, seconds, note) VALUES (?, ?, ?, ?, ?)', issueId, userIds[who]!, iso(daysAgo(days, 8 + Math.floor(random() * 6))), minutes * 60, note ?? '')
   })
 }
 
-// A month of everyday work on top: short entries by each organization's people on the open issues assigned to them.
-const open = db.prepare(`SELECT i.id, r.owner_id AS orgId, i.assignee_id AS assigneeId FROM issues i JOIN repos r ON r.id = i.repo_id WHERE i.closed_at IS NULL`).all() as { id: number, orgId: number, assigneeId: number | null }[]
-const members = db.prepare('SELECT org_id AS orgId, user_id AS userId FROM org_members').all() as { orgId: number, userId: number }[]
-const NOTES = ['', 'Review', 'Pairing', 'Fixes after review', 'Investigation', 'Tests', 'Call with the client']
-for (let day = 1; day <= 30; day++) {
-  for (const { orgId, userId } of members) {
-    // Not every day on the board's work: meetings, other projects, days off.
-    if (random() < 0.65)
+// Three months of everyday work on top, so "last month" is a full one: on most working days each person logs one to
+// three stretches on the issues they're on (open ones, or ones closed after that day).
+const theirs = db.prepare(`SELECT ia.user_id AS userId, i.id, i.created_at AS createdAt, i.closed_at AS closedAt, i.estimate_minutes AS estimate
+  FROM issue_assignees ia JOIN issues i ON i.id = ia.issue_id`).all() as { userId: number, id: number, createdAt: string, closedAt: string | null, estimate: number | null }[]
+// Minutes on each issue so far: work stops at about twice the estimate (or 30 h without one), as it would.
+const spent = new Map<number, number>()
+const people = [...new Set(theirs.map(t => t.userId))]
+const NOTES = ['', 'Review', 'Pairing', 'Fixes after review', 'Investigation', 'Tests', 'Call with the client', 'Refactoring', 'Docs']
+// Oldest day first, so issues fill up the way work does.
+for (let day = 92; day >= 1; day--) {
+  for (const userId of people) {
+    // Meetings, other projects, days off.
+    if (random() < 0.35)
       continue
-    // Their own issues: what they're assigned to.
-    const issue = pick(open.filter(o => o.orgId === orgId && o.assigneeId === userId))
-    if (issue)
-      run('INSERT INTO time_entries (issue_id, user_id, started_at, seconds, note) VALUES (?, ?, ?, ?, ?)', issue.id, userId, iso(daysAgo(day, 9 + Math.floor(random() * 7))), (15 + Math.floor(random() * 12) * 15) * 60, pick(NOTES))
+    const when = daysAgo(day, 8)
+    const candidates = theirs.filter(t => t.userId === userId && Date.parse(t.createdAt) <= when.getTime() && (!t.closedAt || Date.parse(t.closedAt) >= when.getTime())
+      && (spent.get(t.id) ?? 0) < (t.estimate ? t.estimate * 2 : 30 * 60))
+    for (let n = 1 + Math.floor(random() * 3); n > 0 && candidates.length; n--) {
+      const issue = pick(candidates)
+      const minutes = 30 + Math.floor(random() * 11) * 15
+      spent.set(issue.id, (spent.get(issue.id) ?? 0) + minutes)
+      run('INSERT INTO time_entries (issue_id, user_id, started_at, seconds, note) VALUES (?, ?, ?, ?, ?)', issue.id, userId, iso(daysAgo(day, 8 + Math.floor(random() * 8))), minutes * 60, pick(NOTES))
+    }
   }
 }
 // bob's stopwatch is running: the header shows it when signed in as bob.
@@ -342,4 +396,4 @@ run('INSERT INTO time_entries (issue_id, user_id, started_at) VALUES (?, ?, ?)',
 
 const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
 console.log(`Seeded ${dataDir}: ${count('users')} users and organizations, ${count('repos')} repositories, ${count('issues')} issues, ${count('time_entries')} time entries.`)
-console.log(`Sign in as mira (admin), alice, bob, carol, dave, erin or frank with the password "${DEMO_PASSWORD}". Then: pnpm dev:demo`)
+console.log(`Sign in as mira (admin), or ${USERS.slice(1).map(u => u.name).join(', ')}, with the password "${DEMO_PASSWORD}". Then: pnpm dev:demo`)

@@ -87,9 +87,7 @@ async function deleteLabel(id: number) {
             <template #append>
               <div class="flex items-center gap-3 text-body-small text-medium-emphasis">
                 <span v-if="i.spentSeconds" class="hidden sm:flex items-center gap-1" title="Time tracked"><v-icon :icon="mdiTimerOutline" size="16" />{{ formatDuration(i.spentSeconds) }}</span>
-                <v-avatar v-if="i.assignee" color="primary" size="24" class="text-label-small" :title="`Assigned to ${i.assignee}`">
-                  {{ i.assignee[0]!.toUpperCase() }}
-                </v-avatar>
+                <avatar-stack :names="i.assignees" />
                 <span v-if="i.comments" class="hidden sm:flex items-center gap-1"><v-icon :icon="mdiCommentOutline" size="16" />{{ i.comments }}</span>
               </div>
             </template>

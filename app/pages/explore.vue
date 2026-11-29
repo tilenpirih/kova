@@ -47,7 +47,8 @@ const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', 
         v-for="o in tab === 'orgs' ? orgs : people" :key="o.name" :to="`/${o.name}`" variant="outlined" class="border-outline-variant"
       >
         <div class="flex items-start gap-3 p-4">
-          <v-avatar :color="tab === 'orgs' ? 'tertiary' : 'primary'" rounded="lg" size="44" class="text-title-medium">
+          <user-avatar v-if="tab === 'people'" :name="o.name" :size="44" :tooltip="false" />
+          <v-avatar v-else color="tertiary" rounded="lg" size="44" class="text-title-medium">
             {{ o.name[0]!.toUpperCase() }}
           </v-avatar>
           <div class="min-w-0 flex-1">

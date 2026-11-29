@@ -154,4 +154,18 @@ export const MIGRATIONS = [
   ALTER TABLE sessions ADD COLUMN user_agent TEXT NOT NULL DEFAULT '';
   ALTER TABLE sessions ADD COLUMN ip TEXT NOT NULL DEFAULT '';
   `,
+
+  // 4: several people on one issue (issues.assignee_id is superseded; SQLite can't drop a column a key points at), and
+  // profile pictures (the version of the uploaded one, which its URL carries).
+  `
+  CREATE TABLE issue_assignees (
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    PRIMARY KEY (issue_id, user_id)
+  );
+  CREATE INDEX issue_assignees_user ON issue_assignees (user_id);
+  INSERT INTO issue_assignees (issue_id, user_id) SELECT id, assignee_id FROM issues WHERE assignee_id IS NOT NULL;
+  UPDATE issues SET assignee_id = NULL;
+  ALTER TABLE users ADD COLUMN avatar TEXT;
+  `,
 ]

@@ -17,7 +17,7 @@ const form = reactive({
   title: '',
   body: '',
   labels: [] as number[],
-  assignee: null as string | null,
+  assignees: [] as string[],
   // From the board's "add" button: straight into that column.
   columnId: route.query.column ? Number(route.query.column) : null,
 })
@@ -49,7 +49,8 @@ async function submit() {
       <div v-if="canWrite" class="flex flex-wrap gap-3">
         <v-select v-model="form.labels" :items="labels ?? []" item-title="name" item-value="id" label="Labels" multiple chips closable-chips class="min-w-64" hide-details />
         <v-autocomplete
-          v-model="form.assignee" v-model:search="assigneeSearch" :items="(people ?? []).map(p => p.name)" label="Assignee" clearable class="min-w-56"
+          v-model="form.assignees" v-model:search="assigneeSearch" :items="[...new Set([...form.assignees, ...(people ?? []).map(p => p.name)])]" label="Assignees"
+          multiple chips closable-chips class="min-w-56"
           hide-details
         />
       </div>

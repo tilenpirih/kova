@@ -10,11 +10,36 @@ const dates = useDates()
 
 // Days in the user's time zone; the API gets them as UTC instants (to: the start of the day after).
 const filters = reactive({
-  from: dates.local().startOf('month').format('YYYY-MM-DD'),
-  to: dates.day(),
+  from: dates.local().startOf('month').format('YYYY-MM-DD') as string | null,
+  to: dates.day() as string | null,
   owner: null as string | null,
   user: null as string | null,
 })
+
+// The periods people ask for: mostly "last month", for billing. Weeks start on Monday.
+const day = (d: ReturnType<typeof dates.local>) => d.format('YYYY-MM-DD')
+function periods() {
+  const today = dates.local()
+  const monday = today.subtract((today.day() + 6) % 7, 'day')
+  const lastMonth = today.subtract(1, 'month')
+  return [
+    { title: 'This week', from: day(monday), to: day(today) },
+    { title: 'Last week', from: day(monday.subtract(7, 'day')), to: day(monday.subtract(1, 'day')) },
+    { title: 'This month', from: day(today.startOf('month')), to: day(today) },
+    { title: 'Last month', from: day(lastMonth.startOf('month')), to: day(lastMonth.endOf('month')) },
+    { title: 'Last 30 days', from: day(today.subtract(29, 'day')), to: day(today) },
+    { title: 'This year', from: day(today.startOf('year')), to: day(today) },
+  ]
+}
+const PERIODS = periods()
+const period = computed(() => PERIODS.find(p => p.from === filters.from && p.to === filters.to)?.title)
+
+// An hourly rate, to see what the time is worth (kept in a cookie for next time; not stored on the server).
+const rate = useCookie<number | null>('time_rate', { default: () => null, maxAge: 365 * 86_400 })
+const currency = useCookie<string>('time_currency', { default: () => 'EUR', maxAge: 365 * 86_400 })
+const money = computed(() => new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.value }))
+const hours = (seconds: number) => (seconds / 3600).toFixed(2)
+const amount = (seconds: number) => rate.value ? money.value.format(seconds / 3600 * rate.value) : ''
 const group = ref<'user' | 'issue' | 'repo' | 'day'>('user')
 const query = computed(() => ({
   from: filters.from ? dates.toUtc(filters.from) : undefined,
@@ -59,8 +84,18 @@ async function remove(id: number) {
 function exportCsv() {
   const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
   const rows = [
-    ['Date', 'Start', 'Person', 'Repository', 'Issue', 'Title', 'Hours', 'Note'],
-    ...entries.value.map(e => [dates.day(e.startedAt), dates.local(e.startedAt).format('HH:mm'), e.user, `${e.issue!.owner}/${e.issue!.repo}`, e.issue!.number, e.issue!.title, ((e.seconds ?? 0) / 3600).toFixed(2), e.note]),
+    ['Date', 'Start', 'Person', 'Repository', 'Issue', 'Title', 'Hours', ...(rate.value ? [`Amount (${currency.value})`] : []), 'Note'],
+    ...entries.value.map(e => [
+      dates.day(e.startedAt),
+      dates.local(e.startedAt).format('HH:mm'),
+      e.user,
+      `${e.issue!.owner}/${e.issue!.repo}`,
+      e.issue!.number,
+      e.issue!.title,
+      hours(e.seconds ?? 0),
+      ...(rate.value ? [((e.seconds ?? 0) / 3600 * rate.value).toFixed(2)] : []),
+      e.note,
+    ]),
   ]
   const url = URL.createObjectURL(new Blob([rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }))
   const a = Object.assign(document.createElement('a'), { href: url, download: `time-${filters.from}-${filters.to}.csv` })
@@ -71,6 +106,9 @@ function exportCsv() {
 
 <template>
   <div class="flex flex-col gap-3">
+    <v-chip-group :model-value="period" mandatory selected-class="text-primary" class="py-0" @update:model-value="(title: string) => Object.assign(filters, PERIODS.find(p => p.title === title))">
+      <v-chip v-for="p in PERIODS" :key="p.title" :value="p.title" :text="p.title" variant="outlined" filter />
+    </v-chip-group>
     <div class="grid gap-2 grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
       <date-field v-model="filters.from" label="From" density="compact" hide-details class="sm:max-w-48" />
       <date-field v-model="filters.to" label="To" density="compact" hide-details class="sm:max-w-48" />
@@ -91,18 +129,38 @@ function exportCsv() {
     </div>
 
     <v-card variant="outlined" class="border-outline-variant">
-      <div class="flex items-center justify-between px-4 py-3 hairline-b">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 hairline-b">
         <span class="text-title-medium">Total</span>
-        <span class="text-title-large">{{ formatDuration(total) }}</span>
+        <span class="text-body-medium text-medium-emphasis">{{ hours(total) }} h</span>
+        <v-spacer />
+        <div class="flex items-center gap-2">
+          <v-text-field
+            v-model.number="rate" type="number" min="0" placeholder="Rate" density="compact" hide-details class="w-28"
+            suffix="/ h" aria-label="Hourly rate"
+          />
+          <v-select v-model="currency" :items="['EUR', 'USD', 'GBP', 'CHF']" density="compact" hide-details class="w-24" aria-label="Currency" />
+        </div>
+        <div class="text-right">
+          <div class="text-title-large">
+            {{ formatDuration(total) }}
+          </div>
+          <div v-if="rate" class="text-title-small text-primary">
+            {{ amount(total) }}
+          </div>
+        </div>
       </div>
       <v-expansion-panels v-if="groups.length" variant="accordion" flat>
         <v-expansion-panel v-for="[key, g] in groups" :key="key">
           <v-expansion-panel-title>
             <div class="flex w-full items-center gap-3 pr-2 min-w-0">
+              <user-avatar v-if="group === 'user'" :name="key" :size="26" />
               <span class="flex-1 truncate">{{ group === 'day' ? dates.long(dates.toUtc(key, '12:00')) : key }}</span>
               <span class="hidden sm:inline text-body-small text-medium-emphasis">{{ g.entries.length }} entries</span>
               <v-progress-linear :model-value="g.seconds / total * 100" color="primary" rounded height="6" class="hidden sm:block max-w-32" />
-              <b class="text-right whitespace-nowrap">{{ formatDuration(g.seconds) }}</b>
+              <span class="text-right whitespace-nowrap">
+                <b>{{ formatDuration(g.seconds) }}</b>
+                <span class="block text-body-small text-medium-emphasis">{{ hours(g.seconds) }} h<template v-if="rate"> · {{ amount(g.seconds) }}</template></span>
+              </span>
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>

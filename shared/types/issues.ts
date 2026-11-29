@@ -21,7 +21,8 @@ export interface IssueSummary {
   title: string
   state: 'open' | 'closed'
   author: string | null
-  assignee: string | null
+  /** The people on it, by name. */
+  assignees: string[]
   labels: Label[]
   milestone: { id: number, title: string } | null
   comments: number
