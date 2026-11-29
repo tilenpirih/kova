@@ -175,6 +175,11 @@ Gotchas found on the way (also in CLAUDE.md):
 - [x] Clone/fetch/push over smart HTTP (protocol v2 for fetches, partial clones), password or personal access token
 - [x] Access: site admin, owner, org owner (admin), org member (write), collaborator role, public read
 - [x] Personal access tokens (stored hashed), password change (signs out other sessions)
+- [x] Display preferences per user: time zone (else the browser's), date and time format (dayjs + Pinia, as DAS-PDR);
+      everything stored in UTC
+- [x] Sessions: device, address, sign-in and last-seen; sign out one or all others
+- [x] Explore: repositories, organizations, people; home lists your organizations
+- [x] `pnpm seed`: demo users, organizations, repos with history, issues, a month of tracked time (`pnpm dev:demo`)
 - [ ] Collaborators: the table and access rules exist; the repo settings page to add them doesn't yet
 - [ ] Rename and transfer repos; topics
 - [ ] Import from a URL (`git clone --mirror`, e.g. from GitHub)
@@ -204,9 +209,16 @@ Gotchas found on the way (also in CLAUDE.md):
 - [x] Time tracking: a stopwatch per person (in the header too), time added by hand, estimate vs spent, per-person totals
       per issue; reports (`/time` across repos, a Time tab per repo) by person, issue, repo or day, with CSV export.
       People with tracked time can't be deleted, so the records stay whole
+- [x] Time typed in: from–to or a duration, on an issue or from the report (any issue); entries can be corrected
+- [x] Board: animated moves, a card menu (up, down, to a column) for phones and keyboards
 - [ ] Milestones: table and API filter exist; no pages yet
 - [ ] "Fixes #12" in a pushed commit closes it; paste or drop images into text (`DATA_DIR/uploads`)
 - [ ] Org-wide board (issues of all an organization's repos)
+
+### Phone and PWA
+
+- [x] Phone layouts: compact repo header, inset tabs that scroll, lists and reports that stack, board columns that snap
+- [ ] PWA: manifest from the site's name and logo, installable, offline page
 
 ### Phase 6: Editing in the browser
 

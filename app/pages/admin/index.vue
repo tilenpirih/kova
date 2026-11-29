@@ -65,7 +65,7 @@ async function removeLogo() {
     <h1 class="text-headline-small">
       Site administration
     </h1>
-    <v-tabs v-model="tab" color="primary">
+    <v-tabs v-model="tab" inset density="compact" color="primary" class="self-start max-w-full">
       <v-tab value="branding" text="Branding" />
       <v-tab value="users" text="Users" />
       <v-tab value="repos" text="Repositories" />

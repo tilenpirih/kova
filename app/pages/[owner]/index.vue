@@ -58,7 +58,7 @@ async function removeMember(user: string) {
       <v-btn v-if="owner.canCreate" :to="{ path: '/new', query: { owner: owner.name } }" :prepend-icon="mdiPlus" color="primary" text="New repository" />
     </div>
 
-    <v-tabs v-model="tab" color="primary">
+    <v-tabs v-model="tab" inset density="compact" color="primary" class="self-start max-w-full">
       <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`Repositories ${repos?.length ?? ''}`" />
       <v-tab v-if="owner.kind === 'org'" value="members" :prepend-icon="mdiAccountGroupOutline" :text="`Members ${owner.members.length}`" />
     </v-tabs>

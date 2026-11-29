@@ -50,7 +50,7 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
                 {{ c.author }} committed <span :title="fullDate(c.date)">{{ timeAgo(c.date) }}</span>
               </v-list-item-subtitle>
               <template #append>
-                <nuxt-link :to="repoPath(owner, name, 'commit', c.sha)" class="font-code text-body-small text-medium-emphasis mr-2">
+                <nuxt-link :to="repoPath(owner, name, 'commit', c.sha)" class="font-code text-body-small text-medium-emphasis mr-2 no-underline hover:underline">
                   {{ c.sha.slice(0, 7) }}
                 </nuxt-link>
                 <v-btn :to="repoPath(owner, name, 'tree', c.sha)" :icon="mdiFileTreeOutline" size="small" variant="text" aria-label="Browse files at this commit" />
@@ -59,7 +59,7 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
           </v-list>
         </v-card>
       </section>
-      <div class="flex justify-center gap-2">
+      <div v-if="page > 1 || data?.more" class="flex justify-center gap-2">
         <v-btn :disabled="page <= 1" :to="{ query: { page: page - 1 } }" :prepend-icon="mdiChevronLeft" variant="outlined" text="Newer" />
         <v-btn :disabled="!data?.more" :to="{ query: { page: page + 1 } }" :append-icon="mdiChevronRight" variant="outlined" text="Older" />
       </div>
