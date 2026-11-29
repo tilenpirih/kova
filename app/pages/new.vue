@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiLockOutline, mdiWeb } from '@mdi/js'
+import { mdiDownloadOutline, mdiLockOutline, mdiWeb } from '@mdi/js'
 
 definePageMeta({ middleware: 'auth' })
 useHead({ title: 'New repository' })
@@ -18,11 +18,28 @@ const form = reactive({
 const error = ref('')
 const busy = ref(false)
 
+// Import: from a URL (GitHub, GitLab, another forge), with a username and token for a private one.
+const importing = ref('import' in route.query)
+watch(() => route.query, q => importing.value = 'import' in q)
+const cloneUrl = ref('')
+const importUser = ref('')
+const importToken = ref('')
+// The name from the URL's last part, until one is typed.
+watch(cloneUrl, (url, old) => {
+  const guess = (u: string) => u.replace(/\/+$/, '').split('/').at(-1)?.replace(/\.git$/, '') ?? ''
+  if (!form.name || form.name === guess(old))
+    form.name = guess(url)
+})
+
 async function submit() {
   busy.value = true
   error.value = ''
   try {
-    const repo = await $fetch<{ owner: string, name: string }>('/api/repos', { method: 'POST', body: form })
+    // "github.com/owner/name" works too.
+    const url = cloneUrl.value.trim().replace(/^(?!https?:\/\/)/, 'https://')
+    const importAuth = importUser.value && importToken.value ? { username: importUser.value, password: importToken.value } : undefined
+    const body = importing.value ? { ...form, readme: false, importUrl: url, importAuth } : form
+    const repo = await $fetch<{ owner: string, name: string }>('/api/repos', { method: 'POST', body })
     await navigateTo(repoPath(repo.owner, repo.name))
   }
   catch (e) {
@@ -36,15 +53,26 @@ async function submit() {
 
 <template>
   <div class="page-container py-8 max-w-[44rem]">
-    <h1 class="text-headline-small mb-4">
-      New repository
-    </h1>
+    <div class="flex flex-wrap items-center gap-2 mb-4">
+      <h1 class="text-headline-small">
+        {{ importing ? 'Import a repository' : 'New repository' }}
+      </h1>
+      <v-spacer />
+      <v-btn :prepend-icon="mdiDownloadOutline" :variant="importing ? 'tonal' : 'text'" :text="importing ? 'Start empty instead' : 'Import from a URL'" @click="importing = !importing" />
+    </div>
     <v-form class="flex flex-col gap-3" @submit.prevent="submit">
       <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+      <div v-if="importing" class="flex flex-col gap-3">
+        <v-text-field v-model="cloneUrl" label="Clone URL" placeholder="github.com/owner/name" hint="Its branches and tags are copied; issues and pull requests stay behind" persistent-hint autofocus />
+        <div class="flex flex-wrap gap-2">
+          <v-text-field v-model="importUser" label="Username (private ones)" autocomplete="off" class="min-w-48" />
+          <v-text-field v-model="importToken" label="Password or access token" type="password" autocomplete="new-password" hint="Used once, not kept" class="min-w-48" />
+        </div>
+      </div>
       <div class="flex gap-2 items-start">
         <v-select v-model="form.owner" :items="owners" label="Owner" class="max-w-56" />
         <span class="text-headline-small pt-3">/</span>
-        <v-text-field v-model="form.name" label="Repository name" autofocus />
+        <v-text-field v-model="form.name" label="Repository name" :autofocus="!importing" />
       </div>
       <v-text-field v-model="form.description" label="Description (optional)" />
       <v-radio-group v-model="form.private" hide-details>
@@ -63,8 +91,8 @@ async function submit() {
           </template>
         </v-radio>
       </v-radio-group>
-      <v-checkbox v-model="form.readme" label="Start with a README (so it can be cloned right away)" hide-details />
-      <v-btn type="submit" color="primary" size="large" class="self-start" :loading="busy" text="Create repository" />
+      <v-checkbox v-if="!importing" v-model="form.readme" label="Start with a README (so it can be cloned right away)" hide-details />
+      <v-btn type="submit" color="primary" size="large" class="self-start" :loading="busy" :text="importing ? 'Import repository' : 'Create repository'" />
     </v-form>
   </div>
 </template>

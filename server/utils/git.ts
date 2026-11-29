@@ -1,8 +1,10 @@
-import type { Buffer } from 'node:buffer'
 import type { Blame, Commit } from '../../shared/types/git'
+import { Buffer } from 'node:buffer'
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { lookup } from 'node:dns/promises'
 import { readdir, readFile, rm, stat } from 'node:fs/promises'
+import { BlockList, isIP } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -48,6 +50,53 @@ export async function isRefName(ref: string) {
 /** A new empty bare repo, its HEAD on main. */
 export async function gitInit(dir: string) {
   await run('git', ['init', '--bare', '--quiet', '--initial-branch=main', dir], { env: gitEnv })
+}
+
+/**
+ * A bare copy of a remote repository's branches and tags: an import. https or http only (no file://, ext::, ssh or
+ * local paths) and no redirects; credentials go in the environment, not in the arguments or the copy's config. The
+ * remote isn't kept. Throws git's own complaint.
+ */
+export async function cloneBare(url: string, dir: string, auth?: { username: string, password: string }) {
+  const config = [
+    ['protocol.allow', 'never'],
+    ['protocol.https.allow', 'always'],
+    ['protocol.http.allow', 'always'],
+    ['http.followRedirects', 'false'],
+    ...(auth ? [['http.extraHeader', `Authorization: Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString('base64')}`]] : []),
+  ]
+  const env = { ...gitEnv, GIT_CONFIG_COUNT: String(config.length), ...Object.fromEntries(config.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])) }
+  try {
+    // ponytail: in the request, so 10 minutes at most (and Node's 5-minute request timeout); a background job if
+    // bigger imports matter.
+    await run('git', ['clone', '--bare', '--quiet', '--', url, dir], { env, timeout: 600_000 })
+  }
+  catch (error) {
+    const stderr = String((error as { stderr?: string }).stderr ?? '')
+    throw new Error(stderr.split('\n').find(l => l.startsWith('fatal:'))?.slice(7) || 'The clone failed')
+  }
+  await run('git', ['--git-dir', dir, 'remote', 'remove', 'origin'], { env: gitEnv })
+}
+
+// Loopback, private, link-local (cloud metadata), carrier-grade NAT, unspecified.
+const INTERNAL = new BlockList()
+for (const [net, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]] as const)
+  INTERNAL.addSubnet(net, prefix, 'ipv4')
+for (const [net, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10]] as const)
+  INTERNAL.addSubnet(net, prefix, 'ipv6')
+
+/**
+ * Whether every address a host name resolves to is on the internet, not this machine or its network: imports by
+ * anyone but an admin may only reach those.
+ */
+export async function isPublicHost(host: string) {
+  const name = host.replace(/^\[|\]$/g, '')
+  const addresses = isIP(name) ? [{ address: name }] : await lookup(name, { all: true }).catch(() => [])
+  return addresses.length > 0 && addresses.every(({ address }) => {
+    // ponytail: checked before git connects, which looks the name up again (DNS rebinding); pin the address if that matters.
+    const v4 = address.replace(/^::ffff:/i, '')
+    return isIP(v4) === 4 ? !INTERNAL.check(v4, 'ipv4') : !INTERNAL.check(address, 'ipv6')
+  })
 }
 
 /** The first commit of an empty repo: one file on main. Returns the commit's SHA. */

@@ -6,7 +6,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { commitFiles, commitTree, deleteRef, git, grep, isRefName, matchesPattern, mergeTree, parseBlame, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
+import { cloneBare, commitFiles, commitTree, deleteRef, git, grep, isPublicHost, isRefName, matchesPattern, mergeTree, parseBlame, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
 after(() => rmSync(work, { recursive: true, force: true }))
@@ -190,4 +190,15 @@ it('commitFiles: writes, deletes and moves files without a worktree, keeping mod
   for (const path of ['../x', '.git/config', 'a/.GIT/hooks', '.git./x', '/abs', 'a//b', 'a/'])
     await assert.rejects(commitFiles(dir, parent, [{ path, content: 'x' }], 'bad', me), path)
   assert.equal(sh('rev-parse', 'HEAD'), parent)
+})
+
+it('imports: only http(s) from the internet, credentials not kept', async () => {
+  for (const host of ['127.0.0.1', '10.0.0.5', '192.168.1.1', '169.254.169.254', '[::1]', '::ffff:127.0.0.1', 'fd00::1', 'localhost'])
+    assert.equal(await isPublicHost(host), false, host)
+  assert.equal(await isPublicHost('8.8.8.8'), true)
+  assert.equal(await isPublicHost('[2606:4700::1111]'), true)
+  const into = join(work, 'imported.git')
+  for (const url of [`file://${dir}`, dir, `ext::sh -c touch% ${join(work, 'pwned')}`])
+    await assert.rejects(cloneBare(url, into), url)
+  assert.throws(() => execFileSync('test', ['-e', join(work, 'pwned')]))
 })

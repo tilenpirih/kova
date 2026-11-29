@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
 
@@ -8,9 +8,16 @@ const body = z.object({
   description: z.string().trim().max(500).default(''),
   private: z.boolean().default(false),
   readme: z.boolean().default(true),
+  /** Import: a copy of this repository's branches and tags instead of an empty one. */
+  importUrl: z.url({ protocol: /^https?$/ }).optional(),
+  /** For a private one: a username and a password or token, used once and not kept. */
+  importAuth: z.object({ username: z.string().min(1).max(200), password: z.string().min(1).max(1000) }).optional(),
 })
 
-/** A new repository under the user or one of their organizations, optionally with a first commit (a README). */
+/**
+ * A new repository under the user or one of their organizations: empty, with a first commit (a README), or imported
+ * from a URL. Only admins import from this machine or its network.
+ */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
   const input = await readValidatedBody(event, body.parse)
@@ -23,9 +30,25 @@ export default defineEventHandler(async event => {
 
   const dir = repoDir(useRuntimeConfig(event).dataDir, owner.name, input.name)!
   await mkdir(dirname(dir), { recursive: true })
-  await gitInit(dir)
+  if (input.importUrl) {
+    const url = new URL(input.importUrl)
+    if (url.username || url.password)
+      throw createError({ statusCode: 400, statusMessage: 'Give the username and password in their own fields, not in the URL' })
+    if (!user.isAdmin && !await isPublicHost(url.hostname))
+      throw createError({ statusCode: 400, statusMessage: `${url.hostname} isn't on the internet: only admins import from this network` })
+    await cloneBare(url.href, dir, input.importAuth).catch(async (error: Error) => {
+      await rm(dir, { recursive: true, force: true })
+      throw createError({ statusCode: 400, statusMessage: `Import failed: ${error.message}` })
+    })
+  }
+  else {
+    await gitInit(dir)
+  }
   const id = insert('INSERT INTO repos (owner_id, name, description, private) VALUES (?, ?, ?, ?)', owner.id, input.name, input.description, input.private ? 1 : 0)
-  if (input.readme) {
+  if (input.importUrl) {
+    run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), id)
+  }
+  else if (input.readme) {
     const readme = `# ${input.name}\n${input.description ? `\n${input.description}\n` : ''}`
     await commitFirstFile(dir, 'README.md', readme, { name: user.fullName || user.name, email: user.email })
     run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), id)

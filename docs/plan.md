@@ -190,7 +190,10 @@ Gotchas found on the way (also in CLAUDE.md):
 - [x] Rename and transfer repos (the folder moves; old URLs don't redirect), topics, stars, archiving. Archived is
       read-only for everyone: `accessTo` says read and `openRepo` refuses every non-GET call except admin ones (settings)
       and `archived: true` ones (stars), since readers can open issues and comment
-- [ ] Import from a URL (`git clone --mirror`, e.g. from GitHub)
+- [x] Import from a URL (New repository → Import, or "+" → Import repository): `git clone --bare` of the branches
+      and tags (`cloneBare`): http(s) only, no redirects, a username and token for private ones passed in the
+      environment and not kept, no remote left behind. Only admins reach this machine or its network
+      (`isPublicHost`). In the request: 10 minutes at most
 - [ ] OAuth sign-in (GitHub, Google)
 
 ### Phase 3: SSH ✅

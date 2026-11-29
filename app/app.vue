@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiCompassOutline, mdiHomeOutline, mdiMagnify, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiCompassOutline, mdiDownloadOutline, mdiHomeOutline, mdiMagnify, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
 // Imported, not auto-imported: the template's v-model can't assign to an auto-import.
 import { toasts } from '~/utils/toast'
 
@@ -45,6 +45,7 @@ const palette = ref(false)
           </template>
           <v-list nav slim density="compact" color="primary">
             <v-list-item to="/new" :prepend-icon="mdiSourceRepository" rounded="lg" title="New repository" />
+            <v-list-item to="/new?import" :prepend-icon="mdiDownloadOutline" rounded="lg" title="Import repository" />
             <v-list-item to="/orgs/new" :prepend-icon="mdiAccountGroupOutline" rounded="lg" title="New organization" />
           </v-list>
         </v-menu>
