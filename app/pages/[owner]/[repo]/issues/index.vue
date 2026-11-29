@@ -60,7 +60,7 @@ async function deleteLabel(id: number) {
         />
         <v-select
           :model-value="filter.label ? Number(filter.label) : null" :items="labels ?? []" item-title="name" item-value="id" placeholder="Label"
-          :prepend-inner-icon="mdiTagOutline" density="compact" hide-details clearable class="max-w-56"
+          :prepend-inner-icon="mdiTagOutline" density="compact" hide-details clearable class="min-w-36 flex-1 sm:flex-none sm:w-48"
           @update:model-value="(label: number | null) => setFilter({ label: label ? String(label) : undefined })"
         >
           <template #item="{ props: itemProps, item }">
@@ -71,7 +71,7 @@ async function deleteLabel(id: number) {
         </v-select>
         <v-select
           v-if="milestones?.length" :model-value="filter.milestone ? Number(filter.milestone) : null" :items="milestones" item-title="title" item-value="id"
-          placeholder="Milestone" :prepend-inner-icon="mdiFlagOutline" density="compact" hide-details clearable class="max-w-56"
+          placeholder="Milestone" :prepend-inner-icon="mdiFlagOutline" density="compact" hide-details clearable class="min-w-36 flex-1 sm:flex-none sm:w-48"
           @update:model-value="(milestone: number | null) => setFilter({ milestone: milestone ? String(milestone) : undefined })"
         />
         <v-spacer />
