@@ -9,11 +9,12 @@ const ABSOLUTE = /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i
 
 /**
  * A README as HTML. Its relative links and images point into the repo at `ref`: `docs/a.md` from `dir` opens
- * /owner/repo/blob/<ref>/<dir>/docs/a.md, an image loads from …/raw/…. A leading slash means the repo's root, as on GitHub.
+ * /owner/repo/blob/<ref>/<dir>/docs/a.md, an image loads from …/raw/…. A leading slash means the repo's root, as on GitHub
+ * (`rootIsRepo`); in issues it means this site's root, where their #12 and @name links go.
  */
-export function renderMarkdown(source: string, { repo, ref, dir }: { repo: string, ref: string, dir: string }) {
+export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = true }: { repo: string, ref: string, dir: string, rootIsRepo?: boolean }) {
   const inRepo = (kind: 'blob' | 'raw', url: string) => {
-    if (ABSOLUTE.test(url))
+    if (ABSOLUTE.test(url) || (!rootIsRepo && url.startsWith('/')))
       return url
     const resolved = new URL(url, `http://x/${dir ? `${dir}/` : ''}`)
     return `/${repo}/${kind}/${ref.split('/').map(encodeURIComponent).join('/')}${resolved.pathname}${resolved.hash}`

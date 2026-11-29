@@ -66,4 +66,81 @@ export const MIGRATIONS = [
     value TEXT NOT NULL
   );
   `,
+
+  // 2: issues with labels, milestones, comments, a kanban board, and time tracking.
+  `
+  CREATE TABLE labels (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE NOCASE,
+    color TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    UNIQUE (repo_id, name)
+  );
+  CREATE TABLE milestones (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    due_on TEXT,
+    closed_at TEXT
+  );
+  -- The board's columns, left to right. The last one is "done": an issue moved there is closed.
+  CREATE TABLE board_columns (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL
+  );
+  CREATE TABLE issues (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    number INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    author_id INTEGER REFERENCES users ON DELETE SET NULL,
+    assignee_id INTEGER REFERENCES users ON DELETE SET NULL,
+    milestone_id INTEGER REFERENCES milestones ON DELETE SET NULL,
+    column_id INTEGER REFERENCES board_columns ON DELETE SET NULL,
+    -- Order within its board column.
+    position REAL NOT NULL DEFAULT 0,
+    estimate_minutes INTEGER,
+    closed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    UNIQUE (repo_id, number)
+  );
+  CREATE INDEX issues_open ON issues (repo_id, closed_at);
+  CREATE TABLE issue_labels (
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    label_id INTEGER NOT NULL REFERENCES labels ON DELETE CASCADE,
+    PRIMARY KEY (issue_id, label_id)
+  );
+  CREATE INDEX issue_labels_label ON issue_labels (label_id);
+  CREATE TABLE comments (
+    id INTEGER PRIMARY KEY,
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    author_id INTEGER REFERENCES users ON DELETE SET NULL,
+    body TEXT NOT NULL,
+    -- 'comment', or what happened: 'closed', 'reopened'.
+    kind TEXT NOT NULL DEFAULT 'comment',
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX comments_issue ON comments (issue_id);
+  -- Who worked how long on which issue, and when. A running stopwatch is an entry with no seconds yet: one per person.
+  -- Users with tracked time can't be deleted (no ON DELETE): the company's records stay whole.
+  CREATE TABLE time_entries (
+    id INTEGER PRIMARY KEY,
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users,
+    started_at TEXT NOT NULL,
+    seconds INTEGER,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX time_entries_issue ON time_entries (issue_id);
+  CREATE INDEX time_entries_user ON time_entries (user_id, started_at);
+  CREATE UNIQUE INDEX time_entries_running ON time_entries (user_id) WHERE seconds IS NULL;
+  `,
 ]

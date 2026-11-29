@@ -1,0 +1,32 @@
+import type { SQLInputValue } from 'node:sqlite'
+
+/** Issues, newest first: ?state=open|closed|all, ?label=<id>, ?assignee=<name>, ?milestone=<id>, ?q=<words in the title>. */
+export default defineEventHandler(async event => {
+  const { repo } = await openRepo(event)
+  const query = getQuery(event)
+  const where: string[] = []
+  const params: SQLInputValue[] = []
+  if (query.state !== 'all')
+    where.push(query.state === 'closed' ? 'i.closed_at IS NOT NULL' : 'i.closed_at IS NULL')
+  if (query.label) {
+    where.push('i.id IN (SELECT issue_id FROM issue_labels WHERE label_id = ?)')
+    params.push(Number(query.label))
+  }
+  if (query.assignee) {
+    where.push('s.name = ?')
+    params.push(String(query.assignee))
+  }
+  if (query.milestone) {
+    where.push('i.milestone_id = ?')
+    params.push(Number(query.milestone))
+  }
+  if (query.q) {
+    where.push(`i.title LIKE ? ESCAPE '\\'`)
+    params.push(`%${String(query.q).replace(/[%_\\]/g, '\\$&')}%`)
+  }
+  const counts = one<{ open: number, closed: number }>(
+    'SELECT count(*) FILTER (WHERE closed_at IS NULL) AS open, count(*) FILTER (WHERE closed_at IS NOT NULL) AS closed FROM issues WHERE repo_id = ?',
+    repo.id,
+  )!
+  return { counts, issues: queryIssues(repo.id, where, params) }
+})

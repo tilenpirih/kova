@@ -1,0 +1,114 @@
+import type { H3Event } from 'h3'
+import type { SQLInputValue } from 'node:sqlite'
+import type { Access } from '#shared/types/git'
+import type { IssueSummary, Label, TimeEntry } from '#shared/types/issues'
+
+export interface IssueRow {
+  id: number
+  repoId: number
+  number: number
+  title: string
+  body: string
+  authorId: number | null
+  closedAt: string | null
+}
+
+/** The issue named by the route's :number in the route's repo, with the user's access; 404 if either isn't there. */
+export async function openIssue(event: H3Event, need: Access = 'read') {
+  const opened = await openRepo(event, need)
+  const issue = one<IssueRow>(
+    `SELECT id, repo_id AS repoId, number, title, body, author_id AS authorId, closed_at AS closedAt FROM issues WHERE repo_id = ? AND number = ?`,
+    opened.repo.id,
+    Number(getRouterParam(event, 'number')),
+  )
+  if (!issue)
+    throw createError({ statusCode: 404, statusMessage: 'No such issue' })
+  return { ...opened, issue }
+}
+
+/** Throws unless the user may change labels, assignees, state and the board: write access. */
+export function requireWrite(access: Access) {
+  if (!hasAccess(access, 'write'))
+    throw createError({ statusCode: 403, statusMessage: 'You need write access to this repository' })
+}
+
+const ISSUE_COLUMNS = `i.id, i.number, i.title, i.closed_at AS closedAt, i.created_at AS createdAt, i.updated_at AS updatedAt,
+  i.position, i.column_id AS columnId, i.estimate_minutes AS estimateMinutes, a.name AS author, s.name AS assignee,
+  m.id AS milestoneId, m.title AS milestoneTitle,
+  (SELECT count(*) FROM comments c WHERE c.issue_id = i.id AND c.kind = 'comment') AS comments,
+  (SELECT coalesce(sum(t.seconds), 0) FROM time_entries t WHERE t.issue_id = i.id) AS spentSeconds`
+const ISSUE_JOINS = `FROM issues i LEFT JOIN users a ON a.id = i.author_id LEFT JOIN users s ON s.id = i.assignee_id
+  LEFT JOIN milestones m ON m.id = i.milestone_id`
+
+type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone'> & { id: number, milestoneId: number | null, milestoneTitle: string | null }
+
+/** Issues of a repo matching `where` (SQL on `i`), newest first, with their labels. */
+export function queryIssues(repoId: number, where: string[] = [], params: SQLInputValue[] = [], limit = 200): (IssueSummary & { id: number })[] {
+  const rows = all<IssueListRow>(
+    `SELECT ${ISSUE_COLUMNS} ${ISSUE_JOINS} WHERE ${['i.repo_id = ?', ...where].join(' AND ')} ORDER BY i.number DESC LIMIT ${limit}`,
+    repoId,
+    ...params,
+  )
+  const labels = labelsOf(rows.map(r => r.id))
+  return rows.map(({ milestoneId, milestoneTitle, ...r }) => ({
+    ...r,
+    state: r.closedAt ? 'closed' : 'open',
+    labels: labels.get(r.id) ?? [],
+    milestone: milestoneId ? { id: milestoneId, title: milestoneTitle! } : null,
+  }))
+}
+
+/** Issue id → its labels. */
+export function labelsOf(issueIds: number[]) {
+  const map = new Map<number, Label[]>()
+  if (!issueIds.length)
+    return map
+  // ponytail: one placeholder per issue; SQLite allows 32k, and lists stop at a few hundred.
+  const rows = all<Label & { issueId: number }>(
+    `SELECT il.issue_id AS issueId, l.id, l.name, l.color, l.description FROM issue_labels il JOIN labels l ON l.id = il.label_id
+     WHERE il.issue_id IN (${issueIds.map(() => '?').join(',')}) ORDER BY l.name`,
+    ...issueIds,
+  )
+  for (const { issueId, ...label } of rows)
+    map.set(issueId, [...(map.get(issueId) ?? []), label])
+  return map
+}
+
+/** Replaces an issue's labels with these (ids of the repo's own labels only). */
+export function setLabels(issueId: number, repoId: number, labelIds: number[]) {
+  run('DELETE FROM issue_labels WHERE issue_id = ?', issueId)
+  for (const id of labelIds)
+    run('INSERT INTO issue_labels (issue_id, label_id) SELECT ?, id FROM labels WHERE id = ? AND repo_id = ?', issueId, id, repoId)
+}
+
+/** A user's id by name, or a 400 naming them. */
+export function userId(name: string) {
+  const id = one<{ id: number }>(`SELECT id FROM users WHERE kind = 'user' AND name = ?`, name)?.id
+  if (!id)
+    throw createError({ statusCode: 400, statusMessage: `No user ${name}` })
+  return id
+}
+
+/**
+ * Issue and comment text as HTML: markdown, with #12 linking to that issue and @name to that person. Relative links
+ * point into the default branch.
+ */
+export function renderIssueText(source: string, repo: { owner: string, name: string }, defaultRef: string) {
+  const linked = source
+    .replace(/(^|[\s(])#(\d+)\b/g, `$1[#$2](/${repo.owner}/${repo.name}/issues/$2)`)
+    .replace(/(^|[\s(])@([\w-][\w.-]*)/g, '$1[@$2](/$2)')
+  return renderMarkdown(linked, { repo: `${repo.owner}/${repo.name}`, ref: defaultRef || 'main', dir: '', rootIsRepo: false })
+}
+
+export const TIME_COLUMNS = `t.id, u.name AS user, t.started_at AS startedAt, t.seconds, t.note`
+
+/** Time entries matching `where` (SQL on t, i, r, o, u), newest first, with their issue. */
+export function queryTime(where: string[], params: SQLInputValue[], limit = 2000): TimeEntry[] {
+  return all<Omit<TimeEntry, 'issue'> & { owner: string, repo: string, number: number, title: string }>(
+    `SELECT ${TIME_COLUMNS}, o.name AS owner, r.name AS repo, i.number, i.title
+     FROM time_entries t JOIN users u ON u.id = t.user_id JOIN issues i ON i.id = t.issue_id
+     JOIN repos r ON r.id = i.repo_id JOIN users o ON o.id = r.owner_id
+     WHERE ${where.length ? where.join(' AND ') : '1'} ORDER BY t.started_at DESC LIMIT ${limit}`,
+    ...params,
+  ).map(({ owner, repo, number, title, ...t }) => ({ ...t, issue: { owner, repo, number, title } }))
+}

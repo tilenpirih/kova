@@ -10,7 +10,7 @@ const fail = (e: unknown) => notice.value = { type: 'error', text: errorMessage(
 
 // Personal access tokens: for git over HTTP (instead of the password) and API clients.
 const { data: tokens, refresh: refreshTokens } = await useFetch('/api/me/tokens')
-const copy = (text: string) => navigator.clipboard.writeText(text)
+const { copy } = useClipboard()
 const tokenName = ref('')
 const newToken = ref('')
 async function createToken() {

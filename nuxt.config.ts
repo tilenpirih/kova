@@ -18,6 +18,7 @@ export default defineNuxtConfig({
     '@unocss/nuxt',
     'vuetify-nuxt-module',
     '@nuxt/fonts',
+    '@vueuse/nuxt',
   ],
   // The families are named in layers.css (--font-ui, --font-code), self-hosted at build time.
   fonts: {

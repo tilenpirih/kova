@@ -1,0 +1,41 @@
+import { z } from 'zod'
+
+const body = z.object({
+  title: z.string().trim().min(1).max(250),
+  body: z.string().max(65_536).default(''),
+  labels: z.array(z.number().int()).max(50).default([]),
+  assignee: z.string().nullish(),
+  milestone: z.number().int().nullish(),
+  columnId: z.number().int().nullish(),
+})
+
+/** A new issue. Anyone signed in who can see the repo may open one; labels and the rest need write access. */
+export default defineEventHandler(async event => {
+  const user = requireUser(event)
+  const { repo, access } = await openRepo(event)
+  const input = await readValidatedBody(event, body.parse)
+  const writer = hasAccess(access, 'write')
+  const number = transaction(() => {
+    const next = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM issues WHERE repo_id = ?', repo.id)!.n
+    const id = insert(
+      `INSERT INTO issues (repo_id, number, title, body, author_id, assignee_id, milestone_id, column_id, position)
+       VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM milestones WHERE id = ? AND repo_id = ?), (SELECT id FROM board_columns WHERE id = ? AND repo_id = ?), ?)`,
+      repo.id,
+      next,
+      input.title,
+      input.body,
+      user.id,
+      writer && input.assignee ? userId(input.assignee) : null,
+      writer ? input.milestone ?? null : null,
+      repo.id,
+      writer ? input.columnId ?? null : null,
+      repo.id,
+      // New issues go to the top of their column.
+      -Date.now() / 1000,
+    )
+    if (writer)
+      setLabels(id, repo.id, input.labels)
+    return next
+  })
+  return { number }
+})

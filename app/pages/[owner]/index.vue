@@ -14,7 +14,7 @@ const tab = ref('repos')
 const member = reactive({ name: '', role: 'member' as 'member' | 'owner' })
 const memberError = ref('')
 const search = ref('')
-const { data: found } = useFetch('/api/users', { query: { q: search }, server: false, immediate: false, watch: [search] })
+const { data: found } = useFetch('/api/users', { query: { q: refDebounced(search, 250) }, server: false })
 
 async function addMember() {
   memberError.value = ''

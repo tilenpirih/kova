@@ -1,0 +1,59 @@
+<script setup lang="ts">
+import type { Repo } from '#shared/types/git'
+import type { Label } from '#shared/types/issues'
+
+const props = defineProps<{ repo: Repo }>()
+definePageMeta({ middleware: 'auth' })
+const { owner, name } = props.repo
+const api = `/api/repos/${owner}/${name}`
+const route = useRoute()
+useHead({ title: () => `New issue · ${owner}/${name}` })
+
+const canWrite = props.repo.access !== 'read'
+const { data: labels } = await useFetch<Label[]>(`${api}/labels`)
+const assigneeSearch = ref('')
+const { data: people } = useFetch('/api/users', { query: { q: refDebounced(assigneeSearch, 250) }, server: false })
+const form = reactive({
+  title: '',
+  body: '',
+  labels: [] as number[],
+  assignee: null as string | null,
+  // From the board's "add" button: straight into that column.
+  columnId: route.query.column ? Number(route.query.column) : null,
+})
+const error = ref('')
+const busy = ref(false)
+
+async function submit() {
+  busy.value = true
+  error.value = ''
+  try {
+    const { number } = await $fetch<{ number: number }>(`${api}/issues`, { method: 'POST', body: form })
+    await navigateTo(form.columnId ? repoPath(owner, name, 'board') : repoPath(owner, name, 'issues', String(number)))
+  }
+  catch (e) {
+    error.value = errorMessage(e)
+  }
+  finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="overflow-auto">
+    <v-form class="page-container py-6 flex flex-col gap-3 max-w-[56rem]" @submit.prevent="submit">
+      <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+      <v-text-field v-model="form.title" label="Title" autofocus />
+      <markdown-editor v-model="form.body" :owner="owner" :repo="name" :rows="10" />
+      <div v-if="canWrite" class="flex flex-wrap gap-3">
+        <v-select v-model="form.labels" :items="labels ?? []" item-title="name" item-value="id" label="Labels" multiple chips closable-chips class="min-w-64" hide-details />
+        <v-autocomplete
+          v-model="form.assignee" v-model:search="assigneeSearch" :items="(people ?? []).map(p => p.name)" label="Assignee" clearable class="min-w-56"
+          hide-details
+        />
+      </div>
+      <v-btn type="submit" color="primary" size="large" class="self-start" :loading="busy" :disabled="!form.title" text="Open issue" />
+    </v-form>
+  </div>
+</template>

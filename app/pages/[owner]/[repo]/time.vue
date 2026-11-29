@@ -1,0 +1,14 @@
+<script setup lang="ts">
+import type { Repo } from '#shared/types/git'
+
+const props = defineProps<{ repo: Repo }>()
+useHead({ title: () => `Time · ${props.repo.owner}/${props.repo.name}` })
+</script>
+
+<template>
+  <div class="overflow-auto">
+    <div class="page-container py-4">
+      <time-report :repo="`${repo.owner}/${repo.name}`" />
+    </div>
+  </div>
+</template>

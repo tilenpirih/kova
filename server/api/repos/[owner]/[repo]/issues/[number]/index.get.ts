@@ -1,0 +1,32 @@
+import type { IssueComment, IssueDetail, TimeEntry } from '#shared/types/issues'
+
+export default defineEventHandler(async (event): Promise<IssueDetail> => {
+  const { repo, access, dir, issue } = await openIssue(event)
+  const user = event.context.user
+  const canWrite = hasAccess(access, 'write')
+  const summary = queryIssues(repo.id, ['i.id = ?'], [issue.id])[0]!
+  const ref = await defaultBranch(dir, await listRefs(dir)) ?? 'main'
+  const render = (source: string) => renderIssueText(source, { owner: repo.owner, name: repo.name }, ref)
+  const thread = all<Omit<IssueComment, 'html' | 'canEdit'> & { authorId: number | null }>(
+    `SELECT c.id, u.name AS author, c.author_id AS authorId, c.body AS source, c.kind, c.created_at AS createdAt
+     FROM comments c LEFT JOIN users u ON u.id = c.author_id WHERE c.issue_id = ? ORDER BY c.id`,
+    issue.id,
+  ).map(({ authorId, ...c }) => ({ ...c, html: c.kind === 'comment' ? render(c.source) : '', canEdit: canWrite || (!!user && user.id === authorId) }))
+  // Tracked time is the team's business: shown to those with write access, and to each person their own.
+  const time: TimeEntry[] = canWrite || user
+    ? all<TimeEntry>(
+        `SELECT ${TIME_COLUMNS} FROM time_entries t JOIN users u ON u.id = t.user_id WHERE t.issue_id = ? ${canWrite ? '' : 'AND t.user_id = ?'} ORDER BY t.started_at DESC`,
+        issue.id,
+        ...(canWrite ? [] : [user!.id]),
+      )
+    : []
+  return {
+    ...summary,
+    source: issue.body,
+    html: render(issue.body),
+    thread,
+    time,
+    canWrite,
+    canEdit: canWrite || (!!user && user.id === issue.authorId),
+  }
+})

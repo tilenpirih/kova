@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiHistory, mdiLockOutline, mdiSourceRepository } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiHistory, mdiLockOutline, mdiSourceRepository, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // A repo's header and tabs; the tab's page fills the rest of the window and scrolls inside itself.
 const route = useRoute()
@@ -19,12 +19,8 @@ const tab = computed(() => {
 
 // Clone over HTTP from the address the browser used (behind a proxy, the one it forwards).
 const cloneUrl = computed(() => `${useRequestURL({ xForwardedHost: true, xForwardedProto: true }).origin}/${owner.value}/${name.value}.git`)
-const copied = ref(false)
-async function copyClone() {
-  await navigator.clipboard.writeText(cloneUrl.value)
-  copied.value = true
-  setTimeout(() => copied.value = false, 1500)
-}
+const { copy, copied } = useClipboard({ copiedDuring: 1500 })
+const copyClone = () => copy(cloneUrl.value)
 </script>
 
 <template>
@@ -58,6 +54,9 @@ async function copyClone() {
       </p>
       <v-tabs :model-value="tab" density="compact" color="primary">
         <v-tab value="code" :to="repoPath(owner, name)" :active="tab === 'code'" :prepend-icon="mdiCodeTags" text="Code" />
+        <v-tab value="issues" :to="repoPath(owner, name, 'issues')" :active="tab === 'issues'" :prepend-icon="mdiAlertCircleOutline" text="Issues" />
+        <v-tab value="board" :to="repoPath(owner, name, 'board')" :active="tab === 'board'" :prepend-icon="mdiViewColumnOutline" text="Board" />
+        <v-tab v-if="repo.access !== 'read'" value="time" :to="repoPath(owner, name, 'time')" :active="tab === 'time'" :prepend-icon="mdiTimerOutline" text="Time" />
         <v-tab value="commits" :to="repoPath(owner, name, 'commits')" :active="tab === 'commits'" :prepend-icon="mdiHistory" text="Commits" />
         <v-tab v-if="repo.access === 'admin'" value="settings" :to="repoPath(owner, name, 'settings')" :active="tab === 'settings'" :prepend-icon="mdiCogOutline" text="Settings" />
       </v-tabs>

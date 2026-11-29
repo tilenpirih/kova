@@ -27,6 +27,7 @@ async function logout() {
       </nuxt-link>
       <v-spacer />
       <template v-if="user">
+        <running-timer />
         <v-menu>
           <template #activator="{ props }">
             <v-btn v-bind="props" :icon="mdiPlus" aria-label="Create" />
