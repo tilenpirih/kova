@@ -52,6 +52,12 @@ export function pushEvent(repo: RepoRow, ref: PushedRef, commits: Commit[], acto
   pushHook(repo, ref, commits, actorId)
 }
 
+/** A comment on a line of a commit: in the feed of the repo's watchers. */
+export function commitCommentEvent(repo: RepoRow, sha: string, commentId: number, actorId: number | null) {
+  // ponytail: no notification (they're one per issue) and no webhook (GitHub's commit_comment); add them when asked.
+  record(repo.id, actorId, 'commit_comment', null, { sha, comment: commentId })
+}
+
 /** A release published. */
 export function releaseEvent(repo: RepoRow, tag: string, title: string, actorId: number | null) {
   record(repo.id, actorId, 'release', null, { tag, title })

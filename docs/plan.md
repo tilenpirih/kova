@@ -221,6 +221,9 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
       "Apply" commits it to the head branch while it isn't outdated), resolve a thread (folds it, here and in the
       conversation), "Viewed" per file in its header (folds it until the file changes: kept with its blob)
 - [ ] Review: a pending review that gathers line comments and sends them at once
+- [x] Line comments on commits too (the commit page's gutter "+"), in the activity feed; your own (or, with write
+      access, anyone's) can be deleted there and on pull requests. Not yet: notifications for them (notifications are
+      one per issue: they'd need a commit to point at instead)
 - [x] Merge, squash or rebase without a worktree (`merge-tree`, `commit-tree`, `git replay`), the base moved only if
       it's still where it was; "Fixes #12" in the title, text or commits closes it; delete the branch after
 - [x] Conflicts resolved in the browser (the pull request's Conflicts tab): each conflicting text file in `UnresolvedFile`,

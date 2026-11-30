@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { IssueComment } from '#shared/types/issues'
-import { mdiCheckCircleOutline, mdiChevronDown, mdiFileReplaceOutline, mdiPencilBoxOutline } from '@mdi/js'
+import { mdiCheckCircleOutline, mdiChevronDown, mdiDeleteOutline, mdiFileReplaceOutline, mdiPencilBoxOutline } from '@mdi/js'
 
-// Comments on one line of a pull request's diff, drawn under that line by CodeView (CommitDiff mounts it there), and
+// Comments on one line of a pull request's or commit's diff, drawn under that line by CodeView (CommitDiff mounts it there), and
 // the box for a new one. A ```suggestion block shows as the change it proposes, with a button to commit it; a
 // resolved thread folds to one line. Getters, not values: it's mounted once and follows the page's data as it changes.
 const props = defineProps<{
@@ -15,13 +15,16 @@ const props = defineProps<{
   headSha: () => string | null
   /** The line's text now, on the new side: what a suggestion starts from. */
   lineText: () => string | null
+  /** Saves a new comment; the text stays if that fails. */
+  submit: (body: string) => Promise<unknown> | void
 }>()
-const emit = defineEmits<{ submit: [body: string], reply: [], cancel: [], resolve: [resolved: boolean], apply: [comment: number] }>()
+const emit = defineEmits<{ reply: [], cancel: [], resolve: [resolved: boolean], apply: [comment: number], remove: [comment: number] }>()
 const text = ref('')
 const busy = ref(false)
 async function send() {
   busy.value = true
-  emit('submit', text.value)
+  await props.submit(text.value)
+  busy.value = false
 }
 // The page clears `composing` when it saved: start empty again.
 watch(props.composing, now => {
@@ -54,6 +57,8 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
           <b>{{ c.author ?? 'Someone' }}</b>
           <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
           <v-chip v-if="outdated(c)" size="x-small" variant="outlined" text="Outdated" />
+          <v-spacer />
+          <v-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" aria-label="Delete comment" @click="emit('remove', c.id)" />
         </div>
         <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
         <div v-highlight class="markdown-body text-body-medium" v-html="c.html" />

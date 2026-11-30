@@ -222,7 +222,7 @@ async function deleteTime(id: number) {
           class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch?head=${pull.headSha}`" :diff-style="diffStyle"
           :threads="lineComments" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" :can-resolve="issue.canWrite || (!!user && issue.author === user.name)"
           :can-apply="issue.canWrite && !pull.mergedAt && issue.state === 'open'" :viewed="user ? viewed : undefined"
-          @comment="commentOnLine" @resolve="resolveThread" @apply="applySuggestion" @viewed="markViewed"
+          @comment="commentOnLine" @remove="deleteComment" @resolve="resolveThread" @apply="applySuggestion" @viewed="markViewed"
         />
       </div>
 

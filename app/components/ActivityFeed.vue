@@ -45,6 +45,7 @@ function look(a: ActivityItem) {
     case 'pull_closed': return { icon: mdiSourcePull, color: 'error', text: 'closed pull request' }
     case 'pull_reopened': return { icon: mdiSourcePull, color: 'success', text: 'reopened pull request' }
     case 'comment': return { icon: mdiCommentOutline, text: 'commented on' }
+    case 'commit_comment': return { icon: mdiCommentOutline, text: 'commented on commit' }
     case 'review': return { icon: mdiCommentOutline, color: a.data.review === 'approved' ? 'success' : 'error', text: a.data.review === 'approved' ? 'approved' : 'asked for changes on' }
     case 'release': return { icon: mdiPackageVariantClosed, color: 'primary', text: `released ${a.data.title || a.data.tag}` }
     default: return { icon: mdiSourceCommit, text: a.kind }
@@ -70,6 +71,7 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
             <b v-else>{{ a.kind === 'push' ? 'The mirror' : 'Someone' }}</b>
             {{ look(a).text }}
             <nuxt-link v-if="a.issue" :to="issueLink(a)" class="text-on-surface font-500 no-underline hover:underline">{{ a.issue.title }} <span class="text-medium-emphasis">#{{ a.issue.number }}</span></nuxt-link>
+            <nuxt-link v-if="a.kind === 'commit_comment'" :to="repoPath(a.owner, a.repo, 'commit', a.data.sha)" class="font-code text-primary no-underline hover:underline">{{ a.data.sha.slice(0, 7) }}</nuxt-link>
             <template v-if="a.kind === 'release'">
               (<nuxt-link :to="repoPath(a.owner, a.repo, 'releases')" class="text-primary no-underline hover:underline">{{ a.data.tag }}</nuxt-link>)
             </template>

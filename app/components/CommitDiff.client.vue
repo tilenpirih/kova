@@ -8,7 +8,7 @@ import DiffThread from './DiffThread.vue'
 
 // A commit's or pull request's changes: a tree of the files beside all their diffs. The patch (`src`) loads and parses
 // in the browser, where CodeView runs, so a big one is neither held by the server's render nor sent twice in the page.
-// On a pull request, comments on lines show under their line, and the gutter's "+" starts one (`canComment`); threads
+// Comments on lines show under their line, and the gutter's "+" starts one (`canComment`); on a pull request threads
 // can be resolved and suggestions applied; each file has a "Viewed" box (`viewed`: path → the version seen), and a
 // viewed file folds until it changes.
 const props = defineProps<{
@@ -20,9 +20,11 @@ const props = defineProps<{
   canApply?: boolean
   headSha?: string | null
   viewed?: Record<string, string>
+  /** @comment: saves a line comment; a prop, not an event, so the thread can wait for it. */
+  onComment?: (at: { path: string, line: number, side: 'additions' | 'deletions', body: string }) => Promise<unknown> | void
 }>()
 const emit = defineEmits<{
-  comment: [at: { path: string, line: number, side: 'additions' | 'deletions', body: string }]
+  remove: [comment: number]
   resolve: [at: { path: string, line: number, side: 'additions' | 'deletions', resolved: boolean }]
   apply: [comment: number]
   viewed: [path: string, blob: string | null]
@@ -114,7 +116,8 @@ function renderAnnotation(annotation: DiffLineAnnotation<string>) {
       canResolve: () => !!props.canResolve,
       canApply: () => !!props.canApply,
       lineText: () => spot.side === 'additions' ? lineText(spot.path, spot.line) : null,
-      onSubmit: (body: string) => emit('comment', { ...spot, body }),
+      submit: (body: string) => props.onComment?.({ ...spot, body }),
+      onRemove: (comment: number) => emit('remove', comment),
       onResolve: (resolved: boolean) => emit('resolve', { ...spot, resolved }),
       onApply: (comment: number) => emit('apply', comment),
       onReply: () => composer.value = spot,

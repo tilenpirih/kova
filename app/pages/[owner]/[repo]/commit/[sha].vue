@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CommitCheck, CommitDetail, Repo } from '#shared/types/git'
+import type { IssueComment } from '#shared/types/issues'
 import { mdiFileTreeOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
@@ -12,6 +13,24 @@ if (error.value)
 useHead({ title: () => `${commit.value?.subject} · ${owner}/${name}` })
 // What an outside CI said about it.
 const { data: status } = await useFetch<{ checks: CommitCheck[] }>(() => `/api/repos/${owner}/${name}/statuses/${commit.value?.sha}`, { immediate: !!commit.value })
+
+// Comments on its lines: the gutter's "+" starts one.
+const user = useUser()
+const commentsApi = computed(() => `/api/repos/${owner}/${name}/commit/${commit.value?.sha}/comments`)
+const { data: comments, refresh: refreshComments } = await useFetch<IssueComment[]>(commentsApi, { immediate: !!commit.value, default: () => [] })
+async function comment(at: { path: string, line: number, side: 'additions' | 'deletions', body: string }) {
+  try {
+    await $fetch(commentsApi.value, { method: 'POST', body: at })
+    await refreshComments()
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
+async function remove(id: number) {
+  await $fetch(`${commentsApi.value}/${id}`, { method: 'DELETE' }).catch(toast.error)
+  await refreshComments()
+}
 
 const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 'split', maxAge: 365 * 24 * 60 * 60 })
 </script>
@@ -38,6 +57,9 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
         <v-btn :to="repoPath(owner, name, 'tree', commit.sha)" :prepend-icon="mdiFileTreeOutline" size="small" variant="outlined" text="Browse files" />
       </div>
     </header>
-    <commit-diff class="flex-1 min-h-0" :src="`/api/repos/${owner}/${name}/commit/${commit.sha}/patch`" :diff-style="diffStyle" />
+    <commit-diff
+      class="flex-1 min-h-0" :src="`/api/repos/${owner}/${name}/commit/${commit.sha}/patch`" :diff-style="diffStyle"
+      :threads="comments" :can-comment="!!user && !repo.archived" @comment="comment" @remove="remove"
+    />
   </div>
 </template>

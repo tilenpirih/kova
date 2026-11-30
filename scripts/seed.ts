@@ -44,13 +44,13 @@ function random() {
 }
 const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]!
 const iso = (d: Date) => d.toISOString().replace(/\.\d+Z$/, 'Z')
-/** `days` ago at `hour`:00 UTC, skipping weekends back to Friday. */
+/** `days` ago at `hour`:00 UTC, skipping weekends back to Friday; never later than an hour ago. */
 function daysAgo(days: number, hour = 9) {
   const d = new Date(Date.now() - days * 86_400_000)
   d.setUTCHours(hour, Math.floor(random() * 60), 0, 0)
   while (d.getUTCDay() === 0 || d.getUTCDay() === 6)
     d.setUTCDate(d.getUTCDate() - 1)
-  return d
+  return d.getTime() > Date.now() - 3_600_000 ? new Date(Date.now() - 3_600_000) : d
 }
 
 const run = (sql: string, ...params: (string | number | null)[]) => db.prepare(sql).run(...params)

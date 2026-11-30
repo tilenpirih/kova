@@ -6,7 +6,8 @@ export function activityFor(viewer: Parameters<typeof visibleRepos>[0], where: s
   return all<Omit<ActivityItem, 'issue' | 'data'> & { data: string, number: number | null, title: string | null, isPull: number }>(
     `SELECT a.id, a.kind, a.data, a.created_at AS createdAt, u.name AS actor, o.name AS owner, r.name AS repo,
        i.number, i.title, p.issue_id IS NOT NULL AS isPull,
-       CASE WHEN a.kind IN ('comment', 'review') THEN (SELECT substr(body, 1, 280) FROM comments WHERE id = json_extract(a.data, '$.comment')) END AS excerpt
+       CASE WHEN a.kind IN ('comment', 'review') THEN (SELECT substr(body, 1, 280) FROM comments WHERE id = json_extract(a.data, '$.comment'))
+         WHEN a.kind = 'commit_comment' THEN (SELECT substr(body, 1, 280) FROM commit_comments WHERE id = json_extract(a.data, '$.comment')) END AS excerpt
      FROM activity a JOIN repos r ON r.id = a.repo_id JOIN users o ON o.id = r.owner_id LEFT JOIN users u ON u.id = a.actor_id
        LEFT JOIN issues i ON i.id = a.issue_id LEFT JOIN pull_requests p ON p.issue_id = a.issue_id
      WHERE ${visible.where} AND a.kind != 'assigned' AND ${where} ${before ? 'AND a.id < ?' : ''}

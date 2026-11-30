@@ -419,4 +419,20 @@ export const MIGRATIONS = [
   `
   ALTER TABLE users ADD COLUMN email_notifications INTEGER NOT NULL DEFAULT 1;
   `,
+
+  // 18: comments on a line of a commit's diff (a pull request's are in comments, with its issue).
+  `
+  CREATE TABLE commit_comments (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    sha TEXT NOT NULL,
+    path TEXT NOT NULL,
+    side TEXT NOT NULL CHECK (side IN ('additions', 'deletions')),
+    line INTEGER NOT NULL,
+    author_id INTEGER REFERENCES users ON DELETE SET NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX commit_comments_commit ON commit_comments (repo_id, sha);
+  `,
 ]
