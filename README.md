@@ -337,8 +337,8 @@ pnpm dev:demo       # http://127.0.0.1:3001 (SSH on 2223), next to pnpm dev (SSH
 
 Users in different organizations and roles, repositories with history and branches, issues on boards (several with more
 than one person on them), and three months of tracked time, so "last month" in the time report is a full one.
-acme/website has pull requests (one approved and ready to merge, a draft, one merged) and a protected `main` that takes
-changes only through them. acme/kova (this project's own history) has three years of issues, 2,400 of them, most
+acme/website has pull requests (one approved and ready to merge, a draft, one merged) with an outside CI's checks, a
+protected `main` that takes changes only through them, milestones and a release. acme/kova (this project's own history) has three years of issues, 2,400 of them, most
 closed: the board and the lists as a long-running project has them. Every account's password is `demo-password`
 (scripts/seed.ts):
 
@@ -357,6 +357,11 @@ closed: the board and the lists as a long-running project has them. Every accoun
 
 Open the demo at `127.0.0.1`, not `localhost`: browsers share cookies between ports of one host, so signing in on one
 server would sign you out of the other.
+
+A video tour of all of it, on the same data: `scripts/demo-video/env.sh record` builds the current code, seeds a folder
+of its own, runs it on :3003 and records every chapter with Playwright (`scripts/demo-video/.work/out/kova-tour.mp4`,
+captions in a band under it); `env.sh pretty` composes the 4K film with HyperFrames (`kova-tour-hf.mp4`, and its
+chapters for a YouTube description). It needs ffmpeg and Chromium; `data-demo/` and the dev servers stay untouched.
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
 

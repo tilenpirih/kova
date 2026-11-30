@@ -155,9 +155,9 @@ export function userId(name: string) {
  * point into the default branch.
  */
 export function renderIssueText(source: string, repo: { owner: string, name: string }, defaultRef: string) {
-  const linked = source
+  const linked = outsideCode(source, text => text
     .replace(/(^|[\s(])#(\d+)\b/g, `$1[#$2](/${repo.owner}/${repo.name}/issues/$2)`)
-    .replace(/(^|[\s(])@([\w-][\w.-]*)/g, '$1[@$2](/$2)')
+    .replace(/(^|[\s(])@([\w-][\w.-]*)/g, '$1[@$2](/$2)'))
   return renderMarkdown(linked, { repo: `${repo.owner}/${repo.name}`, ref: defaultRef || 'main', dir: '', rootIsRepo: false })
 }
 

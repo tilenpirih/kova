@@ -29,3 +29,6 @@ data
 # Demo data (pnpm seed)
 data-demo
 .nuxt-demo
+
+# The tour video's build, data and recordings (scripts/demo-video)
+scripts/demo-video/.work

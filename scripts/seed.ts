@@ -477,7 +477,43 @@ pullRequest({
   sha: rev('feature/blog'),
   draft: true,
 })
-run('INSERT INTO protected_branches (repo_id, pattern, push_level, merge_level, required_approvals) VALUES (?, \'main\', \'none\', \'write\', 1)', websiteId)
+run('INSERT INTO protected_branches (repo_id, pattern, push_level, merge_level, required_approvals, required_checks) VALUES (?, \'main\', \'none\', \'write\', 1, \'["ci/test"]\')', websiteId)
+
+// An outside CI's checks (the status API): green on the dark mode branch, red on the blog draft.
+const CHECKS: [string, string, string, string][] = [
+  ['feature/dark-mode', 'ci/build', 'success', 'Built in 1m 12s'],
+  ['feature/dark-mode', 'ci/test', 'success', '48 tests passed'],
+  ['feature/dark-mode', 'lint', 'success', 'No problems'],
+  ['feature/blog', 'ci/build', 'success', 'Built in 1m 30s'],
+  ['feature/blog', 'ci/test', 'failure', '2 of 51 tests failed'],
+  ['main', 'ci/build', 'success', 'Built in 1m 08s'],
+  ['main', 'ci/test', 'success', '46 tests passed'],
+]
+for (const [ref, context, state, description] of CHECKS)
+  run('INSERT INTO commit_statuses (repo_id, sha, context, state, description, target_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', websiteId, rev(ref), context, state, description, `https://ci.demo.test/acme/website/${context}`, iso(daysAgo(2, 11)), iso(daysAgo(2, 11)))
+
+// A review thread on a line of the dark mode toggle.
+const darkPull = (db.prepare(`SELECT i.id FROM issues i JOIN pull_requests p ON p.issue_id = i.id WHERE p.head = 'feature/dark-mode'`).get() as { id: number }).id
+run(`INSERT INTO comments (issue_id, author_id, body, path, line, side, commit_sha, created_at) VALUES (?, ?, ?, 'components/ThemeToggle.vue', 6, 'additions', ?, ?)`, darkPull, userIds.hana!, 'The label flips between Light and Dark: an `aria-label` for screen readers?', rev('feature/dark-mode'), iso(daysAgo(2, 12)))
+run(`INSERT INTO comments (issue_id, author_id, body, path, line, side, commit_sha, created_at) VALUES (?, ?, ?, 'components/ThemeToggle.vue', 6, 'additions', ?, ?)`, darkPull, userIds.carol!, 'Good catch, and `aria-pressed` with it.', rev('feature/dark-mode'), iso(daysAgo(2, 14)))
+
+// Milestones with their issues (pull requests share titles with issues: only issues), one done and closed.
+const dueIn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+const MILESTONES: [string, string, string, string | null, string | null, string[]][] = [
+  ['acme/website', 'v1.0 launch', 'The site goes live.', dueIn(-15), iso(daysAgo(14, 16)), ['Contact form doesn\'t submit on Safari 16', 'Typo on the about page', 'Add the new office address to the footer']],
+  ['acme/website', 'v1.1: dark mode and blog', 'What the client asked for after the launch.', dueIn(12), null, ['Dark mode', 'Blog: list and post pages', 'Lighthouse performance under 80 on mobile', 'Sitemap misses the case study pages', 'Fonts load late on 3G']],
+  ['acme/website', 'Launch content', 'Texts and photos from the client.', dueIn(30), null, ['Case study pages need real content', 'Team page with photos', 'Careers page', 'Cookie banner']],
+  ['globex/api', 'v2.4', 'OpenAPI, invoices and the rate limiter fix.', dueIn(20), null, ['OpenAPI spec for v2', 'Rate limiter leaks memory', 'Pagination: Link headers', 'Invoices: PDF download']],
+]
+for (const [repo, title, description, due, closed, issues] of MILESTONES) {
+  const id = insert('INSERT INTO milestones (repo_id, title, description, due_on, closed_at) VALUES (?, ?, ?, ?, ?)', repoIds[repo]!, title, description, due, closed)
+  for (const issue of issues)
+    run('UPDATE issues SET milestone_id = ? WHERE repo_id = ? AND title = ? AND id NOT IN (SELECT issue_id FROM pull_requests)', id, repoIds[repo]!, issue)
+}
+
+// Releases on the seeded tags.
+run('INSERT INTO releases (repo_id, tag, title, body, author_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', websiteId, 'v1.0.0', '1.0: the new site is live', '## What\'s in it\n\n- Home page with the new hero and navigation\n- Contact form with validation (works on Safari 16 too)\n- Case studies page\n- SEO meta and a sitemap\n\nThanks @bob, @carol and @hana!', userIds.alice!, iso(daysAgo(14, 15)))
+run('INSERT INTO releases (repo_id, tag, title, body, author_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', repoIds['globex/api']!, 'v2.3.0', '2.3: rate limits and invoices', '- Rate limiting per API key: 100 requests a minute, `429` with `Retry-After`\n- `GET /invoices/:id`\n\n```sh\ncurl -H "Authorization: Bearer $KEY" https://api.globex.test/invoices/42\n```', userIds.dave!, iso(daysAgo(9, 16)))
 
 // bob's stopwatch is running: the header shows it when signed in as bob.
 const darkMode = db.prepare(`SELECT i.id FROM issues i WHERE i.repo_id = ? AND i.title = 'Lighthouse performance under 80 on mobile'`).get(repoIds['acme/website']!) as { id: number }

@@ -51,6 +51,7 @@
     "@unocss/preset-wind4": "^66.13.0",
     "eslint": "^10.16.0",
     "eslint-plugin-format": "^2.0.1",
+    "playwright-core": "1.65.1",
     "sass": "^1.108.2",
     "typescript": "~6.0.3",
     "unocss": "^66.13.0",

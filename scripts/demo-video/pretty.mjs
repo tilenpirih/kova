@@ -1,0 +1,372 @@
+// The tour composed with HyperFrames (HTML + GSAP, rendered frame by frame in headless Chrome) from the clips tour.mjs
+// recorded (after ~/Work/TIM's): each chapter's clips in a browser window on Kova's background, captions under it, a
+// card for every chapter, the intro and outro animated from the title cards' text, a progress bar of the chapters.
+//   node scripts/demo-video/pretty.mjs                     → .work/out/kova-tour-hf.mp4 (4K, 60 fps)
+//   node scripts/demo-video/pretty.mjs snapshot --at 9,40  → any other hyperframes command, on the same project
+//   UPTO=4 node scripts/demo-video/pretty.mjs …            → only the first 4 clips, to try a change quickly
+//   ZOOM=0                                                  → no zooming in on clicks
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename } from 'node:path'
+
+const DIR = new URL('.', import.meta.url).pathname
+const OUT = `${DIR}.work/out/`
+const HF = `${DIR}.work/hf/`
+// The CLI lives apart from the app's dependencies: its puppeteer needs a pin (see below).
+const CLI = `${DIR}.work/hf-cli/`
+const VERSION = '0.8.193'
+const FPS = 60
+const BUMP = 2.6 // the chapter card between two chapters, s
+const XF = 0.4 // crossfade between two clips of one chapter, s
+// Who is on screen: lighter than lib.mjs's band colours, these sit on the dark background.
+const ROLES = {
+  VISITOR: { label: 'Visitor', color: '#94a3b8' },
+  ALICE: { label: 'alice · owner', color: '#60a5fa' },
+  BOB: { label: 'bob · developer', color: '#fb923c' },
+  CAROL: { label: 'carol · developer', color: '#f472b6' },
+  MIRA: { label: 'mira · site admin', color: '#a78bfa' },
+  TERMINAL: { label: 'terminal', color: '#34d399' },
+  KOVA: { label: 'Kova', color: '#94a3b8' },
+}
+
+// ─── the new timeline: cards and clips, a chapter card before each chapter, crossfades inside one ───
+
+const VIDEO = process.env.VIDEO ?? `${OUT}kova-tour-hf.mp4`
+const timeline = JSON.parse(readFileSync(process.env.TIMELINE ?? `${OUT}timeline.json`, 'utf8'))
+const clips = timeline.clips.slice(0, Number(process.env.UPTO ?? Infinity))
+let at = 0
+for (const [i, clip] of clips.entries()) {
+  clip.at = at
+  at += clip.duration
+  clip.chapter = timeline.chapters.findLast(c => c.t <= clip.at + 0.01)
+  const prev = clips[i - 1]
+  clip.start = !prev ? 0 : clip.card ? prev.end + 0.3 : clip.chapter !== prev.chapter ? prev.end + BUMP : prev.end - XF
+  clip.end = clip.start + clip.duration
+}
+const total = clips.at(-1).end
+
+// One window per chapter, with its clips.
+const windows = []
+for (const clip of clips.filter(c => !c.card)) {
+  const w = windows.at(-1)
+  if (w?.chapter === clip.chapter)
+    w.clips.push(clip)
+  else
+    windows.push({ chapter: clip.chapter, role: clip.role, clips: [clip] })
+}
+for (const w of windows) {
+  w.start = w.clips[0].start
+  w.end = w.clips.at(-1).end
+  ;[, w.num = '', w.name = w.chapter.title] = w.chapter.title.match(/^(\d+) · (.*)$/) ?? []
+}
+
+// Captions in the new time, each until the next one (a crossfade must not show two).
+const captions = []
+timeline.captions.forEach((c, i) => {
+  const clip = clips.findLast(k => k.at <= c.t + 0.001)
+  if (!c.text || !clip || c.t >= clip.at + clip.duration)
+    return
+  const until = Math.min(timeline.captions[i + 1]?.t ?? Infinity, clip.at + clip.duration)
+  captions.push({ text: c.text, role: c.role, start: clip.start + c.t - clip.at, end: clip.start + until - clip.at })
+})
+captions.forEach((c, i) => c.end = Math.min(c.end, captions[i + 1]?.start ?? Infinity))
+
+// Zoom on clicks, as screen recorders do: in on a click (the page's 1440 × 750 px shown at 1600 × 833), along to the
+// next one close in time, out again after a pause. Keyframes in composition time, each move a tween from the state
+// before it to the one after it (cold seeks render any frame alone).
+const Z = Number(process.env.ZOOM ?? 1.25)
+const SW = 1600
+const SH = 833
+const K = SW / 1440
+function zoomKeys(clip) {
+  if (!Z || Z <= 1 || !clip.clicks?.length)
+    return []
+  const at = s => Math.max(clip.start + XF + 0.05, Math.min(clip.end, clip.start + s))
+  const view = (x, y, s) => ({ s, x: Math.min(0, Math.max(SW - SW * s, SW / 2 - x * K * s)), y: Math.min(0, Math.max(SH - SH * s, SH / 2 - y * K * s)) })
+  const keys = [{ t: clip.start, ...view(0, 0, 1) }]
+  const move = (from, to, state) => {
+    if (to - from > 0.15 && from >= keys.at(-1).t)
+      keys.push({ t0: from, t: to, ...state })
+  }
+  const clicks = clip.clicks.filter(c => c.t >= 0 && c.t <= clip.duration)
+  let last = null
+  for (const c of clicks) {
+    if (!last || c.t - last.t > 4) {
+      if (last)
+        move(at(last.t + 1.8), at(last.t + 2.6), view(0, 0, 1))
+      move(at(c.t - 0.8), at(c.t - 0.1), view(c.x, c.y, Z))
+    }
+    else if (Math.hypot(c.x - last.x, c.y - last.y) > 160) {
+      move(at(Math.max(last.t + 0.2, c.t - 0.6)), at(c.t - 0.05), view(c.x, c.y, Z))
+    }
+    last = c
+  }
+  if (last)
+    move(at(last.t + 1.8), at(last.t + 2.6), view(0, 0, 1))
+  if (keys.at(-1).s !== 1)
+    move(clip.end - 0.7, clip.end - 0.05, view(0, 0, 1))
+  return keys.slice(1).map((k, i) => ({ ...k, from: keys[i] }))
+}
+
+// ─── the composition ───
+
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const words = s => esc(s).split(' ').map(w => `<span class="word">${w}</span>`).join(' ')
+const time = (a, b) => `data-start="${a.toFixed(3)}" data-duration="${(b - a).toFixed(3)}"`
+const chip = role => `<span class="chip" style="--role:${(ROLES[role] ?? ROLES.KOVA).color}">${esc((ROLES[role] ?? ROLES.KOVA).label)}</span>`
+const pad = n => n.padStart(2, '0')
+const LOGO = readFileSync(new URL('../../docs/kova.svg', import.meta.url), 'utf8').replace('<svg ', '<svg class="mark" ')
+
+// A title card from tour.mjs's text: "5 · text" lines become a numbered list, others a note.
+function cardHtml(clip, id) {
+  return `<div id="${id}" class="clip card" ${time(clip.start, clip.end)}><div class="inner">
+  ${LOGO}
+  <div class="kicker">${esc(clip.card.kicker ?? '')}</div>
+  <h1>${words(clip.card.title)}</h1>
+  ${(clip.card.subtitle ?? '').split('\n').map(line => {
+    const item = line.match(/^(\d+) · (.*)$/)
+    return item ? `<div class="item"><b>${item[1]}</b><span>${esc(item[2])}</span></div>` : `<p class="note">${esc(line)}</p>`
+  }).join('\n')}
+</div></div>`
+}
+
+function windowHtml(w, i) {
+  return `<div id="win-${i}" class="win" data-in="${w.start.toFixed(3)}" data-out="${w.end.toFixed(3)}" style="--role:${(ROLES[w.role] ?? ROLES.KOVA).color}">
+  <div class="glow"></div>
+  <div class="frame">
+    <div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i>
+      <div class="tab">Kova</div>${w.clips.map(c => `<span class="who" data-in="${c.start.toFixed(3)}" data-out="${c.end.toFixed(3)}">${chip(c.role)}</span>`).join('')}</div>
+    <div class="screen">${w.clips.map(clip => {
+      const n = clips.indexOf(clip)
+      const zoom = zoomKeys(clip).map(k => [k.t0, k.t, k.from.x, k.from.y, k.from.s, k.x, k.y, k.s].map(v => +v.toFixed(3)))
+      return `<div id="shot-${n}" class="shot" data-in="${clip.start.toFixed(3)}" data-zoom='${JSON.stringify(zoom)}'><video id="v-${n}" src="clips/${basename(clip.file)}" ${time(clip.start, clip.end)} muted playsinline></video></div>`
+    }).join('')}</div>
+  </div>
+  <div class="chap"><b>${pad(w.num)}</b><span>${esc(w.name)}</span></div>
+</div>`
+}
+
+// Gone before the chapter's window is half there.
+function bumpHtml(w, i) {
+  return `<div id="bump-${i}" class="clip bump" ${time(w.start - BUMP - 0.1, w.start + 0.1)}><div class="inner">
+  <div class="num">${pad(w.num)}</div><div class="rule"></div><h2>${words(w.name)}</h2>${chip(w.role)}
+</div></div>`
+}
+
+const outro = clips.at(-1).card ? clips.at(-1) : null
+const progressHtml = windows.length === 0
+  ? ''
+  : `<div id="progress" class="clip progress" ${time(windows[0].start - BUMP - 0.1, outro?.start ?? total)}>${windows.map(w => {
+    const from = w.start - BUMP
+    return `<div class="seg" style="flex:${(w.end - from).toFixed(3)} 1 0"><div class="fill" data-at="${from.toFixed(3)}" data-len="${(w.end - from).toFixed(3)}"></div></div>`
+  }).join('')}</div>`
+
+// Every reveal states its end (opacity 1) and every exit its start: a render worker seeks straight to any frame.
+const SCRIPT = `
+const tl = gsap.timeline({ paused: true })
+const span = el => [+el.dataset.start, +el.dataset.start + +el.dataset.duration]
+const $ = (el, s) => [...el.querySelectorAll(s)]
+const shown = { autoAlpha: 1, x: 0, y: 0, scale: 1, rotation: 0 }
+const enter = (targets, from, at, vars = {}) => targets.length && tl.fromTo(targets, { autoAlpha: 0, ...from }, { ...shown, duration: 0.6, ease: 'power3.out', ...vars }, at)
+const leave = (targets, to, at, duration = 0.45) => targets.length && tl.fromTo(targets, shown, { autoAlpha: 0, ...to, duration, ease: 'power2.in', immediateRender: false }, at - duration)
+
+for (const el of $(document, '.card')) {
+  const [a, b] = span(el)
+  enter($(el, '.mark'), { scale: 0.6, rotation: -12 }, a + 0.15, { duration: 0.8, ease: 'back.out(1.8)' })
+  enter($(el, '.kicker'), { y: 20 }, a + 0.6)
+  enter($(el, 'h1 .word'), { y: 50 }, a + 0.8, { stagger: 0.06 })
+  enter($(el, '.item'), { x: 90 }, a + 1.5, { stagger: 0.18 })
+  enter($(el, '.note'), { y: 16 }, a + 2.2, { stagger: 0.3 })
+  leave($(el, '.inner'), { y: -40 }, b, 0.5)
+}
+// A window and its clips aren't timed elements: only the <video>s are, GSAP shows and hides the rest.
+for (const el of $(document, '.win')) {
+  const [a, b] = [+el.dataset.in, +el.dataset.out]
+  enter($(el, '.frame'), { y: 70, scale: 0.94 }, a, { duration: 0.8 })
+  enter($(el, '.glow'), {}, a, { duration: 1.2, ease: 'power1.out' })
+  enter($(el, '.chap'), { y: 12 }, a + 0.3)
+  leave($(el, '.frame, .glow, .chap'), { y: -30, scale: 0.97 }, b)
+}
+// Who's on screen, per clip (one chapter can change people).
+for (const el of $(document, '.who')) {
+  const [a, b] = [+el.dataset.in, +el.dataset.out]
+  tl.fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: ${XF}, ease: 'none' }, a)
+  tl.fromTo(el, { autoAlpha: 1 }, { autoAlpha: 0, duration: 0.01, ease: 'none', immediateRender: false }, b - 0.01)
+}
+for (const el of $(document, '.shot + .shot'))
+  enter([el], {}, +el.dataset.in, { duration: ${XF}, ease: 'none' })
+for (const el of $(document, '.shot')) {
+  for (const [t0, t1, x0, y0, s0, x1, y1, s1] of JSON.parse(el.dataset.zoom || '[]'))
+    tl.fromTo(el, { x: x0, y: y0, scale: s0 }, { x: x1, y: y1, scale: s1, duration: t1 - t0, ease: 'power2.inOut', immediateRender: false }, t0)
+}
+for (const el of $(document, '.cap')) {
+  const [a, b] = span(el)
+  enter([el], { y: 18 }, a, { duration: 0.4 })
+  leave([el], { y: -8 }, b, 0.2)
+}
+for (const el of $(document, '.bump')) {
+  const [a, b] = span(el)
+  enter($(el, '.num'), { y: 60 }, a + 0.1, { duration: 0.7 })
+  tl.fromTo($(el, '.rule'), { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: 'power2.inOut' }, a + 0.25)
+  enter($(el, '.word'), { y: 30 }, a + 0.3, { stagger: 0.025, duration: 0.5 })
+  enter($(el, '.chip'), { scale: 0.8 }, a + 0.6, { duration: 0.5, ease: 'back.out(2)' })
+  leave($(el, '.inner'), { y: -40 }, b)
+}
+for (const el of $(document, '.progress')) {
+  const [a, b] = span(el)
+  enter([el], {}, a)
+  leave([el], {}, b)
+}
+for (const el of $(document, '.fill'))
+  tl.fromTo(el, { scaleX: 0 }, { scaleX: 1, duration: +el.dataset.len, ease: 'none' }, +el.dataset.at)
+// The background drifts, slowly.
+$(document, '.blob').forEach((el, i) => {
+  const period = 23 + i * 7
+  tl.fromTo(el, { x: 0, y: 0 }, { x: [160, -140, 120][i], y: [90, -110, -80][i], duration: period, ease: 'sine.inOut', repeat: Math.max(0, Math.floor(${total.toFixed(3)} / period) - 1), yoyo: true }, 0)
+})
+window.__timelines = window.__timelines || {}
+window.__timelines.main = tl
+`
+
+const CSS = `
+@font-face { font-family: Inter; src: url(fonts/Inter-Regular.ttf); font-weight: 400; }
+@font-face { font-family: Inter; src: url(fonts/Inter-Bold.ttf); font-weight: 700; }
+:root { --ink: #0a1020; --blue: #2f6bdb; --spark: #ff8a3d; --sky: #7fb0ff; }
+body { margin: 0; background: var(--ink); }
+#root { position: relative; width: 1920px; height: 1080px; overflow: hidden; isolation: isolate; background: var(--ink); color: #fff; font-family: Inter, sans-serif; }
+.clip { position: absolute; inset: 0; }
+
+#bg { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 0%, #132447 0%, var(--ink) 65%); }
+#bg::after { content: ''; position: absolute; inset: 0; background: radial-gradient(rgba(255,255,255,.05) 1px, transparent 1.5px) 0 0 / 28px 28px; }
+.blob { position: absolute; border-radius: 50%; }
+.b1 { width: 1200px; height: 1200px; left: -380px; top: -520px; background: radial-gradient(closest-side, rgba(47,107,219,.55), transparent); }
+.b2 { width: 1300px; height: 1300px; right: -460px; bottom: -620px; background: radial-gradient(closest-side, rgba(47,107,219,.45), transparent); }
+.b3 { width: 760px; height: 760px; left: 820px; top: 520px; background: radial-gradient(closest-side, rgba(255,138,61,.14), transparent); }
+
+.chip { display: inline-flex; align-items: center; gap: 10px; width: max-content; padding: 9px 18px; border-radius: 999px; font-size: 17px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  background: color-mix(in srgb, var(--role) 18%, transparent); border: 1.5px solid color-mix(in srgb, var(--role) 55%, transparent); }
+.chip::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--role); }
+
+.card .inner, .bump .inner { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 240px; }
+.mark { width: 112px; height: 112px; margin-bottom: 44px; overflow: visible; }
+.kicker { font-size: 20px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--spark); }
+h1 { font-size: 80px; line-height: 1.06; letter-spacing: -.035em; margin: 22px 0 0; max-width: 1400px; text-wrap: balance; }
+.word { display: inline-block; }
+.note { font-size: 28px; line-height: 1.5; color: #9fb0c9; max-width: 1300px; margin: 36px 0 0; }
+.note + .note { margin-top: 10px; }
+.item { display: flex; align-items: center; gap: 24px; margin-top: 22px; font-size: 30px; color: #e2e8f0; }
+h1 + .item { margin-top: 50px; }
+.item b { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; font-size: 26px;
+  background: var(--blue); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.18); }
+
+.win, .shot { position: absolute; inset: 0; }
+.shot { transform-origin: 0 0; }
+.screen { overflow: hidden; }
+.win > * { visibility: hidden; opacity: 0; }
+.glow { position: absolute; left: 60px; right: 60px; top: -80px; height: 1100px; background: radial-gradient(50% 45% at 50% 45%, color-mix(in srgb, var(--role) 28%, transparent), transparent); }
+.frame { position: absolute; left: 160px; top: 28px; width: 1600px; border-radius: 14px; overflow: hidden; background: #fff;
+  box-shadow: 0 50px 100px -30px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.12); }
+.bar { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 18px; background: #e3e5ec; color: #1a1c1f; font-size: 14px; }
+.bar > i { width: 12px; height: 12px; border-radius: 50%; }
+.tab { align-self: flex-end; display: flex; align-items: center; gap: 9px; height: 32px; margin-left: 22px; padding: 0 18px; border-radius: 10px 10px 0 0; background: #f9f9fd; font-weight: 700; }
+.tab::before { content: ""; width: 17px; height: 17px; background: url(favicon.svg) center / contain no-repeat; }
+.who { position: absolute; right: 14px; top: 7px; visibility: hidden; opacity: 0; }
+.bar .chip { padding: 4px 12px; gap: 7px; font-size: 11px; color: #1a1c1f; background: color-mix(in srgb, var(--role) 25%, #fff); border-color: color-mix(in srgb, var(--role) 70%, #000); }
+.bar .chip::before { width: 7px; height: 7px; background: color-mix(in srgb, var(--role) 70%, #000); }
+.screen { position: relative; height: 833px; background: #f9f9fd; }
+.shot video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.chap { position: absolute; left: 160px; top: 918px; display: flex; gap: 14px; font-size: 16px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #94a3b8; }
+.chap b { color: var(--spark); }
+.cap { inset: auto; left: 160px; top: 948px; width: 1600px; font-size: 30px; line-height: 1.32; color: #f1f5f9; }
+
+.num { font-size: 210px; font-weight: 700; line-height: .9; letter-spacing: -.05em; width: max-content;
+  background: linear-gradient(135deg, var(--sky), var(--blue) 55%, #8b5cf6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rule { width: 150px; height: 6px; margin: 34px 0 34px; border-radius: 3px; background: var(--spark); transform-origin: 0 50%; }
+h2 { font-size: 66px; line-height: 1.1; letter-spacing: -.025em; margin: 0 0 40px; max-width: 1400px; text-wrap: balance; }
+
+.progress { inset: auto; left: 160px; top: 1056px; width: 1600px; height: 4px; display: flex; gap: 6px; }
+.seg { overflow: hidden; border-radius: 2px; background: rgba(255,255,255,.13); }
+.fill { height: 100%; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, var(--sky), var(--spark)); }
+`
+
+const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, height=1080">
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+<style>${CSS}</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="${total.toFixed(3)}" data-fps="${FPS}" data-width="1920" data-height="1080">
+<div id="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+${clips.filter(c => c.card).map((c, i) => cardHtml(c, `card-${i}`)).join('\n')}
+${windows.map(bumpHtml).join('\n')}
+${windows.map(windowHtml).join('\n')}
+${captions.map((c, i) => `<div id="cap-${i}" class="clip cap" ${time(c.start, c.end)}>${esc(c.text)}</div>`).join('\n')}
+${progressHtml}
+</div>
+<script>${SCRIPT}</script>
+</body>
+</html>
+`
+
+rmSync(HF, { recursive: true, force: true })
+mkdirSync(`${HF}clips`, { recursive: true })
+mkdirSync(`${HF}fonts`)
+writeFileSync(`${HF}index.html`, html)
+// Hard links: the CLI serves the project folder, and the clips stay where tour.mjs left them.
+for (const clip of clips.filter(c => !c.card))
+  linkSync(clip.file, `${HF}clips/${basename(clip.file)}`)
+for (const font of ['Inter-Regular.ttf', 'Inter-Bold.ttf'])
+  copyFileSync(new URL(`./fonts/${font}`, import.meta.url), `${HF}fonts/${font}`)
+copyFileSync(new URL('../../docs/kova.svg', import.meta.url), `${HF}favicon.svg`)
+console.log(`${HF}index.html: ${clips.length} clips, ${windows.length} chapters, ${captions.length} captions, ${total.toFixed(1)} s`)
+// The chapter cards moved every chapter: its own list (YouTube takes it as the description's chapters).
+const stamp = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+const toc = [...clips.filter(c => c.card).map(c => [c.start, c.chapter.title]), ...windows.map(w => [w.start - BUMP, w.chapter.title])]
+writeFileSync(VIDEO.replace(/\.mp4$/, '-chapters.txt'), `${toc.sort((a, b) => a[0] - b[0]).map(([t, title]) => `${stamp(Math.max(0, t))} ${title}`).join('\n')}\n`)
+
+// ─── the CLI ───
+
+const installed = existsSync(`${CLI}node_modules/hyperframes/package.json`) && JSON.parse(readFileSync(`${CLI}node_modules/hyperframes/package.json`, 'utf8')).version
+if (installed !== VERSION) {
+  mkdirSync(CLI, { recursive: true })
+  writeFileSync(`${CLI}package.json`, JSON.stringify({ private: true, devDependencies: { hyperframes: VERSION } }))
+  writeFileSync(`${CLI}pnpm-workspace.yaml`, `trustPolicy: no-downgrade
+overrides:
+  # puppeteer-core 25.13+ needs chromium-bidi 157.x, published without the provenance 13–17.x had: pnpm calls it a takeover risk
+  puppeteer-core: 25.12.0
+allowBuilds:
+  esbuild: true
+`)
+  run('pnpm', ['install'], { cwd: CLI })
+}
+
+const env = {
+  ...process.env,
+  HYPERFRAMES_NO_TELEMETRY: '1',
+  HYPERFRAMES_NO_UPDATE_CHECK: '1',
+  HYPERFRAMES_SKIP_SKILLS: '1',
+  // Every frame of every clip is extracted: GBs, so on disk, not in /tmp (tmpfs).
+  HYPERFRAMES_EXTRACT_CACHE_DIR: `${DIR}.work/hf-cache`,
+}
+// Playwright's chrome-headless-shell: system Chrome can't do the fast BeginFrame capture.
+const pw = `${homedir()}/.cache/ms-playwright/`
+const shell = existsSync(pw) && readdirSync(pw).filter(d => d.startsWith('chromium_headless_shell-')).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1)
+if (shell)
+  env.HYPERFRAMES_BROWSER_PATH = `${pw}${shell}/chrome-headless-shell-linux64/chrome-headless-shell`
+
+const [command = 'render', ...args] = process.argv.slice(2)
+// 4K: Chrome renders the composition at device scale 2, so the 2880 px recordings keep their detail; PNG frames from
+// the clips (JPEG blurred small text); a master quality to compress from (CRF 14).
+if (command === 'render' && args.length === 0)
+  args.push('--output', VIDEO, '--resolution', '4k', '--video-frame-format', 'png', '--crf', '14')
+run(`${CLI}node_modules/.bin/hyperframes`, [command, HF, ...args], { env })
+
+function run(cmd, args, options) {
+  const { status } = spawnSync(cmd, args, { stdio: 'inherit', ...options })
+  if (status)
+    process.exit(status)
+}

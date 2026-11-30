@@ -11,7 +11,7 @@ const open = defineModel<boolean>({ default: false })
 const api = `/api/repos/${props.repo.owner}/${props.repo.name}`
 const user = useUser()
 
-const { data: access } = await useFetch<{ push: boolean }>(`${api}/push-access`, { query: { branch: () => props.branch } })
+const { data: access } = await useFetch<{ push: boolean }>(`${api}/push-access`, { query: { branch: toRef(() => props.branch) } })
 const message = ref('')
 const target = ref<'branch' | 'new'>(access.value?.push ? 'branch' : 'new')
 watch(access, a => target.value = a?.push ? 'branch' : 'new')
@@ -24,6 +24,8 @@ const newBranch = ref(freeName())
 const saving = ref(false)
 async function commit() {
   saving.value = true
+  // Read before the awaits: refreshNuxtData refetches the push access, whose watcher resets the target.
+  const isNew = target.value === 'new'
   try {
     const done = await $fetch<{ branch: string }>(`${api}/contents`, {
       method: 'POST',
@@ -31,13 +33,13 @@ async function commit() {
         branch: props.branch,
         parent: props.parent,
         message: message.value.trim() || props.defaultMessage,
-        newBranch: target.value === 'new' ? newBranch.value : undefined,
+        newBranch: isNew ? newBranch.value : undefined,
         changes: await props.changes(),
       },
     })
     open.value = false
     await refreshNuxtData()
-    emit('done', done.branch, target.value === 'new')
+    emit('done', done.branch, isNew)
   }
   catch (e) {
     toast.error(e)

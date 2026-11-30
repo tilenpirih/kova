@@ -140,7 +140,12 @@ function notify(repo: RepoRow, issueId: number, activityId: number, actorId: num
 
 /** Person → why they hear of it: @mentioned in the text, else the first group they're in; never the one who did it. */
 function followers(actorId: number | null, text: string, groups: [number[], string][]) {
-  const names = [...new Set([...text.matchAll(MENTION)].map(m => m[1]!.replace(/\.$/, '')))]
+  const found: string[] = []
+  outsideCode(text, prose => {
+    found.push(...[...prose.matchAll(MENTION)].map(m => m[1]!.replace(/\.$/, '')))
+    return prose
+  })
+  const names = [...new Set(found)]
   const reasons = new Map<number, string>()
   const add = (list: number[], reason: string) => list.forEach(id => id !== actorId && !reasons.has(id) && reasons.set(id, reason))
   if (names.length)
