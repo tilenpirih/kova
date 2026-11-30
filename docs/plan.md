@@ -284,7 +284,7 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
       Cards are one component (BoardCard) on both boards; server/utils/board.ts builds a repo's board for both
 - [x] Years of issues: board columns load 50 cards at a time as they scroll into view, the filter runs on the server
       (and is in the URL), "done" holds every closed issue with the last closed on top; issue, pull request and
-      "your issues" lists in pages of 50 (`?page=`). The seed gives acme/forge 2,400 issues to feel it
+      "your issues" lists in pages of 50 (`?page=`). The seed gives acme/kova 2,400 issues to feel it
 - [x] Time report filters (period, organization, person, grouping) in the URL, to link or bookmark a report
 
 ### Phone and PWA

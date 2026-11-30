@@ -224,10 +224,10 @@ for (const spec of REPOS)
 
 // This very project as a big, real repository to browse.
 if (existsSync('.git')) {
-  const dest = join(dataDir, 'repos', 'acme', 'forge.git')
+  const dest = join(dataDir, 'repos', 'acme', 'kova.git')
   mkdirSync(dirname(dest), { recursive: true })
   execFileSync('git', ['clone', '-q', '--bare', '.', dest], { env: gitEnv })
-  repoIds['acme/forge'] = insert('INSERT INTO repos (owner_id, name, description, private, created_at, pushed_at) VALUES (?, ?, ?, 0, ?, ?)', userIds.acme!, 'forge', 'This git forge itself: browse real code and history', iso(daysAgo(10)), iso(daysAgo(0, 8)))
+  repoIds['acme/kova'] = insert('INSERT INTO repos (owner_id, name, description, private, created_at, pushed_at) VALUES (?, ?, ?, 0, ?, ?)', userIds.acme!, 'kova', 'Kova itself: browse real code and history', iso(daysAgo(10)), iso(daysAgo(0, 8)))
 }
 
 // erin may push to acme/website without being in acme.
@@ -289,7 +289,7 @@ const ISSUES: Record<string, IssueSpec[]> = {
     { title: 'Document the rate limit headers', author: 'dave', days: 12, labels: ['documentation'], assignees: ['frank'], closed: true, time: [['frank', 11, 45, '']] },
     { title: 'Code samples in Python', author: 'carol', days: 5, labels: ['documentation', 'enhancement'], column: 0 },
   ],
-  'acme/forge': [
+  'acme/kova': [
     { title: 'Email notifications', body: 'Assigned, mentioned, commented. SMTP settings in the admin.', author: 'alice', days: 2, labels: ['feature'], assignees: ['alice'], column: 1, estimate: 480 },
     { title: 'Pull requests', author: 'bob', days: 2, labels: ['feature', 'priority'], column: 0, estimate: 2400 },
   ],
@@ -395,16 +395,16 @@ for (let day = 92; day >= 1; day--) {
     }
   }
 }
-// Three years of issues on acme/forge, most closed long ago: the board, lists and filters as a project's grow.
+// Three years of issues on acme/kova, most closed long ago: the board, lists and filters as a project's grow.
 // After the tracked time above, which they'd otherwise soak up.
-const forgeId = repoIds['acme/forge']
-if (forgeId) {
+const kovaId = repoIds['acme/kova']
+if (kovaId) {
   const verbs = ['Fix', 'Add', 'Speed up', 'Remove', 'Rework', 'Test', 'Document', 'Polish']
   const things = ['the file tree', 'blame', 'the board', 'webhooks', 'SSH keys', 'the diff view', 'code search', 'mirrors', 'releases', 'the time report', 'notifications', 'merge checks', 'avatars', 'the clone menu', 'branch protection', 'the commit log']
   const where = ['on phones', 'for big repos', 'in dark mode', 'after a force-push', 'with long names', 'for private repos', 'in Safari', '']
   const team = ['alice', 'bob', 'carol', 'gregor', 'hana']
-  const labels = db.prepare('SELECT id FROM labels WHERE repo_id = ?').all(forgeId) as { id: number }[]
-  const columns = db.prepare('SELECT id FROM board_columns WHERE repo_id = ? ORDER BY position').all(forgeId) as { id: number }[]
+  const labels = db.prepare('SELECT id FROM labels WHERE repo_id = ?').all(kovaId) as { id: number }[]
+  const columns = db.prepare('SELECT id FROM board_columns WHERE repo_id = ? ORDER BY position').all(kovaId) as { id: number }[]
   db.exec('BEGIN')
   for (let n = 3; n <= 2402; n++) {
     const created = daysAgo(1100 - Math.floor((n / 2402) * 1095), 9)
@@ -413,7 +413,7 @@ if (forgeId) {
     const closed = random() < (n < 2200 ? 0.97 : 0.4) && done.getTime() < Date.now() ? done : null
     const id = insert(
       `INSERT INTO issues (repo_id, number, title, body, author_id, column_id, position, closed_at, created_at, updated_at) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?)`,
-      forgeId,
+      kovaId,
       n,
       `${pick(verbs)} ${pick(things)} ${pick(where)}`.trim(),
       userIds[pick(team)]!,

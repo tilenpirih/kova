@@ -1,13 +1,13 @@
 # Kova in one container: http://localhost:3000, git over SSH on port 2222. Everything to back up is the volume.
 services:
-  forge:
+  kova:
     build: .
     image: kova
     ports:
       - '3000:3000'
       - '2222:2222'
     volumes:
-      - forge-data:/data
+      - kova-data:/data
     # environment:
     #   # SSH published on another port: the clone URLs show this one.
     #   NUXT_PUBLIC_SSH_PORT: 22
@@ -22,10 +22,10 @@ services:
     #   NUXT_OAUTH_GOOGLE_ID: 0123-abc.apps.googleusercontent.com
     #   NUXT_OAUTH_GOOGLE_SECRET: ...
     #   NUXT_OAUTH_OIDC_ISSUER: https://sso.example.com/realms/company
-    #   NUXT_OAUTH_OIDC_ID: forge
+    #   NUXT_OAUTH_OIDC_ID: kova
     #   NUXT_OAUTH_OIDC_SECRET: ...
     #   NUXT_OAUTH_OIDC_NAME: Company SSO
     restart: unless-stopped
 
 volumes:
-  forge-data:
+  kova-data:

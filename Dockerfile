@@ -1,6 +1,6 @@
 # One container: Node, git and the built server. Repositories, the database and the SSH host key live in /data.
 #   docker compose up -d     (compose.yaml), or
-#   docker build -t forge . && docker run -p 3000:3000 -p 2222:2222 -v forge-data:/data forge
+#   docker build -t kova . && docker run -p 3000:3000 -p 2222:2222 -v kova-data:/data kova
 
 FROM node:26-alpine AS build
 WORKDIR /app

@@ -377,7 +377,7 @@ export async function commitFiles(dir: string, parent: string | null, changes: F
   const bad = changes.flatMap(c => 'from' in c ? [c.path, c.from] : [c.path]).find(p => !isSafePath(p))
   if (bad !== undefined)
     throw new Error(`Not a path in a repository: ${bad}`)
-  const env = { GIT_INDEX_FILE: join(tmpdir(), `forge-index-${randomBytes(8).toString('hex')}`) }
+  const env = { GIT_INDEX_FILE: join(tmpdir(), `kova-index-${randomBytes(8).toString('hex')}`) }
   const zero = '0'.repeat(parent?.length ?? 40)
   try {
     if (parent)

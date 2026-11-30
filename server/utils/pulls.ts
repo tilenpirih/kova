@@ -56,7 +56,7 @@ export function receivePackHook(dataDir: string, repoId: number, access: Access)
     hooksDir = dir
   }
   const rules = protectionRules(repoId).map(r => ({ pattern: r.pattern, push: reaches(access, r.pushLevel), force: r.allowForcePush, delete: r.allowDeletion }))
-  const pushed = join(tmpdir(), `forge-pushed-${randomBytes(8).toString('hex')}`)
+  const pushed = join(tmpdir(), `kova-pushed-${randomBytes(8).toString('hex')}`)
   return { args: ['-c', `core.hooksPath=${dir}`], env: { FORGE_RULES: JSON.stringify(rules), FORGE_PUSHED: pushed }, pushed }
 }
 

@@ -62,9 +62,9 @@ it('blame: lines grouped by the commit that last changed them, dates in the auth
 })
 
 it('ssh: git\'s two commands for a repo, nothing else', () => {
-  assert.deepEqual(parseSshCommand(`git-upload-pack '/acme/forge.git'`), { service: 'git-upload-pack', owner: 'acme', name: 'forge' })
+  assert.deepEqual(parseSshCommand(`git-upload-pack '/acme/kova.git'`), { service: 'git-upload-pack', owner: 'acme', name: 'kova' })
   assert.deepEqual(parseSshCommand(`git-receive-pack 'acme/my.site'`), { service: 'git-receive-pack', owner: 'acme', name: 'my.site' })
-  for (const bad of [`sh -c 'id'`, `git-upload-pack '/acme/forge.git'; id`, `git-upload-pack '../../etc'`, `git-upload-pack '/acme/../x.git'`, `git-upload-archive '/acme/forge.git'`, `git-upload-pack '/a/b/c.git'`, `git-upload-pack /acme/forge.git`])
+  for (const bad of [`sh -c 'id'`, `git-upload-pack '/acme/kova.git'; id`, `git-upload-pack '../../etc'`, `git-upload-pack '/acme/../x.git'`, `git-upload-archive '/acme/kova.git'`, `git-upload-pack '/a/b/c.git'`, `git-upload-pack /acme/kova.git`])
     assert.equal(parseSshCommand(bad), undefined, bad)
 })
 
