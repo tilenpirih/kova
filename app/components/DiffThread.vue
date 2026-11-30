@@ -15,15 +15,18 @@ const props = defineProps<{
   headSha: () => string | null
   /** The line's text now, on the new side: what a suggestion starts from. */
   lineText: () => string | null
-  /** Saves a new comment; the text stays if that fails. */
-  submit: (body: string) => Promise<unknown> | void
+  /** Saves a new comment, on its own or pending in a review; the text stays if that fails. */
+  submit: (body: string, pending: boolean) => Promise<unknown> | void
+  /** Comments may wait in a review (pull requests); whether the viewer has one going. */
+  review: boolean
+  reviewing: () => boolean
 }>()
 const emit = defineEmits<{ reply: [], cancel: [], resolve: [resolved: boolean], apply: [comment: number], remove: [comment: number] }>()
 const text = ref('')
 const busy = ref(false)
-async function send() {
+async function send(pending = false) {
   busy.value = true
-  await props.submit(text.value)
+  await props.submit(text.value, pending)
   busy.value = false
 }
 // The page clears `composing` when it saved: start empty again.
@@ -57,6 +60,7 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
           <b>{{ c.author ?? 'Someone' }}</b>
           <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
           <v-chip v-if="outdated(c)" size="x-small" variant="outlined" text="Outdated" />
+          <v-chip v-if="c.pending" size="x-small" color="warning" variant="tonal" text="Pending" title="Only you see it until you submit your review" />
           <v-spacer />
           <v-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" aria-label="Delete comment" @click="emit('remove', c.id)" />
         </div>
@@ -83,7 +87,7 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
       <div v-if="composing()" class="flex flex-col gap-2 p-3">
         <v-textarea
           v-model="text" placeholder="Comment on this line (markdown)" rows="3" auto-grow hide-details autofocus density="compact"
-          @keydown.ctrl.enter="text.trim() && send()" @keydown.meta.enter="text.trim() && send()"
+          @keydown.ctrl.enter="text.trim() && send(reviewing())" @keydown.meta.enter="text.trim() && send(reviewing())"
         />
         <div class="flex items-center gap-2">
           <v-btn
@@ -92,7 +96,17 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
           />
           <v-spacer />
           <v-btn variant="text" size="small" text="Cancel" @click="emit('cancel')" />
-          <v-btn color="primary" size="small" :loading="busy" :disabled="!text.trim()" text="Comment" @click="send" />
+          <template v-if="review">
+            <v-btn
+              :variant="reviewing() ? 'outlined' : 'flat'" :color="reviewing() ? undefined : 'primary'" size="small" :disabled="busy || !text.trim()"
+              text="Add single comment" @click="send(false)"
+            />
+            <v-btn
+              :variant="reviewing() ? 'flat' : 'outlined'" :color="reviewing() ? 'primary' : undefined" size="small" :loading="busy" :disabled="!text.trim()"
+              :text="reviewing() ? 'Add to review' : 'Start a review'" title="Kept until you submit your review, then sent at once" @click="send(true)"
+            />
+          </template>
+          <v-btn v-else color="primary" size="small" :loading="busy" :disabled="!text.trim()" text="Comment" @click="send(false)" />
         </div>
       </div>
       <div v-else-if="comments().length" class="flex items-center gap-1 px-3 py-1">

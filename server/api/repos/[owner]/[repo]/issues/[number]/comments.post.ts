@@ -6,9 +6,14 @@ const body = z.object({
   path: z.string().min(1).max(4096).optional(),
   line: z.number().int().min(1).optional(),
   side: z.enum(['additions', 'deletions']).optional(),
+  // A line comment kept for a review, sent with it (review.post.ts).
+  pending: z.boolean().optional(),
 })
 
-/** A comment, or on a pull request also one on a line of its diff (remembering the head commit it was written on). */
+/**
+ * A comment, or on a pull request also one on a line of its diff (remembering the head commit it was written on), on
+ * its own or pending in the author's review.
+ */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
   const { issue, repo, access, dir } = await openIssue(event)
@@ -20,8 +25,9 @@ export default defineEventHandler(async event => {
       throw createError({ statusCode: 400, statusMessage: 'Line comments are for pull requests: a path, line and side' })
     commitSha = (await pullDetail({ dir, repo, access, issue, pull, user })).headSha
   }
+  const pending = !!input.path && !!input.pending
   const id = insert(
-    'INSERT INTO comments (issue_id, author_id, body, path, line, side, commit_sha) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO comments (issue_id, author_id, body, path, line, side, commit_sha, pending) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     issue.id,
     user.id,
     input.body,
@@ -29,7 +35,10 @@ export default defineEventHandler(async event => {
     input.path ? input.line! : null,
     input.path ? input.side! : null,
     commitSha,
+    pending ? 1 : 0,
   )
+  if (pending)
+    return { id }
   run('UPDATE issues SET updated_at = ? WHERE id = ?', now(), issue.id)
   commentEvent(repo, issue.id, id, user.id)
   return { id }

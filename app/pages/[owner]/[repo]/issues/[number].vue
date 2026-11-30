@@ -92,7 +92,35 @@ async function review(state: 'approved' | 'changes_requested') {
 }
 // Comments on lines of the diff: in the files tab under their line, in the conversation with where they are.
 const lineComments = computed(() => issue.value?.thread.filter(c => c.path) ?? [])
-async function commentOnLine(at: { path: string, line: number, side: 'additions' | 'deletions', body: string }) {
+// Your review: line comments waiting in it (only you see them), sent with a verdict from the Files tab's Review menu
+// or the conversation's Approve and Ask for changes.
+const pending = computed(() => issue.value?.thread.filter(c => c.pending) ?? [])
+const reviewMenu = ref(false)
+const reviewForm = reactive({ state: 'comment' as 'comment' | 'approved' | 'changes_requested', body: '' })
+async function submitReview() {
+  try {
+    await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/review`, { method: 'POST', body: reviewForm })
+    Object.assign(reviewForm, { state: 'comment', body: '' })
+    reviewMenu.value = false
+    toast.success('Review sent')
+    await refresh()
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
+/** The waiting comments go out as a plain review, with what's typed in the comment box. */
+function sendPending() {
+  Object.assign(reviewForm, { state: 'comment', body: comment.value })
+  comment.value = ''
+  submitReview()
+}
+async function discardReview() {
+  await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/review`, { method: 'DELETE' }).catch(toast.error)
+  reviewMenu.value = false
+  await refresh()
+}
+async function commentOnLine(at: { path: string, line: number, side: 'additions' | 'deletions', body: string, pending: boolean }) {
   try {
     await $fetch(`${api.value}/comments`, { method: 'POST', body: at })
     await refresh()
@@ -212,16 +240,36 @@ async function deleteTime(id: number) {
         </v-list>
       </v-card>
       <div v-else-if="pull && pullTab === 'files'" class="flex flex-col gap-2 -mx-4 sm:-mx-6 lg:-mx-8">
-        <div class="flex justify-end px-4">
+        <div class="flex justify-end gap-2 px-4">
           <v-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
             <v-btn value="split" text="Split" size="small" />
             <v-btn value="unified" text="Unified" size="small" />
           </v-btn-toggle>
+          <v-menu v-if="user && issue.state === 'open' && !pull.mergedAt" v-model="reviewMenu" :close-on-content-click="false" location="bottom end">
+            <template #activator="{ props: menu }">
+              <v-btn v-bind="menu" color="primary" size="small" :text="pending.length ? `Finish review · ${pending.length}` : 'Review'" />
+            </template>
+            <v-card class="w-[min(26rem,calc(100vw-2rem))]">
+              <div class="flex flex-col gap-2 p-4">
+                <span class="text-title-small">{{ pending.length ? `Your review: ${pending.length} ${pending.length === 1 ? 'comment' : 'comments'} waiting` : 'Your review' }}</span>
+                <v-textarea v-model="reviewForm.body" placeholder="Leave a comment (optional)" rows="3" auto-grow hide-details density="compact" />
+                <v-radio-group v-model="reviewForm.state" hide-details density="compact">
+                  <v-radio value="comment" label="Comment" />
+                  <v-radio value="approved" label="Approve" :disabled="!pull.canReview" />
+                  <v-radio value="changes_requested" label="Ask for changes" :disabled="!pull.canReview" />
+                </v-radio-group>
+                <div class="flex gap-2 justify-end">
+                  <v-btn v-if="pending.length" variant="text" color="error" text="Discard" @click="discardReview" />
+                  <v-btn color="primary" text="Submit review" @click="submitReview" />
+                </div>
+              </div>
+            </v-card>
+          </v-menu>
         </div>
         <commit-diff
           class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch?head=${pull.headSha}`" :diff-style="diffStyle"
           :threads="lineComments" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" :can-resolve="issue.canWrite || (!!user && issue.author === user.name)"
-          :can-apply="issue.canWrite && !pull.mergedAt && issue.state === 'open'" :viewed="user ? viewed : undefined"
+          :can-apply="issue.canWrite && !pull.mergedAt && issue.state === 'open'" :viewed="user ? viewed : undefined" review :reviewing="pending.length > 0"
           @comment="commentOnLine" @remove="deleteComment" @resolve="resolveThread" @apply="applySuggestion" @viewed="markViewed"
         />
       </div>
@@ -257,6 +305,7 @@ async function deleteTime(id: number) {
                 </nuxt-link>
                 <v-chip v-if="c.path && c.commitSha && pull?.headSha && c.commitSha !== pull.headSha" size="x-small" variant="outlined" text="Outdated" />
                 <v-chip v-if="c.resolvedBy" size="x-small" variant="tonal" color="success" :text="`Resolved by ${c.resolvedBy}`" />
+                <v-chip v-if="c.pending" size="x-small" variant="tonal" color="warning" text="Pending" />
                 <v-spacer />
                 <v-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" aria-label="Delete comment" @click="deleteComment(c.id)" />
               </div>
@@ -283,6 +332,13 @@ async function deleteTime(id: number) {
           <pull-merge-box v-if="pull" :pull="pull" :owner="owner" :name="name" :number="issue.number" :can-edit="issue.canEdit" @changed="refresh" />
 
           <div v-if="user" class="flex flex-col gap-2">
+            <v-alert v-if="pending.length" type="warning" variant="tonal" density="compact">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="flex-1 min-w-48">{{ pending.length }} line {{ pending.length === 1 ? 'comment waits' : 'comments wait' }} in your review: only you see {{ pending.length === 1 ? 'it' : 'them' }} until it goes out (Approve, Ask for changes, or Send).</span>
+                <v-btn size="small" variant="text" text="Discard" @click="discardReview" />
+                <v-btn size="small" variant="flat" color="warning" text="Send" @click="sendPending" />
+              </div>
+            </v-alert>
             <markdown-editor v-model="comment" :owner="owner" :repo="name" placeholder="Leave a comment" :rows="4" @submit="comment.trim() && postComment()" />
             <div class="flex gap-2 justify-end">
               <v-btn

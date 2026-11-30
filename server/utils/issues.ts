@@ -36,7 +36,7 @@ const ISSUE_COLUMNS = `i.id, ro.name AS owner, r.name AS repo, i.number, i.title
   i.position, i.column_id AS columnId, i.estimate_minutes AS estimateMinutes, a.name AS author,
   m.id AS milestoneId, m.title AS milestoneTitle,
   p.head AS pullHead, p.base AS pullBase, p.draft AS pullDraft, p.merged_at AS pullMergedAt,
-  (SELECT count(*) FROM comments c WHERE c.issue_id = i.id AND c.kind = 'comment') AS comments,
+  (SELECT count(*) FROM comments c WHERE c.issue_id = i.id AND c.kind = 'comment' AND c.pending = 0) AS comments,
   (SELECT coalesce(sum(t.seconds), 0) FROM time_entries t WHERE t.issue_id = i.id) AS spentSeconds`
 const ISSUE_JOINS = `FROM issues i JOIN repos r ON r.id = i.repo_id JOIN users ro ON ro.id = r.owner_id
   LEFT JOIN users a ON a.id = i.author_id LEFT JOIN milestones m ON m.id = i.milestone_id

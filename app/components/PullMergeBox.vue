@@ -50,7 +50,10 @@ const checks = computed(() => {
     lines.push({ ok: false, text: `${p.changesRequested.join(', ')} asked for changes.` })
   if (p.requiredApprovals || p.approvals.length) {
     const enough = p.approvals.length >= p.requiredApprovals
-    lines.push({ ok: enough, text: `${p.approvals.length}${p.requiredApprovals ? ` of ${p.requiredApprovals}` : ''} ${p.approvals.length === 1 && !p.requiredApprovals ? 'approval' : 'approvals'}${p.approvals.length ? `: ${p.approvals.join(', ')}` : ''}.` })
+    const n = p.approvals.length
+    // "1 of 2 approvals" while short of them; "2 approvals" once there, however many were needed.
+    const count = enough ? `${n} ${n === 1 ? 'approval' : 'approvals'}` : `${n} of ${p.requiredApprovals} ${p.requiredApprovals === 1 ? 'approval' : 'approvals'}`
+    lines.push({ ok: enough, text: `${count}${n ? `: ${p.approvals.join(', ')}` : ''}.` })
   }
   if (p.draft)
     lines.push({ ok: null, text: 'A draft: not ready to merge yet.' })

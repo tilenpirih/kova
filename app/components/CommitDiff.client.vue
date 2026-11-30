@@ -20,8 +20,11 @@ const props = defineProps<{
   canApply?: boolean
   headSha?: string | null
   viewed?: Record<string, string>
+  /** Line comments may wait in a review (pull requests); `reviewing`: the viewer has some waiting. */
+  review?: boolean
+  reviewing?: boolean
   /** @comment: saves a line comment; a prop, not an event, so the thread can wait for it. */
-  onComment?: (at: { path: string, line: number, side: 'additions' | 'deletions', body: string }) => Promise<unknown> | void
+  onComment?: (at: { path: string, line: number, side: 'additions' | 'deletions', body: string, pending: boolean }) => Promise<unknown> | void
 }>()
 const emit = defineEmits<{
   remove: [comment: number]
@@ -116,7 +119,9 @@ function renderAnnotation(annotation: DiffLineAnnotation<string>) {
       canResolve: () => !!props.canResolve,
       canApply: () => !!props.canApply,
       lineText: () => spot.side === 'additions' ? lineText(spot.path, spot.line) : null,
-      submit: (body: string) => props.onComment?.({ ...spot, body }),
+      submit: (body: string, pending: boolean) => props.onComment?.({ ...spot, body, pending }),
+      review: !!props.review,
+      reviewing: () => !!props.reviewing,
       onRemove: (comment: number) => emit('remove', comment),
       onResolve: (resolved: boolean) => emit('resolve', { ...spot, resolved }),
       onApply: (comment: number) => emit('apply', comment),

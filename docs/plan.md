@@ -224,7 +224,9 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - [x] Review: ```` ```suggestion ```` blocks ("Suggest a change" fills one with the line; shown as the change, and
       "Apply" commits it to the head branch while it isn't outdated), resolve a thread (folds it, here and in the
       conversation), "Viewed" per file in its header (folds it until the file changes: kept with its blob)
-- [ ] Review: a pending review that gathers line comments and sends them at once
+- [x] Pending reviews: a line comment can "Start a review" (comments.pending, seen only by its author), then the
+      Files tab's Review menu (or Approve / Ask for changes, or the conversation's Send) sends them all at once with a
+      comment, approval or request for changes: one event, one notification. Discard drops them
 - [x] Line comments on commits too (the commit page's gutter "+"), in the activity feed; your own (or, with write
       access, anyone's) can be deleted there and on pull requests. Not yet: notifications for them (notifications are
       one per issue: they'd need a commit to point at instead)

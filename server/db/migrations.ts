@@ -449,4 +449,9 @@ export const MIGRATIONS = [
   );
   CREATE INDEX user_identities_user ON user_identities (user_id);
   `,
+
+  // 20: line comments in a review not sent yet: only their author sees them, until the review goes out with them.
+  `
+  ALTER TABLE comments ADD COLUMN pending INTEGER NOT NULL DEFAULT 0;
+  `,
 ]

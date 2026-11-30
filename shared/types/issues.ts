@@ -111,6 +111,8 @@ export interface IssueComment {
   commitSha: string | null
   /** A line comment's thread was marked resolved, by them. */
   resolvedBy?: string | null
+  /** A line comment waiting in its author's review, which only they see. */
+  pending?: boolean
 }
 
 export interface TimeEntry {
