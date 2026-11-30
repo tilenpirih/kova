@@ -25,7 +25,10 @@ watch(query, q => router.replace({ path: route.path, query: { ...route.query, ..
 
 // Deep: moves and pages change it in place.
 const { data, refresh } = await useFetch<{ columns: Column[], issues: IssueSummary[], canWrite: boolean }>(api, { query, deep: true })
-const inColumn = (id: number) => (data.value?.issues ?? []).filter(i => i.columnId === id)
+// Once per change of the cards, not on every render (a drag renders the board each time the gap moves).
+const byColumn = computed(() => Map.groupBy(data.value?.issues ?? [], i => i.columnId))
+const inColumn = (id: number) => byColumn.value.get(id) ?? []
+const cardKey = (i: IssueSummary) => String(i.number)
 const doneId = computed(() => data.value?.columns.at(-1)?.id)
 const isDone = (col: BoardColumn) => col.id === doneId.value
 
@@ -50,13 +53,18 @@ const cards = useDragSort({
   axis: 'y',
   onDrop: (key, to) => place(data.value!.issues.find(i => String(i.number) === key)!, Number(to.list), to.index),
 })
+// The dragged card's key, and each column's cards but that one: they change only as a drag starts and ends, so as the
+// gap moves only its column renders (each column's cards rerun their slide measurements when it does).
+const lifted = computed(() => cards.dragging.value?.key)
+const rest = computed(() => Map.groupBy((data.value?.issues ?? []).filter(i => String(i.number) !== lifted.value), i => i.columnId))
+const none: IssueSummary[] = []
 /** A column's cards as shown: while one is dragged, it's where it would land ("done": on top). */
 function shown(columnId: number) {
   const d = cards.dragging.value
-  const list = inColumn(columnId).filter(i => String(i.number) !== d?.key)
-  if (d && Number(d.list) === columnId)
-    list.splice(columnId === doneId.value ? 0 : d.index, 0, data.value!.issues.find(i => String(i.number) === d.key)!)
-  return list
+  const list = rest.value.get(columnId) ?? none
+  if (!d || Number(d.list) !== columnId)
+    return list
+  return list.toSpliced(columnId === doneId.value ? 0 : d.index, 0, data.value!.issues.find(i => String(i.number) === d.key)!)
 }
 
 /**
@@ -145,7 +153,6 @@ const newColumn = ref('')
       <transition-group tag="div" name="column" data-drop="column" data-list="board" class="relative flex gap-3 p-3 sm:p-4 h-full">
         <section
           v-for="col in shownColumns" :key="col.id" :data-drag="isDone(col) ? undefined : 'column'" :data-key="col.id"
-          data-drop="card" :data-list="col.id"
           class="board-column snap-start shrink-0 flex flex-col rounded-xl bg-surface-container-low"
           :class="{ 'board-gap': columnDrag.dragging.value?.key === String(col.id) }"
         >
@@ -180,20 +187,25 @@ const newColumn = ref('')
               </v-menu>
             </template>
           </header>
-          <transition-group tag="div" name="card" class="relative flex-1 flex flex-col gap-2 px-2 pb-2 overflow-y-auto min-h-16">
-            <board-card
-              v-for="i in shown(col.id)" :key="i.number" data-drag="card" :data-key="i.number" :issue="i" :can-write="!!data?.canWrite"
-              :targets="shownColumns.filter(c => c.id !== col.id).map(c => ({ key: String(c.id), name: c.name }))"
-              :class="{ 'board-gap': cards.dragging.value?.key === String(i.number) }"
-              :sortable="!isDone(col)"
-              @pointerdown="data?.canWrite && cards.start($event, i.number)" @up="moveBy(i, -1)" @down="moveBy(i, 1)" @to="(key: string) => place(i, Number(key), inColumn(Number(key)).length)"
-            />
-            <!-- In view, it loads the next page; keyed by the count, so a page that leaves it in view loads another. -->
-            <v-btn
-              v-if="inColumn(col.id).length < col.total" :key="`more-${inColumn(col.id).length}`" v-intersect="(seen: boolean) => seen && more(col)"
-              variant="text" size="small" class="shrink-0" :loading="loading === col.id" :text="`${col.total - inColumn(col.id).length} more`" @click="more(col)"
-            />
-          </transition-group>
+          <board-cards
+            v-slot="{ items, style, end }" :items="() => shown(col.id)" :item-key="cardKey" :dragged="lifted"
+            data-drop="card" :data-list="col.id" class="flex-1 min-h-16"
+          >
+            <transition-group tag="div" name="card" :css="false" class="relative flex flex-col gap-2 px-2" :style="style">
+              <board-card
+                v-for="i in items" :key="i.number" data-drag="card" :data-key="i.number" :issue="i" :can-write="!!data?.canWrite"
+                :targets="shownColumns.filter(c => c.id !== col.id).map(c => ({ key: String(c.id), name: c.name }))"
+                :class="{ 'board-gap': lifted === String(i.number) }"
+                :sortable="!isDone(col)"
+                @pointerdown="data?.canWrite && cards.start($event, i.number)" @up="moveBy(i, -1)" @down="moveBy(i, 1)" @to="(key: string) => place(i, Number(key), inColumn(Number(key)).length)"
+              />
+              <!-- In view, it loads the next page; keyed by the count, so a page that leaves it in view loads another. -->
+              <v-btn
+                v-if="end && inColumn(col.id).length < col.total" :key="`more-${inColumn(col.id).length}`" v-intersect="(seen: boolean) => seen && more(col)"
+                variant="text" size="small" class="shrink-0" :loading="loading === col.id" :text="`${col.total - inColumn(col.id).length} more`" @click="more(col)"
+              />
+            </transition-group>
+          </board-cards>
         </section>
         <v-form v-if="data?.canWrite" key="new" class="board-column shrink-0 flex gap-1 self-start snap-start" @submit.prevent="columns({ action: 'add', name: newColumn }); newColumn = ''">
           <v-text-field v-model="newColumn" placeholder="New column" density="compact" hide-details />

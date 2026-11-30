@@ -285,6 +285,9 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - [x] Years of issues: board columns load 50 cards at a time as they scroll into view, the filter runs on the server
       (and is in the URL), "done" holds every closed issue with the last closed on top; issue, pull request and
       "your issues" lists in pages of 50 (`?page=`). The seed gives acme/kova 2,400 issues to feel it
+- [x] Board columns windowed (BoardCards): only the cards near the view are rendered, so a column with thousands loaded
+      scrolls and drags like one with twenty; as the gap moves only its column renders. Cards come and go at once
+      (no fade), they still slide
 - [x] Time report filters (period, organization, person, grouping) in the URL, to link or bookmark a report
 
 ### Phone and PWA

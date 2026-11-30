@@ -31,7 +31,9 @@ const { data, refresh } = await useFetch<OrgBoardData>(api, { query, deep: true 
 const keyOf = (i: Card) => `${i.repo}#${i.number}`
 const repoOf = (i: Card) => data.value?.repos.find(r => r.owner === i.owner && r.name === i.repo)
 const canMove = (i: Card) => !!repoOf(i)?.canWrite
-const inColumn = (name: string) => (data.value?.issues ?? []).filter(i => i.column === name)
+// Once per change of the cards, not on every render.
+const byColumn = computed(() => Map.groupBy(data.value?.issues ?? [], i => i.column))
+const inColumn = (name: string) => byColumn.value.get(name) ?? []
 const isDone = (name: string) => !!data.value?.columns.find(c => c.name === name)?.done
 
 const loading = ref<string>()
@@ -54,12 +56,16 @@ const cards = useDragSort({
   axis: 'y',
   onDrop: (key, to) => place(data.value!.issues.find(i => keyOf(i) === key)!, to.list, to.index),
 })
+// As on a repo's board: these change only as a drag starts and ends, so as the gap moves only its column renders.
+const lifted = computed(() => cards.dragging.value?.key)
+const rest = computed(() => Map.groupBy((data.value?.issues ?? []).filter(i => keyOf(i) !== lifted.value), i => i.column))
+const none: Card[] = []
 function shown(name: string) {
   const d = cards.dragging.value
-  const list = inColumn(name).filter(i => keyOf(i) !== d?.key)
-  if (d && d.list === name)
-    list.splice(isDone(name) ? 0 : d.index, 0, data.value!.issues.find(i => keyOf(i) === d.key)!)
-  return list
+  const list = rest.value.get(name) ?? none
+  if (!d || d.list !== name)
+    return list
+  return list.toSpliced(isDone(name) ? 0 : d.index, 0, data.value!.issues.find(i => keyOf(i) === d.key)!)
 }
 
 /** Into a column (by name) at an index among its shown cards, on the card's own repo's board; into "done", on top. */
@@ -122,7 +128,7 @@ function moveBy(issue: Card, step: -1 | 1) {
     <div v-if="data?.columns.length" class="overflow-x-auto snap-x snap-mandatory md:snap-none -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8">
       <div class="flex gap-3 pb-2">
         <section
-          v-for="col in data.columns" :key="col.name" data-drop="org-card" :data-list="col.name"
+          v-for="col in data.columns" :key="col.name"
           class="org-column snap-start shrink-0 flex flex-col rounded-xl bg-surface-container-low"
         >
           <header class="flex items-center gap-1 px-3 py-2">
@@ -130,19 +136,24 @@ function moveBy(issue: Card, step: -1 | 1) {
             <span class="ml-1 px-2 rounded-full bg-surface-container-highest text-label-small">{{ col.total }}</span>
             <v-icon v-if="col.done" :icon="mdiCheck" size="16" class="ml-1 text-medium-emphasis" title="Issues here are closed" />
           </header>
-          <transition-group tag="div" name="card" class="relative flex-1 flex flex-col gap-2 px-2 pb-2 min-h-16">
-            <board-card
-              v-for="i in shown(col.name)" :key="keyOf(i)" data-drag="org-card" :data-key="keyOf(i)" :issue="i" :can-write="canMove(i)" show-repo
-              :targets="data.columns.filter(c => c.name !== col.name && repoOf(i)?.columns.some(x => x.name === c.name)).map(c => ({ key: c.name, name: c.name }))"
-              :class="{ 'board-gap': cards.dragging.value?.key === keyOf(i) }"
-              :sortable="!col.done"
-              @pointerdown="canMove(i) && cards.start($event, keyOf(i))" @up="moveBy(i, -1)" @down="moveBy(i, 1)" @to="(name: string) => place(i, name, inColumn(name).length)"
-            />
-            <v-btn
-              v-if="inColumn(col.name).length < col.total" :key="`more-${inColumn(col.name).length}`" v-intersect="(seen: boolean) => seen && more(col)"
-              variant="text" size="small" class="shrink-0" :loading="loading === col.name" :text="`${col.total - inColumn(col.name).length} more`" @click="more(col)"
-            />
-          </transition-group>
+          <board-cards
+            v-slot="{ items, style, end }" :items="() => shown(col.name)" :item-key="keyOf" :dragged="lifted"
+            data-drop="org-card" :data-list="col.name" class="flex-1 min-h-16"
+          >
+            <transition-group tag="div" name="card" :css="false" class="relative flex flex-col gap-2 px-2" :style="style">
+              <board-card
+                v-for="i in items" :key="keyOf(i)" data-drag="org-card" :data-key="keyOf(i)" :issue="i" :can-write="canMove(i)" show-repo
+                :targets="data.columns.filter(c => c.name !== col.name && repoOf(i)?.columns.some(x => x.name === c.name)).map(c => ({ key: c.name, name: c.name }))"
+                :class="{ 'board-gap': lifted === keyOf(i) }"
+                :sortable="!col.done"
+                @pointerdown="canMove(i) && cards.start($event, keyOf(i))" @up="moveBy(i, -1)" @down="moveBy(i, 1)" @to="(name: string) => place(i, name, inColumn(name).length)"
+              />
+              <v-btn
+                v-if="end && inColumn(col.name).length < col.total" :key="`more-${inColumn(col.name).length}`" v-intersect="(seen: boolean) => seen && more(col)"
+                variant="text" size="small" class="shrink-0" :loading="loading === col.name" :text="`${col.total - inColumn(col.name).length} more`" @click="more(col)"
+              />
+            </transition-group>
+          </board-cards>
         </section>
       </div>
     </div>
@@ -154,9 +165,6 @@ function moveBy(issue: Card, step: -1 | 1) {
 .org-column {
   width: 19rem;
   max-height: calc(100dvh - 18rem);
-}
-.org-column > div {
-  overflow-y: auto;
 }
 @media (max-width: 599px) {
   .org-column {

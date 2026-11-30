@@ -12,7 +12,8 @@ export interface DragTarget {
  * scrolls. Near a scrolling container's edge the container scrolls. Escape puts the item back.
  *
  * The DOM says the rest: items carry `data-drag="<group>"` and `data-key`, lists `data-drop="<group>"` and
- * `data-list`. Call `start(event, key)` on pointerdown on the item, or on its handle.
+ * `data-list`; a list that renders only some of its items (BoardCards) says in `data-offset` how many of the others
+ * come before the first. Call `start(event, key)` on pointerdown on the item, or on its handle.
  */
 export function useDragSort(options: {
   group: string
@@ -24,13 +25,14 @@ export function useDragSort(options: {
   const { group, axis } = options
 
   function start(down: PointerEvent, key: string | number) {
-    if (down.button !== 0 || (down.target as Element).closest('button, input, textarea, [role=menu]'))
+    // One at a time: a drag (or a drop still gliding into place) owns `dragging` until it ends.
+    if (dragging.value || down.button !== 0 || (down.target as Element).closest('button, input, textarea, [role=menu]'))
       return
     const item = (down.currentTarget as Element).closest<HTMLElement>(`[data-drag="${group}"]`)
     const home = item?.closest<HTMLElement>(`[data-drop="${group}"]`)
     if (!item || !home)
       return
-    const from: DragTarget = { list: home.dataset.list!, index: [...home.querySelectorAll(`[data-drag="${group}"]`)].indexOf(item) }
+    const from: DragTarget = { list: home.dataset.list!, index: offset(home) + [...home.querySelectorAll(`[data-drag="${group}"]`)].indexOf(item) }
     const touch = down.pointerType === 'touch'
     let x = down.clientX
     let y = down.clientY
@@ -40,6 +42,9 @@ export function useDragSort(options: {
     const timer = touch ? setTimeout(lift, 220) : undefined
 
     function lift() {
+      // Another finger lifted something first.
+      if (dragging.value)
+        return stop()
       const rect = item!.getBoundingClientRect()
       grab = { x: x - rect.left, y: y - rect.top }
       ghost = item!.cloneNode(true) as HTMLElement
@@ -83,7 +88,7 @@ export function useDragSort(options: {
         return
       const point = axis === 'y' ? py : px
       // Layout positions, not where the sliding animation has them now; else the gap would chase the cards.
-      const index = items(list, String(key)).filter(el => {
+      const index = offset(list) + items(list, String(key)).filter(el => {
         const r = layoutRect(el)
         return axis === 'y' ? r.top + r.height / 2 < point : r.left + r.width / 2 < point
       }).length
@@ -170,6 +175,11 @@ export function useDragSort(options: {
 function swallow(e: Event) {
   e.preventDefault()
   e.stopPropagation()
+}
+
+/** How many of a windowed list's items come before the ones rendered. */
+function offset(list: HTMLElement) {
+  return Number(list.dataset.offset) || 0
 }
 
 /** A list's items, but not the one being dragged. */

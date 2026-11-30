@@ -95,37 +95,16 @@ const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
   visibility: hidden;
 }
 
-/* Cards and columns slide to their new place (FLIP); cards fade in and out of columns. */
+/*
+ * Cards and columns slide to their new place (FLIP). Cards come and go at once (the boards' TransitionGroups have
+ * :css="false"): a column (BoardCards) adds and drops cards as it scrolls, and those shouldn't fade.
+ */
 .card-move,
-.card-enter-active,
-.card-leave-active,
 .column-move {
-  transition:
-    transform 250ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 200ms;
-}
-.card-enter-from,
-.card-leave-to {
-  opacity: 0;
-  transform: scale(0.96);
-}
-/* The leaving card steps out of the flow, so the others can slide into its place. */
-.card-leave-active {
-  position: absolute;
-  width: calc(100% - 1rem);
-}
-/* The gap jumps between columns at once; only the cards around it slide. */
-.board-gap.card-enter-active,
-.board-gap.card-leave-active {
-  transition: none;
-}
-.board-gap.card-leave-active {
-  display: none;
+  transition: transform 250ms cubic-bezier(0.2, 0, 0, 1);
 }
 @media (prefers-reduced-motion: reduce) {
   .card-move,
-  .card-enter-active,
-  .card-leave-active,
   .column-move {
     transition: none;
   }
