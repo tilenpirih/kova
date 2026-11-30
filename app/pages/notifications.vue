@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { NotificationItem } from '#shared/types/site'
-import { mdiAlertCircleOutline, mdiBellOffOutline, mdiCheck, mdiCheckAll, mdiCheckCircleOutline, mdiEmailOpenOutline, mdiEmailOutline, mdiSourceMerge, mdiSourcePull } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiBellOffOutline, mdiCheck, mdiCheckAll, mdiCheckCircleOutline, mdiEmailOpenOutline, mdiEmailOutline, mdiSourceCommit, mdiSourceMerge, mdiSourcePull } from '@mdi/js'
 
-// Your notifications: issues and pull requests you follow (yours, assigned, mentioned, commented on, or in a repo you
-// watch) where something new happened. Opening one reads it.
+// Your notifications: issues, pull requests and commits you follow (yours, assigned, mentioned, commented on, or in a
+// repo you watch) where something new happened. Opening one reads it.
 definePageMeta({ middleware: 'auth' })
 useHead({ title: 'Notifications' })
 const dates = useDates()
@@ -21,17 +21,20 @@ const DONE: Record<string, string> = {
   issue_reopened: 'reopened it',
   pull_reopened: 'reopened it',
   comment: 'commented',
+  commit_comment: 'commented',
   review: 'reviewed it',
   assigned: 'assigned you',
 }
 function icon(n: NotificationItem) {
+  if (!n.issue)
+    return { icon: mdiSourceCommit, color: undefined }
   if (n.issue.state === 'merged')
     return { icon: mdiSourceMerge, color: 'tertiary' }
   if (n.issue.pull)
     return { icon: mdiSourcePull, color: n.issue.state === 'open' ? 'success' : 'error' }
   return n.issue.state === 'open' ? { icon: mdiAlertCircleOutline, color: 'success' } : { icon: mdiCheckCircleOutline, color: 'tertiary' }
 }
-const link = (n: NotificationItem) => repoPath(n.owner, n.repo, n.issue.pull ? 'pull' : 'issues', String(n.issue.number))
+const link = (n: NotificationItem) => n.issue ? repoPath(n.owner, n.repo, n.issue.pull ? 'pull' : 'issues', String(n.issue.number)) : repoPath(n.owner, n.repo, 'commit', n.commit!.sha)
 
 async function mark(ids: number[] | undefined, read = true) {
   await $fetch('/api/notifications', { method: 'PATCH', body: { ids, read } }).catch(toast.error)
@@ -62,10 +65,10 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
               <v-icon v-bind="icon(n)" class="mr-1" />
             </template>
             <div class="text-body-small text-medium-emphasis">
-              {{ n.owner }}/{{ n.repo }} #{{ n.issue.number }}
+              {{ n.owner }}/{{ n.repo }} {{ n.issue ? `#${n.issue.number}` : n.commit!.sha.slice(0, 7) }}
             </div>
             <div class="title text-body-large" :class="n.unread ? 'font-600' : 'text-medium-emphasis'">
-              {{ n.issue.title }}
+              {{ n.issue?.title ?? n.commit!.subject }}
             </div>
             <div class="text-body-small text-medium-emphasis">
               <template v-if="n.last">
@@ -84,7 +87,7 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
     </v-card>
     <v-empty-state
       v-else :icon="showAll ? mdiBellOffOutline : mdiEmailOpenOutline" :headline="showAll ? 'No notifications yet' : 'All caught up'"
-      text="You hear about issues and pull requests that are yours, assigned to you, mention you or have your comments, and everything in repositories you watch."
+      text="You hear about issues, pull requests and commits that are yours, assigned to you, mention you or have your comments, and everything in repositories you watch."
     />
   </div>
 </template>

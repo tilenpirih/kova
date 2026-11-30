@@ -227,9 +227,10 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - [x] Pending reviews: a line comment can "Start a review" (comments.pending, seen only by its author), then the
       Files tab's Review menu (or Approve / Ask for changes, or the conversation's Send) sends them all at once with a
       comment, approval or request for changes: one event, one notification. Discard drops them
-- [x] Line comments on commits too (the commit page's gutter "+"), in the activity feed; your own (or, with write
-      access, anyone's) can be deleted there and on pull requests. Not yet: notifications for them (notifications are
-      one per issue: they'd need a commit to point at instead)
+- [x] Line comments on commits too (the commit page's gutter "+"), in the activity feed and notifications (and their
+      emails): those @mentioned, the commit's author (the account with its email), others in the thread, watchers.
+      A notification points at an issue or at a commit (migration 22 made the table again). Your own (or, with write
+      access, anyone's) can be deleted there and on pull requests; comments in the conversation can be edited
 - [x] Merge, squash or rebase without a worktree (`merge-tree`, `commit-tree`, `git replay`), the base moved only if
       it's still where it was; "Fixes #12" in the title, text or commits closes it; delete the branch after
 - [x] Conflicts resolved in the browser (the pull request's Conflicts tab): each conflicting text file in `UnresolvedFile`,

@@ -459,4 +459,28 @@ export const MIGRATIONS = [
   `
   ALTER TABLE comments ADD COLUMN edited_at TEXT;
   `,
+
+  // 22: notifications about a commit too (comments on its lines): its repo and SHA instead of an issue. SQLite can't
+  // drop a NOT NULL, so the table is made again.
+  `
+  CREATE TABLE notifications_new (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    issue_id INTEGER REFERENCES issues ON DELETE CASCADE,
+    repo_id INTEGER REFERENCES repos ON DELETE CASCADE,
+    sha TEXT,
+    reason TEXT NOT NULL,
+    activity_id INTEGER REFERENCES activity ON DELETE SET NULL,
+    read_at TEXT,
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    UNIQUE (user_id, issue_id),
+    UNIQUE (user_id, repo_id, sha),
+    CHECK ((issue_id IS NULL) != (sha IS NULL))
+  );
+  INSERT INTO notifications_new (id, user_id, issue_id, reason, activity_id, read_at, updated_at)
+    SELECT id, user_id, issue_id, reason, activity_id, read_at, updated_at FROM notifications;
+  DROP TABLE notifications;
+  ALTER TABLE notifications_new RENAME TO notifications;
+  CREATE INDEX notifications_user ON notifications (user_id, updated_at);
+  `,
 ]

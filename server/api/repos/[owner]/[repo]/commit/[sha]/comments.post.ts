@@ -23,6 +23,7 @@ export default defineEventHandler(async event => {
     user.id,
     input.body,
   )
-  commitCommentEvent(repo, sha, id, user.id)
+  const [subject = '', email = ''] = (await git(dir, ['show', '-s', '--format=%s%x1f%ae', sha])).trim().split('\x1F')
+  commitCommentEvent(repo, { sha, subject, email }, id, user.id)
   return { id }
 })

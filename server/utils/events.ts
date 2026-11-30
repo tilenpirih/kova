@@ -9,6 +9,29 @@ function record(repoId: number, actorId: number | null, kind: string, issueId: n
   return insert('INSERT INTO activity (repo_id, actor_id, kind, issue_id, data) VALUES (?, ?, ?, ?, ?)', repoId, actorId, kind, issueId, JSON.stringify(data))
 }
 
+const ids = (sql: string, ...params: (string | number)[]) => all<{ id: number }>(sql, ...params).map(r => r.id)
+
+/** Why a notification reached someone, in its email. */
+const WHY: Record<string, string> = {
+  mention: 'you were mentioned',
+  assigned: 'it\'s assigned to you',
+  author: 'you opened it',
+  participating: 'you commented on it',
+  watching: 'you watch this repository',
+}
+const DID: Record<string, string> = {
+  issue_opened: 'opened this issue',
+  pull_opened: 'opened this pull request',
+  issue_closed: 'closed it',
+  pull_closed: 'closed it',
+  pull_merged: 'merged it',
+  issue_reopened: 'reopened it',
+  pull_reopened: 'reopened it',
+  comment: 'commented',
+  review: 'reviewed it',
+  assigned: 'assigned you',
+}
+
 /** An issue or pull request opened, closed (a merged pull request says so), or reopened. */
 export function issueEvent(repo: RepoRow, issueId: number, action: 'opened' | 'closed' | 'reopened', actorId: number | null) {
   const pull = findPull(issueId)
@@ -52,10 +75,44 @@ export function pushEvent(repo: RepoRow, ref: PushedRef, commits: Commit[], acto
   pushHook(repo, ref, commits, actorId)
 }
 
-/** A comment on a line of a commit: in the feed of the repo's watchers. */
-export function commitCommentEvent(repo: RepoRow, sha: string, commentId: number, actorId: number | null) {
-  // ponytail: no notification (they're one per issue) and no webhook (GitHub's commit_comment); add them when asked.
-  record(repo.id, actorId, 'commit_comment', null, { sha, comment: commentId })
+/**
+ * A comment on a line of a commit: in the feed, and a notification for those @mentioned, the commit's author (an
+ * account with its email), others who commented on it, and the repo's watchers.
+ */
+export function commitCommentEvent(repo: RepoRow, commit: { sha: string, subject: string, email: string }, commentId: number, actorId: number | null) {
+  // ponytail: no webhook (GitHub's commit_comment event); add it when a tool needs it.
+  const text = one<{ body: string }>('SELECT body FROM commit_comments WHERE id = ?', commentId)?.body ?? ''
+  const activityId = record(repo.id, actorId, 'commit_comment', null, { sha: commit.sha, subject: commit.subject, comment: commentId })
+  const reasons = followers(actorId, text, [
+    [ids(`SELECT id FROM users WHERE kind = 'user' AND email = ?`, commit.email), 'author'],
+    [ids('SELECT DISTINCT author_id AS id FROM commit_comments WHERE repo_id = ? AND sha = ? AND author_id IS NOT NULL', repo.id, commit.sha), 'participating'],
+    [ids('SELECT user_id AS id FROM watches WHERE repo_id = ?', repo.id), 'watching'],
+  ])
+  const actor = actorId ? userById(actorId)?.name : undefined
+  const site = siteUrl()
+  for (const [id, reason] of reasons) {
+    const user = userById(id)
+    if (!user || !accessTo(repo, user))
+      continue
+    if (user.emailNotifications) {
+      sendMail(
+        user.email,
+        `[${repo.owner}/${repo.name}] ${commit.subject} (${commit.sha.slice(0, 7)})`,
+        `${actor ?? 'Someone'} commented on ${commit.sha.slice(0, 7)}.\n\n${text}\n\n${site}/${repo.owner}/${repo.name}/commit/${commit.sha}\n\n--\nYou're getting this because ${reason === 'author' ? 'it\'s your commit' : WHY[reason] ?? reason}. Emails off: ${site}/settings`,
+        { 'List-ID': `${repo.owner}/${repo.name} <${repo.name}.${repo.owner}.${new URL(site).hostname}>` },
+      )
+    }
+    run(
+      `INSERT INTO notifications (user_id, repo_id, sha, reason, activity_id, read_at, updated_at) VALUES (?, ?, ?, ?, ?, NULL, ?)
+       ON CONFLICT (user_id, repo_id, sha) DO UPDATE SET reason = excluded.reason, activity_id = excluded.activity_id, read_at = NULL, updated_at = excluded.updated_at`,
+      id,
+      repo.id,
+      commit.sha,
+      reason,
+      activityId,
+      now(),
+    )
+  }
 }
 
 /** A release published. */
@@ -71,18 +128,26 @@ const MENTION = /(?<![\w@/])@([\w-][\w.-]*)/g
  * people who can still see the repo.
  */
 function notify(repo: RepoRow, issueId: number, activityId: number, actorId: number | null, text: string) {
+  const reasons = followers(actorId, text, [
+    [ids('SELECT user_id AS id FROM issue_assignees WHERE issue_id = ?', issueId), 'assigned'],
+    [ids('SELECT author_id AS id FROM issues WHERE id = ? AND author_id IS NOT NULL', issueId), 'author'],
+    [ids('SELECT DISTINCT author_id AS id FROM comments WHERE issue_id = ? AND author_id IS NOT NULL', issueId), 'participating'],
+    [ids('SELECT user_id AS id FROM watches WHERE repo_id = ?', repo.id), 'watching'],
+  ])
+  for (const [id, reason] of reasons)
+    upsert(repo, id, issueId, reason, activityId)
+}
+
+/** Person → why they hear of it: @mentioned in the text, else the first group they're in; never the one who did it. */
+function followers(actorId: number | null, text: string, groups: [number[], string][]) {
   const names = [...new Set([...text.matchAll(MENTION)].map(m => m[1]!.replace(/\.$/, '')))]
-  const ids = (sql: string, ...params: (string | number)[]) => all<{ id: number }>(sql, ...params).map(r => r.id)
   const reasons = new Map<number, string>()
   const add = (list: number[], reason: string) => list.forEach(id => id !== actorId && !reasons.has(id) && reasons.set(id, reason))
   if (names.length)
     add(ids(`SELECT id FROM users WHERE kind = 'user' AND name IN (${names.map(() => '?').join(', ')})`, ...names), 'mention')
-  add(ids('SELECT user_id AS id FROM issue_assignees WHERE issue_id = ?', issueId), 'assigned')
-  add(ids('SELECT author_id AS id FROM issues WHERE id = ? AND author_id IS NOT NULL', issueId), 'author')
-  add(ids('SELECT DISTINCT author_id AS id FROM comments WHERE issue_id = ? AND author_id IS NOT NULL', issueId), 'participating')
-  add(ids('SELECT user_id AS id FROM watches WHERE repo_id = ?', repo.id), 'watching')
-  for (const [id, reason] of reasons)
-    upsert(repo, id, issueId, reason, activityId)
+  for (const [list, reason] of groups)
+    add(list, reason)
+  return reasons
 }
 
 function upsert(repo: RepoRow, userId: number, issueId: number, reason: string, activityId: number) {
@@ -100,26 +165,6 @@ function upsert(repo: RepoRow, userId: number, issueId: number, reason: string, 
     activityId,
     now(),
   )
-}
-
-const WHY: Record<string, string> = {
-  mention: 'you were mentioned',
-  assigned: 'it\'s assigned to you',
-  author: 'you opened it',
-  participating: 'you commented on it',
-  watching: 'you watch this repository',
-}
-const DID: Record<string, string> = {
-  issue_opened: 'opened this issue',
-  pull_opened: 'opened this pull request',
-  issue_closed: 'closed it',
-  pull_closed: 'closed it',
-  pull_merged: 'merged it',
-  issue_reopened: 'reopened it',
-  pull_reopened: 'reopened it',
-  comment: 'commented',
-  review: 'reviewed it',
-  assigned: 'assigned you',
 }
 
 /** The notification by email (mail.ts: only with SMTP): what happened, the text, a link, and why it came. */

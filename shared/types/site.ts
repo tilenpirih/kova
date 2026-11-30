@@ -58,6 +58,8 @@ export interface NotificationItem {
   updatedAt: string
   owner: string
   repo: string
-  issue: { number: number, title: string, pull: boolean, state: 'open' | 'closed' | 'merged' }
+  /** What it's about: an issue or pull request, or a commit (comments on its lines). */
+  issue: { number: number, title: string, pull: boolean, state: 'open' | 'closed' | 'merged' } | null
+  commit: { sha: string, subject: string } | null
   last: { kind: string, actor: string | null } | null
 }
