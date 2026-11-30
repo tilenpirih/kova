@@ -210,5 +210,6 @@ publishes `:edge`. A release:
 2. `gh release create v0.2.0 --generate-notes` (or Releases → Draft a new release). The tag starts the same workflow,
    which publishes `:0.2.0`, `:0.2` and `:latest`.
 
-After the very first publish, GitHub keeps the package private: make it public once in the package's settings
-(github.com → your profile → Packages → kova → Package settings → Change visibility).
+The package takes the repository's visibility, so a public repository's image can be pulled without signing in. A
+fork that publishes from a private repository changes it in the package's settings (Package settings → Change
+visibility).
