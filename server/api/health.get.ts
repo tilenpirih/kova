@@ -2,5 +2,5 @@
 export default defineEventHandler(async () => {
   one('SELECT 1')
   await git('.', ['--version'])
-  return { ok: true }
+  return { ok: true, version: useRuntimeConfig().public.version }
 })

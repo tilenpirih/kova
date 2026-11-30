@@ -108,6 +108,7 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
       closeIssues(repo, [...c.message.matchAll(CLOSING)].map(m => Number(m[1])), userId, c.id)
   }
   pushEvent(repo, moved, commits, userId)
+  queuePushMirrors(repo.id)
 }
 
 /**

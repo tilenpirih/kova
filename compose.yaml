@@ -1,17 +1,20 @@
 # Kova in one container: http://localhost:3000, git over SSH on port 2222. Everything to back up is the volume.
+# Upgrade: docker compose pull && docker compose up -d (docs/deploy.md). From a checkout: docker build -t kova . and
+# image: kova below.
 services:
   kova:
-    build: .
-    image: kova
+    # :latest is the newest release; :0.1 stays on 0.1.x, :edge follows main.
+    image: ghcr.io/tilenpirih/kova:latest
     ports:
       - '3000:3000'
       - '2222:2222'
     volumes:
       - kova-data:/data
     # environment:
-    #   # SSH published on another port: the clone URLs show this one.
+    #   # git over SSH on port 22 (ports: '22:22', the host's sshd moved; docs/deploy.md): where it listens and what
+    #   # clone URLs show, so the same number on both sides of the port mapping.
     #   NUXT_PUBLIC_SSH_PORT: 22
-    #   # The address links in webhooks and emails use (else the one the site was last opened at).
+    #   # The address links in emails and webhooks use (else the one an admin last opened it at).
     #   NUXT_BASE_URL: https://git.example.com
     #   # Notifications by email too: smtp://user:password@host:587 (smtps:// for TLS from the start).
     #   NUXT_SMTP_URL: smtp://git%40example.com:password@smtp.example.com:587

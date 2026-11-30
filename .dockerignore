@@ -1,12 +1,16 @@
+# Only what the build needs: what git tracks, less the docs' media. Nested ones too (**/).
 .git
-node_modules
-.output
-.nuxt
+.github
+**/node_modules
+**/.output
+**/.nuxt
 .nuxt-demo
 .nitro
 .cache
 .data
 data
 data-demo
+docs/media
+scripts/demo-video/.work
 .env
 .env.*

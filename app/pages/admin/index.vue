@@ -106,9 +106,12 @@ async function removeLogo() {
 
 <template>
   <div class="page-container py-6 flex flex-col gap-4">
-    <h1 class="text-headline-small">
-      Site administration
-    </h1>
+    <div class="flex items-baseline justify-between gap-2">
+      <h1 class="text-headline-small">
+        Site administration
+      </h1>
+      <span class="text-body-small text-medium-emphasis">Kova {{ useRuntimeConfig().public.version }}</span>
+    </div>
     <v-tabs v-model="tab" density="compact" color="primary" class="hairline-b">
       <v-tab value="branding" text="Branding" />
       <v-tab value="users" text="Users" />

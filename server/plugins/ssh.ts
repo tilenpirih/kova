@@ -67,6 +67,17 @@ export default defineNitroPlugin(nitro => {
       session.on('shell', accept => refuse(accept(), `Hi ${user?.name}! You're signed in, but ${getSite().name} has no shell: clone, fetch and push work.`))
       session.on('exec', (accept, _reject, info) => {
         const stream = accept()
+        // git-lfs: an address and a token for its HTTP API (server/routes/[owner]/[repo]/info/lfs).
+        const lfs = parseLfsCommand(info.command)
+        if (lfs) {
+          const repo = findRepo(lfs.owner, lfs.name)
+          const access = repo && accessTo(repo, user)
+          if (!hasAccess(access, lfs.upload ? 'write' : 'read'))
+            return refuse(stream, access ? 'You can\'t push to this repository.' : 'Repository not found.')
+          stream.write(`${JSON.stringify({ href: `${siteUrl()}/${repo!.owner}/${repo!.name}.git/info/lfs`, header: { Authorization: `LFS ${lfsToken(user!.id, repo!.id)}` }, expires_in: LFS_TOKEN_SECONDS })}\n`)
+          stream.exit(0)
+          return stream.end()
+        }
         const command = parseSshCommand(info.command)
         if (!command)
           return refuse(stream, 'Only git clone, fetch and push are served here.')

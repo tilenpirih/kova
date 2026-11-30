@@ -507,4 +507,21 @@ export const MIGRATIONS = [
   );
   ALTER TABLE users ADD COLUMN disabled_at TEXT;
   `,
+
+  // 25: push mirrors: another server (GitHub, GitLab …) that gets this repo's branches and tags whenever they move.
+  // The password or token is kept as given (it has to be sent): the settings say to use one that can push only there.
+  // synced_at: the last try; error: what went wrong then, NULL when it worked.
+  `
+  CREATE TABLE push_mirrors (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    url TEXT NOT NULL,
+    username TEXT NOT NULL DEFAULT '',
+    password TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    synced_at TEXT,
+    error TEXT
+  );
+  CREATE INDEX push_mirrors_repo ON push_mirrors (repo_id);
+  `,
 ]

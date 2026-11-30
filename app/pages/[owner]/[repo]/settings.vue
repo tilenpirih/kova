@@ -110,6 +110,33 @@ async function mirror(action: 'sync' | 'stop') {
   await refreshNuxtData()
 }
 
+// Push mirrors: another server that gets every branch and tag a few seconds after they change here.
+const { data: pushMirrors, refresh: refreshPushMirrors } = await useFetch<{ id: number, url: string, username: string, syncedAt: string | null, error: string | null }[]>(`${api}/push-mirrors`)
+const newPushMirror = reactive({ url: '', username: '', password: '' })
+const pushing = ref<number | 'new'>()
+async function addPushMirror() {
+  pushing.value = 'new'
+  try {
+    await $fetch(`${api}/push-mirrors`, { method: 'POST', body: newPushMirror })
+    Object.assign(newPushMirror, { url: '', username: '', password: '' })
+  }
+  catch (e) {
+    toast.error(e)
+  }
+  pushing.value = undefined
+  await refreshPushMirrors()
+}
+async function pushNow(id: number) {
+  pushing.value = id
+  await $fetch(`${api}/push-mirrors/${id}`, { method: 'POST' }).then(() => toast.success('Pushed'), toast.error)
+  pushing.value = undefined
+  await refreshPushMirrors()
+}
+async function removePushMirror(id: number) {
+  await $fetch(`${api}/push-mirrors/${id}`, { method: 'DELETE' }).catch(toast.error)
+  await refreshPushMirrors()
+}
+
 const confirmName = ref('')
 async function remove() {
   try {
@@ -183,6 +210,37 @@ async function remove() {
             </template>
           </v-select>
           <v-btn type="submit" color="primary" :prepend-icon="mdiAccountPlusOutline" :disabled="!invite.name" text="Add" />
+        </v-form>
+      </v-card>
+      <v-card
+        variant="outlined" class="border-outline-variant" title="Push mirrors"
+        subtitle="A copy on another server (GitHub, GitLab …) that gets every branch and tag a few seconds after they change here. Not Git LFS files."
+      >
+        <v-list v-if="pushMirrors?.length" class="py-0">
+          <v-list-item v-for="m in pushMirrors" :key="m.id" lines="two" class="hairline-b">
+            <v-list-item-title class="font-code break-all whitespace-normal">
+              {{ m.url }}
+            </v-list-item-title>
+            <v-list-item-subtitle>
+              <span v-if="m.error" class="text-error">Last push failed: {{ m.error }}</span>
+              <span v-else-if="m.syncedAt" :title="dates.datetime(m.syncedAt)">Pushed {{ dates.ago(m.syncedAt) }}</span>
+            </v-list-item-subtitle>
+            <template #append>
+              <v-btn :icon="mdiSync" variant="text" size="small" :loading="pushing === m.id" aria-label="Push now" title="Push now" @click="pushNow(m.id)" />
+              <v-btn :icon="mdiDeleteOutline" variant="text" size="small" aria-label="Remove this mirror" @click="removePushMirror(m.id)" />
+            </template>
+          </v-list-item>
+        </v-list>
+        <v-form class="flex flex-col gap-2 p-4" @submit.prevent="addPushMirror">
+          <v-text-field v-model="newPushMirror.url" label="Repository URL (http or https)" density="compact" hide-details />
+          <div class="flex flex-wrap items-start gap-2">
+            <v-text-field v-model="newPushMirror.username" label="Username" density="compact" hide-details class="min-w-36 flex-1" />
+            <v-text-field
+              v-model="newPushMirror.password" label="Token" type="password" density="compact" class="min-w-48 flex-[2]" autocomplete="off"
+              hint="Kept on this server to push with: make one that can push to only that repository" persistent-hint
+            />
+          </div>
+          <v-btn type="submit" color="primary" class="self-start" :prepend-icon="mdiSync" :disabled="!newPushMirror.url" :loading="pushing === 'new'" text="Add and push" />
         </v-form>
       </v-card>
       <v-card

@@ -1,4 +1,5 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import pkg from './package.json'
 import vuetifyConfig from './vuetify.config'
 
 export default defineNuxtConfig({
@@ -61,6 +62,8 @@ export default defineNuxtConfig({
     // NUXT_OAUTH_OIDC_ISSUER, _ID, _SECRET, and _NAME for its button.
     oauth: { githubId: '', githubSecret: '', googleId: '', googleSecret: '', oidcIssuer: '', oidcId: '', oidcSecret: '', oidcName: '' },
     public: {
+      // package.json's, or the image's tag (KOVA_VERSION when it's built): shown in Site administration and /api/health.
+      version: process.env.KOVA_VERSION || pkg.version,
       // NUXT_PUBLIC_SSH_PORT: git over SSH listens here and clone URLs show it; 0 turns SSH off.
       sshPort: 2222,
     },

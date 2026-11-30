@@ -63,6 +63,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   ('HH:mm'), which follow the user's formats.
 - Dates: stores/dates.ts (`useDates()`): stored in UTC, shown in the user's zone and formats.
 - No link inside a link (`v-list-item :to` around a `v-btn :to`): the browser splits it and hydration fails.
+- No `//` in a static template attribute (`placeholder="https://…"`): vue-tsc misreads everything after it and reports
+  bogus `.value` errors on later bindings. Leave the URL out or bind it from the script.
 - Dates: `timeAgo`, `fullDate`, `authorDay` (app/utils/time.ts) read git's timestamp as is, so the server and the
   browser render the same thing whatever their time zones.
 - Comments say why, not what. Mark a deliberate shortcut with a `ponytail:` comment naming its limit and the way up.

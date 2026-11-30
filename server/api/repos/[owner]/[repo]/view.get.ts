@@ -1,4 +1,5 @@
 import type { RepoView, TreeEntry } from '#shared/types/git'
+import { readFile } from 'node:fs/promises'
 
 // ponytail: bigger files get a "view raw" link; diffs' VirtualizedFile can show them if that's ever needed.
 const MAX_BLOB = 1024 * 1024
@@ -18,10 +19,14 @@ export default defineEventHandler(async (event): Promise<RepoView> => {
   const last = (await log(dir, commit, { path, count: 1 }))[0] ?? null
 
   if (entry.type === 'blob') {
-    const content = entry.size <= MAX_BLOB ? await gitRaw(dir, ['cat-file', 'blob', entry.sha]) : null
+    let content = entry.size <= MAX_BLOB ? await gitRaw(dir, ['cat-file', 'blob', entry.sha]) : null
+    // A Git LFS pointer: the file it stands for, when this server has it (raw serves that too).
+    const lfs = content && await lfsObjectFor(dir, content)
+    if (lfs)
+      content = lfs.size <= MAX_BLOB ? await readFile(lfs.file) : null
     // Git's own test: a NUL byte in the first 8000.
     const binary = content?.subarray(0, 8000).includes(0) ?? false
-    return { ref: at.ref, commit, path, last, type: 'blob', blob: { sha: entry.sha, size: entry.size, binary, content: content && !binary ? content.toString() : null } }
+    return { ref: at.ref, commit, path, last, type: 'blob', blob: { sha: entry.sha, size: lfs?.size ?? entry.size, binary, content: content && !binary ? content.toString() : null } }
   }
 
   // <mode> SP <type> SP <object> TAB <name> NUL. The commit leads the argument, so it can't be read as an option.

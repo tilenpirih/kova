@@ -26,3 +26,30 @@ export async function syncMirror(repo: RepoRow) {
   for (const ref of moved)
     await refMoved(dir, repo, null, { old: before.get(ref) ?? zero, sha: after.get(ref) ?? zero, ref }).catch(() => {})
 }
+
+export interface PushMirrorRow { id: number, url: string, username: string, password: string }
+
+/** Pushes the repo to its push mirrors (or the one `id`), one at a time; what went wrong is kept on each. Never throws. */
+export async function pushMirrors(repo: RepoRow, id?: number) {
+  const dir = repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)
+  const mirrors = all<PushMirrorRow>('SELECT id, url, username, password FROM push_mirrors WHERE repo_id = ? AND (? IS NULL OR id = ?)', repo.id, id ?? null, id ?? null)
+  for (const m of mirrors) {
+    const error = await pushToMirror(dir!, m.url, m.password ? { username: m.username || 'git', password: m.password } : undefined).then(() => null, (e: Error) => e.message)
+    run('UPDATE push_mirrors SET synced_at = ?, error = ? WHERE id = ?', now(), error, m.id)
+  }
+}
+
+// After refs move, the push mirrors get them a few seconds later: once for a push of many branches.
+// ponytail: a push landing while one runs starts a second alongside; both force the same refs, the later wins.
+const queued = new Map<number, ReturnType<typeof setTimeout>>()
+export function queuePushMirrors(repoId: number) {
+  if (!one('SELECT 1 FROM push_mirrors WHERE repo_id = ? LIMIT 1', repoId))
+    return
+  clearTimeout(queued.get(repoId))
+  queued.set(repoId, setTimeout(() => {
+    queued.delete(repoId)
+    const repo = one<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE r.id = ?`, repoId)
+    if (repo)
+      pushMirrors(repo)
+  }, 5000))
+}

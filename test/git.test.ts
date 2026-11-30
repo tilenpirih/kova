@@ -6,7 +6,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { cloneBare, commitFiles, commitTree, deleteRef, git, grep, isPublicHost, isRefName, matchesPattern, mergeTree, parseBlame, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
+import { cloneBare, commitFiles, commitTree, deleteRef, git, grep, isInternalAddress, isPublicHost, isRefName, matchesPattern, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
 after(() => rmSync(work, { recursive: true, force: true }))
@@ -66,6 +66,10 @@ it('ssh: git\'s two commands for a repo, nothing else', () => {
   assert.deepEqual(parseSshCommand(`git-receive-pack 'acme/my.site'`), { service: 'git-receive-pack', owner: 'acme', name: 'my.site' })
   for (const bad of [`sh -c 'id'`, `git-upload-pack '/acme/kova.git'; id`, `git-upload-pack '../../etc'`, `git-upload-pack '/acme/../x.git'`, `git-upload-archive '/acme/kova.git'`, `git-upload-pack '/a/b/c.git'`, `git-upload-pack /acme/kova.git`])
     assert.equal(parseSshCommand(bad), undefined, bad)
+  assert.deepEqual(parseLfsCommand('git-lfs-authenticate acme/kova.git upload'), { owner: 'acme', name: 'kova', upload: true })
+  assert.deepEqual(parseLfsCommand(`git-lfs-authenticate '/acme/kova.git' download`), { owner: 'acme', name: 'kova', upload: false })
+  for (const bad of [`git-lfs-authenticate 'acme/kova.git download`, 'git-lfs-authenticate acme/kova.git delete', 'git-lfs-authenticate ../x.git download', 'git-lfs-authenticate acme/kova.git download; id'])
+    assert.equal(parseLfsCommand(bad), undefined, bad)
 })
 
 it('pull requests: merge, conflicts and rebase without a worktree; a moved branch isn\'t overwritten', async () => {
@@ -204,6 +208,11 @@ it('imports: only http(s) from the internet, credentials not kept', async () => 
     assert.equal(await isPublicHost(host), false, host)
   assert.equal(await isPublicHost('8.8.8.8'), true)
   assert.equal(await isPublicHost('[2606:4700::1111]'), true)
+  // A proxy's X-Forwarded-For is believed only from these (rateLimit.ts clientIp).
+  for (const peer of ['127.0.0.1', '::1', '::ffff:172.17.0.1', '10.0.0.5', 'fd00::1'])
+    assert.equal(isInternalAddress(peer), true, peer)
+  for (const peer of ['8.8.8.8', '::ffff:1.1.1.1', '2606:4700::1111', 'unknown'])
+    assert.equal(isInternalAddress(peer), false, peer)
   const into = join(work, 'imported.git')
   for (const url of [`file://${dir}`, dir, `ext::sh -c touch% ${join(work, 'pwned')}`])
     await assert.rejects(cloneBare(url, into), url)

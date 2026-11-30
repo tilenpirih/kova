@@ -1,5 +1,5 @@
 import type { SQLInputValue, StatementSync } from 'node:sqlite'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { MIGRATIONS } from '../db/migrations.ts'
@@ -7,9 +7,16 @@ import { MIGRATIONS } from '../db/migrations.ts'
 // SQLite through Node's own node:sqlite: no ORM, no native module, no query engine in memory. Queries are plain SQL
 // with ? parameters; columns come back as written, so alias snake_case ones (full_name AS fullName).
 
-/** Brings a database up to the newest schema. */
-export function migrate(db: DatabaseSync) {
+/** Brings a database up to the newest schema; with `file`, a copy of it goes to `<file>.v<schema>.bak` first. */
+export function migrate(db: DatabaseSync, file?: string) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number }
+  // An older Kova on a database a newer one upgraded: it would write rows the new schema doesn't expect.
+  if (version > MIGRATIONS.length)
+    throw new Error(`app.db is at schema ${version} but this Kova knows ${MIGRATIONS.length}: run the newer version again, or restore the app.db.v<schema>.bak it made before upgrading (docs/deploy.md)`)
+  // An upgrade: the way back if it goes wrong. ponytail: one per schema version, kept until deleted by hand.
+  const backup = `${file}.v${version}.bak`
+  if (file && version > 0 && version < MIGRATIONS.length && !existsSync(backup))
+    db.exec(`VACUUM INTO '${backup.replace(/'/g, '\'\'')}'`)
   for (let i = version; i < MIGRATIONS.length; i++) {
     db.exec('BEGIN')
     try {
@@ -28,7 +35,7 @@ export function openDb(file: string) {
   const db = new DatabaseSync(file)
   // WAL: readers don't wait for a writer. NORMAL is safe with WAL (a power cut can lose the last commit, not corrupt).
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000')
-  migrate(db)
+  migrate(db, file)
   return db
 }
 

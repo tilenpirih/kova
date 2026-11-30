@@ -1,3 +1,5 @@
+import { createReadStream } from 'node:fs'
+
 const IMAGES: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -18,14 +20,16 @@ export default defineEventHandler(async event => {
   if (entry?.type !== 'blob')
     throw createError({ statusCode: 404, statusMessage: 'No such file' })
   const name = at.path.split('/').pop()!
+  // A Git LFS pointer: the file it stands for, when this server has it.
+  const lfs = entry.size <= LFS_POINTER_MAX ? await lfsObjectFor(dir, await gitRaw(dir, ['cat-file', 'blob', entry.sha])) : undefined
   setHeaders(event, {
     // Anything but an image as text: a repo's HTML never renders as a page of this site.
     'Content-Type': IMAGES[name.split('.').pop()!.toLowerCase()] ?? 'text/plain; charset=utf-8',
-    'Content-Length': String(entry.size),
+    'Content-Length': String(lfs?.size ?? entry.size),
     // Nor does an SVG opened on its own run scripts here.
     'Content-Security-Policy': 'sandbox',
     'X-Content-Type-Options': 'nosniff',
     ...(getQuery(event).download !== undefined && { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}` }),
   })
-  return sendStream(event, gitStream(dir, ['cat-file', 'blob', entry.sha]))
+  return sendStream(event, lfs ? createReadStream(lfs.file) : gitStream(dir, ['cat-file', 'blob', entry.sha]))
 })

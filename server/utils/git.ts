@@ -72,6 +72,9 @@ function remoteEnv(auth?: { username: string, password: string }) {
 /** git's own complaint from a failed run, without the command line (it holds paths on this server). */
 function complaint(error: unknown, fallback: string) {
   const stderr = String((error as { stderr?: string }).stderr ?? '')
+  // Refused credentials, or none for a private repo: git would have asked, but prompts are off.
+  if (/could not read (?:Username|Password)|Authentication failed/.test(stderr))
+    return new Error('The server refused the username and password or token (or needs them)')
   return new Error(stderr.split('\n').find(l => l.startsWith('fatal:'))?.slice(7) || fallback)
 }
 
@@ -95,6 +98,16 @@ export async function fetchMirror(dir: string, url: string) {
   })
 }
 
+/**
+ * A push mirror gets this repo's branches and tags as they are here, deleted ones too (remoteEnv's rules). Not
+ * refs/pull/* (GitHub refuses them), nor Git LFS objects. ponytail: LFS too (git lfs push --all) if a mirror needs them.
+ */
+export async function pushToMirror(dir: string, url: string, auth?: { username: string, password: string }) {
+  await run('git', ['--git-dir', dir, 'push', '--prune', '--quiet', '--', url, '+refs/heads/*:refs/heads/*', '+refs/tags/*:refs/tags/*'], { env: remoteEnv(auth), timeout: 600_000 }).catch(error => {
+    throw complaint(error, 'The push failed')
+  })
+}
+
 // Loopback, private, link-local (cloud metadata), carrier-grade NAT, unspecified.
 const INTERNAL = new BlockList()
 for (const [net, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]] as const)
@@ -109,11 +122,16 @@ for (const [net, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::'
 export async function isPublicHost(host: string) {
   const name = host.replace(/^\[|\]$/g, '')
   const addresses = isIP(name) ? [{ address: name }] : await lookup(name, { all: true }).catch(() => [])
-  return addresses.length > 0 && addresses.every(({ address }) => {
-    // ponytail: checked before git connects, which looks the name up again (DNS rebinding); pin the address if that matters.
-    const v4 = address.replace(/^::ffff:/i, '')
-    return isIP(v4) === 4 ? !INTERNAL.check(v4, 'ipv4') : !INTERNAL.check(address, 'ipv6')
-  })
+  // ponytail: checked before git connects, which looks the name up again (DNS rebinding); pin the address if that matters.
+  return addresses.length > 0 && addresses.every(({ address }) => !isInternalAddress(address))
+}
+
+/** An address on this machine or its network (loopback, private, link-local). */
+export function isInternalAddress(address: string) {
+  const v4 = address.replace(/^::ffff:/i, '')
+  if (isIP(v4) === 4)
+    return INTERNAL.check(v4, 'ipv4')
+  return isIP(address) === 6 && INTERNAL.check(address, 'ipv6')
 }
 
 /** The first commit of an empty repo: one file on main. Returns the commit's SHA. */
@@ -322,6 +340,15 @@ export function parseBlame(out: string): Blame {
 export function parseSshCommand(command: string) {
   const match = /^(git-upload-pack|git-receive-pack) '\/?([\w-][\w.-]*)\/([\w-][\w.-]*?)(?:\.git)?\/?'$/.exec(command.trim())
   return match ? { service: match[1] as 'git-upload-pack' | 'git-receive-pack', owner: match[2]!, name: match[3]! } : undefined
+}
+
+/**
+ * git-lfs over SSH asks for an HTTP address and a token to use there: `git-lfs-authenticate owner/repo.git upload`
+ * (the path quoted or not). The repo and whether it wants to upload, or undefined for anything else.
+ */
+export function parseLfsCommand(command: string) {
+  const match = /^git-lfs-authenticate ('?)\/?([\w-][\w.-]*)\/([\w-][\w.-]*?)(?:\.git)?\/?\1 (download|upload)$/.exec(command.trim())
+  return match ? { owner: match[2]!, name: match[3]!, upload: match[4] === 'upload' } : undefined
 }
 
 export interface Person { name: string, email: string }

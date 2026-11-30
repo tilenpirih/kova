@@ -28,4 +28,11 @@ export function rateLimit(event: H3Event, key: string, max: number, minutes: num
   throw createError({ statusCode: 429, statusMessage: `Too many attempts. Try again in ${Math.ceil(retryAfter / 60)} min.` })
 }
 
-export const clientIp = (event: H3Event) => getRequestIP(event, { xForwardedFor: true }) ?? 'unknown'
+// X-Forwarded-For is anyone's to write: it's believed only from a proxy on this machine or its network (nginx, Caddy,
+// Docker's), and only its last entry, the address that proxy saw. Else a client sets a new one per sign-in attempt.
+// ponytail: one proxy deep; behind two (a CDN, then nginx) limits count per CDN address. A trusted-hops setting then.
+export function clientIp(event: H3Event) {
+  const peer = event.node.req.socket.remoteAddress ?? 'unknown'
+  const forwarded = getRequestHeader(event, 'x-forwarded-for')?.split(',').at(-1)?.trim()
+  return forwarded && isInternalAddress(peer) ? forwarded : peer
+}

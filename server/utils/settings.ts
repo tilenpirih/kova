@@ -23,7 +23,7 @@ const BUILT_IN = 'kova1'
 
 export function getSite(): Site {
   if (!cache) {
-    const saved = Object.fromEntries(all<{ key: string, value: string }>('SELECT key, value FROM settings').map(r => [r.key, JSON_KEYS.has(r.key) ? JSON.parse(r.value) : r.value]))
+    const saved = Object.fromEntries(all<{ key: string, value: string }>('SELECT key, value FROM settings WHERE key != \'origin\'').map(r => [r.key, JSON_KEYS.has(r.key) ? JSON.parse(r.value) : r.value]))
     cache = { ...DEFAULTS, ...saved, version: `${saved.version ?? DEFAULTS.version}.${BUILT_IN}` }
   }
   return cache

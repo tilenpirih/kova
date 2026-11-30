@@ -125,6 +125,11 @@ as GitHub does; full SHAs work too. Usernames can't take a route's name (`api`, 
 - [x] Dockerfile + compose.yaml: two-stage `node:26-alpine` build plus `apk add git`, volume `/data`, runs as `node`,
       `NODE_OPTIONS=--max-old-space-size=96`, health check on `/api/health`. 220 MB image; 37 MB RSS idle, 65 MB
       after a clone and a push
+- [x] Published image (docs/deploy.md): CI (.github/workflows/ci.yml) runs lint, types and tests, then builds
+      `ghcr.io/tilenpirih/kova` for amd64 and arm64 (`:edge` from main; `:1.2.3`, `:1.2`, `:latest` from a `v*` tag).
+      The build stage runs once on the builder's platform; tini as PID 1 (reaps git's orphans, `docker stop` in
+      ~0.2 s), sqlite for live backups, npm dropped. The version (package.json or the tag) in `/api/health` and Site
+      administration. GHCR over Docker Hub: no second account or secret, no pull limits for a public image
 
 ### Phase 1: Read-only repository browser
 
@@ -149,8 +154,9 @@ viewer for repos you already have, and it builds every screen the later phases n
 - [x] ⌘K (Vuetify's VCommandPalette, labs): go to a file, branch, repo or page, search the code; every typed word
       must match. It runs items' onClick on Enter but follows `to` only on a click, so items navigate in onClick
 - [x] Code search (`/owner/repo/search`): `git grep -F -i` at a ref, five lines a file, 100 files, 1 MB of output
-- [ ] Polish: Pierre's dark theme is blacker than our surfaces (a diffs theme from Vuetify's colours); tree and code
-      render only in the browser (SSR them via `@pierre/trees/ssr`, `@pierre/diffs/ssr` for first paint)
+- [x] Code and diffs on the page's own surface (`--diffs-*-bg` from Vuetify's in every wrapper), not Pierre's near-black
+- [ ] Polish: tree and code render only in the browser (SSR them via `@pierre/trees/ssr`, `@pierre/diffs/ssr` for
+      first paint)
 
 Memory, measured with the three test repos: 106 MB idle. Under load V8 grows its heap to ~300 MB because it may, not
 because it keeps anything: with `--max-old-space-size=96` the same 80 requests end at 175 MB and work the same.
@@ -338,7 +344,14 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - ~~Releases with files~~ (done: `/owner/repo/releases`, new tags made from a branch, files streamed to
   `uploads/repos/<id>/releases/<asset id>`, downloads at `/releases/download/<tag>/<name>`, counted); Git LFS; ~~pull mirrors~~ (done: an import can stay a mirror, fetched every hour by server/plugins/mirrors.ts or
   "Fetch now", with prune; pushes, edits and merges refused; moves go through refMoved; public sources only, as
-  credentials aren't kept) and push mirrors
+  credentials aren't kept) and ~~push mirrors~~ (done: repo settings → Push mirrors, a URL with a username and token
+  kept in app.db; branches and tags with prune, not refs/pull/* nor LFS; `refMoved` queues a push 5 s later, so
+  every way a branch moves reaches it; a failed one again hourly from server/plugins/mirrors.ts)
+- [x] Git LFS (server/utils/lfs.ts, server/routes/[owner]/[repo]/info/lfs): the batch API with basic transfers,
+  objects in `<repo>.git/lfs/objects` (git-lfs's own layout: rename, transfer, delete and backups take them along),
+  checked against their SHA-256 on upload. Transfers carry a token from the batch call (an hour, in memory), so a
+  password isn't checked per object; over SSH `git-lfs-authenticate` hands out the same. Raw files and the file view
+  show the content, not the pointer. No file locking (git-lfs says so on push). Tried with git-lfs 3.6 on HTTP and SSH
 - ~~Code search with `git grep`~~ (done, per repo; an index such as zoekt only if that gets too slow)
 - Organizations and teams; wiki (a second repo per repo, as GitHub)
 - ~~Admin: disk use, scheduled `git maintenance`~~ (done: Site administration → Repositories: storage totals, every repo
@@ -351,9 +364,16 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 
 ### Ops (with Phase 2, or when you ask)
 
-- Image and compose file (Phase 0 box), config through `NUXT_*` env (`DATA_DIR`, `BASE_URL`, `SSH_PORT`, `SMTP_*`)
-- Backups: `sqlite3 app.db ".backup …"` plus the repos folder (restic/rsync); repos are plain git
-- ~~Health endpoint~~ (`/api/health`: the database and git answer), logs
+- [x] Image and compose file (Phase 0 box), config through `NUXT_*` env (`DATA_DIR`, `BASE_URL`, `SSH_PORT`, `SMTP_*`);
+      docs/deploy.md: install, Caddy and nginx in front, SSH on 22, backups, upgrades and going back, no Docker, releasing
+- [x] Backups: `docker compose exec kova sqlite3 /data/app.db ".backup …"` plus the folder; repos are plain git
+- [x] Upgrades: the schema migrates at start (server/plugins/database.ts, so a failure stops the process with the reason
+      in its log instead of answering 500s), after a copy to `app.db.v<schema>.bak`; an older version refuses a newer
+      database (test/db.test.ts). Tried on the container: 24 → 25 left `app.db.v24.bak`
+- [x] Behind a proxy: `X-Forwarded-For` believed only from this machine or its network, last entry only (rate limits
+      couldn't be dodged by sending a new one); the address in emails and webhooks without `NUXT_BASE_URL` is the one
+      an admin's browser uses, kept in settings (a `Host:` header could point password-reset links elsewhere)
+- ~~Health endpoint~~ (`/api/health`: the database and git answer, and the version); logs are stdout (`docker compose logs`)
 
 ## Comparison page
 

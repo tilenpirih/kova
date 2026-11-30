@@ -223,13 +223,13 @@ board columns that snap. Installable as an app.</sub></td>
 
 ### People and hosting
 
-| Capability       | Detail                                                                                                                                        |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Git**          | Clone, fetch and push over HTTPS (protocol v2, partial clones) and SSH, with a password, a personal access token or an SSH key                |
-| **People**       | Users and organizations, private and public repositories, collaborators with roles, invites by email, accounts turned off when someone leaves |
-| **Sign-in**      | Passwords, two-factor codes (TOTP), sign-in with GitHub, Google or any OpenID Connect provider; sessions to see and sign out                  |
-| **Repositories** | Create, import from a URL, keep an import as a pull mirror, rename, transfer, archive, star, topics                                           |
-| **Admin**        | The site's name, logo and theme; users and invites; repositories by size with Optimize (`git gc`); bare repos found on disk to adopt          |
+| Capability       | Detail                                                                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Git**          | Clone, fetch and push over HTTPS (protocol v2, partial clones) and SSH, with a password, a personal access token or an SSH key; Git LFS on both |
+| **People**       | Users and organizations, private and public repositories, collaborators with roles, invites by email, accounts turned off when someone leaves   |
+| **Sign-in**      | Passwords, two-factor codes (TOTP), sign-in with GitHub, Google or any OpenID Connect provider; sessions to see and sign out                    |
+| **Repositories** | Create, import from a URL, keep an import as a pull mirror, push mirrors to GitHub or anywhere, rename, transfer, archive, star, topics         |
+| **Admin**        | The site's name, logo and theme; users and invites; repositories by size with Optimize (`git gc`); bare repos found on disk to adopt            |
 
 ### Around it
 
@@ -246,14 +246,17 @@ board columns that snap. Installable as an app.</sub></td>
 
 ## Run it
 
-One container; everything to back up is the `/data` volume:
+One container (`ghcr.io/tilenpirih/kova`, amd64 and arm64); everything to back up is the `/data` volume:
 
 ```sh
+curl -O https://raw.githubusercontent.com/tilenpirih/kova/main/compose.yaml
 docker compose up -d   # http://localhost:3000, git over SSH on port 2222
 ```
 
 The first account to register becomes the site admin. Settings come from the environment; compose.yaml has them
-commented.
+commented. Upgrading is `docker compose pull && docker compose up -d`: the database is copied before its schema
+changes. [docs/deploy.md](docs/deploy.md) has the rest: HTTPS with Caddy or nginx, SSH on port 22, backups, going back
+a version, running without Docker.
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
 
@@ -263,12 +266,13 @@ commented.
 | ---------------------- | ------------------------------------------------------------------------------------------- |
 | `NUXT_DATA_DIR`        | Where `app.db`, `repos/` and `uploads/` live (`/data` in the image)                         |
 | `NUXT_PUBLIC_SSH_PORT` | git over SSH listens here and clone URLs show it; `0` turns SSH off                         |
-| `NUXT_BASE_URL`        | The address links in webhooks and emails use (else the one the site was last opened at)     |
+| `NUXT_BASE_URL`        | The address links in emails and webhooks use (else the one an admin last opened it at)      |
 | `NUXT_SMTP_URL`        | `smtp://user:password@host:587` (`smtps://` for TLS from the start): notifications by email |
 | `NUXT_SMTP_FROM`       | The sender, e.g. `Git <git@example.com>`                                                    |
 
 `/api/health` answers when the database and git do (the image's health check uses it). Every six hours each
-repository gets `git maintenance run --auto`; pull mirrors fetch every hour.
+repository gets `git maintenance run --auto`; pull mirrors fetch every hour; push mirrors get each change a few seconds
+after it lands (a failed one tries again hourly).
 
 ### Sign-in with other accounts
 
@@ -290,8 +294,9 @@ address alone never opens someone's account. Two-factor sign-in still asks for i
 ### Backups
 
 Everything is in the data folder: `app.db` (users, issues, pull requests, everything git doesn't know), `repos/`
-(plain bare repositories), `uploads/` and the SSH host key. Copy the database with `sqlite3 app.db ".backup …"` while
-Kova runs, then the rest with restic, rsync or whatever you already use.
+(plain bare repositories), `uploads/` and the SSH host key. Copy the database with
+`docker compose exec kova sqlite3 /data/app.db ".backup /data/app.db.backup"` while Kova runs, then the rest with
+restic, rsync or whatever you already use ([docs/deploy.md](docs/deploy.md#backups)).
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
 
@@ -488,7 +493,7 @@ status API, as it would with GitHub. Running Forgejo Actions runners may come la
 
 **Can I move my repositories in, or out?**
 Yes. Import from a URL (with a token for a private one), or copy bare repos into the data folder and adopt them. Out is the same: they are
-plain git. Issues and pull requests live in `app.db`, which any SQLite tool reads; there is no exporter yet.
+plain git, and a push mirror keeps a copy elsewhere up to date. Git LFS objects sit in each repo's `lfs/` folder. Issues and pull requests live in `app.db`, which any SQLite tool reads; there is no exporter yet.
 
 **Why SQLite and not Postgres?**
 One file next to the repositories, through Node's built-in `node:sqlite`: no server, no native module, nothing to
