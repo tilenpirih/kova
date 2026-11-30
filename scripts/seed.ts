@@ -395,6 +395,41 @@ for (let day = 92; day >= 1; day--) {
     }
   }
 }
+// Three years of issues on acme/forge, most closed long ago: the board, lists and filters as a project's grow.
+// After the tracked time above, which they'd otherwise soak up.
+const forgeId = repoIds['acme/forge']
+if (forgeId) {
+  const verbs = ['Fix', 'Add', 'Speed up', 'Remove', 'Rework', 'Test', 'Document', 'Polish']
+  const things = ['the file tree', 'blame', 'the board', 'webhooks', 'SSH keys', 'the diff view', 'code search', 'mirrors', 'releases', 'the time report', 'notifications', 'merge checks', 'avatars', 'the clone menu', 'branch protection', 'the commit log']
+  const where = ['on phones', 'for big repos', 'in dark mode', 'after a force-push', 'with long names', 'for private repos', 'in Safari', '']
+  const team = ['alice', 'bob', 'carol', 'gregor', 'hana']
+  const labels = db.prepare('SELECT id FROM labels WHERE repo_id = ?').all(forgeId) as { id: number }[]
+  const columns = db.prepare('SELECT id FROM board_columns WHERE repo_id = ? ORDER BY position').all(forgeId) as { id: number }[]
+  db.exec('BEGIN')
+  for (let n = 3; n <= 2402; n++) {
+    const created = daysAgo(1100 - Math.floor((n / 2402) * 1095), 9)
+    // Old ones are nearly all done; the last few months' still open.
+    const done = new Date(created.getTime() + (1 + random() * 20) * 86_400_000)
+    const closed = random() < (n < 2200 ? 0.97 : 0.4) && done.getTime() < Date.now() ? done : null
+    const id = insert(
+      `INSERT INTO issues (repo_id, number, title, body, author_id, column_id, position, closed_at, created_at, updated_at) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?)`,
+      forgeId,
+      n,
+      `${pick(verbs)} ${pick(things)} ${pick(where)}`.trim(),
+      userIds[pick(team)]!,
+      closed ? columns.at(-1)!.id : columns[pick([0, 0, 0, 1, 1, 2, 3])]!.id,
+      n,
+      closed ? iso(closed) : null,
+      iso(created),
+      iso(closed ?? created),
+    )
+    run('INSERT INTO issue_labels (issue_id, label_id) VALUES (?, ?)', id, pick(labels).id)
+    if (random() < 0.7)
+      run('INSERT INTO issue_assignees (issue_id, user_id) VALUES (?, ?)', id, userIds[pick(team)]!)
+  }
+  db.exec('COMMIT')
+}
+
 // Pull requests on acme/website: one approved and ready, a draft, and one merged weeks ago (its branch deleted, as
 // usually after a merge; refs/pull/<n>/head keeps it). main takes changes only through them, with one approval.
 const websiteId = repoIds['acme/website']!

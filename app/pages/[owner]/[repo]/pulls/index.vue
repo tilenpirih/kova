@@ -11,7 +11,8 @@ const router = useRouter()
 const user = useUser()
 useHead({ title: () => `Pull requests · ${owner}/${name}` })
 const state = computed(() => String(route.query.state ?? 'open'))
-const { data } = await useFetch<{ counts: { open: number, closed: number }, pulls: IssueSummary[] }>(`/api/repos/${owner}/${name}/pulls`, { query: { state } })
+const page = computed(() => route.query.page ? String(route.query.page) : undefined)
+const { data } = await useFetch<{ counts: { open: number, closed: number }, pages: number, pulls: IssueSummary[] }>(`/api/repos/${owner}/${name}/pulls`, { query: { state, page } })
 </script>
 
 <template>
@@ -30,6 +31,7 @@ const { data } = await useFetch<{ counts: { open: number, closed: number }, pull
           <issue-row v-for="p in data.pulls" :key="p.number" :issue="p" />
         </v-list>
       </v-card>
+      <list-pages v-if="data" :pages="data.pages" />
       <v-empty-state
         v-else :icon="state === 'open' ? mdiSourcePull : mdiSourceMerge" :headline="state === 'open' ? 'No open pull requests' : 'None closed yet'"
         :text="repo.branches.length > 1 ? 'Push a branch, then open a pull request to merge it.' : 'Push a second branch to open a pull request from it.'"

@@ -17,9 +17,11 @@ const filter = computed(() => ({
   label: route.query.label ? String(route.query.label) : undefined,
   milestone: route.query.milestone ? String(route.query.milestone) : undefined,
   q: route.query.q ? String(route.query.q) : undefined,
+  page: route.query.page ? String(route.query.page) : undefined,
 }))
-const setFilter = (change: Record<string, string | undefined>) => router.replace({ query: { ...route.query, ...change } })
-const { data } = await useFetch<{ counts: { open: number, closed: number }, issues: IssueSummary[] }>(`${api}/issues`, { query: filter })
+// Another filter starts again at the first page.
+const setFilter = (change: Record<string, string | undefined>) => router.replace({ query: { ...route.query, page: undefined, ...change } })
+const { data } = await useFetch<{ counts: { open: number, closed: number }, pages: number, issues: IssueSummary[] }>(`${api}/issues`, { query: filter })
 const { data: labels, refresh: refreshLabels } = await useFetch<(Label & { issues: number })[]>(`${api}/labels`)
 const { data: milestones } = await useFetch<Milestone[]>(`${api}/milestones`, { query: { state: 'all' } })
 const search = ref(filter.value.q ?? '')
@@ -85,6 +87,7 @@ async function deleteLabel(id: number) {
           <issue-row v-for="i in data.issues" :key="i.number" :issue="i" />
         </v-list>
       </v-card>
+      <list-pages v-if="data" :pages="data.pages" />
       <v-empty-state v-else :icon="mdiCheckCircleOutline" :headline="filter.state === 'open' ? 'No open issues' : 'Nothing here'" />
     </div>
 

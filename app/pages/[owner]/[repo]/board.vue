@@ -5,55 +5,95 @@ import { mdiAccountOutline, mdiArrowLeft, mdiArrowRight, mdiCheck, mdiDeleteOutl
 
 // The kanban board: drag issues between columns and up and down, and columns sideways by their header
 // (useDragSort), or use the menus (phones, keyboards). The last column is "done": an issue put there is closed;
-// taken out, reopened. It stays last.
+// taken out, reopened. It stays last, the last closed on top. Columns load in pages as they scroll.
 const props = defineProps<{ repo: Repo }>()
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}/board`
 useHead({ title: () => `Board · ${owner}/${name}` })
 const user = useUser()
+const route = useRoute()
+const router = useRouter()
 
-const { data, refresh } = await useFetch<{ columns: BoardColumn[], issues: IssueSummary[], canWrite: boolean }>(api)
+type Column = BoardColumn & { total: number }
+// The filter (every word in the title, number, a label or person; "Mine") is the server's, as columns load in pages,
+// and in the URL, so a filtered board can be linked.
+const filter = ref(String(route.query.q ?? ''))
+const mine = ref(route.query.mine === '1')
+const typed = refDebounced(filter, 300)
+const query = computed(() => ({ q: typed.value?.trim() || undefined, mine: mine.value ? '1' : undefined }))
+watch(query, q => router.replace({ path: route.path, query: { ...route.query, ...q } }))
 
-// Filter: every typed word must match the title, number, a label or an assignee.
-const filter = ref('')
-const mine = ref(false)
-const words = computed(() => filter.value.toLowerCase().split(/\s+/).filter(Boolean))
-function matches(i: IssueSummary) {
-  if (mine.value && !i.assignees.includes(user.value?.name ?? ''))
-    return false
-  const text = [i.title, `#${i.number}`, ...i.labels.map(l => l.name), ...i.assignees].join(' ').toLowerCase()
-  return words.value.every(w => text.includes(w))
+// Deep: moves and pages change it in place.
+const { data, refresh } = await useFetch<{ columns: Column[], issues: IssueSummary[], canWrite: boolean }>(api, { query, deep: true })
+const inColumn = (id: number) => (data.value?.issues ?? []).filter(i => i.columnId === id)
+const doneId = computed(() => data.value?.columns.at(-1)?.id)
+const isDone = (col: BoardColumn) => col.id === doneId.value
+
+/** A column's next page, when its end scrolls into view. */
+const loading = ref<number>()
+async function more(col: Column) {
+  if (loading.value)
+    return
+  loading.value = col.id
+  const page = await $fetch<{ total: number, issues: IssueSummary[] }>(api, { query: { ...query.value, column: col.id, offset: inColumn(col.id).length } })
+    .catch(toast.error)
+  loading.value = undefined
+  if (!page || !data.value)
+    return
+  const have = new Set(data.value.issues.map(i => i.number))
+  data.value.issues.push(...page.issues.filter(i => !have.has(i.number)))
+  col.total = page.total
 }
-const inColumn = (id: number) => (data.value?.issues ?? []).filter(i => i.columnId === id && matches(i))
 
 const cards = useDragSort({
   group: 'card',
   axis: 'y',
   onDrop: (key, to) => place(data.value!.issues.find(i => String(i.number) === key)!, Number(to.list), to.index),
 })
-/** A column's cards as shown: while one is dragged, it's where it would land. */
+/** A column's cards as shown: while one is dragged, it's where it would land ("done": on top). */
 function shown(columnId: number) {
   const d = cards.dragging.value
   const list = inColumn(columnId).filter(i => String(i.number) !== d?.key)
   if (d && Number(d.list) === columnId)
-    list.splice(d.index, 0, data.value!.issues.find(i => String(i.number) === d.key)!)
+    list.splice(columnId === doneId.value ? 0 : d.index, 0, data.value!.issues.find(i => String(i.number) === d.key)!)
   return list
 }
 
 /**
  * Puts an issue at an index among a column's other (shown) issues, half-way between its new neighbours so nothing
- * else moves. Shown at once; the server's answer follows.
+ * else moves; into "done", on top. Shown at once; the server's answer follows.
  */
 async function place(issue: IssueSummary, columnId: number, index: number) {
+  const done = columnId === doneId.value
+  if (done && issue.columnId === columnId)
+    return
+  if (done)
+    index = 0
   const rest = inColumn(columnId).filter(i => i.number !== issue.number)
   const prev = rest[index - 1]?.position
   const next = rest[index]?.position
   // ponytail: halving runs out of float precision after ~50 moves into the same gap; renumber the column if it does.
+  // Dropped below the last loaded card, it may sort among the ones not loaded yet.
   const position = prev === undefined ? (next === undefined ? 0 : next - 1) : next === undefined ? prev + 1 : (prev + next) / 2
+  const from = data.value!.columns.find(c => c.id === issue.columnId)
+  const to = data.value!.columns.find(c => c.id === columnId)
+  if (from && to && from !== to) {
+    from.total--
+    to.total++
+  }
   Object.assign(issue, { columnId, position })
-  data.value!.issues.sort((a, b) => a.position - b.position)
-  await $fetch(`/api/repos/${owner}/${name}/issues/${issue.number}`, { method: 'PATCH', body: { columnId, position } }).catch(toast.error)
-  await refresh()
+  // Before its new neighbour in the list, so every other card keeps its place.
+  const list = data.value!.issues
+  list.splice(list.indexOf(issue), 1)
+  const before = rest[index]
+  const after = rest[index - 1]
+  list.splice(before ? list.indexOf(before) : after ? list.indexOf(after) + 1 : list.length, 0, issue)
+  // Shown already; back as the server has it if that failed.
+  await $fetch(`/api/repos/${owner}/${name}/issues/${issue.number}`, { method: 'PATCH', body: { columnId, position } })
+    .catch(e => {
+      toast.error(e)
+      refresh()
+    })
 }
 function moveBy(issue: IssueSummary, step: -1 | 1) {
   const list = inColumn(issue.columnId!)
@@ -79,7 +119,6 @@ function moveColumn(id: number, position: number) {
   data.value!.columns = rest
   columns({ action: 'move', id, position })
 }
-const isDone = (col: BoardColumn) => col.id === data.value?.columns.at(-1)?.id
 
 async function columns(body: object) {
   await $fetch(api, { method: 'POST', body }).catch(toast.error)
@@ -120,7 +159,7 @@ const newColumn = ref('')
             />
             <template v-else>
               <span class="text-title-small truncate">{{ col.name }}</span>
-              <span class="ml-1 px-2 rounded-full bg-surface-container-highest text-label-small">{{ shown(col.id).length }}</span>
+              <span class="ml-1 px-2 rounded-full bg-surface-container-highest text-label-small">{{ col.total }}</span>
               <v-icon v-if="isDone(col)" :icon="mdiCheck" size="16" class="ml-1 text-medium-emphasis" title="Issues here are closed" />
             </template>
             <v-spacer />
@@ -146,8 +185,13 @@ const newColumn = ref('')
               v-for="i in shown(col.id)" :key="i.number" data-drag="card" :data-key="i.number" :issue="i" :can-write="!!data?.canWrite"
               :targets="shownColumns.filter(c => c.id !== col.id).map(c => ({ key: String(c.id), name: c.name }))"
               :class="{ 'board-gap': cards.dragging.value?.key === String(i.number) }"
-              @pointerdown="data?.canWrite && cards.start($event, i.number)"
-              @up="moveBy(i, -1)" @down="moveBy(i, 1)" @to="(key: string) => place(i, Number(key), inColumn(Number(key)).length)"
+              :sortable="!isDone(col)"
+              @pointerdown="data?.canWrite && cards.start($event, i.number)" @up="moveBy(i, -1)" @down="moveBy(i, 1)" @to="(key: string) => place(i, Number(key), inColumn(Number(key)).length)"
+            />
+            <!-- In view, it loads the next page; keyed by the count, so a page that leaves it in view loads another. -->
+            <v-btn
+              v-if="inColumn(col.id).length < col.total" :key="`more-${inColumn(col.id).length}`" v-intersect="(seen: boolean) => seen && more(col)"
+              variant="text" size="small" class="shrink-0" :loading="loading === col.id" :text="`${col.total - inColumn(col.id).length} more`" @click="more(col)"
             />
           </transition-group>
         </section>

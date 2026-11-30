@@ -1,6 +1,9 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-/** Your issues across the repos you can see: ?filter=assigned (to you, the default) or created (by you), ?state=open|closed. */
+/**
+ * Your issues across the repos you can see, a page (?page=) at a time: ?filter=assigned (to you, the default) or created
+ * (by you), ?state=open|closed.
+ */
 export default defineEventHandler(event => {
   const user = requireUser(event)
   const query = getQuery(event)
@@ -12,5 +15,6 @@ export default defineEventHandler(event => {
      FROM issues i JOIN repos r ON r.id = i.repo_id WHERE ${where.join(' AND ')}`,
     ...params,
   )!
-  return { counts, issues: queryIssues(null, [...where, query.state === 'closed' ? 'i.closed_at IS NOT NULL' : 'i.closed_at IS NULL'], params) }
+  const shown = [...where, query.state === 'closed' ? 'i.closed_at IS NOT NULL' : 'i.closed_at IS NULL']
+  return { counts, pages: Math.ceil(countIssues(null, shown, params) / PAGE_SIZE), issues: queryIssues(null, shown, params, PAGE_SIZE, { offset: pageOffset(query.page) }) }
 })

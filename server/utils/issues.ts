@@ -57,13 +57,14 @@ export const ONLY_ISSUES = 'p.issue_id IS NULL'
 export const ONLY_PULLS = 'p.issue_id IS NOT NULL'
 
 /**
- * Issues matching `where` (SQL on `i` and its repo `r`) with their labels and assignees: a repo's newest first, or with
- * no repo, across repos (`where` limits them to the visible ones) the last changed first.
+ * Issues matching `where` (SQL on `i`, its repo `r` and pull request `p`) with their labels and assignees: a repo's
+ * newest first, or with no repo, across repos (`where` limits them to the visible ones) the last changed first;
+ * `order` (SQL) for another order, `offset` for later pages.
  */
-export function queryIssues(repoId: number | null, where: string[] = [], params: SQLInputValue[] = [], limit = 200): (IssueSummary & { id: number })[] {
+export function queryIssues(repoId: number | null, where: string[] = [], params: SQLInputValue[] = [], limit = 200, { order, offset = 0 }: { order?: string, offset?: number } = {}): (IssueSummary & { id: number })[] {
   const rows = all<IssueListRow>(
     `SELECT ${ISSUE_COLUMNS} ${ISSUE_JOINS} WHERE ${[repoId ? 'i.repo_id = ?' : '1', ...where].join(' AND ')}
-     ORDER BY ${repoId ? 'i.number' : 'i.updated_at'} DESC LIMIT ${limit}`,
+     ORDER BY ${order ?? `${repoId ? 'i.number' : 'i.updated_at'} DESC`} LIMIT ${Math.trunc(limit)} OFFSET ${Math.trunc(offset)}`,
     ...(repoId ? [repoId] : []),
     ...params,
   )
@@ -77,6 +78,23 @@ export function queryIssues(repoId: number | null, where: string[] = [], params:
     assignees: assignees.get(r.id) ?? [],
     milestone: milestoneId ? { id: milestoneId, title: milestoneTitle! } : null,
   }))
+}
+
+/** How many issues match, as queryIssues takes them. */
+export function countIssues(repoId: number | null, where: string[] = [], params: SQLInputValue[] = []) {
+  return one<{ n: number }>(
+    `SELECT count(*) AS n ${ISSUE_JOINS} WHERE ${[repoId ? 'i.repo_id = ?' : '1', ...where].join(' AND ')}`,
+    ...(repoId ? [repoId] : []),
+    ...params,
+  )!.n
+}
+
+/** Lists come in pages of this many (?page=, from 1). */
+export const PAGE_SIZE = 50
+
+/** The ?page= of a list: its offset. */
+export function pageOffset(page: unknown) {
+  return (Math.max(1, Math.trunc(Number(page)) || 1) - 1) * PAGE_SIZE
 }
 
 /** Issue id → its labels. */

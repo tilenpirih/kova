@@ -1,6 +1,9 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-/** Issues, newest first: ?state=open|closed|all, ?label=<id>, ?assignee=<name>, ?milestone=<id>, ?q=<words in the title>. */
+/**
+ * Issues, newest first, a page (?page=) at a time: ?state=open|closed|all, ?label=<id>, ?assignee=<name>, ?milestone=<id>,
+ * ?q=<words in the title>.
+ */
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event)
   const query = getQuery(event)
@@ -29,5 +32,6 @@ export default defineEventHandler(async event => {
      WHERE repo_id = ? AND id NOT IN (SELECT issue_id FROM pull_requests)`,
     repo.id,
   )!
-  return { counts, issues: queryIssues(repo.id, where, params) }
+  const pages = Math.ceil(countIssues(repo.id, where, params) / PAGE_SIZE)
+  return { counts, pages, issues: queryIssues(repo.id, where, params, PAGE_SIZE, { offset: pageOffset(query.page) }) }
 })

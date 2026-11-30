@@ -7,9 +7,9 @@ definePageMeta({ middleware: 'auth' })
 useHead({ title: 'Your issues' })
 const route = useRoute()
 const router = useRouter()
-const filter = computed(() => ({ filter: String(route.query.filter ?? 'assigned'), state: String(route.query.state ?? 'open') }))
-const setFilter = (change: Record<string, string>) => router.replace({ query: { ...route.query, ...change } })
-const { data } = await useFetch<{ counts: { open: number, closed: number }, issues: IssueSummary[] }>('/api/me/issues', { query: filter })
+const filter = computed(() => ({ filter: String(route.query.filter ?? 'assigned'), state: String(route.query.state ?? 'open'), page: route.query.page ? String(route.query.page) : undefined }))
+const setFilter = (change: Record<string, string>) => router.replace({ query: { ...route.query, page: undefined, ...change } })
+const { data } = await useFetch<{ counts: { open: number, closed: number }, pages: number, issues: IssueSummary[] }>('/api/me/issues', { query: filter })
 </script>
 
 <template>
@@ -32,6 +32,7 @@ const { data } = await useFetch<{ counts: { open: number, closed: number }, issu
         <issue-row v-for="i in data.issues" :key="`${i.owner}/${i.repo}#${i.number}`" :issue="i" show-repo />
       </v-list>
     </v-card>
+    <list-pages v-if="data" :pages="data.pages" />
     <v-empty-state v-else :icon="mdiCheckCircleOutline" :headline="filter.state === 'open' ? 'Nothing open' : 'Nothing here'" :text="filter.filter === 'assigned' ? 'Issues you\'re put on show up here.' : undefined" />
   </div>
 </template>

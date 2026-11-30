@@ -4,35 +4,50 @@ import { mdiAccountOutline, mdiCheck, mdiMagnify, mdiViewColumnOutline } from '@
 
 // An organization's board: its repos' boards side by side, lined up by column name (/api/owners/<org>/board). Drag a
 // card (or use its menu) to another column: that moves it on its own repo's board, into the column of that name. Only
-// where you can write; a repo without that column says so.
+// where you can write; a repo without that column says so. Filters, paging and "done" as on a repo's board.
 type Card = IssueSummary & { column: string | null }
+interface Column { name: string, done: boolean, total: number }
 interface OrgBoardData {
-  columns: { name: string, done: boolean }[]
+  columns: Column[]
   repos: { owner: string, name: string, canWrite: boolean, columns: { id: number, name: string }[] }[]
   issues: Card[]
 }
 const props = defineProps<{ org: string }>()
 const user = useUser()
-const { data, refresh } = await useFetch<OrgBoardData>(`/api/owners/${props.org}/board`)
+const route = useRoute()
+const router = useRouter()
+const api = `/api/owners/${props.org}/board`
+
+// Filters: words (title, number, label, person, repo), yours, and which repos; in the URL.
+const filter = ref(String(route.query.q ?? ''))
+const mine = ref(route.query.mine === '1')
+const only = ref(String(route.query.repos ?? '').split(',').filter(Boolean))
+const typed = refDebounced(filter, 300)
+const query = computed(() => ({ q: typed.value?.trim() || undefined, mine: mine.value ? '1' : undefined, repos: only.value.join(',') || undefined }))
+watch(query, q => router.replace({ path: route.path, query: { ...route.query, ...q } }))
+
+const { data, refresh } = await useFetch<OrgBoardData>(api, { query, deep: true })
 
 const keyOf = (i: Card) => `${i.repo}#${i.number}`
 const repoOf = (i: Card) => data.value?.repos.find(r => r.owner === i.owner && r.name === i.repo)
 const canMove = (i: Card) => !!repoOf(i)?.canWrite
+const inColumn = (name: string) => (data.value?.issues ?? []).filter(i => i.column === name)
+const isDone = (name: string) => !!data.value?.columns.find(c => c.name === name)?.done
 
-// Filters: words (title, number, label, person), yours, and which repos.
-const filter = ref('')
-const mine = ref(false)
-const only = ref<string[]>([])
-const words = computed(() => filter.value.toLowerCase().split(/\s+/).filter(Boolean))
-function matches(i: Card) {
-  if (mine.value && !i.assignees.includes(user.value?.name ?? ''))
-    return false
-  if (only.value.length && !only.value.includes(i.repo))
-    return false
-  const text = [i.title, `#${i.number}`, i.repo, ...i.labels.map(l => l.name), ...i.assignees].join(' ').toLowerCase()
-  return words.value.every(w => text.includes(w))
+const loading = ref<string>()
+async function more(col: Column) {
+  if (loading.value)
+    return
+  loading.value = col.name
+  const page = await $fetch<{ total: number, issues: Card[] }>(api, { query: { ...query.value, column: col.name, offset: inColumn(col.name).length } })
+    .catch(toast.error)
+  loading.value = undefined
+  if (!page || !data.value)
+    return
+  const have = new Set(data.value.issues.map(keyOf))
+  data.value.issues.push(...page.issues.filter(i => !have.has(keyOf(i))))
+  col.total = page.total
 }
-const inColumn = (name: string) => (data.value?.issues ?? []).filter(i => i.column === name && matches(i))
 
 const cards = useDragSort({
   group: 'org-card',
@@ -43,25 +58,43 @@ function shown(name: string) {
   const d = cards.dragging.value
   const list = inColumn(name).filter(i => keyOf(i) !== d?.key)
   if (d && d.list === name)
-    list.splice(d.index, 0, data.value!.issues.find(i => keyOf(i) === d.key)!)
+    list.splice(isDone(name) ? 0 : d.index, 0, data.value!.issues.find(i => keyOf(i) === d.key)!)
   return list
 }
 
-/** Into a column (by name) at an index among its shown cards, on the card's own repo's board. */
+/** Into a column (by name) at an index among its shown cards, on the card's own repo's board; into "done", on top. */
 async function place(issue: Card, name: string, index: number) {
   const column = repoOf(issue)?.columns.find(c => c.name === name)
   if (!column) {
     toast.error(`${issue.repo} has no “${name}” column`)
     return
   }
+  const done = isDone(name)
+  if (done && issue.column === name)
+    return
+  if (done)
+    index = 0
   const rest = inColumn(name).filter(i => i !== issue)
   const prev = rest[index - 1]?.position
   const next = rest[index]?.position
   const position = prev === undefined ? (next === undefined ? 0 : next - 1) : next === undefined ? prev + 1 : (prev + next) / 2
+  const from = data.value!.columns.find(c => c.name === issue.column)
+  const to = data.value!.columns.find(c => c.name === name)
+  if (from && to && from !== to) {
+    from.total--
+    to.total++
+  }
   Object.assign(issue, { column: name, columnId: column.id, position })
-  data.value!.issues.sort((a, b) => a.position - b.position)
-  await $fetch(`/api/repos/${issue.owner}/${issue.repo}/issues/${issue.number}`, { method: 'PATCH', body: { columnId: column.id, position } }).catch(toast.error)
-  await refresh()
+  const list = data.value!.issues
+  list.splice(list.indexOf(issue), 1)
+  const before = rest[index]
+  const after = rest[index - 1]
+  list.splice(before ? list.indexOf(before) : after ? list.indexOf(after) + 1 : list.length, 0, issue)
+  await $fetch(`/api/repos/${issue.owner}/${issue.repo}/issues/${issue.number}`, { method: 'PATCH', body: { columnId: column.id, position } })
+    .catch(e => {
+      toast.error(e)
+      refresh()
+    })
 }
 function moveBy(issue: Card, step: -1 | 1) {
   const list = inColumn(issue.column!)
@@ -94,7 +127,7 @@ function moveBy(issue: Card, step: -1 | 1) {
         >
           <header class="flex items-center gap-1 px-3 py-2">
             <span class="text-title-small truncate">{{ col.name }}</span>
-            <span class="ml-1 px-2 rounded-full bg-surface-container-highest text-label-small">{{ shown(col.name).length }}</span>
+            <span class="ml-1 px-2 rounded-full bg-surface-container-highest text-label-small">{{ col.total }}</span>
             <v-icon v-if="col.done" :icon="mdiCheck" size="16" class="ml-1 text-medium-emphasis" title="Issues here are closed" />
           </header>
           <transition-group tag="div" name="card" class="relative flex-1 flex flex-col gap-2 px-2 pb-2 min-h-16">
@@ -102,8 +135,12 @@ function moveBy(issue: Card, step: -1 | 1) {
               v-for="i in shown(col.name)" :key="keyOf(i)" data-drag="org-card" :data-key="keyOf(i)" :issue="i" :can-write="canMove(i)" show-repo
               :targets="data.columns.filter(c => c.name !== col.name && repoOf(i)?.columns.some(x => x.name === c.name)).map(c => ({ key: c.name, name: c.name }))"
               :class="{ 'board-gap': cards.dragging.value?.key === keyOf(i) }"
-              @pointerdown="canMove(i) && cards.start($event, keyOf(i))"
-              @up="moveBy(i, -1)" @down="moveBy(i, 1)" @to="(name: string) => place(i, name, inColumn(name).length)"
+              :sortable="!col.done"
+              @pointerdown="canMove(i) && cards.start($event, keyOf(i))" @up="moveBy(i, -1)" @down="moveBy(i, 1)" @to="(name: string) => place(i, name, inColumn(name).length)"
+            />
+            <v-btn
+              v-if="inColumn(col.name).length < col.total" :key="`more-${inColumn(col.name).length}`" v-intersect="(seen: boolean) => seen && more(col)"
+              variant="text" size="small" class="shrink-0" :loading="loading === col.name" :text="`${col.total - inColumn(col.name).length} more`" @click="more(col)"
             />
           </transition-group>
         </section>

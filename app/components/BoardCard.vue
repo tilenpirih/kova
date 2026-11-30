@@ -4,8 +4,8 @@ import { mdiArrowDown, mdiArrowRight, mdiArrowUp, mdiDotsVertical, mdiTimerOutli
 
 // A kanban card: the issue's title (its link covers the card), labels, number, tracked time and people; a menu moves
 // it (phones, keyboards). Dragging is the board's (useDragSort): data-drag and the pointer handler fall through to the
-// root. `showRepo` on boards that span repos.
-defineProps<{ issue: IssueSummary, canWrite: boolean, targets: { key: string, name: string }[], showRepo?: boolean }>()
+// root. `showRepo` on boards that span repos; `sortable: false` where the order isn't the board's ("done").
+withDefaults(defineProps<{ issue: IssueSummary, canWrite: boolean, targets: { key: string, name: string }[], showRepo?: boolean, sortable?: boolean }>(), { sortable: true })
 const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
 </script>
 
@@ -25,9 +25,11 @@ const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
             <v-btn v-bind="menu" :icon="mdiDotsVertical" size="x-small" variant="text" class="card-action" :aria-label="`Move #${issue.number}`" />
           </template>
           <v-list density="compact">
-            <v-list-item :prepend-icon="mdiArrowUp" title="Move up" @click="emit('up')" />
-            <v-list-item :prepend-icon="mdiArrowDown" title="Move down" @click="emit('down')" />
-            <v-divider />
+            <template v-if="sortable">
+              <v-list-item :prepend-icon="mdiArrowUp" title="Move up" @click="emit('up')" />
+              <v-list-item :prepend-icon="mdiArrowDown" title="Move down" @click="emit('down')" />
+              <v-divider />
+            </template>
             <v-list-subheader>Move to</v-list-subheader>
             <v-list-item v-for="t in targets" :key="t.key" :prepend-icon="mdiArrowRight" :title="t.name" @click="emit('to', t.key)" />
           </v-list>
