@@ -106,7 +106,8 @@ function treeMenu(item: { kind: 'file' | 'directory', path: string }) {
   const change = canEdit.value ? [{ title: 'Rename…', icon: mdiRenameOutline, action: 'rename' }, { title: 'Delete…', icon: mdiDeleteOutline, action: 'delete', danger: true }] : []
   return [...edit, { title: 'Copy path', icon: mdiContentCopy, action: 'copy' }, { title: 'History', icon: mdiHistory, action: 'history' }, ...change]
 }
-const treeChange = ref<{ action: 'rename' | 'delete', path: string, dir: boolean, to: string }>()
+// move: dragged in the tree, `items` into the folder `to`.
+const treeChange = ref<{ action: 'rename' | 'delete' | 'move', path: string, dir: boolean, to: string, items?: { path: string, dir: boolean }[] }>()
 // Open apart from what it changes: closing must not unmount the dialog before it says where the commit went.
 const changing = ref(false)
 function onTreeAction(action: string, item: { kind: 'file' | 'directory', path: string }) {
@@ -125,6 +126,19 @@ function onTreeAction(action: string, item: { kind: 'file' | 'directory', path: 
   else if (action === 'rename' || action === 'delete')
     openChange({ action, path, dir, to: path })
 }
+// Files and folders dragged onto a folder in the tree: one commit moves them all. Closed without it, the tree goes back.
+// (Not a template ref: one on a client-only component loops the server render.)
+const treeResets = ref(0)
+watch(changing, open => !open && treeChange.value?.action === 'move' && treeResets.value++)
+function onTreeMove(dragged: { kind: 'file' | 'directory', path: string }[], into: string) {
+  const to = into.replace(/\/$/, '')
+  const items = dragged.map(i => ({ path: i.path.replace(/\/$/, ''), dir: i.kind === 'directory' })).filter(i => parentOf(i.path) !== to)
+  if (!items.length || !canEdit.value) {
+    treeResets.value++
+    return
+  }
+  openChange({ action: 'move', path: items[0]!.path, dir: items[0]!.dir, to, items })
+}
 function openChange(change: NonNullable<typeof treeChange.value>) {
   treeChange.value = change
   changing.value = true
@@ -134,14 +148,22 @@ const filesText = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
 const touched = (c: { path: string, dir: boolean }) => c.dir ? (files.value ?? []).filter(f => f.startsWith(`${c.path}/`)) : [c.path]
 function treeChanges() {
   const c = treeChange.value!
+  if (c.action === 'move') {
+    const into = c.to ? `${c.to}/` : ''
+    return c.items!.flatMap(i => touched(i).map(from => ({ path: into + i.path.split('/').pop() + from.slice(i.path.length), from })))
+  }
   return c.action === 'delete'
     ? touched(c).map(path => ({ path, content: null }))
     : touched(c).map(from => ({ path: c.to.replace(/\/+$/, '') + from.slice(c.path.length), from }))
 }
 function treeChanged(to: string, isNew: boolean) {
   const c = treeChange.value!
+  if (c.action === 'move')
+    return committed(to, isNew, c.to)
   return c.action === 'delete' ? committed(to, isNew, parentOf(c.path)) : committed(to, isNew, c.to, c.dir ? 'tree' : 'blob')
 }
+/** "a.ts", or "a.ts and 2 more". */
+const movedText = (c: NonNullable<typeof treeChange.value>) => `${c.items![0]!.path}${c.items!.length > 1 ? ` and ${c.items!.length - 1} more` : ''}`
 </script>
 
 <template>
@@ -154,7 +176,10 @@ function treeChanged(to: string, isNew: boolean) {
       <div class="p-2">
         <ref-select :repo="repo" :current="view?.ref" @change="onRefChange" />
       </div>
-      <repo-tree v-if="files" class="flex-1 min-h-0" :paths="files" :selected="treeSelected" :menu="treeMenu" @select="onTreeSelect" @action="onTreeAction" />
+      <repo-tree
+        v-if="files" class="flex-1 min-h-0" :paths="files" :selected="treeSelected" :menu="treeMenu" :movable="canEdit" :resets="treeResets"
+        @select="onTreeSelect" @action="onTreeAction" @move="onTreeMove"
+      />
     </aside>
 
     <section class="flex-1 min-w-0 flex flex-col relative">
@@ -263,14 +288,18 @@ function treeChanged(to: string, isNew: boolean) {
       </commit-dialog>
       <commit-dialog
         v-if="treeChange" v-model="changing" :repo="repo" :branch="view.ref" :parent="view.commit"
-        :title="treeChange.action === 'delete' ? `Delete ${treeChange.dir ? 'this folder' : 'this file'}` : `Rename or move ${treeChange.dir ? 'this folder' : 'this file'}`"
-        :default-message="treeChange.action === 'delete' ? `Delete ${treeChange.path}` : `Move ${treeChange.path} to ${treeChange.to}`"
+        :title="treeChange.action === 'move' ? `Move into ${treeChange.to || 'the top folder'}` : treeChange.action === 'delete' ? `Delete ${treeChange.dir ? 'this folder' : 'this file'}` : `Rename or move ${treeChange.dir ? 'this folder' : 'this file'}`"
+        :default-message="treeChange.action === 'move' ? `Move ${movedText(treeChange)} to ${treeChange.to || 'the top folder'}` : treeChange.action === 'delete' ? `Delete ${treeChange.path}` : `Move ${treeChange.path} to ${treeChange.to}`"
         :changes="treeChanges" @done="treeChanged"
       >
         <v-text-field
           v-if="treeChange.action === 'rename'" v-model="treeChange.to" label="New path" class="font-code" autofocus
           :hint="treeChange.dir ? `${filesText(touched(treeChange).length)} move with it` : 'A / makes folders'" persistent-hint
         />
+        <p v-else-if="treeChange.action === 'move'" class="text-body-medium">
+          {{ treeChange.items!.map(i => i.path + (i.dir ? '/' : '')).join(', ') }} → {{ treeChange.to ? `${treeChange.to}/` : 'the top folder' }}
+          <span class="text-medium-emphasis">({{ filesText(treeChange.items!.flatMap(i => touched(i)).length) }})</span>
+        </p>
         <v-alert
           v-else type="warning" variant="tonal" density="compact"
           :text="treeChange.dir ? `${filesText(touched(treeChange).length)} in ${treeChange.path} go, in one commit.` : `${treeChange.path} goes, in one commit.`"

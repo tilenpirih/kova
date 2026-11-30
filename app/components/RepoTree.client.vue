@@ -6,15 +6,20 @@ import { render } from 'vue'
 import TreeMenu from './TreeMenu.vue'
 
 // @pierre/trees' vanilla FileTree. Paths are files; a directory's id ends in '/' (as `selected` and `select` use them).
-// With `menu`, rows have a context menu (right click, or the "…" on a row) of what it returns for that row.
+// With `menu`, rows have a context menu (right click, or the "…" on a row) of what it returns for that row. With
+// `movable`, rows drag onto folders: the tree shows them there at once and emits `move`; bumping `resets` puts it
+// back as `paths` has it.
 const props = defineProps<{
   paths: string[]
   selected?: string
   gitStatus?: GitStatusEntry[]
   expanded?: boolean
   menu?: (item: { kind: 'file' | 'directory', path: string }) => TreeMenuItem[]
+  movable?: boolean
+  resets?: number
 }>()
-const emit = defineEmits<{ select: [id: string], action: [action: string, item: { kind: 'file' | 'directory', path: string }] }>()
+const emit = defineEmits<{ select: [id: string], action: [action: string, item: Item], move: [items: Item[], into: string] }>()
+interface Item { kind: 'file' | 'directory', path: string }
 const appContext = getCurrentInstance()!.appContext
 // The open menu's element, unmounted when it closes.
 let menuEl: HTMLElement | undefined
@@ -25,6 +30,7 @@ function closeMenu() {
 }
 
 let tree: FileTree | undefined
+let dragging = false
 
 /** 'a/b/c.ts' → ['a/', 'a/b/']. */
 const ancestors = (id: string) => id.split('/').slice(0, -1).filter(Boolean).map((_, i, parts) => `${parts.slice(0, i + 1).join('/')}/`)
@@ -78,13 +84,29 @@ function bind(el: unknown) {
         },
       },
     }),
+    ...(props.movable && {
+      dragAndDrop: {
+        // A drag selects what it picks up; that isn't opening it.
+        canDrag: () => (dragging = true),
+        onDropComplete: ({ draggedPaths, target }) => emit(
+          'move',
+          draggedPaths.map((path): Item => ({ kind: path.endsWith('/') ? 'directory' : 'file', path })),
+          target.kind === 'root' ? '' : target.directoryPath ?? '',
+        ),
+        onDropError: error => toast.error(error),
+      },
+    }),
     onSelectionChange: ids => {
+      if (dragging)
+        return
       const id = ids.at(-1)
       if (id && id !== props.selected)
         emit('select', id)
     },
   })
   tree.render({ containerWrapper: el })
+  // Every drag ends here, dropped or not (drag events cross the tree's shadow root).
+  el.addEventListener('dragend', () => dragging = false)
   if (props.selected)
     tree.scrollToPath(props.selected, { focus: false })
 }
@@ -94,6 +116,7 @@ watch(() => props.paths, paths => {
 })
 watch(() => props.selected, reveal)
 watch(() => props.gitStatus, status => tree?.setGitStatus(status))
+watch(() => props.resets, () => tree?.resetPaths(props.paths))
 onBeforeUnmount(() => {
   closeMenu()
   tree?.cleanUp()

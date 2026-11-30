@@ -294,7 +294,9 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
       through `commitFiles` (no worktree), the branch's protection applies
 - [x] The tree's context menu (right click, or a row's "…"): copy the path, history; on a branch you can write to,
       edit, new file and upload into a folder, rename or move and delete a file or a whole folder, in one commit
-- [ ] Dragging files in the tree to move them
+- [x] Dragging files and folders in the tree onto a folder (the tree's own drag and drop): one commit moves them all,
+      through the same dialog as Rename (straight to the branch or a pull request); cancelled, the tree goes back. A
+      drag selects its row without opening it
 
 ### Phase 7: Activity, notifications, webhooks
 
