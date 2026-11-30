@@ -54,7 +54,7 @@ const saving = ref(false)
 async function save() {
   saving.value = true
   try {
-    site.value = await $fetch<Site>('/api/admin/site', { method: 'PUT', body: draft })
+    site.value = { ...site.value, ...await $fetch<Site>('/api/admin/site', { method: 'PUT', body: draft }) }
     toast.success('Saved')
   }
   catch (e) {
@@ -83,7 +83,7 @@ async function uploadLogo(picture: Blob) {
   const form = new FormData()
   form.append('logo', picture, 'logo')
   try {
-    site.value = await $fetch<Site>('/api/admin/logo', { method: 'POST', body: form })
+    site.value = { ...site.value, ...await $fetch<Site>('/api/admin/logo', { method: 'POST', body: form }) }
     logoFile.value = undefined
     toast.success('Logo saved')
   }
@@ -95,7 +95,7 @@ async function uploadLogo(picture: Blob) {
   }
 }
 async function removeLogo() {
-  site.value = await $fetch<Site>('/api/admin/logo', { method: 'DELETE' })
+  site.value = { ...site.value, ...await $fetch<Site>('/api/admin/logo', { method: 'DELETE' }) }
 }
 </script>
 

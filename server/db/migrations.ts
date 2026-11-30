@@ -435,4 +435,18 @@ export const MIGRATIONS = [
   );
   CREATE INDEX commit_comments_commit ON commit_comments (repo_id, sha);
   `,
+
+  // 19: accounts elsewhere that sign someone in (server/utils/oauth.ts): the provider ('github', or an OpenID issuer)
+  // and their id there; login: what the provider calls them, to recognise it in Settings.
+  `
+  CREATE TABLE user_identities (
+    provider TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    login TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    PRIMARY KEY (provider, subject)
+  );
+  CREATE INDEX user_identities_user ON user_identities (user_id);
+  `,
 ]

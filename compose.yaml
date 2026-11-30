@@ -16,6 +16,15 @@ services:
     #   # Notifications by email too: smtp://user:password@host:587 (smtps:// for TLS from the start).
     #   NUXT_SMTP_URL: smtp://git%40example.com:password@smtp.example.com:587
     #   NUXT_SMTP_FROM: Git <git@example.com>
+    #   # Sign in with GitHub, Google or an OpenID Connect provider (README: Sign-in with other accounts).
+    #   NUXT_OAUTH_GITHUB_ID: Iv1.0123456789abcdef
+    #   NUXT_OAUTH_GITHUB_SECRET: ...
+    #   NUXT_OAUTH_GOOGLE_ID: 0123-abc.apps.googleusercontent.com
+    #   NUXT_OAUTH_GOOGLE_SECRET: ...
+    #   NUXT_OAUTH_OIDC_ISSUER: https://sso.example.com/realms/company
+    #   NUXT_OAUTH_OIDC_ID: forge
+    #   NUXT_OAUTH_OIDC_SECRET: ...
+    #   NUXT_OAUTH_OIDC_NAME: Company SSO
     restart: unless-stopped
 
 volumes:

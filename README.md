@@ -37,6 +37,23 @@ Settings come from the environment (compose.yaml has them commented):
 | `NUXT_SMTP_URL`        | `smtp://user:password@host:587` (`smtps://` for TLS from the start): notifications by email |
 | `NUXT_SMTP_FROM`       | The sender, e.g. `Git <git@example.com>`                                                    |
 
+### Sign-in with other accounts
+
+People can sign in with GitHub, Google or any OpenID Connect provider (GitLab, Microsoft Entra, Keycloak, Authentik …)
+once you register this site as an app there, as with Gitea and Forgejo: each site has its own app, so there are no
+shared keys. The app's redirect (callback) URL is `<your site>/api/auth/oauth/<github|google|oidc>/callback`; set
+`NUXT_BASE_URL` behind a proxy so it's the address people use.
+
+| Provider | Where to make the app                                                                   | Settings                                                                                     |
+| -------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| GitHub   | github.com → Settings → Developer settings → OAuth Apps → New OAuth App                 | `NUXT_OAUTH_GITHUB_ID`, `NUXT_OAUTH_GITHUB_SECRET`                                           |
+| Google   | console.cloud.google.com → APIs & Services → Credentials → OAuth client ID, web app     | `NUXT_OAUTH_GOOGLE_ID`, `NUXT_OAUTH_GOOGLE_SECRET`                                           |
+| OpenID   | your provider's admin; the issuer is the URL before `/.well-known/openid-configuration` | `NUXT_OAUTH_OIDC_ISSUER`, `_ID`, `_SECRET`, `_NAME` (the button says "Continue with <name>") |
+
+A new identity gets an account while registration is open (with its verified email). If an account already has that
+email, the person signs in with its password and connects the provider in Settings → Security instead, so an email
+address alone never opens someone's account. Two-factor sign-in still asks for its code.
+
 `/api/health` answers when the database and git do (the image's health check uses it). Every six hours each
 repository gets `git maintenance run --auto`; pull mirrors fetch every hour.
 

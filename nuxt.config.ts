@@ -54,6 +54,12 @@ export default defineNuxtConfig({
     // NUXT_SMTP_FROM ("Git <git@example.com>"; else noreply at the site's host).
     smtpUrl: '',
     smtpFrom: '',
+    // Sign in with another account (server/utils/oauth.ts), each with an app this site registers there; its callback
+    // URL is <site>/api/auth/oauth/<github|google|oidc>/callback. NUXT_OAUTH_GITHUB_ID and _SECRET (github.com →
+    // Settings → Developer settings → OAuth Apps); NUXT_OAUTH_GOOGLE_ID and _SECRET (Google Cloud → Credentials →
+    // OAuth client ID, a web application); any OpenID Connect provider (GitLab, Microsoft, Keycloak, Authentik …):
+    // NUXT_OAUTH_OIDC_ISSUER, _ID, _SECRET, and _NAME for its button.
+    oauth: { githubId: '', githubSecret: '', googleId: '', googleSecret: '', oidcIssuer: '', oidcId: '', oidcSecret: '', oidcName: '' },
     public: {
       // NUXT_PUBLIC_SSH_PORT: git over SSH listens here and clone URLs show it; 0 turns SSH off.
       sshPort: 2222,

@@ -117,13 +117,20 @@ function device(agent: string) {
   return os ? `${browser} on ${os}` : browser
 }
 
+// Accounts elsewhere that sign you in (GitHub, Google …); connecting one goes there and back (?error= if it failed).
+const { data: identities, refresh: refreshIdentities } = await useFetch('/api/me/identities')
+async function disconnect(provider: string) {
+  await $fetch('/api/me/identities', { method: 'DELETE', body: { provider } }).catch(toast.error)
+  await refreshIdentities()
+}
+
 const password = reactive({ current: '', password: '' })
 async function changePassword() {
   try {
     await $fetch('/api/me/password', { method: 'PUT', body: password })
     Object.assign(password, { current: '', password: '' })
-    toast.success('Password changed; other devices are signed out')
-    await refreshSessions()
+    toast.success('Password saved; other devices are signed out')
+    await Promise.all([refreshSessions(), refreshIdentities()])
   }
   catch (e) {
     toast.error(e)
@@ -262,11 +269,31 @@ async function disableTotp() {
         </div>
       </v-card>
 
-      <v-card variant="outlined" class="border-outline-variant" title="Password">
+      <v-card
+        v-if="identities && (identities.identities.length || identities.providers.length)" variant="outlined" class="border-outline-variant"
+        title="Accounts elsewhere" subtitle="Sign in here with these too."
+      >
+        <v-alert v-if="route.query.error" type="error" variant="tonal" density="compact" class="mx-4 mb-2" :text="String(route.query.error)" />
+        <v-list v-if="identities.identities.length" class="py-0">
+          <v-list-item
+            v-for="i in identities.identities" :key="i.provider" :title="i.name" :subtitle="`${i.login} · connected ${dates.date(i.createdAt)}`"
+            class="hairline-b"
+          >
+            <template #append>
+              <v-btn variant="text" color="error" size="small" text="Disconnect" @click="disconnect(i.provider)" />
+            </template>
+          </v-list-item>
+        </v-list>
+        <div v-if="identities.providers.length" class="flex flex-wrap gap-2 p-4">
+          <v-btn v-for="p in identities.providers" :key="p.id" :href="`/api/auth/oauth/${p.id}?link=1`" variant="outlined" :text="`Connect ${p.name}`" />
+        </div>
+      </v-card>
+
+      <v-card variant="outlined" class="border-outline-variant" :title="identities?.hasPassword === false ? 'Set a password' : 'Password'">
         <v-form class="flex flex-col gap-3 px-4 pb-4 max-w-100" @submit.prevent="changePassword">
-          <v-text-field v-model="password.current" type="password" label="Current password" autocomplete="current-password" />
+          <v-text-field v-if="identities?.hasPassword !== false" v-model="password.current" type="password" label="Current password" autocomplete="current-password" />
           <v-text-field v-model="password.password" type="password" label="New password" hint="At least 8 characters" autocomplete="new-password" />
-          <v-btn type="submit" color="primary" class="self-start" text="Change password" />
+          <v-btn type="submit" color="primary" class="self-start" :text="identities?.hasPassword === false ? 'Set password' : 'Change password'" />
         </v-form>
       </v-card>
     </template>

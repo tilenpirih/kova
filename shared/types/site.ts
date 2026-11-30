@@ -29,6 +29,8 @@ export interface Site {
   version: string
   /** Not a setting: whether this server sends email (NUXT_SMTP_URL), as pages see it. */
   mail?: boolean
+  /** Not a setting: the other accounts people can sign in with (NUXT_OAUTH_*). */
+  oauth?: { id: string, name: string }[]
 }
 
 /** Something that happened in a repo, for the activity feed. */

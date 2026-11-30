@@ -3,8 +3,10 @@ useHead({ title: 'Sign in' })
 const route = useRoute()
 const site = useSite()
 const form = reactive({ login: '', password: '', code: '' })
-const needsCode = ref(false)
-const error = ref('')
+// ?code=1: signed in with another account, which still needs the two-factor code. ?error=: that went wrong.
+const viaProvider = route.query.code === '1'
+const needsCode = ref(viaProvider)
+const error = ref(String(route.query.error ?? ''))
 const busy = ref(false)
 
 // Only a path on this site: ?next=https://elsewhere must not send anyone off after signing in.
@@ -14,7 +16,9 @@ async function submit() {
   busy.value = true
   error.value = ''
   try {
-    const result = await $fetch<{ needsCode?: boolean }>('/api/auth/login', { method: 'POST', body: { ...form, code: needsCode.value ? form.code : undefined } })
+    const result = viaProvider
+      ? await $fetch<{ needsCode?: boolean }>('/api/auth/code', { method: 'POST', body: { code: form.code } })
+      : await $fetch<{ needsCode?: boolean }>('/api/auth/login', { method: 'POST', body: { ...form, code: needsCode.value ? form.code : undefined } })
     if (result.needsCode)
       needsCode.value = true
     else
@@ -43,6 +47,7 @@ async function submit() {
           autofocus maxlength="6"
         />
         <v-btn type="submit" color="primary" size="large" :loading="busy" text="Sign in" />
+        <oauth-buttons v-if="!needsCode" :next="next" />
         <p v-if="site.registration === 'open'" class="text-body-medium text-center">
           New here? <nuxt-link to="/register" class="text-primary">
             Create an account

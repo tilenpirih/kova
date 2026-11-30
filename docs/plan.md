@@ -195,7 +195,11 @@ Gotchas found on the way (also in CLAUDE.md):
       and tags (`cloneBare`): http(s) only, no redirects, a username and token for private ones passed in the
       environment and not kept, no remote left behind. Only admins reach this machine or its network
       (`isPublicHost`). In the request: 10 minutes at most
-- [ ] OAuth sign-in (GitHub, Google)
+- [x] Sign in with GitHub, Google or any OpenID Connect provider (server/utils/oauth.ts; `NUXT_OAUTH_*`, an app per
+      site as Gitea/Forgejo do it): state and PKCE in a cookie; a known identity signs in (its two-factor code still
+      asked), a new one gets an account while registration is open, an email that has an account is refused (sign in
+      with the password, connect in Settings → Security); disconnecting the last way in is refused. Tried against a
+      mock OpenID provider; GitHub and Google need real apps to try
 
 ### Phase 3: SSH ✅
 

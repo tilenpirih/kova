@@ -34,6 +34,7 @@ async function submit() {
         <v-text-field v-model="form.email" label="Email" type="email" autocomplete="email" />
         <v-text-field v-model="form.password" label="Password" type="password" hint="At least 8 characters" autocomplete="new-password" />
         <v-btn type="submit" color="primary" size="large" :loading="busy" text="Create account" />
+        <oauth-buttons v-if="site.registration === 'open'" />
         <p class="text-body-medium text-center">
           Have an account? <nuxt-link to="/login" class="text-primary">
             Sign in
