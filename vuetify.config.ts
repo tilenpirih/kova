@@ -103,7 +103,7 @@ const dark: ThemeDefinition = {
 }
 
 export default {
-  labComponents: ['VCommandPalette'],
+  labComponents: ['VCommandPalette', 'VTimeInput'],
   theme: {
     defaultTheme: 'light',
     themes: { light, dark },
@@ -122,6 +122,12 @@ export default {
     // From TIM: the calendar menu hangs on the field's plain <div>, where aria-expanded/-haspopup aren't allowed and
     // aria-controls/-owns point at a menu that isn't rendered yet. null removes them; the date can still be typed.
     VDateInput: {
+      variant: 'outlined',
+      color: 'primary',
+      menuProps: { activatorProps: { 'aria-haspopup': null, 'aria-expanded': null, 'aria-controls': null, 'aria-owns': null } },
+    },
+    // Its clock menu hangs on the field the same way.
+    VTimeInput: {
       variant: 'outlined',
       color: 'primary',
       menuProps: { activatorProps: { 'aria-haspopup': null, 'aria-expanded': null, 'aria-controls': null, 'aria-owns': null } },

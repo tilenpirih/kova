@@ -72,9 +72,9 @@ async function save() {
         />
         <date-field v-model="form.day" label="Day" hide-details />
         <div class="flex items-start gap-2">
-          <time-field v-model="form.from" label="From" />
+          <time-field v-model="form.from" label="From" hide-details />
           <span class="text-medium-emphasis pt-4">–</span>
-          <time-field v-model="form.to" label="To" />
+          <time-field v-model="form.to" label="To" hide-details />
         </div>
         <v-text-field
           v-if="!(form.from && form.to)" v-model="form.duration" label="Or how long" placeholder="1h 30m, 90m, 1.5h"
