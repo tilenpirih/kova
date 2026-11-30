@@ -76,8 +76,10 @@ async function removeAvatar() {
 // Personal access tokens: for git over HTTP (instead of the password) and API clients.
 const { data: tokens, refresh: refreshTokens } = await useFetch('/api/me/tokens')
 const { copy } = useClipboard()
+const origin = useRequestURL({ xForwardedHost: true, xForwardedProto: true }).origin
 const tokenName = ref('')
 const newToken = ref('')
+const mcpCommand = computed(() => `claude mcp add --transport http kova ${origin}/api/mcp --header "Authorization: Bearer ${newToken.value}"`)
 async function createToken() {
   try {
     newToken.value = (await $fetch<{ token: string }>('/api/me/tokens', { method: 'POST', body: { name: tokenName.value } })).token
@@ -336,12 +338,19 @@ async function disableTotp() {
       </div>
     </v-card>
 
-    <v-card v-if="tab === 'tokens'" variant="outlined" class="border-outline-variant" title="Access tokens" subtitle="Use one as the password for git over HTTP, or for API clients.">
+    <v-card v-if="tab === 'tokens'" variant="outlined" class="border-outline-variant" title="Access tokens" subtitle="Use one as the password for git over HTTP, for API clients or for AI assistants (MCP).">
       <div class="flex flex-col gap-3 px-4 pb-4">
         <v-alert v-if="newToken" type="success" variant="tonal" title="Copy your new token now: it won't be shown again">
           <div class="flex items-center gap-2 mt-2">
             <code class="font-code break-all">{{ newToken }}</code>
             <v-btn :icon="mdiContentCopy" size="small" variant="text" aria-label="Copy token" @click="copy(newToken)" />
+          </div>
+          <div class="mt-3 text-body-small">
+            For an AI assistant (MCP), e.g. Claude Code:
+          </div>
+          <div class="flex items-center gap-2">
+            <code class="font-code break-all text-body-small">{{ mcpCommand }}</code>
+            <v-btn :icon="mdiContentCopy" size="small" variant="text" aria-label="Copy MCP command" @click="copy(mcpCommand)" />
           </div>
         </v-alert>
         <v-list v-if="tokens?.length" density="compact" class="py-0">

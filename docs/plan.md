@@ -344,6 +344,10 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - ~~Admin: disk use, scheduled `git maintenance`~~ (done: Site administration → Repositories: storage totals, every repo
   by size with Optimize (`git gc`); `git maintenance run --auto` every six hours, server/plugins/maintenance.ts)
 - i18n (@nuxtjs/i18n, as TIM); public REST API with docs
+- [x] MCP server for AI assistants (`/api/mcp`, server/utils/mcp.ts, tested): JSON-RPC over streamable HTTP, plain JSON
+      answers, no sessions or event stream. A personal access token as Bearer; each tool is a call to the JSON API as
+      that user (issues, pull requests, comments, reviews, labels, milestones), so access checks and events stay in one
+      place. Only wrong tokens count towards the auth rate limit now. Settings → Tokens shows the `claude mcp add` line
 
 ### Ops (with Phase 2, or when you ask)
 

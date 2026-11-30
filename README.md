@@ -239,6 +239,7 @@ board columns that snap. Installable as an app.</sub></td>
 | **Notifications**   | An inbox for mentions, assignments and news in what you opened, commented on or watch, and email if you want it                                      |
 | **Webhooks**        | GitHub's JSON and headers (Gitea's too), signed, with a delivery log and redelivery; or chat messages for Slack, Mattermost, Rocket.Chat and Discord |
 | **Commit statuses** | GitHub's API for an outside CI to report to; shown on pull requests, commits and commit lists                                                        |
+| **AI assistants**   | An MCP server at `/api/mcp`: Claude Code, Cursor and the like read and work on issues and pull requests as you, with a token                         |
 | **Your way**        | Light, dark or as the device; eleven themes; your time zone and date and time formats                                                                |
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
@@ -308,6 +309,21 @@ curl -X POST https://git.example.com/api/repos/acme/website/statuses/$SHA \
 
 States: `pending`, `success`, `failure`, `error`. They show on pull requests, commits and commit lists; a protected
 branch can require contexts to say `success` before a pull request merges into it.
+
+<p align="right"><a href="#readme-top">&#9650; back to top</a></p>
+
+## AI assistants (MCP)
+
+Kova answers the Model Context Protocol at `<your site>/api/mcp`, with a personal access token (Settings → Tokens, which
+also shows this line ready to paste):
+
+```sh
+claude mcp add --transport http kova https://git.example.com/api/mcp --header "Authorization: Bearer $TOKEN"
+```
+
+The assistant can then list and read issues and pull requests (with their diffs), open and change issues, comment,
+open pull requests and review them, as you and with your access. Notifications and webhooks go out as when you do it
+in the browser.
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
 

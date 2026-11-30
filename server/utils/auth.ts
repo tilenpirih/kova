@@ -98,11 +98,14 @@ export async function basicAuthUser(event: H3Event) {
   const header = getHeader(event, 'authorization')
   // API clients: "Bearer <token>" or GitHub's "token <token>", a personal access token alone.
   const bare = /^(?:Bearer|token) (\S+)$/i.exec(header ?? '')?.[1]
+  // Only wrong tokens count towards the limit: a token is too long to guess, and an AI assistant (MCP) or a CI with a
+  // good one makes many calls. Passwords count on every try.
   if (bare) {
-    rateLimit(event, `basic:${clientIp(event)}`, 60, 5)
     const row = one<UserRow & { tokenId: number }>(`SELECT ${USER_COLUMNS}, t.id AS tokenId FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND u.disabled_at IS NULL`, hashToken(bare))
-    if (!row)
+    if (!row) {
+      rateLimit(event, `basic:${clientIp(event)}`, 60, 5)
       return
+    }
     const { tokenId, ...user } = row
     run('UPDATE tokens SET last_used_at = ? WHERE id = ?', now(), tokenId)
     return toUser(user)
@@ -112,7 +115,6 @@ export async function basicAuthUser(event: H3Event) {
   const decoded = Buffer.from(header.slice(6), 'base64').toString()
   const login = decoded.slice(0, decoded.indexOf(':'))
   const secret = decoded.slice(login.length + 1)
-  rateLimit(event, `basic:${clientIp(event)}`, 60, 5)
   const token = one<UserRow & { tokenId: number }>(
     `SELECT ${USER_COLUMNS}, t.id AS tokenId FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND (u.name = ? OR u.email = ?) AND u.disabled_at IS NULL`,
     hashToken(secret),
@@ -124,6 +126,7 @@ export async function basicAuthUser(event: H3Event) {
     run('UPDATE tokens SET last_used_at = ? WHERE id = ?', now(), tokenId)
     return toUser(user)
   }
+  rateLimit(event, `basic:${clientIp(event)}`, 60, 5)
   const checked = await checkPassword(login, secret)
   return checked && !checked.totp && !checked.disabled ? checked.user : undefined
 }
