@@ -95,7 +95,14 @@ it('pull requests: merge, conflicts and rebase without a worktree; a moved branc
   assert.equal(sh('log', '-1', '--format=%P %cn', 'pr-base'), `${base} ${feature} Merger`)
   assert.equal(sh('show', 'pr-base:feature.txt'), 'new')
 
-  assert.deepEqual(await mergeTree(dir, merge, sh('rev-parse', 'pr-clash')), { tree: null, conflicts: ['base.txt'] })
+  const clash = await mergeTree(dir, sh('rev-parse', 'pr-clash'), merge)
+  assert.deepEqual({ ...clash, marked: undefined }, { tree: null, conflicts: ['base.txt'], marked: undefined })
+  // Resolved in the browser: the marked file, fixed, on top of the marked tree, as a merge of both.
+  assert.match(sh('cat-file', 'blob', `${clash.marked}:base.txt`), /^<<<<<<< [\s\S]*clash\n=======\ntwo\n>>>>>>> /)
+  const resolved = await commitFiles(dir, clash.marked!, [{ path: 'base.txt', content: 'clash and two\n' }], 'Merge pr-base into pr-clash', me, undefined, [sh('rev-parse', 'pr-clash'), merge])
+  assert.equal(sh('show', `${resolved}:base.txt`), 'clash and two')
+  assert.equal(sh('show', `${resolved}:feature.txt`), 'new', 'what merged cleanly stays')
+  assert.equal(sh('log', '-1', '--format=%P', resolved), `${sh('rev-parse', 'pr-clash')} ${merge}`)
 
   const tip = await rebaseOnto(dir, 'pr-base', sh('merge-base', merge, feature), sh('rev-parse', 'pr-clash'), me)
   assert.equal(tip, undefined, 'a conflicting rebase gives nothing')

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PullDetail } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiCheckCircle, mdiChevronDown, mdiCloseCircle, mdiPencilCircleOutline, mdiSourceBranchRemove, mdiSourceMerge } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiCheckCircle, mdiChevronDown, mdiCloseCircle, mdiPencilCircleOutline, mdiSourceBranchRemove, mdiSourceBranchSync, mdiSourceMerge } from '@mdi/js'
 
 // The bottom of a pull request's conversation: can it merge, what's missing, and the button (merge commit, squash or
 // rebase, the last choice remembered). After it's in: who merged it, and the head branch's delete button.
@@ -39,7 +39,7 @@ const checks = computed(() => {
   const p = props.pull
   const lines: { ok: boolean | null, text: string }[] = []
   if (p.state === 'conflicts')
-    lines.push({ ok: false, text: `Conflicts with ${p.base} in ${p.conflicts.join(', ')}. Merge ${p.base} into ${p.head} and resolve them, then push.` })
+    lines.push({ ok: false, text: `Conflicts with ${p.base} in ${p.conflicts.join(', ')}: resolve them here, or merge ${p.base} into ${p.head} locally and push.` })
   else if (p.state === 'gone')
     lines.push({ ok: false, text: `The ${p.headSha ? p.base : p.head} branch is gone.` })
   else if (p.state === 'empty')
@@ -80,8 +80,12 @@ const checks = computed(() => {
             :icon="c.ok === null ? mdiPencilCircleOutline : c.ok ? mdiCheckCircle : mdiAlertCircleOutline"
             :color="c.ok === null ? undefined : c.ok ? 'success' : 'error'" size="20" class="mt-0.5 shrink-0"
           />
-          <span>{{ c.text }}</span>
+          <span class="flex-1">{{ c.text }}</span>
         </div>
+        <v-btn
+          v-if="pull.state === 'conflicts'" :to="{ path: $route.path, query: { tab: 'conflicts' } }" :prepend-icon="mdiSourceBranchSync" variant="tonal" color="warning"
+          size="small" class="self-start ml-7" text="Resolve conflicts"
+        />
       </div>
       <template v-if="pull.checks.length || pull.requiredChecks.length">
         <v-divider />

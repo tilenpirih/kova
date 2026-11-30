@@ -335,8 +335,8 @@ function who(author: Person, committer = author) {
 }
 
 /**
- * Merges `head` into `base` in memory (`git merge-tree`, no worktree): the merged tree, or the paths in conflict.
- * Both are full SHAs.
+ * Merges `head` into `base` in memory (`git merge-tree`, no worktree): the merged tree, or the paths in conflict and
+ * `marked`, the tree with conflict markers in them (to resolve from). Both are full SHAs.
  */
 export async function mergeTree(dir: string, base: string, head: string) {
   try {
@@ -347,8 +347,8 @@ export async function mergeTree(dir: string, base: string, head: string) {
     const out = String((error as { stdout?: Buffer }).stdout ?? '')
     if ((error as { code?: number }).code !== 1 || !out)
       throw error
-    const [, ...paths] = out.trim().split('\n')
-    return { tree: null, conflicts: [...new Set(paths.filter(Boolean))] }
+    const [marked = '', ...paths] = out.trim().split('\n')
+    return { tree: null, conflicts: [...new Set(paths.filter(Boolean))], marked }
   }
 }
 
@@ -373,7 +373,7 @@ export type FileChange = { path: string, content: string | Buffer | null } | { p
  * `read-tree`, `update-index`, `write-tree`, `commit-tree`. Returns its SHA; moves no branch. A changed file keeps
  * its mode (executable stays executable). git refuses paths with `..`, `.git` or a leading slash.
  */
-export async function commitFiles(dir: string, parent: string | null, changes: FileChange[], message: string, author: Person, committer?: Person) {
+export async function commitFiles(dir: string, parent: string | null, changes: FileChange[], message: string, author: Person, committer?: Person, parents = parent ? [parent] : []) {
   const bad = changes.flatMap(c => 'from' in c ? [c.path, c.from] : [c.path]).find(p => !isSafePath(p))
   if (bad !== undefined)
     throw new Error(`Not a path in a repository: ${bad}`)
@@ -402,7 +402,7 @@ export async function commitFiles(dir: string, parent: string | null, changes: F
     // NUL-separated, so a path can hold any character git allows.
     await git(dir, ['update-index', '-z', '--index-info'], { env, input: lines.map(l => `${l}\0`).join('') })
     const tree = (await git(dir, ['write-tree'], { env })).trim()
-    return await commitTree(dir, tree, parent ? [parent] : [], message, author, committer)
+    return await commitTree(dir, tree, parents, message, author, committer)
   }
   finally {
     await rm(env.GIT_INDEX_FILE, { force: true })

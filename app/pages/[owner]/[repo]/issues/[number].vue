@@ -2,7 +2,7 @@
 import type { Repo } from '#shared/types/git'
 import type { Commit } from '#shared/types/git'
 import type { IssueDetail, Label, Milestone } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiDeleteOutline, mdiFileDocumentMultipleOutline, mdiHistory, mdiPencilOutline, mdiPlay, mdiPlus, mdiSourceMerge, mdiSourcePull, mdiStop, mdiTimerOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiDeleteOutline, mdiFileDocumentMultipleOutline, mdiHistory, mdiPencilOutline, mdiPlay, mdiPlus, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiStop, mdiTimerOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 // An issue, or a pull request (an issue with branches: /pull/<n> is this page too, with its commits, files and merge
@@ -19,12 +19,13 @@ if (error.value)
   throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true })
 const pull = computed(() => issue.value?.pullDetail)
 if (issue.value && !!pull.value !== route.path.includes('/pull/'))
-  await navigateTo(repoPath(owner, name, pull.value ? 'pull' : 'issues', number.value), { replace: true })
+  await navigateTo({ path: repoPath(owner, name, pull.value ? 'pull' : 'issues', number.value), query: route.query }, { replace: true })
 useHead({ title: () => `${issue.value?.title} · ${pull.value ? 'Pull request' : 'Issue'} #${number.value}` })
 
 // A pull request's tabs, in the URL: ?tab=commits, ?tab=files.
 const router = useRouter()
-const pullTab = computed({ get: () => String(route.query.tab ?? 'conversation'), set: tab => router.replace({ query: { ...route.query, tab: tab === 'conversation' ? undefined : tab } }) })
+// The path given too: on its own, a query resolves /pull/<n> (an alias) to /issues/<n>, which sends back here without it.
+const pullTab = computed({ get: () => String(route.query.tab ?? 'conversation'), set: tab => router.replace({ path: route.path, query: { ...route.query, tab: tab === 'conversation' ? undefined : tab } }) })
 const { data: commits } = useFetch<Commit[]>(() => `/api/repos/${owner}/${name}/pulls/${number.value}/commits`, { server: false, immediate: !!pull.value, default: () => [] })
 const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 'split', maxAge: 365 * 24 * 60 * 60 })
 const stateChip = computed(() => {
@@ -186,8 +187,14 @@ async function deleteTime(id: number) {
           <v-tab value="conversation" :prepend-icon="mdiCommentTextMultipleOutline" text="Conversation" />
           <v-tab value="commits" :prepend-icon="mdiHistory" :text="`Commits ${pull.ahead}`" />
           <v-tab value="files" :prepend-icon="mdiFileDocumentMultipleOutline" text="Files changed" />
+          <v-tab v-if="pull.state === 'conflicts'" value="conflicts" :prepend-icon="mdiSourceBranchSync" text="Conflicts" base-color="warning" />
         </v-tabs>
       </header>
+
+      <pull-conflicts
+        v-if="pull && pullTab === 'conflicts'" :owner="owner" :name="name" :number="Number(number)" class="-mx-4 sm:mx-0"
+        @done="refresh().then(() => pullTab = 'conversation')"
+      />
 
       <!-- A pull request's commits and files, the width of the page. -->
       <v-card v-if="pull && pullTab === 'commits'" variant="outlined" class="border-outline-variant">
@@ -245,7 +252,7 @@ async function deleteTime(id: number) {
                 <span v-if="c.kind === 'approved'" class="flex items-center gap-1 text-success"><v-icon :icon="mdiCheckCircle" size="16" />approved these changes</span>
                 <span v-else-if="c.kind === 'changes_requested'" class="flex items-center gap-1 text-error"><v-icon :icon="mdiCloseCircle" size="16" />asked for changes</span>
                 <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
-                <nuxt-link v-if="c.path" :to="{ query: { tab: 'files' } }" class="text-primary font-code truncate min-w-0">
+                <nuxt-link v-if="c.path" :to="{ path: $route.path, query: { tab: 'files' } }" class="text-primary font-code truncate min-w-0">
                   {{ c.path }}:{{ c.line }}
                 </nuxt-link>
                 <v-chip v-if="c.path && c.commitSha && pull?.headSha && c.commitSha !== pull.headSha" size="x-small" variant="outlined" text="Outdated" />

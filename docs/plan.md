@@ -223,7 +223,10 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - [ ] Review: a pending review that gathers line comments and sends them at once
 - [x] Merge, squash or rebase without a worktree (`merge-tree`, `commit-tree`, `git replay`), the base moved only if
       it's still where it was; "Fixes #12" in the title, text or commits closes it; delete the branch after
-- [ ] Conflicts shown with `UnresolvedFile` and resolved in the browser (now: the conflicting files are listed)
+- [x] Conflicts resolved in the browser (the pull request's Conflicts tab): each conflicting text file in `UnresolvedFile`,
+      every conflict kept from one side or both; then one merge of the base into the head branch (merge-tree's marked
+      tree, the resolved files on it, both parents), if neither moved and the head isn't protected. Binary and
+      delete/modify conflicts: locally. (Hand edits of a conflict: not yet)
 - [x] Protected branches as GitLab's: who can push (no one / write / admin), who can merge (write / admin), approvals
       needed, force-push, deletion; patterns (`release/*`). Enforced by a pre-receive hook on HTTP and SSH pushes
       (core.hooksPath on their command line; the app passes this person's rules in the environment)
