@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto'
 
-/** Off to the provider's sign-in page. ?next=<path> to come back to; ?link=1 connects it to the signed-in account. */
+/**
+ * Off to the provider's sign-in page. ?next=<path> to come back to; ?link=1 connects it to the signed-in account;
+ * ?invite=<token> takes up an invite with it.
+ */
 export default defineEventHandler(async event => {
   rateLimit(event, `oauth:${clientIp(event)}`, 30, 15)
   const provider = oauthProvider(getRouterParam(event, 'provider') ?? '')
@@ -22,6 +25,8 @@ export default defineEventHandler(async event => {
     // Only a path on this site.
     next: next.startsWith('/') && !next.startsWith('//') ? next : '/',
     link: query.link === '1',
+    // An invite being taken up with this account (links.ts).
+    invite: typeof query.invite === 'string' ? query.invite : undefined,
   }), { httpOnly: true, sameSite: 'lax', path: '/api/auth/oauth', maxAge: 600, secure: isHttps(event) })
   return sendRedirect(event, url)
 })

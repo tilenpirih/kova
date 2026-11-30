@@ -24,9 +24,9 @@ export const USER_COLUMNS = `u.id, u.name, u.full_name AS fullName, u.email, u.i
 type UserRow = Omit<SessionUser, 'isAdmin' | 'emailNotifications'> & { isAdmin: number, emailNotifications: number }
 const toUser = ({ isAdmin, emailNotifications, ...row }: UserRow): SessionUser => ({ ...row, isAdmin: !!isAdmin, emailNotifications: !!emailNotifications })
 
-/** A user as a session has them, by id (for git over SSH, signed in by a key). */
+/** A user as a session has them, by id (for git over SSH, signed in by a key); not one whose account is off. */
 export function userById(id: number) {
-  const row = one<UserRow>(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ? AND u.kind = 'user'`, id)
+  const row = one<UserRow>(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ? AND u.kind = 'user' AND u.disabled_at IS NULL`, id)
   return row && toUser(row)
 }
 
@@ -34,7 +34,7 @@ export function sessionUser(event: H3Event) {
   const token = getCookie(event, COOKIE)
   const row = token && one<UserRow & { sessionId: number, lastSeenAt: string | null }>(
     `SELECT ${USER_COLUMNS}, s.rowid AS sessionId, s.last_seen_at AS lastSeenAt FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.expires_at > ?`,
+     WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled_at IS NULL`,
     hashToken(token),
     now(),
   )
@@ -73,17 +73,21 @@ export function endSession(event: H3Event) {
   deleteCookie(event, COOKIE, { path: '/' })
 }
 
-/** A user by name or email with the password they typed; undefined when either is wrong (in the same time). */
+/**
+ * A user by name or email with the password they typed; undefined when either is wrong (in the same time). `disabled`:
+ * right, but the account is turned off.
+ */
 export async function checkPassword(login: string, password: string) {
-  const row = one<UserRow & { passwordHash: string | null, totp: string | null }>(
-    `SELECT ${USER_COLUMNS}, u.password_hash AS passwordHash, u.totp_enabled_at AS totp FROM users u WHERE u.kind = 'user' AND (u.name = ? OR u.email = ?)`,
+  const row = one<UserRow & { passwordHash: string | null, totp: string | null, disabled: string | null }>(
+    `SELECT ${USER_COLUMNS}, u.password_hash AS passwordHash, u.totp_enabled_at AS totp, u.disabled_at AS disabled FROM users u
+     WHERE u.kind = 'user' AND (u.name = ? OR u.email = ?)`,
     login,
     login,
   )
   if (!await verifyPassword(password, row?.passwordHash))
     return
-  const { passwordHash, totp, ...user } = row!
-  return { user: toUser(user), totp: !!totp }
+  const { passwordHash, totp, disabled, ...user } = row!
+  return { user: toUser(user), totp: !!totp, disabled: !!disabled }
 }
 
 /**
@@ -96,7 +100,7 @@ export async function basicAuthUser(event: H3Event) {
   const bare = /^(?:Bearer|token) (\S+)$/i.exec(header ?? '')?.[1]
   if (bare) {
     rateLimit(event, `basic:${clientIp(event)}`, 60, 5)
-    const row = one<UserRow & { tokenId: number }>(`SELECT ${USER_COLUMNS}, t.id AS tokenId FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`, hashToken(bare))
+    const row = one<UserRow & { tokenId: number }>(`SELECT ${USER_COLUMNS}, t.id AS tokenId FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND u.disabled_at IS NULL`, hashToken(bare))
     if (!row)
       return
     const { tokenId, ...user } = row
@@ -110,7 +114,7 @@ export async function basicAuthUser(event: H3Event) {
   const secret = decoded.slice(login.length + 1)
   rateLimit(event, `basic:${clientIp(event)}`, 60, 5)
   const token = one<UserRow & { tokenId: number }>(
-    `SELECT ${USER_COLUMNS}, t.id AS tokenId FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND (u.name = ? OR u.email = ?)`,
+    `SELECT ${USER_COLUMNS}, t.id AS tokenId FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND (u.name = ? OR u.email = ?) AND u.disabled_at IS NULL`,
     hashToken(secret),
     login,
     login,
@@ -121,7 +125,7 @@ export async function basicAuthUser(event: H3Event) {
     return toUser(user)
   }
   const checked = await checkPassword(login, secret)
-  return checked && !checked.totp ? checked.user : undefined
+  return checked && !checked.totp && !checked.disabled ? checked.user : undefined
 }
 
 export function requireUser(event: H3Event) {
@@ -138,7 +142,7 @@ export function requireAdmin(event: H3Event) {
 }
 
 // Names that are pages or routes of their own (/login, /admin, /api …), so no user or organization can take them.
-const RESERVED = new Set(['admin', 'api', 'assets', 'avatars', 'compare', 'explore', 'time', 'help', 'issues', 'login', 'logout', 'new', 'notifications', 'org', 'orgs', 'pulls', 'register', 'repo', 'repos', 'settings', 'site', 'user', 'users', '_nuxt', 'favicon.ico', 'robots.txt', 'sw.js', 'offline.html'])
+const RESERVED = new Set(['admin', 'api', 'assets', 'avatars', 'compare', 'explore', 'time', 'help', 'invite', 'issues', 'login', 'reset', 'logout', 'new', 'notifications', 'org', 'orgs', 'pulls', 'register', 'repo', 'repos', 'settings', 'site', 'user', 'users', '_nuxt', 'favicon.ico', 'robots.txt', 'sw.js', 'offline.html'])
 
 /** Throws unless `name` can be a new user's or organization's. */
 export function assertFreeName(name: string) {

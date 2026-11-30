@@ -3,10 +3,14 @@ import { mdiGithub, mdiGoogle, mdiShieldAccountOutline } from '@mdi/js'
 
 // "Continue with GitHub" and the like, for the providers this server has an app for (NUXT_OAUTH_*). Plain links:
 // the server sends the browser on to the provider.
-const props = defineProps<{ next?: string }>()
+// `invite`: an invite's token, taken up with that account.
+const props = defineProps<{ next?: string, invite?: string }>()
 const site = useSite()
 const ICONS: Record<string, string> = { github: mdiGithub, google: mdiGoogle }
-const href = (id: string) => `/api/auth/oauth/${id}${props.next && props.next !== '/' ? `?next=${encodeURIComponent(props.next)}` : ''}`
+function href(id: string) {
+  const query = new URLSearchParams({ ...(props.next && props.next !== '/' && { next: props.next }), ...(props.invite && { invite: props.invite }) }).toString()
+  return `/api/auth/oauth/${id}${query ? `?${query}` : ''}`
+}
 </script>
 
 <template>

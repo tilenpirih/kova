@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { mdiShieldCheckOutline } from '@mdi/js'
+import { mdiAccountOffOutline, mdiAccountOutline, mdiContentCopy, mdiDeleteOutline, mdiDotsVertical, mdiEmailFastOutline, mdiLockReset, mdiShieldCheckOutline } from '@mdi/js'
 
+// The site's people: admin or not, invites by email, a link to set a new password, accounts turned off and on (when
+// someone leaves: they can't sign in, their work and tracked time stay), and adding someone directly.
 const me = useUser()
+const dates = useDates()
 const { data: users, refresh } = await useFetch('/api/admin/users')
+const { data: invites, refresh: refreshInvites } = await useFetch('/api/admin/invites', { default: () => [] })
 const error = ref('')
 const form = reactive({ name: '', email: '', password: '' })
 
-async function setAdmin(id: number, isAdmin: boolean) {
-  await $fetch(`/api/admin/users/${id}`, { method: 'PATCH', body: { isAdmin } }).catch(e => error.value = errorMessage(e))
+async function patch(id: number, body: { isAdmin?: boolean, disabled?: boolean }) {
+  await $fetch(`/api/admin/users/${id}`, { method: 'PATCH', body }).catch(e => error.value = errorMessage(e))
   await refresh()
 }
 async function create() {
@@ -21,41 +25,148 @@ async function create() {
     error.value = errorMessage(e)
   }
 }
+
+// A link just made (invite or new password): shown once, as only its hash is kept; emailed too when there's SMTP.
+const shown = ref<{ title: string, url: string, mailed: boolean, to: string }>()
+const shownOpen = computed({ get: () => !!shown.value, set: open => !open && (shown.value = undefined) })
+const { copy, copied } = useClipboard()
+const invite = reactive({ email: '', isAdmin: false })
+async function sendInvite() {
+  error.value = ''
+  try {
+    const result = await $fetch<{ url: string, mailed: boolean }>('/api/admin/invites', { method: 'POST', body: invite })
+    shown.value = { title: 'Invite link', to: invite.email, ...result }
+    Object.assign(invite, { email: '', isAdmin: false })
+    await refreshInvites()
+  }
+  catch (e) {
+    error.value = errorMessage(e)
+  }
+}
+async function revoke(id: number) {
+  await $fetch(`/api/admin/invites/${id}`, { method: 'DELETE' }).catch(toast.error)
+  await refreshInvites()
+}
+async function resetLink(u: { id: number, name: string, email: string }) {
+  const result = await $fetch<{ url: string, mailed: boolean }>(`/api/admin/users/${u.id}/reset`, { method: 'POST' }).catch(toast.error)
+  if (result)
+    shown.value = { title: `New password for ${u.name}`, to: u.email, ...result }
+}
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
-    <v-table class="hairline rounded-lg">
-      <thead>
-        <tr>
-          <th>User</th><th>Email</th><th>Repos</th><th>2FA</th><th>Joined</th><th>Admin</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="u in users" :key="u.id">
-          <td>
-            <nuxt-link :to="`/${u.name}`" class="text-primary flex items-center gap-2">
-              <user-avatar :name="u.name" :size="24" :tooltip="false" />{{ u.name }}
-            </nuxt-link>
-          </td>
-          <td>{{ u.email }}</td>
-          <td>{{ u.repos }}</td>
-          <td><v-icon v-if="u.twoFactor" :icon="mdiShieldCheckOutline" color="success" size="18" aria-label="On" /></td>
-          <td>{{ timeAgo(u.createdAt) }}</td>
-          <td>
-            <v-switch :model-value="u.isAdmin" :disabled="u.id === me?.id" hide-details density="compact" @update:model-value="(v: boolean | null) => setAdmin(u.id, !!v)" />
-          </td>
-        </tr>
-      </tbody>
-    </v-table>
-    <v-card variant="outlined" class="border-outline-variant" title="Add a user" subtitle="Works while sign-up is closed, too.">
-      <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="create">
-        <v-text-field v-model="form.name" label="Username" hide-details density="compact" class="min-w-48" />
-        <v-text-field v-model="form.email" label="Email" type="email" hide-details density="compact" class="min-w-56" />
-        <v-text-field v-model="form.password" label="Password" type="password" hide-details density="compact" class="min-w-48" />
-        <v-btn type="submit" color="primary" text="Add user" />
-      </v-form>
-    </v-card>
+    <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" closable @click:close="error = ''" />
+    <div class="overflow-x-auto hairline rounded-lg">
+      <v-table>
+        <thead>
+          <tr>
+            <th>User</th><th>Email</th><th>Repos</th><th>2FA</th><th>Joined</th><th>Admin</th><th />
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="u in users" :key="u.id" :class="{ 'text-medium-emphasis': u.disabled }">
+            <td>
+              <span class="flex items-center gap-2">
+                <nuxt-link :to="`/${u.name}`" class="text-primary flex items-center gap-2">
+                  <user-avatar :name="u.name" :size="24" :tooltip="false" />{{ u.name }}
+                </nuxt-link>
+                <v-chip v-if="u.disabled" size="x-small" variant="tonal" color="error" text="Off" />
+              </span>
+            </td>
+            <td>{{ u.email }}</td>
+            <td>{{ u.repos }}</td>
+            <td><v-icon v-if="u.twoFactor" :icon="mdiShieldCheckOutline" color="success" size="18" aria-label="On" /></td>
+            <td class="whitespace-nowrap">
+              {{ timeAgo(u.createdAt) }}
+            </td>
+            <td>
+              <v-switch :model-value="u.isAdmin" :disabled="u.id === me?.id" hide-details density="compact" @update:model-value="(v: boolean | null) => patch(u.id, { isAdmin: !!v })" />
+            </td>
+            <td>
+              <v-menu v-if="u.id !== me?.id">
+                <template #activator="{ props: menu }">
+                  <v-btn v-bind="menu" :icon="mdiDotsVertical" size="small" variant="text" :aria-label="`${u.name}: more`" />
+                </template>
+                <v-list density="compact">
+                  <v-list-item v-if="!u.disabled" :prepend-icon="mdiLockReset" title="Link to set a new password" @click="resetLink(u)" />
+                  <v-list-item
+                    v-if="u.disabled" :prepend-icon="mdiAccountOutline" title="Turn the account back on"
+                    @click="patch(u.id, { disabled: false })"
+                  />
+                  <v-list-item
+                    v-else :prepend-icon="mdiAccountOffOutline" title="Turn the account off" subtitle="Signed out everywhere; their work stays"
+                    base-color="error" @click="patch(u.id, { disabled: true })"
+                  />
+                </v-list>
+              </v-menu>
+            </td>
+          </tr>
+        </tbody>
+      </v-table>
+    </div>
+
+    <div class="grid gap-4 md:grid-cols-2">
+      <v-card variant="outlined" class="border-outline-variant" title="Invite by email" subtitle="A link to make their account, with this address. It works for 7 days, also while sign-up is closed.">
+        <v-form class="flex flex-col gap-2 px-4 pb-4" @submit.prevent="sendInvite">
+          <v-text-field v-model="invite.email" label="Email" type="email" hide-details density="compact" />
+          <div class="flex flex-wrap items-center gap-2">
+            <v-checkbox v-model="invite.isAdmin" label="As an admin" hide-details density="compact" />
+            <v-spacer />
+            <v-btn type="submit" color="primary" :prepend-icon="mdiEmailFastOutline" :disabled="!invite.email.includes('@')" text="Invite" />
+          </div>
+        </v-form>
+        <template v-if="invites.length">
+          <v-divider />
+          <v-list density="compact" class="py-0">
+            <v-list-subheader>Not taken up yet</v-list-subheader>
+            <v-list-item
+              v-for="i in invites" :key="i.id" :title="i.email"
+              :subtitle="`${i.isAdmin ? 'Admin · ' : ''}by ${i.invitedBy ?? 'someone'} · works until ${dates.date(i.expiresAt)}`"
+            >
+              <template #append>
+                <v-btn :icon="mdiDeleteOutline" size="small" variant="text" :aria-label="`Take back the invite for ${i.email}`" @click="revoke(i.id)" />
+              </template>
+            </v-list-item>
+          </v-list>
+        </template>
+      </v-card>
+
+      <v-card variant="outlined" class="border-outline-variant" title="Add a user" subtitle="With a password you give them. Works while sign-up is closed, too.">
+        <v-form class="flex flex-col gap-2 px-4 pb-4" @submit.prevent="create">
+          <div class="grid gap-2 sm:grid-cols-2">
+            <v-text-field v-model="form.name" label="Username" hide-details density="compact" />
+            <v-text-field v-model="form.email" label="Email" type="email" hide-details density="compact" />
+          </div>
+          <div class="flex gap-2">
+            <v-text-field v-model="form.password" label="Password" type="password" hide-details density="compact" />
+            <v-btn type="submit" color="primary" text="Add user" />
+          </div>
+        </v-form>
+      </v-card>
+    </div>
+
+    <v-dialog v-model="shownOpen" max-width="560">
+      <v-card v-if="shown" :title="shown.title">
+        <div class="flex flex-col gap-3 px-4 pb-2">
+          <p class="text-body-medium">
+            <template v-if="shown.mailed">
+              Sent to <b>{{ shown.to }}</b>. You can also give them the link yourself:
+            </template>
+            <template v-else>
+              This server sends no email (NUXT_SMTP_URL): give <b>{{ shown.to }}</b> the link yourself. It's shown only now.
+            </template>
+          </p>
+          <v-text-field :model-value="shown.url" readonly hide-details density="compact" class="font-code" @focus="($event.target as HTMLInputElement).select()">
+            <template #append-inner>
+              <v-btn :icon="mdiContentCopy" size="small" variant="text" :aria-label="copied ? 'Copied' : 'Copy the link'" @click="copy(shown.url)" />
+            </template>
+          </v-text-field>
+        </div>
+        <v-card-actions>
+          <v-btn text="Done" @click="shown = undefined" />
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </div>
 </template>

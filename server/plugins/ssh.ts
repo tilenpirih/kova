@@ -46,6 +46,9 @@ export default defineNitroPlugin(nitro => {
         if (parseStoredKey(row.publicKey).verify(ctx.blob!, ctx.signature, ctx.hashAlgo) !== true)
           return ctx.reject(['publickey'])
         user = userById(row.userId)
+        // A turned-off account's keys open nothing.
+        if (!user)
+          return ctx.reject(['publickey'])
         run('UPDATE ssh_keys SET last_used_at = ? WHERE id = ?', now(), row.id)
       }
       ctx.accept()

@@ -12,6 +12,8 @@ export default defineEventHandler(async event => {
   const checked = await checkPassword(login, password)
   if (!checked)
     throw createError({ statusCode: 401, statusMessage: 'Wrong name, email or password' })
+  if (checked.disabled)
+    throw createError({ statusCode: 403, statusMessage: 'This account is turned off. Ask an admin.' })
   if (checked.totp) {
     // The page asks for the code and sends everything again.
     if (!code)

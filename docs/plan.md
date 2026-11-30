@@ -181,6 +181,11 @@ Gotchas found on the way (also in CLAUDE.md):
       Gruvbox, Solarized, Dracula, Forest, Graphite, Midnight (OLED), each a light and a dark side from an accent and
       the theme's own surface, Material 3 for the rest. The admin picks the site's (or their own colour); anyone may
       pick theirs in Settings → Profile (users.theme), rendered on the server
+- [x] Invites by email (Site administration → Users): a one-use link for 7 days to make an account with that address,
+      sign-up open or not, as an admin if asked; with a password or GitHub/Google. Links to set a new password (an
+      admin's, a day) and "Forgot password?" by email when there's SMTP. Only the token's hash is kept, the link shown
+      once to the admin. Accounts turned off (someone left): no sign-in of any kind (password, session, token, SSH,
+      OAuth), their work and tracked time kept; on again with a click
 - [x] Organizations: create, owners and members, profile pages for users and organizations
 - [x] Create (optionally with a README commit), edit, delete repos; public/private; admins adopt repos found on disk
 - [x] Clone/fetch/push over smart HTTP (protocol v2 for fetches, partial clones), password or personal access token

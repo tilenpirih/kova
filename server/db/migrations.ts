@@ -488,4 +488,23 @@ export const MIGRATIONS = [
   `
   ALTER TABLE users ADD COLUMN theme TEXT;
   `,
+
+  // 24: links an admin (or "forgot password") sends by email: an invite to make an account with that address, or a
+  // new password for an account. One use, a few days; only the token's SHA-256 is kept. And accounts turned off
+  // (someone left): no sign-in of any kind, their work and tracked time kept.
+  `
+  CREATE TABLE user_links (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('invite', 'reset')),
+    token_hash TEXT NOT NULL UNIQUE,
+    email TEXT NOT NULL COLLATE NOCASE,
+    user_id INTEGER REFERENCES users ON DELETE CASCADE,
+    is_admin INTEGER NOT NULL DEFAULT 0,
+    created_by INTEGER REFERENCES users ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+  );
+  ALTER TABLE users ADD COLUMN disabled_at TEXT;
+  `,
 ]

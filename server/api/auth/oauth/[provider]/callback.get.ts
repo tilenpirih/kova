@@ -7,7 +7,7 @@
 export default defineEventHandler(async event => {
   const provider = oauthProvider(getRouterParam(event, 'provider') ?? '')
   const query = getQuery(event)
-  let saved: { provider: string, state: string, verifier: string, next: string, link: boolean } | undefined
+  let saved: { provider: string, state: string, verifier: string, next: string, link: boolean, invite?: string } | undefined
   try {
     saved = JSON.parse(getCookie(event, 'oauth_state') ?? '')
   }
@@ -39,17 +39,29 @@ export default defineEventHandler(async event => {
   }
 
   let userId = linked?.userId
+  if (linked && one('SELECT 1 FROM users WHERE id = ? AND disabled_at IS NOT NULL', linked.userId))
+    return fail('This account is turned off. Ask an admin.')
   if (!userId) {
-    const email = profile.email
+    // An invite makes the account with the address it was sent to, sign-up open or not.
+    let invite: UserLink | undefined
+    try {
+      invite = saved.invite ? openLink(saved.invite, 'invite') : undefined
+    }
+    catch {
+      return fail('That invite has expired or was already used. Ask for a new one.')
+    }
+    const email = invite?.email ?? profile.email
     if (!email)
       return fail(`Your ${provider.name} account has no verified email address`)
     if (one('SELECT 1 FROM users WHERE email = ?', email))
       return fail(`An account with your email address exists. Sign in with its password, then connect ${provider.name} in Settings → Security.`)
     const first = !one(`SELECT 1 FROM users WHERE kind = 'user' LIMIT 1`)
-    if (!first && event.context.site.registration !== 'open')
-      return fail(`Registration is closed. Ask an admin for an account, then connect ${provider.name} to it in Settings → Security.`)
+    if (!first && !invite && event.context.site.registration !== 'open')
+      return fail(`Registration is closed. Ask an admin for an invite or an account, then connect ${provider.name} to it in Settings → Security.`)
     userId = transaction(() => {
-      const id = insert('INSERT INTO users (name, full_name, email, is_admin) VALUES (?, ?, ?, ?)', freeName(profile.login || email.split('@')[0]!), profile.name.slice(0, 100), email, first ? 1 : 0)
+      if (invite)
+        markLinkUsed(invite.id)
+      const id = insert('INSERT INTO users (name, full_name, email, is_admin) VALUES (?, ?, ?, ?)', freeName(profile.login || email.split('@')[0]!), profile.name.slice(0, 100), email, first || invite?.isAdmin ? 1 : 0)
       run('INSERT INTO user_identities (provider, subject, user_id, login) VALUES (?, ?, ?, ?)', provider.key, profile.subject, id, profile.login)
       return id
     })

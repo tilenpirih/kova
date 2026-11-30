@@ -12,6 +12,9 @@ function mailer() {
   return transport
 }
 
+/** Whether this server sends email (NUXT_SMTP_URL is set). */
+export const canMail = () => !!mailer()
+
 /** Sends a plain-text email in the background: logged, never thrown, if it fails. Nothing without SMTP. */
 export function sendMail(to: string, subject: string, text: string, headers: Record<string, string> = {}) {
   const smtp = mailer()
