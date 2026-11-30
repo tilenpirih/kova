@@ -8,7 +8,7 @@ const body = z.discriminatedUnion('action', [
 
 /** Ping a webhook, send one of its deliveries again (the same payload, a new delivery id), or pause and resume it. */
 export default defineEventHandler(async event => {
-  const { repo } = await openRepo(event, 'admin')
+  const { repo } = await openRepo(event, 'maintain')
   const input = await readValidatedBody(event, body.parse)
   const hook = one<HookRow>('SELECT id, url, secret, events, format FROM webhooks WHERE id = ? AND repo_id = ?', Number(getRouterParam(event, 'id')), repo.id)
   if (!hook)

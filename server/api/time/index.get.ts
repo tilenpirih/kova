@@ -11,11 +11,10 @@ export default defineEventHandler(event => {
   const where: string[] = ['t.seconds IS NOT NULL']
   const params: SQLInputValue[] = []
   if (!user.isAdmin) {
-    // Repos the user can write to: their own, their organizations', or as a write/admin collaborator; and their own
-    // time anywhere.
-    where.push(`(t.user_id = ? OR r.owner_id = ? OR r.owner_id IN (SELECT org_id FROM org_members WHERE user_id = ?)
-      OR r.id IN (SELECT repo_id FROM collaborators WHERE user_id = ? AND role IN ('write', 'admin')))`)
-    params.push(user.id, user.id, user.id, user.id)
+    // Repos the user can write to, and their own time anywhere.
+    const writable = writableRepos(user)
+    where.push(`(t.user_id = ? OR ${writable.where})`)
+    params.push(user.id, ...writable.params)
   }
   if (query.owner) {
     where.push('o.name = ?')

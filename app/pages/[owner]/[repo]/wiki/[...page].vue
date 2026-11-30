@@ -1,0 +1,153 @@
+<script setup lang="ts">
+import type { Commit, Repo } from '#shared/types/git'
+import { mdiBookOpenPageVariantOutline, mdiCheck, mdiContentCopy, mdiDeleteOutline, mdiFileDocumentOutline, mdiHistory, mdiPencilOutline, mdiPlus } from '@mdi/js'
+
+// /owner/repo/wiki/<Page>: the repo's wiki (server/utils/wiki.ts), Home when no page is named. What's shown is in the
+// URL: ?edit, ?new (a new page, ?title= to name it), ?history, ?at=<sha> (the page as it was then).
+const props = defineProps<{ repo: Repo }>()
+const { owner, name } = props.repo
+const api = `/api/repos/${owner}/${name}/wiki`
+const route = useRoute()
+const dates = useDates()
+const canWrite = props.repo.access !== 'read' && !props.repo.archived
+
+const slug = computed(() => [route.params.page ?? []].flat().join('/') || 'Home')
+const mode = computed(() => route.query.new !== undefined ? 'new' : route.query.edit !== undefined ? 'edit' : route.query.history !== undefined ? 'history' : 'view')
+const go = (query: Record<string, string | undefined>, page = slug.value) => navigateTo({ path: `/${owner}/${name}/wiki/${page === 'Home' ? '' : page}`, query })
+
+const { data: wiki, refresh: refreshList } = await useFetch<{ head: string | null, pages: { slug: string, title: string }[] }>(api)
+interface Page { slug: string, title: string, markdown: string, html: string, head: string | null, at: string | null, last: Commit | null }
+// A page that isn't there yet (error) is an empty state that offers to write it, not an error page.
+const { data: page, error, refresh: refreshPage } = await useFetch<Page>(() => `${api}/${slug.value}`, { query: computed(() => ({ at: route.query.at })) })
+const { data: history } = useFetch<{ history: Commit[] }>(() => `${api}/${slug.value}`, {
+  query: { history: '' },
+  immediate: mode.value === 'history',
+  watch: [() => mode.value === 'history' && slug.value],
+})
+useHead({ title: () => `${page.value?.title ?? slug.value.replace(/-/g, ' ')} · Wiki · ${owner}/${name}` })
+
+// Editing: a copy of the page, saved as one commit; `base` lets the server refuse if someone saved meanwhile.
+const draft = reactive({ title: '', content: '', message: '' })
+const saving = ref(false)
+watch(mode, m => {
+  if (m === 'edit' && page.value)
+    Object.assign(draft, { title: page.value.title, content: page.value.markdown, message: '' })
+  if (m === 'new')
+    Object.assign(draft, { title: String(route.query.title ?? ''), content: '', message: '' })
+}, { immediate: true })
+async function save() {
+  saving.value = true
+  try {
+    const { slug: saved } = mode.value === 'new'
+      ? await $fetch<{ slug: string }>(api, { method: 'POST', body: draft })
+      : await $fetch<{ slug: string }>(`${api}/${slug.value}`, { method: 'PUT', body: { ...draft, base: page.value?.head ?? null } })
+    await go({}, saved)
+    await Promise.all([refreshList(), refreshPage()])
+  }
+  catch (e) {
+    toast.error(e)
+  }
+  saving.value = false
+}
+async function remove() {
+  await $fetch(`${api}/${slug.value}`, { method: 'DELETE' }).catch(toast.error)
+  await refreshList()
+  await go({}, 'Home')
+}
+
+const cloneUrl = `${useRequestURL({ xForwardedHost: true, xForwardedProto: true }).origin}/${owner}/${name}.wiki.git`
+const { copy, copied } = useClipboard({ copiedDuring: 1500 })
+</script>
+
+<template>
+  <div class="overflow-auto">
+    <div class="page-container py-6 flex flex-col gap-4 max-w-[72rem]">
+      <!-- Writing a page -->
+      <v-form v-if="mode === 'new' || mode === 'edit'" class="flex flex-col gap-3" @submit.prevent="save">
+        <v-text-field v-model="draft.title" label="Title" hint="Also its address: spaces become hyphens" persistent-hint :autofocus="mode === 'new'" />
+        <markdown-editor v-model="draft.content" :owner="owner" :repo="name" wiki :rows="18" placeholder="Write in markdown. [[Another page]] links to it." @submit="save" />
+        <v-text-field v-model="draft.message" label="What changed" :placeholder="mode === 'new' ? `Create ${draft.title}` : `Update ${draft.title}`" hide-details />
+        <div class="flex flex-wrap gap-2">
+          <v-btn type="submit" color="primary" :loading="saving" :disabled="!draft.title.trim()" text="Save page" />
+          <v-btn variant="text" text="Cancel" @click="go({})" />
+          <v-spacer />
+          <v-btn v-if="mode === 'edit'" :prepend-icon="mdiDeleteOutline" color="error" variant="text" text="Delete page" @click="remove" />
+        </div>
+      </v-form>
+
+      <!-- No wiki yet -->
+      <v-empty-state
+        v-else-if="!wiki?.head" :icon="mdiBookOpenPageVariantOutline" headline="This wiki has no pages yet"
+        :text="canWrite ? 'Write down how things work: guides, decisions, notes. Each page is a markdown file in a git repository of its own.' : 'No one has written anything here yet.'"
+      >
+        <template v-if="canWrite" #actions>
+          <v-btn color="primary" :prepend-icon="mdiPlus" text="Create the first page" @click="go({ new: '', title: 'Home' })" />
+        </template>
+      </v-empty-state>
+
+      <div v-else class="grid gap-6 md:grid-cols-[1fr_16rem]">
+        <div class="flex flex-col gap-3 min-w-0">
+          <!-- A page that doesn't exist (a [[link]] to one not written yet) -->
+          <v-empty-state
+            v-if="error || !page" :icon="mdiFileDocumentOutline" :headline="`No page ${slug.replace(/-/g, ' ')} yet`"
+            :text="canWrite ? 'Links can point at a page before it exists.' : undefined"
+          >
+            <template v-if="canWrite" #actions>
+              <v-btn color="primary" :prepend-icon="mdiPlus" :text="`Create ${slug.replace(/-/g, ' ')}`" @click="go({ new: '', title: slug.replace(/-/g, ' ') })" />
+            </template>
+          </v-empty-state>
+
+          <template v-else>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-headline-small flex-1 min-w-48">
+                {{ page.title }}
+              </h1>
+              <v-btn :prepend-icon="mdiHistory" variant="text" :text="mode === 'history' ? 'Page' : 'History'" @click="go(mode === 'history' ? {} : { history: '' })" />
+              <v-btn v-if="canWrite && !page.at" :prepend-icon="mdiPencilOutline" variant="tonal" text="Edit" @click="go({ edit: '' })" />
+              <v-btn v-if="canWrite" :prepend-icon="mdiPlus" color="primary" variant="tonal" text="New page" @click="go({ new: '' })" />
+            </div>
+            <p v-if="page.last" class="text-body-small text-medium-emphasis">
+              {{ page.last.author }} {{ page.at ? 'wrote this version' : 'edited this page' }}
+              <span :title="dates.datetime(page.last.date)">{{ dates.ago(page.last.date) }}</span>
+            </p>
+            <v-alert v-if="page.at" type="info" variant="tonal" density="compact">
+              The page as it was then.
+              <a class="text-primary cursor-pointer" @click="go({})">See it as it is now</a>
+            </v-alert>
+
+            <v-list v-if="mode === 'history'" class="py-0 rounded-lg hairline">
+              <v-list-item
+                v-for="c in history?.history ?? []" :key="c.sha" :title="c.subject" class="hairline-b"
+                :subtitle="`${c.author} · ${dates.ago(c.date)}`" @click="go({ at: c.sha })"
+              >
+                <template #append>
+                  <code class="text-body-small text-medium-emphasis">{{ c.sha.slice(0, 7) }}</code>
+                </template>
+              </v-list-item>
+            </v-list>
+            <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
+            <div v-else v-highlight class="markdown-body" v-html="page.html" />
+          </template>
+        </div>
+
+        <aside class="flex flex-col gap-3 self-start">
+          <v-card variant="outlined" class="border-outline-variant">
+            <v-card-title class="text-title-small">
+              Pages
+            </v-card-title>
+            <v-list density="compact" class="py-0" nav>
+              <v-list-item
+                v-for="p in wiki.pages" :key="p.slug" :title="p.title" :active="p.slug === slug"
+                :to="`/${owner}/${name}/wiki/${p.slug === 'Home' ? '' : p.slug}`"
+              />
+            </v-list>
+          </v-card>
+          <v-text-field
+            :model-value="cloneUrl" label="Clone this wiki" readonly density="compact" hide-details class="font-code"
+            :append-inner-icon="copied ? mdiCheck : mdiContentCopy" @click:append-inner="copy(cloneUrl)"
+          />
+        </aside>
+      </div>
+    </div>
+  </div>
+</template>

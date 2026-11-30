@@ -30,7 +30,7 @@ export async function emitHook(repo: RepoRow, event: HookEvent, payload: object,
   if (!hooks.length)
     return
   try {
-    const full = { ...payload, repository: await repoPayload(repo), sender: userPayload(senderId) }
+    const full = await fullPayload(repo, payload, senderId)
     const json = JSON.stringify(full)
     await Promise.all(hooks.map(h => deliver(h, event, h.format === 'github' ? json : chatBody(h.format, event, full))))
   }
@@ -97,6 +97,11 @@ function userPayload(id: number | null) {
   return user ? { id: user.id, login: user.name, full_name: user.fullName, html_url: `${siteUrl()}/${user.name}` } : { id: 0, login: 'ghost' }
 }
 
+/** A payload with the repository and sender every one of GitHub's carries; CI runs get it as github.event too. */
+export async function fullPayload(repo: RepoRow, payload: object, senderId: number | null) {
+  return { ...payload, repository: await repoPayload(repo), sender: userPayload(senderId) }
+}
+
 /** An issue or pull request as GitHub's payloads have it; `pull` when it is one. */
 function issuePayload(repo: RepoRow, issueId: number) {
   const i = one<{ id: number, number: number, title: string, body: string, closedAt: string | null, createdAt: string, updatedAt: string, authorId: number | null }>(
@@ -126,7 +131,15 @@ export function issueHook(repo: RepoRow, issueId: number, action: 'opened' | 'cl
   const { issue, pull } = issuePayload(repo, issueId)
   if (!pull)
     return emitHook(repo, 'issues', { action, issue }, senderId)
-  return emitHook(repo, 'pull_request', {
+  return emitHook(repo, 'pull_request', pullBody(repo, issueId, action), senderId)
+}
+
+/** pull_request's payload: opened, closed, reopened, synchronize (its branch moved). */
+export function pullBody(repo: RepoRow, issueId: number, action: string) {
+  const { issue, pull } = issuePayload(repo, issueId)
+  if (!pull)
+    throw new Error('Not a pull request')
+  return {
     action,
     number: issue.number,
     pull_request: {
@@ -138,7 +151,7 @@ export function issueHook(repo: RepoRow, issueId: number, action: 'opened' | 'cl
       head: { ref: pull.head, sha: pull.headSha },
       base: { ref: pull.base },
     },
-  }, senderId)
+  }
 }
 
 /** issue_comment: created, on an issue or a pull request. */
@@ -154,11 +167,16 @@ export function commentHook(repo: RepoRow, issueId: number, commentId: number, s
 
 /** push: one ref, with up to its 20 newest commits (oldest first, as GitHub lists them). */
 export function pushHook(repo: RepoRow, ref: { old: string, sha: string, ref: string }, commits: { id: string, message: string, timestamp: string, author: { name: string, email: string } }[], senderId: number | null) {
+  return emitHook(repo, 'push', pushBody(repo, ref, commits, senderId), senderId)
+}
+
+/** push's payload. */
+export function pushBody(repo: RepoRow, ref: { old: string, sha: string, ref: string }, commits: { id: string, message: string, timestamp: string, author: { name: string, email: string } }[], senderId: number | null) {
   const zero = /^0+$/
   const url = `${siteUrl()}/${repo.owner}/${repo.name}`
   const list = commits.slice(0, 20).reverse().map(c => ({ ...c, url: `${url}/commit/${c.id}` }))
   const pusher = userPayload(senderId)
-  return emitHook(repo, 'push', {
+  return {
     ref: ref.ref,
     before: ref.old,
     after: ref.sha,
@@ -169,7 +187,7 @@ export function pushHook(repo: RepoRow, ref: { old: string, sha: string, ref: st
     commits: list,
     head_commit: list.at(-1) ?? null,
     pusher: { name: pusher.login, email: '' },
-  }, senderId)
+  }
 }
 
 /** GitHub's ping: sent when a hook is added, and by its "Send a ping" button. */

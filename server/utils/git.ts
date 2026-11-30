@@ -161,7 +161,8 @@ export async function listRepos(root: string) {
   const ls = (dir: string) => readdir(dir, { withFileTypes: true }).then(d => d.filter(e => e.isDirectory()).map(e => e.name), () => [])
   const owners = (await ls(join(root, 'repos'))).filter(o => NAME.test(o))
   const repos = await Promise.all(owners.map(async owner => (await ls(join(root, 'repos', owner)))
-    .filter(f => f.endsWith('.git') && NAME.test(f))
+    // A repo's wiki (<name>.wiki.git, server/utils/wiki.ts) is part of it, not a repo of its own.
+    .filter(f => f.endsWith('.git') && !f.endsWith('.wiki.git') && NAME.test(f))
     .map(f => ({ owner, name: f.slice(0, -4) }))))
   return repos.flat()
 }

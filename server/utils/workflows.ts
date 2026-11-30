@@ -1,0 +1,200 @@
+import { parse, stringify } from 'yaml'
+
+// GitHub Actions workflows, as far as the server's part goes: which events start one, and its jobs, each matrix
+// combination one job, each sent to a runner as a workflow of its own (what Gitea's jobparser does). The runner
+// (act) does the rest: expressions in steps, containers, actions. server/utils/actions.ts stores and schedules them.
+// No Nitro auto-imports in this file: test/workflows.test.ts runs it with plain node.
+
+export const WORKFLOW_DIRS = ['.forgejo/workflows', '.gitea/workflows', '.github/workflows']
+
+type Filters = Record<string, string[] | string | null | undefined>
+export interface Workflow { name: string, on: Record<string, Filters | null>, raw: Record<string, any> }
+
+/** A workflow file, or why it isn't one. */
+export function parseWorkflow(text: string, file: string): Workflow | { error: string } {
+  let raw: any
+  try {
+    raw = parse(text)
+  }
+  catch (error) {
+    return { error: (error as Error).message }
+  }
+  if (!raw || typeof raw !== 'object' || !raw.jobs || typeof raw.jobs !== 'object')
+    return { error: 'No jobs' }
+  // YAML 1.1 read `on:` as true; the yaml package reads 1.2, where it's the key "on".
+  const on = raw.on ?? raw.true
+  const events: Workflow['on'] = typeof on === 'string'
+    ? { [on]: null }
+    : Array.isArray(on) ? Object.fromEntries(on.map(e => [String(e), null])) : on && typeof on === 'object' ? on : {}
+  return { name: String(raw.name || file.split('/').pop()!.replace(/\.ya?ml$/, '')), on: events, raw }
+}
+
+/** GitHub's filter patterns: `*` anything but `/`, `**` anything, `?` one character, `+` one or more of the last. */
+export function globToRegExp(pattern: string) {
+  let re = ''
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i]!
+    if (c === '*' && pattern[i + 1] === '*') {
+      re += '.*'
+      i++
+    }
+    else if (c === '*') {
+      re += '[^/]*'
+    }
+    else if (c === '?') {
+      re += '.'
+    }
+    else if (c === '+') {
+      re += '+'
+    }
+    else if (c === '[') {
+      const end = pattern.indexOf(']', i)
+      re += end > i ? pattern.slice(i, end + 1) : '\\['
+      i = end > i ? end : i
+    }
+    else {
+      re += c.replace(/[.^$|(){}\\]/g, '\\$&')
+    }
+  }
+  return new RegExp(`^${re}$`)
+}
+
+/** A list of patterns, `!` ones taking back what earlier ones matched (GitHub's rule): whether `value` is in. */
+function matchesList(patterns: string[], value: string) {
+  let hit = false
+  for (const p of patterns) {
+    if (p.startsWith('!'))
+      hit = hit && !globToRegExp(p.slice(1)).test(value)
+    else
+      hit = hit || globToRegExp(p).test(value)
+  }
+  return hit
+}
+
+const list = (v: unknown) => v == null ? undefined : (Array.isArray(v) ? v : [v]).map(String)
+
+/** Whether an include/ignore pair lets `value` through (no filter: yes). */
+function passes(filters: Filters, key: string, value: string) {
+  const include = list(filters[key])
+  const ignore = list(filters[`${key}-ignore`])
+  if (include)
+    return matchesList(include, value)
+  if (ignore)
+    return !matchesList(ignore, value)
+  return true
+}
+
+export interface Trigger {
+  event: 'push' | 'pull_request' | 'workflow_dispatch'
+  /** push: refs/heads/x or refs/tags/x; pull_request: the base branch's refs/heads/x. */
+  ref: string
+  /** pull_request: opened, synchronize, reopened. */
+  action?: string
+  /** The files the change touches; undefined: unknown (a new branch), so path filters let it through. */
+  paths?: string[]
+}
+
+/** Whether this workflow runs for an event, by GitHub's rules for its filters. */
+export function runsOn(workflow: Workflow, t: Trigger) {
+  if (!(t.event in workflow.on))
+    return false
+  const filters = workflow.on[t.event] ?? {}
+  if (t.event === 'workflow_dispatch')
+    return true
+  if (t.event === 'pull_request') {
+    const types = list(filters.types) ?? ['opened', 'synchronize', 'reopened']
+    if (!types.includes(t.action ?? 'opened') || !passes(filters, 'branches', t.ref.replace(/^refs\/heads\//, '')))
+      return false
+  }
+  else {
+    const tag = t.ref.startsWith('refs/tags/')
+    const name = t.ref.replace(/^refs\/(?:heads|tags)\//, '')
+    const hasBranch = filters.branches != null || filters['branches-ignore'] != null
+    const hasTag = filters.tags != null || filters['tags-ignore'] != null
+    // Only branch filters: tags don't run it, and the other way round; neither: both do.
+    if (tag ? (hasBranch && !hasTag) || !passes(filters, 'tags', name) : (hasTag && !hasBranch) || !passes(filters, 'branches', name))
+      return false
+  }
+  if (t.paths && (filters.paths != null || filters['paths-ignore'] != null))
+    return t.paths.some(p => passes(filters, 'paths', p))
+  return true
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** A strategy.matrix as its combinations, with GitHub's include and exclude rules. One empty one without a matrix. */
+export function matrixCombinations(matrix: unknown): Record<string, unknown>[] {
+  if (!matrix || typeof matrix !== 'object')
+    return [{}]
+  const { include, exclude, ...axes } = matrix as Record<string, unknown>
+  let combos: Record<string, unknown>[] = Object.keys(axes).length
+    ? Object.entries(axes).reduce<Record<string, unknown>[]>((acc, [key, values]) => acc.flatMap(c => (Array.isArray(values) ? values : [values]).map(v => ({ ...c, [key]: v }))), [{}])
+    : []
+  combos = combos.filter(c => !(Array.isArray(exclude) ? exclude as Record<string, unknown>[] : []).some(e => Object.entries(e).every(([k, v]) => same(c[k], v))))
+  // An include adds its keys to each combination whose own values it agrees with, else is a combination of its own.
+  const original = combos.map(c => ({ ...c }))
+  for (const inc of (Array.isArray(include) ? include : []) as Record<string, unknown>[]) {
+    let added = false
+    original.forEach((orig, i) => {
+      if (Object.entries(inc).every(([k, v]) => !(k in axes) || same(orig[k], v))) {
+        combos[i] = { ...combos[i], ...inc }
+        added = true
+      }
+    })
+    if (!added)
+      combos.push({ ...inc })
+  }
+  return combos.length ? combos : [{}]
+}
+
+/** `${{ matrix.x }}` in a job's name or runs-on, the one kind of expression the server needs to read. */
+const withMatrix = (text: string, combo: Record<string, unknown>) => text.replace(/\$\{\{\s*matrix\.([\w-]+)\s*\}\}/g, (all, key) => key in combo ? String(combo[key]) : all)
+
+export interface PlannedJob {
+  key: string
+  name: string
+  needs: string[]
+  runsOn: string[]
+  condition: string
+  /** The workflow with only this job, its matrix this one combination: what the runner gets. */
+  payload: string
+}
+
+/** A workflow's jobs, a matrix job once per combination; `needs` naming no job are dropped. */
+export function planJobs(workflow: Workflow): PlannedJob[] {
+  const { jobs, ...rest } = workflow.raw
+  return Object.entries(jobs as Record<string, any>).flatMap(([key, job]) => {
+    if (!job || typeof job !== 'object')
+      return []
+    const combos = matrixCombinations(job.strategy?.matrix)
+    return combos.map(combo => {
+      const keyed = Object.keys(combo).length > 0
+      const base = String(job.name ?? key)
+      const name = keyed && !/\$\{\{\s*matrix\./.test(base) ? `${base} (${Object.values(combo).map(v => typeof v === 'object' ? JSON.stringify(v) : String(v)).join(', ')})` : withMatrix(base, combo)
+      const runsOnRaw = job['runs-on']
+      const runsOn = (list(runsOnRaw && typeof runsOnRaw === 'object' && !Array.isArray(runsOnRaw) ? runsOnRaw.labels : runsOnRaw) ?? []).map(l => withMatrix(l, combo))
+      const single = keyed ? { ...job, strategy: { ...job.strategy, matrix: Object.fromEntries(Object.entries(combo).map(([k, v]) => [k, [v]])) } } : job
+      return {
+        key,
+        name,
+        needs: (list(job.needs) ?? []).filter(n => n in jobs),
+        runsOn,
+        condition: typeof job.if === 'string' ? job.if : job.if === undefined ? '' : String(job.if),
+        payload: stringify({ ...rest, jobs: { [key]: single } }),
+      }
+    })
+  })
+}
+
+/** Step names for a job's log, from its workflow (the runner reports results by index). */
+export function stepNames(payload: string): string[] {
+  const job = Object.values((parse(payload) as { jobs: Record<string, any> }).jobs)[0]
+  return ((job?.steps ?? []) as Record<string, any>[]).map((s, i) => String(s.name ?? (s.uses ? `Run ${s.uses}` : s.run ? `Run ${String(s.run).split('\n')[0]}` : `Step ${i + 1}`)))
+}
+
+/** After its needs: run it (all succeeded, or its `if` asks for always/failure/cancelled), or skip it. */
+export function afterNeeds(condition: string, results: string[]) {
+  if (results.every(r => r === 'success'))
+    return 'waiting'
+  return /\b(?:always|failure|cancelled)\(\)/.test(condition) ? 'waiting' : 'skipped'
+}

@@ -2,8 +2,8 @@ import { z } from 'zod'
 
 const body = z.object({
   pattern: z.string().trim().min(1).max(200).regex(/^[^\s~^:?[\\]+$/, 'A branch name, or one with * in it'),
-  pushLevel: z.enum(['none', 'write', 'admin']),
-  mergeLevel: z.enum(['write', 'admin']),
+  pushLevel: z.enum(['none', 'write', 'maintain', 'admin']),
+  mergeLevel: z.enum(['write', 'maintain', 'admin']),
   requiredApprovals: z.number().int().min(0).max(20),
   allowForcePush: z.boolean(),
   allowDeletion: z.boolean(),
@@ -12,7 +12,7 @@ const body = z.object({
 
 /** Protects a branch or pattern, or changes how. */
 export default defineEventHandler(async event => {
-  const { repo } = await openRepo(event, 'admin')
+  const { repo } = await openRepo(event, 'maintain')
   const r = await readValidatedBody(event, body.parse)
   run(
     `INSERT INTO protected_branches (repo_id, pattern, push_level, merge_level, required_approvals, allow_force_push, allow_deletion, required_checks)

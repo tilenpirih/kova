@@ -56,8 +56,8 @@ export interface ProtectionRule {
   id: number
   pattern: string
   /** none: only through pull requests. */
-  pushLevel: 'none' | 'write' | 'admin'
-  mergeLevel: 'write' | 'admin'
+  pushLevel: 'none' | 'write' | 'maintain' | 'admin'
+  mergeLevel: 'write' | 'maintain' | 'admin'
   requiredApprovals: number
   /** Status contexts that must be 'success' on a pull request's head before it merges. */
   requiredChecks: string[]

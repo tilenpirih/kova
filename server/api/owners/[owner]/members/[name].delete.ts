@@ -12,6 +12,10 @@ export default defineEventHandler(event => {
   const owners = one<{ n: number }>(`SELECT count(*) AS n FROM org_members WHERE org_id = ? AND role = 'owner'`, org.id)!.n
   if (member.role === 'owner' && owners === 1)
     throw createError({ statusCode: 400, statusMessage: 'An organization needs an owner: make someone else owner first' })
-  run('DELETE FROM org_members WHERE org_id = ? AND user_id = ?', org.id, member.id)
+  transaction(() => {
+    run('DELETE FROM org_members WHERE org_id = ? AND user_id = ?', org.id, member.id)
+    // Its teams gave access without asking whether someone is still in it.
+    run('DELETE FROM team_members WHERE user_id = ? AND team_id IN (SELECT id FROM teams WHERE org_id = ?)', member.id, org.id)
+  })
   return { ok: true }
 })

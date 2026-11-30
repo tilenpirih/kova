@@ -33,6 +33,13 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   Merging and branch protection live in server/utils/pulls.ts; git plumbing (mergeTree, commitTree, rebaseOnto,
   updateRef with the old SHA, preReceiveHook) in git.ts, tested in test/git.test.ts. Every receive-pack goes through
   `receivePackHook` (HTTP and SSH alike).
+- Access: roles read < write < maintain < admin (`hasAccess`); who has which comes from the `repo_access` view
+  (owner, organization base role and owners, collaborators, teams). Use it (`visibleRepos`, `writableRepos`) in SQL
+  that lists repos, never a hand-written join on org_members.
+- CI: server/utils/actions.ts (runs, jobs, statuses), workflows.ts (triggers, matrix, plans; plain node, tested),
+  protobuf.ts + runnerProtocol.ts (the runners' wire format), server/api/actions/[...rpc].post.ts (their endpoint).
+  A local variable named `run` hides db.ts's `run` from Nitro's auto-import in the whole file: call it `wfRun`.
+- Wiki: server/utils/wiki.ts; git URLs go through `findGitRepo` (a repo or its `.wiki`).
 - Something that happens in a repo goes through server/utils/events.ts (`issueEvent`, `commentEvent`,
   `assignedEvent`, `pushEvent`, `releaseEvent`): it feeds the activity table, notifications (and their emails) and
   webhooks at once. Anything that moves a branch (push, merge, web edit, applied suggestion, resolved conflicts,

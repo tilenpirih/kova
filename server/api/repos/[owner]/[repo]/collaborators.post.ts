@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-const body = z.object({ name: z.string().trim().min(1), role: z.enum(['read', 'write', 'admin']) })
+const body = z.object({ name: z.string().trim().min(1), role: z.enum(['read', 'write', 'maintain', 'admin']) })
 
 /** Gives a user a role in this repo, or changes it. */
 export default defineEventHandler(async event => {

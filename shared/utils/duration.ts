@@ -20,3 +20,13 @@ export function parseDuration(text: string) {
   // A bare number is minutes.
   return Math.round(Number(parts[1] ?? 0) * 3600 + Number(parts[2] ?? 0) * 60)
 }
+
+/** A CI job's time, to the second: "12s", "1m 3s", "1h 2m". */
+export function runDuration(total: number) {
+  const s = Math.max(0, Math.round(total))
+  if (s < 60)
+    return `${s}s`
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  return h ? `${h}h ${m}m` : `${m}m ${s % 60}s`
+}

@@ -1,6 +1,16 @@
 import type { FetchError } from 'ofetch'
 import type { ApiRequest } from '../utils/mcp'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Site',
+    ],
+    summary: 'Model Context Protocol for AI assistants (JSON-RPC over streamable HTTP)',
+    description: '`claude mcp add --transport http kova <site>/api/mcp --header "Authorization: Bearer <token>"`',
+  },
+})
+
 /**
  * Model Context Protocol for AI assistants: `<site>/api/mcp` with a personal access token as `Authorization: Bearer …`.
  * Plain JSON answers to POSTs; no event stream, so a GET is refused as the protocol expects.

@@ -1,0 +1,43 @@
+import { z } from 'zod'
+
+const body = z.object({
+  id: z.number().int().optional(),
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().max(500).default(''),
+  role: z.enum(['read', 'write', 'maintain', 'admin']),
+  allRepos: z.boolean(),
+  /** The organization's members in it, and (unless allRepos) its repos: the whole list, as it should be. */
+  members: z.array(z.string()).max(1000),
+  repos: z.array(z.string()).max(1000),
+})
+
+/** Makes a team, or (with id) changes one: its name, role, people and repos at once. For the organization's owners. */
+export default defineEventHandler(async event => {
+  const org = openOwner(event)
+  requireOrgOwner(event, org)
+  const input = await readValidatedBody(event, body.parse)
+  if (input.id && !one('SELECT 1 FROM teams WHERE id = ? AND org_id = ?', input.id, org.id))
+    throw createError({ statusCode: 404, statusMessage: 'No such team' })
+  const clash = one<{ id: number }>('SELECT id FROM teams WHERE org_id = ? AND name = ?', org.id, input.name)
+  if (clash && clash.id !== input.id)
+    throw createError({ statusCode: 409, statusMessage: `There is a team ${input.name} already` })
+  // Only people in the organization, only its own repos: anything else in the lists is ignored.
+  const members = input.members.length
+    ? all<{ id: number }>(`SELECT m.user_id AS id FROM org_members m JOIN users u ON u.id = m.user_id WHERE m.org_id = ? AND u.name IN (${input.members.map(() => '?').join(',')})`, org.id, ...input.members)
+    : []
+  const repos = input.repos.length && !input.allRepos
+    ? all<{ id: number }>(`SELECT id FROM repos WHERE owner_id = ? AND name IN (${input.repos.map(() => '?').join(',')})`, org.id, ...input.repos)
+    : []
+  const id = transaction(() => {
+    const id = input.id ?? insert('INSERT INTO teams (org_id, name) VALUES (?, ?)', org.id, input.name)
+    run('UPDATE teams SET name = ?, description = ?, role = ?, all_repos = ? WHERE id = ?', input.name, input.description, input.role, Number(input.allRepos), id)
+    run('DELETE FROM team_members WHERE team_id = ?', id)
+    run('DELETE FROM team_repos WHERE team_id = ?', id)
+    for (const m of members)
+      run('INSERT INTO team_members (team_id, user_id) VALUES (?, ?)', id, m.id)
+    for (const r of repos)
+      run('INSERT INTO team_repos (team_id, repo_id) VALUES (?, ?)', id, r.id)
+    return id
+  })
+  return { id }
+})

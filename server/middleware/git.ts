@@ -24,9 +24,13 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: 405 })
   const push = service === 'git-receive-pack'
 
-  const repo = findRepo(ownerName, repoName)
+  // The repo, or its wiki (owner/name.wiki.git): same access, no branch protection or push events.
+  const target = findGitRepo(ownerName, repoName)
+  const repo = target?.repo
   const user = event.context.user ?? await basicAuthUser(event)
-  const access = repo && accessTo(repo, user)
+  // A CI job's token (actions/checkout): write access to the repo it runs for, while it runs.
+  const ci = !!repo && event.context.ciJob?.repoId === repo.id
+  const access = ci ? 'write' : repo && accessTo(repo, user)
   if (!hasAccess(access, push ? 'write' : 'read')) {
     // No credentials yet: git asks for them (or its credential helper answers) and tries again.
     if (!user) {
@@ -36,14 +40,16 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: access ? 403 : 404, statusMessage: access ? 'You can\'t push to this repository' : 'Repository not found' })
   }
 
-  if (push && repo!.mirrorUrl)
+  if (target!.wiki && !await isRepo(target!.dir))
+    throw createError({ statusCode: 404, statusMessage: 'This wiki has no pages yet: make the first one in the browser' })
+  if (push && !target!.wiki && repo!.mirrorUrl)
     throw createError({ statusCode: 403, statusMessage: `A mirror of ${repo!.mirrorUrl}: push there` })
 
   // Protocol v2 (git ≥ 2.18 asks for it) lets a fetch ask for only the refs it wants. receive-pack has no v2.
   const v2 = !push && /version=2/.test(getHeader(event, 'git-protocol') ?? '')
-  const dir = repoDir(useRuntimeConfig(event).dataDir, repo!.owner, repo!.name)!
+  const dir = target!.dir
   // Partial clones (--filter=blob:none) for big repos; a push goes through the branch protection hook.
-  const hook = push ? receivePackHook(useRuntimeConfig(event).dataDir, repo!.id, access!) : undefined
+  const hook = push && !target!.wiki ? receivePackHook(useRuntimeConfig(event).dataDir, repo!.id, access!) : undefined
   const args = [...(hook?.args ?? ['-c', 'uploadpack.allowFilter=true']), service.slice(4), '--stateless-rpc', ...(advertise ? ['--advertise-refs'] : []), dir]
   const child = spawn('git', args, { env: { ...gitEnv, ...hook?.env, ...(v2 && { GIT_PROTOCOL: 'version=2' }) } })
   child.stderr.on('data', (chunk: Buffer) => console.warn(`[git ${service}] ${repo!.owner}/${repo!.name}: ${chunk.toString().trim()}`))
@@ -60,10 +66,10 @@ export default defineEventHandler(async event => {
     body.pipe(child.stdin)
   }
   child.stdout.pipe(out)
-  if (push && !advertise) {
+  if (hook && !advertise) {
     child.on('close', code => {
       if (code === 0)
-        afterPush(dir, repo!, user?.id ?? null, hook!.pushed)
+        afterPush(dir, repo!, user?.id ?? null, hook.pushed, { ci })
     })
   }
   setHeaders(event, { 'Content-Type': `application/x-${service}-${advertise ? 'advertisement' : 'result'}`, 'Cache-Control': 'no-cache' })

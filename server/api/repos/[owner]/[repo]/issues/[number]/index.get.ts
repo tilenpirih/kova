@@ -1,5 +1,40 @@
 import type { IssueComment, IssueDetail, TimeEntry } from '#shared/types/issues'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Issues',
+    ],
+    summary: 'An issue or pull request with its comments and events',
+    parameters: [
+      {
+        in: 'path',
+        name: 'owner',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'repo',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'number',
+        required: true,
+        schema: {
+          type: 'integer',
+        },
+      },
+    ],
+  },
+})
+
 export default defineEventHandler(async (event): Promise<IssueDetail> => {
   const { repo, access, dir, issue } = await openIssue(event)
   const user = event.context.user

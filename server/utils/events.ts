@@ -40,6 +40,8 @@ export function issueEvent(repo: RepoRow, issueId: number, action: 'opened' | 'c
   const text = action === 'opened' ? one<{ body: string }>('SELECT body FROM issues WHERE id = ?', issueId)?.body ?? '' : ''
   notify(repo, issueId, activityId, actorId, text)
   issueHook(repo, issueId, action, actorId)
+  if (pull && action !== 'closed')
+    actionsOnPull(repo, issueId, action, actorId)
 }
 
 /** A comment, or a review (approved, changes asked for), on an issue or pull request. */

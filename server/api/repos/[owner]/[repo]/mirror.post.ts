@@ -4,7 +4,7 @@ const body = z.object({ action: z.enum(['sync', 'stop']) })
 
 /** A pull mirror: fetch from its source now, or stop mirroring (it becomes a repository of its own, open to pushes). */
 export default defineEventHandler(async event => {
-  const { repo } = await openRepo(event, 'admin')
+  const { repo } = await openRepo(event, 'maintain')
   if (!repo.mirrorUrl)
     throw createError({ statusCode: 400, statusMessage: 'Not a mirror' })
   const input = await readValidatedBody(event, body.parse)

@@ -1,5 +1,99 @@
 import { z } from 'zod'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Issues',
+    ],
+    summary: 'Change an issue or pull request: title, text, state, labels, people, milestone, estimate',
+    parameters: [
+      {
+        in: 'path',
+        name: 'owner',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'repo',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'number',
+        required: true,
+        schema: {
+          type: 'integer',
+        },
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: {
+              title: {
+                type: 'string',
+              },
+              body: {
+                type: 'string',
+              },
+              state: {
+                type: 'string',
+                enum: [
+                  'open',
+                  'closed',
+                ],
+              },
+              labels: {
+                type: 'array',
+                items: {
+                  type: 'integer',
+                },
+              },
+              assignees: {
+                type: 'array',
+                items: {
+                  type: 'string',
+                },
+              },
+              milestone: {
+                type: [
+                  'integer',
+                  'null',
+                ],
+              },
+              estimateMinutes: {
+                type: [
+                  'integer',
+                  'null',
+                ],
+              },
+              columnId: {
+                type: [
+                  'integer',
+                  'null',
+                ],
+              },
+              position: {
+                type: 'number',
+              },
+            },
+            required: [],
+          },
+        },
+      },
+    },
+  },
+})
+
 const body = z.object({
   title: z.string().trim().min(1).max(250).optional(),
   body: z.string().max(65_536).optional(),

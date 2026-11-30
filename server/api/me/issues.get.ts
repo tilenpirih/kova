@@ -1,5 +1,14 @@
 import type { SQLInputValue } from 'node:sqlite'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Issues',
+    ],
+    summary: 'Your issues: on you, or opened by you',
+  },
+})
+
 /**
  * Your issues across the repos you can see, a page (?page=) at a time: ?filter=assigned (to you, the default) or created
  * (by you), ?state=open|closed.

@@ -1,5 +1,85 @@
 import type { SQLInputValue } from 'node:sqlite'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Issues',
+    ],
+    summary: 'List issues (not pull requests), 50 a page',
+    parameters: [
+      {
+        in: 'path',
+        name: 'owner',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'repo',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'query',
+        name: 'state',
+        description: '',
+        schema: {
+          type: 'string',
+          enum: [
+            'open',
+            'closed',
+            'all',
+          ],
+        },
+      },
+      {
+        in: 'query',
+        name: 'label',
+        description: 'A label\'s id',
+        schema: {
+          type: 'integer',
+        },
+      },
+      {
+        in: 'query',
+        name: 'assignee',
+        description: 'A username',
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'query',
+        name: 'milestone',
+        description: 'A milestone\'s id',
+        schema: {
+          type: 'integer',
+        },
+      },
+      {
+        in: 'query',
+        name: 'q',
+        description: 'Words in the title',
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'query',
+        name: 'page',
+        description: 'From 1',
+        schema: {
+          type: 'integer',
+        },
+      },
+    ],
+  },
+})
+
 /**
  * Issues, newest first, a page (?page=) at a time: ?state=open|closed|all, ?label=<id>, ?assignee=<name>, ?milestone=<id>,
  * ?q=<words in the title>.

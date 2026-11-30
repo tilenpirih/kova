@@ -1,5 +1,32 @@
 import type { Repo } from '#shared/types/git'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Repositories',
+    ],
+    summary: 'A repository: branches, tags, your access',
+    parameters: [
+      {
+        in: 'path',
+        name: 'owner',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'repo',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+    ],
+  },
+})
+
 export default defineEventHandler(async (event): Promise<Repo> => {
   const { repo, access, dir } = await openRepo(event)
   const user = event.context.user

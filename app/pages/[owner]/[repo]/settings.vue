@@ -36,13 +36,10 @@ async function transfer() {
   }
 }
 
-// People with a role here of their own, on top of the owner and the organization's members.
-const ROLES = [
-  { title: 'Read: see it, open issues, comment', value: 'read' },
-  { title: 'Write: push, manage issues, track time', value: 'write' },
-  { title: 'Admin: settings and collaborators too', value: 'admin' },
-]
-const { data: collaborators, refresh: refreshCollaborators } = await useFetch<{ name: string, fullName: string, role: string }[]>(`${api}/collaborators`)
+// People with a role here of their own, on top of the owner and the organization's members and teams (ROLES).
+// Maintainers see the settings for protected branches, webhooks and mirrors; the rest is for admins.
+const isAdmin = props.repo.access === 'admin'
+const { data: collaborators, refresh: refreshCollaborators } = await useFetch<{ name: string, fullName: string, role: string }[]>(`${api}/collaborators`, { immediate: isAdmin })
 const personSearch = ref('')
 const { data: people } = useFetch('/api/users', { query: { q: refDebounced(personSearch, 250) }, server: false })
 const invite = reactive({ name: null as string | null, role: 'write' })
@@ -68,6 +65,7 @@ async function removeCollaborator(name: string) {
 const PUSH_LEVELS = [
   { title: 'No one: only through pull requests', short: 'no one', value: 'none' },
   { title: 'People with write access', short: 'write access', value: 'write' },
+  { title: 'Maintainers', short: 'maintainers', value: 'maintain' },
   { title: 'Admins', short: 'admins', value: 'admin' },
 ]
 const MERGE_LEVELS = PUSH_LEVELS.slice(1)
@@ -152,7 +150,7 @@ async function remove() {
 <template>
   <div class="overflow-auto">
     <div class="page-container py-6 flex flex-col gap-6 max-w-[48rem]">
-      <v-card variant="outlined" class="border-outline-variant" title="General">
+      <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" title="General">
         <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save()">
           <v-text-field v-model="form.description" label="Description" />
           <v-combobox
@@ -176,7 +174,7 @@ async function remove() {
           </div>
         </div>
       </v-card>
-      <v-card variant="outlined" class="border-outline-variant" title="Collaborators" subtitle="People with a role here of their own, besides the owner and its organization's members.">
+      <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" title="Collaborators" subtitle="People with a role here of their own, besides the owner and its organization's members and teams.">
         <v-list v-if="collaborators?.length" class="py-0">
           <v-list-item v-for="c in collaborators" :key="c.name" :title="c.fullName || c.name" :subtitle="`@${c.name}`" class="hairline-b">
             <template #prepend>
@@ -184,7 +182,7 @@ async function remove() {
             </template>
             <template #append>
               <v-select
-                :model-value="c.role" :items="ROLES" :item-title="(r: typeof ROLES[number]) => r.title.split(':')[0]" density="compact" hide-details variant="plain"
+                :model-value="c.role" :items="ROLES" density="compact" hide-details variant="plain"
                 class="w-28" :aria-label="`${c.name}'s role`" @update:model-value="(role: string) => setRole(c.name, role)"
               />
               <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Remove ${c.name}`" @click="removeCollaborator(c.name)" />
@@ -204,11 +202,10 @@ async function remove() {
               </v-list-item>
             </template>
           </v-autocomplete>
-          <v-select v-model="invite.role" :items="ROLES" label="Role" density="compact" hide-details class="min-w-36 flex-1">
-            <template #selection="{ item }">
-              {{ item.title.split(':')[0] }}
-            </template>
-          </v-select>
+          <v-select
+            v-model="invite.role" :items="ROLES" label="Role" density="compact" hide-details class="min-w-36 flex-1"
+            :item-props="(r: typeof ROLES[number]) => ({ title: r.title, subtitle: r.subtitle })"
+          />
           <v-btn type="submit" color="primary" :prepend-icon="mdiAccountPlusOutline" :disabled="!invite.name" text="Add" />
         </v-form>
       </v-card>
@@ -278,7 +275,8 @@ async function remove() {
         </v-form>
       </v-card>
       <repo-webhooks :api="api" />
-      <v-card variant="outlined" class="border-outline-variant" title="Rename or transfer" subtitle="Clone URLs and links change with it; the old ones stop working.">
+      <repo-secrets :api="api" />
+      <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" title="Rename or transfer" subtitle="Clone URLs and links change with it; the old ones stop working.">
         <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
           <v-select v-model="move.owner" :items="owners" label="Owner" density="compact" hide-details class="min-w-40 flex-1" />
           <v-text-field v-model="move.name" label="Name" density="compact" hide-details class="min-w-48 flex-1" />
@@ -286,7 +284,7 @@ async function remove() {
         </v-form>
       </v-card>
       <v-card
-        variant="outlined" class="border-warning" :title="repo.archived ? 'Unarchive this repository' : 'Archive this repository'"
+        v-if="isAdmin" variant="outlined" class="border-warning" :title="repo.archived ? 'Unarchive this repository' : 'Archive this repository'"
         :subtitle="repo.archived ? 'It takes pushes, issues and pull requests again.' : 'Read-only for everyone: no pushes, issues, comments or merges. You can undo it.'"
       >
         <div class="px-4 pb-4">
@@ -296,7 +294,7 @@ async function remove() {
           />
         </div>
       </v-card>
-      <v-card variant="outlined" class="border-error" title="Delete this repository" subtitle="Its code, issues and tracked time go for good.">
+      <v-card v-if="isAdmin" variant="outlined" class="border-error" title="Delete this repository" subtitle="Its code, issues and tracked time go for good.">
         <div class="flex flex-wrap gap-2 px-4 pb-4">
           <v-text-field v-model="confirmName" :label="`Type ${name} to confirm`" hide-details density="compact" class="min-w-64" />
           <v-btn color="error" :disabled="confirmName !== name" text="Delete repository" @click="remove" />

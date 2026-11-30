@@ -1,5 +1,76 @@
 import { z } from 'zod'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Issues',
+    ],
+    summary: 'Comment on an issue or pull request (a line comment with path, line and side)',
+    parameters: [
+      {
+        in: 'path',
+        name: 'owner',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'repo',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'number',
+        required: true,
+        schema: {
+          type: 'integer',
+        },
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: {
+              body: {
+                type: 'string',
+                description: 'Markdown',
+              },
+              path: {
+                type: 'string',
+              },
+              line: {
+                type: 'integer',
+              },
+              side: {
+                type: 'string',
+                enum: [
+                  'additions',
+                  'deletions',
+                ],
+              },
+              pending: {
+                type: 'boolean',
+                description: 'Hold it for a review',
+              },
+            },
+            required: [
+              'body',
+            ],
+          },
+        },
+      },
+    },
+  },
+})
+
 const body = z.object({
   body: z.string().trim().min(1).max(65_536),
   // On a line of a pull request's diff.

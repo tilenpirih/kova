@@ -1,0 +1,455 @@
+import type { PushedRef } from './pulls'
+import type { RepoRow } from './repo'
+import type { Trigger, Workflow } from './workflows'
+import { Buffer } from 'node:buffer'
+import { randomBytes } from 'node:crypto'
+import { appendFile, mkdir } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { RESULT, RESULT_NAME } from './runnerProtocol'
+
+// CI: GitHub Actions workflows run by act_runner or Forgejo's runner (server/api/actions: their protocol). An event
+// (push, a pull request opened or pushed to, "Run workflow") starts a run per workflow whose triggers match, a run
+// holds its jobs (server/utils/workflows.ts plans them), a runner with the labels a job runs on takes it, reports its
+// steps and log, and its result goes on the commit as a status (so pull requests and required checks see it).
+
+export type JobStatus = 'blocked' | 'waiting' | 'running' | 'success' | 'failure' | 'cancelled' | 'skipped'
+export const DONE: JobStatus[] = ['success', 'failure', 'cancelled', 'skipped']
+
+export interface RunRow {
+  id: number
+  repoId: number
+  number: number
+  workflow: string
+  name: string
+  event: string
+  ref: string
+  sha: string
+  title: string
+  actorId: number | null
+  issueId: number | null
+  payload: string
+  status: JobStatus
+  createdAt: string
+  startedAt: string | null
+  stoppedAt: string | null
+}
+export const RUN_COLUMNS = `id, repo_id AS repoId, number, workflow, name, event, ref, sha, title, actor_id AS actorId, issue_id AS issueId,
+  payload, status, created_at AS createdAt, started_at AS startedAt, stopped_at AS stoppedAt`
+
+export interface JobRow {
+  id: number
+  runId: number
+  key: string
+  name: string
+  needs: string
+  runsOn: string
+  condition: string
+  payload: string
+  status: JobStatus
+  runnerId: number | null
+  steps: string
+  outputs: string
+  logLines: number
+  startedAt: string | null
+  stoppedAt: string | null
+}
+export const JOB_COLUMNS = `id, run_id AS runId, key, name, needs, runs_on AS runsOn, condition, payload, status, runner_id AS runnerId,
+  steps, outputs, log_lines AS logLines, started_at AS startedAt, stopped_at AS stoppedAt`
+
+export interface RunnerRow { id: number, uuid: string, name: string, labels: string, version: string }
+
+const repoById = (id: number) => one<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE r.id = ?`, id)
+export const runById = (id: number) => one<RunRow>(`SELECT ${RUN_COLUMNS} FROM action_runs WHERE id = ?`, id)
+
+/** Where a job's log is kept: with the repo's uploads, so deleting the repo takes it along. */
+export const jobLogFile = (repoId: number, jobId: number) => join(useRuntimeConfig().dataDir, 'uploads', 'repos', String(repoId), 'actions', `${jobId}.log`)
+
+/** The workflow files at a commit: the ones in the first of WORKFLOW_DIRS that has any (Gitea's rule). */
+export async function workflowFiles(dir: string, sha: string) {
+  for (const folder of WORKFLOW_DIRS) {
+    const names = (await git(dir, ['ls-tree', '-z', '--name-only', `${sha}:${folder}`]).catch(() => '')).split('\0').filter(n => /\.ya?ml$/i.test(n))
+    if (names.length)
+      return Promise.all(names.sort().map(async n => ({ path: `${folder}/${n}`, text: await git(dir, ['cat-file', 'blob', `${sha}:${folder}/${n}`]) })))
+  }
+  return []
+}
+
+export interface RunEvent {
+  event: Trigger['event']
+  /** github.ref: refs/heads/x, refs/tags/x, refs/pull/7/head. */
+  ref: string
+  /** What branch filters look at: the branch pushed, or a pull request's base. */
+  filterRef: string
+  sha: string
+  action?: string
+  paths?: string[]
+  /** github.event: the webhook's payload for it. */
+  payload: object
+  actorId: number | null
+  issueId?: number
+  title: string
+  /** "Run workflow" (and a re-run): this file only. */
+  workflow?: string
+}
+
+/**
+ * Starts a run for each workflow at the event's commit whose triggers match. Nothing while no runner has registered:
+ * an imported repo's .github/workflows would otherwise wait forever as pending checks. Never throws.
+ */
+export async function startRuns(repo: RepoRow, dir: string, e: RunEvent) {
+  if (!one('SELECT 1 FROM action_runners LIMIT 1'))
+    return []
+  const started: number[] = []
+  try {
+    for (const file of await workflowFiles(dir, e.sha)) {
+      if (e.workflow && file.path !== e.workflow)
+        continue
+      const workflow = parseWorkflow(file.text, file.path)
+      if ('error' in workflow || !runsOn(workflow, { event: e.event, ref: e.filterRef, action: e.action, paths: e.paths }))
+        continue
+      const id = createRun(repo, file.path, workflow, e)
+      if (id)
+        started.push(id)
+    }
+  }
+  catch (error) {
+    console.warn(`[actions] ${repo.owner}/${repo.name}: ${(error as Error).message}`)
+  }
+  return started
+}
+
+function createRun(repo: RepoRow, file: string, workflow: Workflow, e: RunEvent) {
+  const jobs = planJobs(workflow)
+  if (!jobs.length)
+    return
+  const runId = transaction(() => {
+    const number = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM action_runs WHERE repo_id = ?', repo.id)!.n
+    const runId = insert(
+      'INSERT INTO action_runs (repo_id, number, workflow, name, event, ref, sha, title, actor_id, issue_id, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      repo.id,
+      number,
+      file,
+      workflow.name,
+      e.event,
+      e.ref,
+      e.sha,
+      e.title,
+      e.actorId,
+      e.issueId ?? null,
+      JSON.stringify(e.payload),
+    )
+    for (const j of jobs) {
+      insert(
+        'INSERT INTO action_jobs (run_id, key, name, needs, runs_on, condition, payload, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        runId,
+        j.key,
+        j.name,
+        JSON.stringify(j.needs),
+        JSON.stringify(j.runsOn),
+        j.condition,
+        j.payload,
+        j.needs.length ? 'blocked' : 'waiting',
+      )
+    }
+    return runId
+  })
+  publishStatuses(runId)
+  return runId
+}
+
+const CHECK_STATE: Record<JobStatus, 'pending' | 'success' | 'failure' | 'error'> = { blocked: 'pending', waiting: 'pending', running: 'pending', success: 'success', skipped: 'success', failure: 'failure', cancelled: 'error' }
+const DESCRIPTION: Record<JobStatus, string> = { blocked: 'Waiting for the jobs it needs', waiting: 'Waiting for a runner', running: 'Running', success: 'Successful', skipped: 'Skipped', failure: 'Failed', cancelled: 'Cancelled' }
+
+/** Each job of a run as a status on its commit: "<workflow> / <job> (<event>)", linking to the job. */
+function publishStatuses(runId: number) {
+  const wfRun = runById(runId)!
+  const repo = repoById(wfRun.repoId)
+  if (!repo)
+    return
+  for (const job of all<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE run_id = ?`, runId)) {
+    const took = job.startedAt && job.stoppedAt ? ` in ${runDuration((Date.parse(job.stoppedAt) - Date.parse(job.startedAt)) / 1000)}` : ''
+    setCommitStatus(repo.id, wfRun.sha, {
+      context: `${wfRun.name} / ${job.name} (${wfRun.event})`,
+      state: CHECK_STATE[job.status],
+      description: `${DESCRIPTION[job.status]}${job.status === 'success' || job.status === 'failure' ? took : ''}`,
+      targetUrl: `${siteUrl()}/${repo.owner}/${repo.name}/actions/runs/${wfRun.number}?job=${job.id}`,
+    })
+  }
+}
+
+/**
+ * After a job changed: blocked jobs whose needs are all done run or are skipped (skips cascade), and the run's status
+ * follows its jobs. Then the statuses on the commit.
+ */
+function settle(runId: number) {
+  transaction(() => {
+    for (let changed = true; changed;) {
+      changed = false
+      const jobs = all<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE run_id = ?`, runId)
+      for (const job of jobs.filter(j => j.status === 'blocked')) {
+        const needed = jobs.filter(j => (JSON.parse(job.needs) as string[]).includes(j.key))
+        if (needed.some(j => !DONE.includes(j.status)))
+          continue
+        const next = afterNeeds(job.condition, needed.map(j => j.status))
+        run('UPDATE action_jobs SET status = ?, stopped_at = ? WHERE id = ?', next, next === 'skipped' ? now() : null, job.id)
+        changed = true
+      }
+    }
+    const statuses = all<{ status: JobStatus }>('SELECT status FROM action_jobs WHERE run_id = ?', runId).map(j => j.status)
+    const done = statuses.every(s => DONE.includes(s))
+    const status: JobStatus = !done
+      ? (statuses.some(s => s === 'running' || DONE.includes(s)) ? 'running' : 'waiting')
+      : statuses.includes('failure') ? 'failure' : statuses.includes('cancelled') ? 'cancelled' : statuses.every(s => s === 'skipped') ? 'skipped' : 'success'
+    run('UPDATE action_runs SET status = ?, stopped_at = CASE WHEN ? THEN coalesce(stopped_at, ?) END WHERE id = ?', status, Number(done), now(), runId)
+  })
+  publishStatuses(runId)
+}
+
+/** A waiting job for this runner (its labels cover the job's runs-on), now running with a token of its own. */
+export function claimJob(runner: RunnerRow) {
+  const labels = new Set((JSON.parse(runner.labels) as string[]).map(l => l.split(':')[0]))
+  const picked = transaction(() => {
+    const job = all<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE status = 'waiting' ORDER BY id LIMIT 100`)
+      .find(j => (JSON.parse(j.runsOn) as string[]).every(l => labels.has(l)))
+    if (!job)
+      return
+    const token = randomBytes(20).toString('hex')
+    run(`UPDATE action_jobs SET status = 'running', runner_id = ?, token_hash = ?, started_at = ?, updated_at = ? WHERE id = ?`, runner.id, hashToken(token), now(), now(), job.id)
+    run(`UPDATE action_runs SET status = 'running', started_at = coalesce(started_at, ?) WHERE id = ?`, now(), job.runId)
+    return { job, token }
+  })
+  if (!picked)
+    return
+  publishStatuses(picked.job.runId)
+  return taskFor(picked.job, picked.token)
+}
+
+/** What a runner needs for a job: its workflow, the github context, secrets, variables, and the jobs it needs. */
+function taskFor(job: JobRow, token: string) {
+  const wfRun = runById(job.runId)!
+  const repo = repoById(wfRun.repoId)!
+  const site = siteUrl()
+  const kv = (secret: number) => Object.fromEntries(all<{ name: string, value: string }>('SELECT name, value FROM action_secrets WHERE repo_id = ? AND secret = ?', repo.id, secret).map(s => [s.name, s.value]))
+  const siblings = all<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE run_id = ?`, wfRun.id)
+  // A matrix job's results together: success only if every combination succeeded, outputs merged.
+  const needs = Object.fromEntries((JSON.parse(job.needs) as string[]).map(key => {
+    const done = siblings.filter(j => j.key === key)
+    const result = done.every(j => j.status === 'success') ? 'success' : done.find(j => j.status !== 'success')!.status
+    return [key, { outputs: Object.assign({}, ...done.map(j => JSON.parse(j.outputs))), result: RESULT[result as keyof typeof RESULT] ?? RESULT.failure }]
+  }))
+  const payload = JSON.parse(wfRun.payload)
+  const pull = wfRun.event === 'pull_request' ? payload.pull_request : undefined
+  const actor = wfRun.actorId ? one<{ name: string }>('SELECT name FROM users WHERE id = ?', wfRun.actorId)?.name : undefined
+  return {
+    id: job.id,
+    workflowPayload: Buffer.from(job.payload),
+    context: {
+      event: payload,
+      event_name: wfRun.event,
+      ref: wfRun.ref,
+      ref_name: wfRun.ref.replace(/^refs\/(?:heads|tags)\//, '').replace(/^refs\/pull\/(\d+)\/head$/, '$1/merge'),
+      ref_type: wfRun.ref.startsWith('refs/tags/') ? 'tag' : 'branch',
+      sha: wfRun.sha,
+      head_ref: pull?.head?.ref ?? '',
+      base_ref: pull?.base?.ref ?? '',
+      repository: `${repo.owner}/${repo.name}`,
+      repository_owner: repo.owner,
+      actor: actor ?? 'ghost',
+      run_id: String(wfRun.id),
+      run_number: String(wfRun.number),
+      run_attempt: '1',
+      retention_days: '90',
+      workflow: wfRun.name,
+      job: job.key,
+      server_url: site,
+      api_url: `${site}/api`,
+      token,
+      // Actions in `uses:` without a host come from GitHub, as people's workflows expect.
+      gitea_default_actions_url: 'https://github.com',
+      forgejo_default_actions_url: 'https://github.com',
+    },
+    secrets: { ...kv(1), GITHUB_TOKEN: token, GITEA_TOKEN: token, FORGEJO_TOKEN: token },
+    needs,
+    vars: kv(0),
+  }
+}
+
+interface StepIn { id?: number, result?: number, startedAt?: string, stoppedAt?: string, logIndex?: number, logLength?: number, name?: string }
+
+/**
+ * A runner's report on a job: its steps, outputs, and once it has one, its result. A job cancelled here stays
+ * cancelled, and the answer says so, which stops the runner.
+ */
+export function updateJob(runner: RunnerRow, state: { id?: number, result?: number, startedAt?: string, stoppedAt?: string, steps: StepIn[], reportedSteps: StepIn[] }, outputs: Record<string, string>) {
+  const job = one<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE id = ? AND runner_id = ?`, state.id ?? 0, runner.id)
+  if (!job)
+    return
+  const names = stepNames(job.payload)
+  const reported = state.reportedSteps.length ? state.reportedSteps : state.steps
+  const steps = reported.map((s, i) => ({
+    name: s.name || names[s.id ?? i] || `Step ${i + 1}`,
+    result: RESULT_NAME[s.result ?? 0] || null,
+    startedAt: s.startedAt ?? null,
+    stoppedAt: s.stoppedAt ?? null,
+    logIndex: s.logIndex ?? 0,
+    logLength: s.logLength ?? 0,
+  }))
+  const merged = { ...JSON.parse(job.outputs), ...outputs }
+  const result = RESULT_NAME[state.result ?? 0]
+  const finished = job.status === 'running' && !!result
+  run(
+    'UPDATE action_jobs SET steps = ?, outputs = ?, updated_at = ?, status = ?, stopped_at = coalesce(stopped_at, ?) WHERE id = ?',
+    JSON.stringify(steps),
+    JSON.stringify(merged),
+    now(),
+    finished ? result : job.status,
+    finished || job.status === 'cancelled' ? (state.stoppedAt ?? now()) : null,
+    job.id,
+  )
+  if (finished)
+    settle(job.runId)
+  return { state: { id: job.id, result: job.status === 'cancelled' ? RESULT.cancelled : (state.result ?? 0) }, sentOutputs: Object.keys(merged) }
+}
+
+/** Log lines from a runner, from line `index` on; lines it sends again are skipped. The count now kept. */
+export async function appendLog(runner: RunnerRow, taskId: number, index: number, rows: { time?: string, content?: string }[]) {
+  const job = one<{ id: number, runId: number, logLines: number }>('SELECT id, run_id AS runId, log_lines AS logLines FROM action_jobs WHERE id = ? AND runner_id = ?', taskId, runner.id)
+  if (!job)
+    return
+  const fresh = index <= job.logLines ? rows.slice(job.logLines - index) : []
+  if (fresh.length) {
+    const file = jobLogFile(runById(job.runId)!.repoId, job.id)
+    await mkdir(dirname(file), { recursive: true })
+    await appendFile(file, fresh.map(r => `${r.time ?? ''}\t${(r.content ?? '').replace(/\r?\n/g, ' ')}\n`).join(''))
+    run('UPDATE action_jobs SET log_lines = log_lines + ?, updated_at = ? WHERE id = ?', fresh.length, now(), job.id)
+  }
+  return job.logLines + fresh.length
+}
+
+/** Stops a run: jobs not done are cancelled (a running one when its runner next reports). */
+export function cancelRun(runId: number) {
+  run(`UPDATE action_jobs SET status = 'cancelled', stopped_at = ? WHERE run_id = ? AND status IN ('blocked', 'waiting', 'running')`, now(), runId)
+  settle(runId)
+}
+
+/** Runs a workflow again, from the same commit and event, as a new run. */
+export async function rerun(repo: RepoRow, dir: string, old: RunRow, actorId: number) {
+  const [id] = await startRuns(repo, dir, {
+    event: old.event as RunEvent['event'],
+    ref: old.ref,
+    // Filters already let it through once: what matters is that this workflow runs again.
+    filterRef: old.ref,
+    sha: old.sha,
+    action: JSON.parse(old.payload).action,
+    payload: JSON.parse(old.payload),
+    actorId,
+    issueId: old.issueId ?? undefined,
+    title: old.title,
+    workflow: old.workflow,
+  })
+  return id
+}
+
+/** A job's token (GITHUB_TOKEN) while it runs: its repo, for git to let it clone and push. */
+export function jobByToken(token: string) {
+  return one<{ id: number, repoId: number }>(
+    `SELECT j.id, r.repo_id AS repoId FROM action_jobs j JOIN action_runs r ON r.id = j.run_id WHERE j.token_hash = ? AND j.status = 'running'`,
+    hashToken(token),
+  )
+}
+
+/** A job whose runner went quiet for ten minutes failed: it went away (stopped, crashed, lost its network). */
+export function failLostJobs() {
+  const lost = all<{ id: number, runId: number }>(`SELECT id, run_id AS runId FROM action_jobs WHERE status = 'running' AND updated_at < ?`, new Date(Date.now() - 600_000).toISOString().replace(/\.\d+Z$/, 'Z'))
+  for (const job of lost) {
+    run(`UPDATE action_jobs SET status = 'failure', stopped_at = ? WHERE id = ?`, now(), job.id)
+    settle(job.runId)
+  }
+}
+
+/** The token runners register with (`act_runner register --token …`), made on first use; admins see and renew it. */
+export function runnerRegistrationToken(renew = false) {
+  const saved = one<{ value: string }>(`SELECT value FROM settings WHERE key = 'runner_token'`)?.value
+  if (saved && !renew)
+    return saved
+  const token = randomBytes(20).toString('hex')
+  run(`INSERT INTO settings (key, value) VALUES ('runner_token', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, token)
+  return token
+}
+
+const firstLine = (message: string) => message.split('\n')[0]!
+
+/** A ref moved: push workflows, and pull_request (synchronize) for the open pull requests from that branch. */
+export async function actionsOnRefMoved(dir: string, repo: RepoRow, actorId: number | null, moved: PushedRef, commits: { id: string, message: string, timestamp: string, author: { name: string, email: string } }[]) {
+  if (/^0+$/.test(moved.sha) || !one('SELECT 1 FROM action_runners LIMIT 1'))
+    return
+  // The files it changed, for path filters; a new branch: unknown, so they let it through.
+  const paths = /^0+$/.test(moved.old) ? undefined : (await git(dir, ['diff', '--name-only', '-z', moved.old, moved.sha]).catch(() => '')).split('\0').filter(Boolean)
+  await startRuns(repo, dir, {
+    event: 'push',
+    ref: moved.ref,
+    filterRef: moved.ref,
+    sha: moved.sha,
+    paths,
+    payload: await fullPayload(repo, pushBody(repo, moved, commits, actorId), actorId),
+    actorId,
+    title: firstLine(commits[0]?.message ?? moved.ref),
+  })
+  if (!moved.ref.startsWith('refs/heads/'))
+    return
+  const pulls = all<{ issueId: number }>(
+    `SELECT p.issue_id AS issueId FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE i.repo_id = ? AND p.head = ? AND i.closed_at IS NULL AND p.merged_at IS NULL`,
+    repo.id,
+    moved.ref.slice(11),
+  )
+  for (const p of pulls)
+    await pullRuns(dir, repo, p.issueId, 'synchronize', actorId, moved.sha, paths)
+}
+
+/** A pull request opened or reopened: its pull_request workflows, from its head commit. Never throws. */
+export function actionsOnPull(repo: RepoRow, issueId: number, action: string, actorId: number | null) {
+  const pull = findPull(issueId)
+  const dir = repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)!
+  if (!pull || !one('SELECT 1 FROM action_runners LIMIT 1'))
+    return
+  git(dir, ['rev-parse', '--verify', '--quiet', `refs/heads/${pull.head}`])
+    .then(out => pullRuns(dir, repo, issueId, action, actorId, out.trim()))
+    .catch(error => console.warn(`[actions] ${repo.owner}/${repo.name}: ${(error as Error).message}`))
+}
+
+async function pullRuns(dir: string, repo: RepoRow, issueId: number, action: string, actorId: number | null, sha: string, paths?: string[]) {
+  const pull = findPull(issueId)!
+  const issue = one<{ number: number, title: string }>('SELECT number, title FROM issues WHERE id = ?', issueId)!
+  // Runs check out refs/pull/<n>/head, as on Gitea: kept at the head they test.
+  await git(dir, ['update-ref', `refs/pull/${issue.number}/head`, sha])
+  await startRuns(repo, dir, {
+    event: 'pull_request',
+    action,
+    ref: `refs/pull/${issue.number}/head`,
+    filterRef: `refs/heads/${pull.base}`,
+    sha,
+    paths,
+    payload: await fullPayload(repo, pullBody(repo, issueId, action), actorId),
+    actorId,
+    issueId,
+    title: issue.title,
+  })
+}
+
+/** "Run workflow" (workflow_dispatch): a workflow from a branch's head, with the inputs given. */
+export async function dispatchWorkflow(repo: RepoRow, dir: string, workflow: string, branch: string, inputs: Record<string, string>, actorId: number) {
+  const sha = (await git(dir, ['rev-parse', '--verify', '--quiet', '--end-of-options', `refs/heads/${branch}`]).catch(() => '')).trim()
+  if (!sha)
+    throw createError({ statusCode: 404, statusMessage: `No branch ${branch}` })
+  const [id] = await startRuns(repo, dir, {
+    event: 'workflow_dispatch',
+    ref: `refs/heads/${branch}`,
+    filterRef: `refs/heads/${branch}`,
+    sha,
+    payload: await fullPayload(repo, { inputs, ref: `refs/heads/${branch}`, workflow }, actorId),
+    actorId,
+    title: `Run by hand on ${branch}`,
+    workflow,
+  })
+  return id
+}

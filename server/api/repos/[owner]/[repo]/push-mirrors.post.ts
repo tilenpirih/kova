@@ -8,7 +8,7 @@ const body = z.object({
 
 /** A new push mirror, pushed to at once so the settings show whether it works. Only admins reach this network. */
 export default defineEventHandler(async event => {
-  const { repo } = await openRepo(event, 'admin')
+  const { repo } = await openRepo(event, 'maintain')
   const input = await readValidatedBody(event, body.parse)
   if (!event.context.user!.isAdmin && !await isPublicHost(new URL(input.url).hostname))
     throw createError({ statusCode: 400, statusMessage: 'Only servers on the internet' })

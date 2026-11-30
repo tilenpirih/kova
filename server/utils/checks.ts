@@ -40,3 +40,19 @@ export function checksBlock(checks: CommitCheck[], required: string[]) {
   const waiting = required.filter(c => checks.find(x => x.context === c)?.state !== 'success')
   return waiting.length ? `Waiting for ${waiting.join(', ')}` : null
 }
+
+/** Sets a commit's status for one context, the newest winning: an outside CI through the API, or this one's jobs. */
+export function setCommitStatus(repoId: number, sha: string, s: { context: string, state: CheckState, description: string, targetUrl: string, creatorId?: number | null }) {
+  run(
+    `INSERT INTO commit_statuses (repo_id, sha, context, state, description, target_url, creator_id) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (repo_id, sha, context) DO UPDATE SET state = excluded.state, description = excluded.description,
+       target_url = excluded.target_url, creator_id = excluded.creator_id, updated_at = excluded.updated_at`,
+    repoId,
+    sha,
+    s.context,
+    s.state,
+    s.description.slice(0, 140),
+    s.targetUrl,
+    s.creatorId ?? null,
+  )
+}

@@ -12,11 +12,20 @@ const ABSOLUTE = /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i
  * /owner/repo/blob/<ref>/<dir>/docs/a.md, an image loads from …/raw/…. A leading slash means the repo's root, as on GitHub
  * (`rootIsRepo`); in issues it means this site's root, where their #12 and @name links go.
  */
-export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = true }: { repo: string, ref: string, dir: string, rootIsRepo?: boolean }) {
+export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = true, link }: {
+  repo: string
+  ref: string
+  dir: string
+  rootIsRepo?: boolean
+  /** Where a relative link (`blob`) or picture (`raw`) goes instead, from its path in the repo (the wiki's pages). */
+  link?: (kind: 'blob' | 'raw', path: string, hash: string) => string
+}) {
   const inRepo = (kind: 'blob' | 'raw', url: string) => {
     if (ABSOLUTE.test(url) || (!rootIsRepo && url.startsWith('/')))
       return url
     const resolved = new URL(url, `http://x/${dir ? `${dir}/` : ''}`)
+    if (link)
+      return link(kind, resolved.pathname, resolved.hash)
     return `/${repo}/${kind}/${ref.split('/').map(encodeURIComponent).join('/')}${resolved.pathname}${resolved.hash}`
   }
   const html = sanitizeHtml(md.render(source), {

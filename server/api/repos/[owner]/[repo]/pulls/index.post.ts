@@ -1,5 +1,66 @@
 import { z } from 'zod'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Pull requests',
+    ],
+    summary: 'Open a pull request',
+    parameters: [
+      {
+        in: 'path',
+        name: 'owner',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'repo',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: {
+              title: {
+                type: 'string',
+              },
+              body: {
+                type: 'string',
+              },
+              head: {
+                type: 'string',
+                description: 'The branch with the changes',
+              },
+              base: {
+                type: 'string',
+                description: 'The branch to merge into',
+              },
+              draft: {
+                type: 'boolean',
+              },
+            },
+            required: [
+              'title',
+              'head',
+              'base',
+            ],
+          },
+        },
+      },
+    },
+  },
+})
+
 const body = z.object({
   title: z.string().trim().min(1).max(250),
   body: z.string().max(65_536).default(''),

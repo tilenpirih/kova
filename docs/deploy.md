@@ -7,6 +7,7 @@ repositories as plain bare git repos, uploads and the SSH host key). A small VPS
 - [Install](#install)
 - [HTTPS: a proxy in front](#https-a-proxy-in-front)
 - [git over SSH](#git-over-ssh)
+- [CI runners](#ci-runners)
 - [Backups](#backups)
 - [Upgrades](#upgrades)
 - [Without Docker](#without-docker)
@@ -105,6 +106,17 @@ The setting is both the port Kova listens on and the one clone URLs show, so pub
 sides.
 
 `NUXT_PUBLIC_SSH_PORT: 0` turns SSH off (HTTPS only).
+
+## CI runners
+
+Workflows run on runners, not in Kova's container: act_runner (or Forgejo's runner) on any machine with Docker, the
+same server or another. Site administration → Runners shows the registration token and a `docker run` line to paste.
+Each job runs in a fresh container and clones the repository from the address the runner registered with
+(`GITEA_INSTANCE_URL`), so job containers have to reach it too: use the site's public address, not `localhost`. Workflows start only once a runner has registered. A runner that stops
+reporting for ten minutes has its job marked failed.
+
+To run jobs on the runner's own machine instead of in containers (no Docker; its tools are what the jobs get), register
+it with host labels: `-e GITEA_RUNNER_LABELS=self-hosted:host`, and write `runs-on: self-hosted` in workflows.
 
 ## Backups
 

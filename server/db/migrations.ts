@@ -524,4 +524,143 @@ export const MIGRATIONS = [
   );
   CREATE INDEX push_mirrors_repo ON push_mirrors (repo_id);
   `,
+
+  // 26: a maintain role between write and admin (GitLab's Maintainer: protected branches, webhooks, mirrors and CI,
+  // not who has access nor the repo itself), so collaborators and protected branches are made again (SQLite can't
+  // change a CHECK). An organization's base role for its members (none, read or write; write was the rule until now),
+  // and teams in organizations, as Gitea's: members, a role, and every repo of the organization or the ones chosen.
+  // repo_access: every role anyone has in a repo, from any of those, for accessTo and the lists' SQL alike.
+  `
+  CREATE TABLE collaborators_new (
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('read', 'write', 'maintain', 'admin')),
+    PRIMARY KEY (repo_id, user_id)
+  );
+  INSERT INTO collaborators_new SELECT repo_id, user_id, role FROM collaborators;
+  DROP TABLE collaborators;
+  ALTER TABLE collaborators_new RENAME TO collaborators;
+  CREATE INDEX collaborators_user ON collaborators (user_id);
+
+  CREATE TABLE protected_branches_new (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    pattern TEXT NOT NULL,
+    push_level TEXT NOT NULL DEFAULT 'none' CHECK (push_level IN ('none', 'write', 'maintain', 'admin')),
+    merge_level TEXT NOT NULL DEFAULT 'write' CHECK (merge_level IN ('write', 'maintain', 'admin')),
+    required_approvals INTEGER NOT NULL DEFAULT 0,
+    allow_force_push INTEGER NOT NULL DEFAULT 0,
+    allow_deletion INTEGER NOT NULL DEFAULT 0,
+    required_checks TEXT NOT NULL DEFAULT '[]',
+    UNIQUE (repo_id, pattern)
+  );
+  INSERT INTO protected_branches_new SELECT id, repo_id, pattern, push_level, merge_level, required_approvals, allow_force_push, allow_deletion, required_checks FROM protected_branches;
+  DROP TABLE protected_branches;
+  ALTER TABLE protected_branches_new RENAME TO protected_branches;
+
+  ALTER TABLE users ADD COLUMN base_role TEXT NOT NULL DEFAULT 'write' CHECK (base_role IN ('none', 'read', 'write'));
+
+  CREATE TABLE teams (
+    id INTEGER PRIMARY KEY,
+    org_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE NOCASE,
+    description TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'write' CHECK (role IN ('read', 'write', 'maintain', 'admin')),
+    all_repos INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    UNIQUE (org_id, name)
+  );
+  CREATE TABLE team_members (
+    team_id INTEGER NOT NULL REFERENCES teams ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    PRIMARY KEY (team_id, user_id)
+  );
+  CREATE INDEX team_members_user ON team_members (user_id);
+  CREATE TABLE team_repos (
+    team_id INTEGER NOT NULL REFERENCES teams ON DELETE CASCADE,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    PRIMARY KEY (team_id, repo_id)
+  );
+  CREATE INDEX team_repos_repo ON team_repos (repo_id);
+
+  CREATE VIEW repo_access (repo_id, user_id, role) AS
+    SELECT id, owner_id, 'admin' FROM repos
+    UNION ALL
+    SELECT r.id, m.user_id, CASE m.role WHEN 'owner' THEN 'admin' ELSE o.base_role END
+      FROM repos r JOIN users o ON o.id = r.owner_id JOIN org_members m ON m.org_id = r.owner_id
+      WHERE m.role = 'owner' OR o.base_role != 'none'
+    UNION ALL
+    SELECT repo_id, user_id, role FROM collaborators
+    UNION ALL
+    SELECT tr.repo_id, tm.user_id, t.role FROM teams t JOIN team_members tm ON tm.team_id = t.id JOIN team_repos tr ON tr.team_id = t.id
+      WHERE t.all_repos = 0
+    UNION ALL
+    SELECT r.id, tm.user_id, t.role FROM teams t JOIN team_members tm ON tm.team_id = t.id JOIN repos r ON r.owner_id = t.org_id
+      WHERE t.all_repos = 1;
+  `,
+  // 27: CI (server/utils/actions.ts): runners that registered (act_runner, Forgejo's runner; their token's SHA-256),
+  // workflow runs (one per workflow an event started: its file, the event and its JSON, the commit) and their jobs (a
+  // matrix job once per combination; the job's id is the runner's task id, token_hash its token for cloning), and
+  // secrets and variables per repo (`secret` 0: a variable, shown in the settings; values kept as given).
+  `
+  CREATE TABLE action_runners (
+    id INTEGER PRIMARY KEY,
+    uuid TEXT NOT NULL UNIQUE,
+    token_hash TEXT NOT NULL,
+    name TEXT NOT NULL,
+    labels TEXT NOT NULL DEFAULT '[]',
+    version TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    seen_at TEXT
+  );
+  CREATE TABLE action_runs (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    number INTEGER NOT NULL,
+    workflow TEXT NOT NULL,
+    name TEXT NOT NULL,
+    event TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    sha TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    actor_id INTEGER REFERENCES users ON DELETE SET NULL,
+    issue_id INTEGER REFERENCES issues ON DELETE SET NULL,
+    payload TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'running', 'success', 'failure', 'cancelled', 'skipped')),
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    started_at TEXT,
+    stopped_at TEXT,
+    UNIQUE (repo_id, number)
+  );
+  CREATE TABLE action_jobs (
+    id INTEGER PRIMARY KEY,
+    run_id INTEGER NOT NULL REFERENCES action_runs ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    needs TEXT NOT NULL DEFAULT '[]',
+    runs_on TEXT NOT NULL DEFAULT '[]',
+    condition TEXT NOT NULL DEFAULT '',
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'blocked' CHECK (status IN ('blocked', 'waiting', 'running', 'success', 'failure', 'cancelled', 'skipped')),
+    runner_id INTEGER REFERENCES action_runners ON DELETE SET NULL,
+    token_hash TEXT UNIQUE,
+    steps TEXT NOT NULL DEFAULT '[]',
+    outputs TEXT NOT NULL DEFAULT '{}',
+    log_lines INTEGER NOT NULL DEFAULT 0,
+    started_at TEXT,
+    stopped_at TEXT,
+    updated_at TEXT
+  );
+  CREATE INDEX action_runs_repo ON action_runs (repo_id, id);
+  CREATE INDEX action_jobs_run ON action_jobs (run_id);
+  CREATE INDEX action_jobs_status ON action_jobs (status);
+  CREATE TABLE action_secrets (
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    value TEXT NOT NULL,
+    secret INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    PRIMARY KEY (repo_id, secret, name)
+  );
+  `,
 ]

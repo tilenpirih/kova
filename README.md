@@ -226,7 +226,7 @@ board columns that snap. Installable as an app.</sub></td>
 | Capability       | Detail                                                                                                                                          |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Git**          | Clone, fetch and push over HTTPS (protocol v2, partial clones) and SSH, with a password, a personal access token or an SSH key; Git LFS on both |
-| **People**       | Users and organizations, private and public repositories, collaborators with roles, invites by email, accounts turned off when someone leaves   |
+| **People**       | Users and organizations with teams, a members' base role, collaborators (read, write, maintain, admin), invites by email, accounts turned off   |
 | **Sign-in**      | Passwords, two-factor codes (TOTP), sign-in with GitHub, Google or any OpenID Connect provider; sessions to see and sign out                    |
 | **Repositories** | Create, import from a URL, keep an import as a pull mirror, push mirrors to GitHub or anywhere, rename, transfer, archive, star, topics         |
 | **Admin**        | The site's name, logo and theme; users and invites; repositories by size with Optimize (`git gc`); bare repos found on disk to adopt            |
@@ -238,7 +238,10 @@ board columns that snap. Installable as an app.</sub></td>
 | **Activity**        | A feed of what happened in the repositories you watch, and on each profile                                                                           |
 | **Notifications**   | An inbox for mentions, assignments and news in what you opened, commented on or watch, and email if you want it                                      |
 | **Webhooks**        | GitHub's JSON and headers (Gitea's too), signed, with a delivery log and redelivery; or chat messages for Slack, Mattermost, Rocket.Chat and Discord |
+| **CI**              | GitHub Actions workflows run by act_runner or Forgejo's runner: matrices, needs, secrets, logs live, re-runs, "Run workflow"; results as checks      |
 | **Commit statuses** | GitHub's API for an outside CI to report to; shown on pull requests, commits and commit lists                                                        |
+| **Wiki**            | Per repository, markdown pages with `[[links]]` and history, a git repository of its own to clone and push                                           |
+| **API**             | The JSON API the pages use, described as OpenAPI at `/api/openapi.json` ([docs/api.md](docs/api.md))                                                 |
 | **AI assistants**   | An MCP server at `/api/mcp`: Claude Code, Cursor and the like read and work on issues and pull requests as you, with a token                         |
 | **Your way**        | Light, dark or as the device; eleven themes; your time zone and date and time formats                                                                |
 
@@ -302,9 +305,27 @@ restic, rsync or whatever you already use ([docs/deploy.md](docs/deploy.md#backu
 
 ## CI
 
-A CI server (Woodpecker, Drone, Jenkins …) learns about pushes and pull requests from a webhook (repository Settings →
-Webhooks: GitHub's JSON and headers, signed with `X-Hub-Signature-256`) and reports back as GitHub's commit statuses,
-with a personal access token (your Settings → Tokens) of someone with write access:
+Kova runs GitHub Actions workflows (`.forgejo/workflows`, `.gitea/workflows` or `.github/workflows`, the first that
+has any) on runners you start anywhere with Docker: Gitea's **act_runner** or **Forgejo's runner**, which speak the
+same protocol. Site administration → Runners has the registration token and the command:
+
+```sh
+docker run -d --name kova-runner --restart unless-stopped \
+  -v /var/run/docker.sock:/var/run/docker.sock -v kova-runner:/data \
+  -e GITEA_INSTANCE_URL=https://git.example.com \
+  -e GITEA_RUNNER_REGISTRATION_TOKEN=<token> \
+  gitea/act_runner:latest
+```
+
+Workflows start on `push` (branch, tag and path filters), `pull_request` (opened, synchronize, reopened) and
+`workflow_dispatch` ("Run workflow" in the Actions tab, with its inputs). Matrices, `needs` and job `if: always()` work;
+`uses:` actions come from GitHub; the job's token (`github.token`) clones and pushes its repository. Secrets and variables are in
+repository Settings. Each job's result is a commit status, so pull requests show it and a protected branch can require
+it. Not yet: artifacts (`actions/upload-artifact`), scheduled (`cron`) workflows, organization-wide secrets.
+
+An outside CI (Woodpecker, Drone, Jenkins …) works too: it learns about pushes and pull requests from a webhook
+(repository Settings → Webhooks: GitHub's JSON and headers, signed with `X-Hub-Signature-256`) and reports back as
+GitHub's commit statuses, with a personal access token (your Settings → Tokens) of someone with write access:
 
 ```sh
 curl -X POST https://git.example.com/api/repos/acme/website/statuses/$SHA \
@@ -488,8 +509,8 @@ Same idea, a light forge you host yourself; Kova spends its effort on the UI, an
 in. Gitea and Forgejo have far more: Actions, packages, wikis, LDAP, and years in production.
 
 **Does it run CI?**
-Not by itself. An outside CI (Woodpecker, Drone, Jenkins …) listens to webhooks and reports back through the commit
-status API, as it would with GitHub. Running Forgejo Actions runners may come later.
+Yes, on runners you add (act_runner or Forgejo's runner, in Docker on any machine): GitHub Actions workflows, results as
+checks on commits and pull requests ([CI](#ci)). An outside CI that listens to webhooks works too.
 
 **Can I move my repositories in, or out?**
 Yes. Import from a URL (with a token for a private one), or copy bare repos into the data folder and adopt them. Out is the same: they are

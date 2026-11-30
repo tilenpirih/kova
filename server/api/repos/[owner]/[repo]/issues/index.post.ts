@@ -1,5 +1,75 @@
 import { z } from 'zod'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Issues',
+    ],
+    summary: 'Open an issue',
+    parameters: [
+      {
+        in: 'path',
+        name: 'owner',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'repo',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: {
+              title: {
+                type: 'string',
+              },
+              body: {
+                type: 'string',
+                description: 'Markdown',
+              },
+              labels: {
+                type: 'array',
+                items: {
+                  type: 'integer',
+                },
+                description: 'Label ids',
+              },
+              assignees: {
+                type: 'array',
+                items: {
+                  type: 'string',
+                },
+                description: 'Usernames',
+              },
+              milestone: {
+                type: 'integer',
+              },
+              columnId: {
+                type: 'integer',
+                description: 'A board column',
+              },
+            },
+            required: [
+              'title',
+            ],
+          },
+        },
+      },
+    },
+  },
+})
+
 const body = z.object({
   title: z.string().trim().min(1).max(250),
   body: z.string().max(65_536).default(''),

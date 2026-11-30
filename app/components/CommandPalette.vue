@@ -54,7 +54,7 @@ const items = computed(() => {
         { title: 'Releases', prependIcon: mdiPackageVariantClosed, to: at('releases') },
         { title: 'Milestones', prependIcon: mdiFlagOutline, to: at('milestones') },
         { title: 'Time', prependIcon: mdiTimerOutline, to: at('time') },
-        ...(h.repo.access === 'admin' ? [{ title: 'Settings', prependIcon: mdiCogOutline, to: at('settings') }] : []),
+        ...(h.repo.access === 'admin' || h.repo.access === 'maintain' ? [{ title: 'Settings', prependIcon: mdiCogOutline, to: at('settings') }] : []),
       ] as Item[]).map(i => ({ ...i, subtitle: h.key }))
     : []
   // A file's name matching beats only its folder matching; then shorter paths first.

@@ -1,0 +1,57 @@
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'CI',
+    ],
+    summary: 'A workflow run with its jobs and steps',
+    parameters: [
+      {
+        in: 'path',
+        name: 'owner',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'repo',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'number',
+        required: true,
+        schema: {
+          type: 'integer',
+        },
+      },
+    ],
+  },
+})
+
+/** A run with its jobs and their steps, for its page (which asks again every few seconds while it runs). */
+export default defineEventHandler(async event => {
+  const { repo } = await openRepo(event)
+  const wfRun = one<RunRow & { actor: string | null }>(
+    `SELECT ${RUN_COLUMNS.replace(/(^|, )(\w+)/g, '$1r.$2')}, u.name AS actor FROM action_runs r LEFT JOIN users u ON u.id = r.actor_id WHERE r.repo_id = ? AND r.number = ?`,
+    repo.id,
+    Number(getRouterParam(event, 'number')),
+  )
+  if (!wfRun)
+    throw createError({ statusCode: 404, statusMessage: 'No such run' })
+  const jobs = all<JobRow & { runner: string | null }>(
+    `SELECT ${JOB_COLUMNS.replace(/(^|, )(\w+)/g, '$1j.$2')}, a.name AS runner FROM action_jobs j LEFT JOIN action_runners a ON a.id = j.runner_id WHERE j.run_id = ? ORDER BY j.id`,
+    wfRun.id,
+  )
+  const pull = wfRun.issueId ? one<{ number: number }>('SELECT number FROM issues WHERE id = ?', wfRun.issueId) : undefined
+  const { payload: _, ...rest } = wfRun
+  return {
+    ...rest,
+    pull: pull?.number ?? null,
+    jobs: jobs.map(({ payload: _p, outputs: _o, ...j }) => ({ ...j, needs: JSON.parse(j.needs) as string[], runsOn: JSON.parse(j.runsOn) as string[], steps: JSON.parse(j.steps) })),
+  }
+})

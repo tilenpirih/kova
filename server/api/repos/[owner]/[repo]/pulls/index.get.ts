@@ -1,3 +1,52 @@
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Pull requests',
+    ],
+    summary: 'List pull requests, 50 a page',
+    parameters: [
+      {
+        in: 'path',
+        name: 'owner',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'repo',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'query',
+        name: 'state',
+        description: '',
+        schema: {
+          type: 'string',
+          enum: [
+            'open',
+            'closed',
+            'merged',
+            'all',
+          ],
+        },
+      },
+      {
+        in: 'query',
+        name: 'page',
+        description: 'From 1',
+        schema: {
+          type: 'integer',
+        },
+      },
+    ],
+  },
+})
+
 /** Pull requests, newest first, a page (?page=) at a time: ?state=open (default), closed (merged ones too) or merged. */
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event)

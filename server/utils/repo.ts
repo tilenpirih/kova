@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import type { Access, RepoSummary } from '#shared/types/git'
 import type { SessionUser } from '#shared/types/site'
+import { createReadStream } from 'node:fs'
 
 export interface RepoRow {
   id: number
@@ -26,7 +27,8 @@ export const REPO_COLUMNS = `r.id, r.owner_id AS ownerId, o.name AS owner, o.kin
   r.mirror_url AS mirrorUrl, r.mirror_synced_at AS mirrorSyncedAt, r.mirror_error AS mirrorError,
   (SELECT count(*) FROM stars WHERE repo_id = r.id) AS stars`
 
-const RANK: Record<Access, number> = { read: 1, write: 2, admin: 3 }
+const RANK: Record<Access, number> = { read: 1, write: 2, maintain: 3, admin: 4 }
+export const hasAccess = (access: Access | undefined, need: Access) => !!access && RANK[access] >= RANK[need]
 
 export function findRepo(owner: string, name: string) {
   return one<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE o.name = ? AND r.name = ?`, owner, name)
@@ -39,7 +41,8 @@ export function orgRole(orgId: number, userId: number) {
 
 /**
  * What a user may do in a repo: site admins and the owner (or an organization's owners) everything, an organization's
- * members write, collaborators their role, everyone else read if it's public. undefined: they can't see it at all.
+ * members its base role, collaborators and teams theirs (the highest of them all, migration 26's repo_access), everyone
+ * else read if it's public. undefined: they can't see it at all.
  * An archived repo is read for everyone, unless `archive: false` (its settings: unarchive, delete).
  */
 export function accessTo(repo: RepoRow, user?: SessionUser, { archive = true } = {}): Access | undefined {
@@ -48,20 +51,12 @@ export function accessTo(repo: RepoRow, user?: SessionUser, { archive = true } =
 }
 
 function roleIn(repo: RepoRow, user?: SessionUser): Access | undefined {
-  if (user) {
-    if (user.isAdmin || user.id === repo.ownerId)
-      return 'admin'
-    const role = repo.ownerKind === 'org' ? orgRole(repo.ownerId, user.id) : undefined
-    if (role)
-      return role === 'owner' ? 'admin' : 'write'
-    const collaborator = one<{ role: Access }>('SELECT role FROM collaborators WHERE repo_id = ? AND user_id = ?', repo.id, user.id)?.role
-    if (collaborator)
-      return collaborator
-  }
-  return repo.private ? undefined : 'read'
+  if (user?.isAdmin)
+    return 'admin'
+  const roles = user ? all<{ role: Access }>('SELECT role FROM repo_access WHERE repo_id = ? AND user_id = ?', repo.id, user.id) : []
+  const best = roles.reduce<Access | undefined>((a, { role }) => hasAccess(a, role) ? a : role, undefined)
+  return best ?? (repo.private ? undefined : 'read')
 }
-
-export const hasAccess = (access: Access | undefined, need: Access) => !!access && RANK[access] >= RANK[need]
 
 /**
  * The repo named by the route's :owner and :repo if the user may `need` it. A private repo they can't see is a 404,
@@ -109,11 +104,14 @@ export function visibleRepos(user?: SessionUser) {
     return { where: '1', params: [] }
   if (!user)
     return { where: 'r.private = 0', params: [] }
-  return {
-    where: `(r.private = 0 OR r.owner_id = ? OR r.owner_id IN (SELECT org_id FROM org_members WHERE user_id = ?)
-      OR r.id IN (SELECT repo_id FROM collaborators WHERE user_id = ?))`,
-    params: [user.id, user.id, user.id],
-  }
+  return { where: '(r.private = 0 OR r.id IN (SELECT repo_id FROM repo_access WHERE user_id = ?))', params: [user.id] }
+}
+
+/** SQL for the repos a user can write to (`r` is repos), with its parameters. */
+export function writableRepos(user: SessionUser) {
+  if (user.isAdmin)
+    return { where: '1', params: [] }
+  return { where: `r.id IN (SELECT repo_id FROM repo_access WHERE user_id = ? AND role != 'read')`, params: [user.id] }
 }
 
 /** The newest commit date on any branch, for repos that came from disk or a push. */
@@ -134,4 +132,35 @@ export function toSummary(r: RepoRow): RepoSummary {
     stars: r.stars,
     archived: !!r.archivedAt,
   }
+}
+
+const IMAGES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  svg: 'image/svg+xml',
+  ico: 'image/x-icon',
+  bmp: 'image/bmp',
+}
+
+/** A file's bytes at a commit (raw, the wiki's files): an LFS pointer's object instead when this server has it; `?download` saves it. */
+export async function sendBlob(event: H3Event, dir: string, commit: string, path: string) {
+  const entry = path ? await treeEntry(dir, commit, path) : undefined
+  if (entry?.type !== 'blob')
+    throw createError({ statusCode: 404, statusMessage: 'No such file' })
+  const name = path.split('/').pop()!
+  const lfs = entry.size <= LFS_POINTER_MAX ? await lfsObjectFor(dir, await gitRaw(dir, ['cat-file', 'blob', entry.sha])) : undefined
+  setHeaders(event, {
+    // Anything but an image as text: a repo's HTML never renders as a page of this site.
+    'Content-Type': IMAGES[name.split('.').pop()!.toLowerCase()] ?? 'text/plain; charset=utf-8',
+    'Content-Length': String(lfs?.size ?? entry.size),
+    // Nor does an SVG opened on its own run scripts here.
+    'Content-Security-Policy': 'sandbox',
+    'X-Content-Type-Options': 'nosniff',
+    ...(getQuery(event).download !== undefined && { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}` }),
+  })
+  return sendStream(event, lfs ? createReadStream(lfs.file) : gitStream(dir, ['cat-file', 'blob', entry.sha]))
 }

@@ -2,9 +2,70 @@ import { mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Repositories',
+    ],
+    summary: 'Create or import a repository',
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: {
+              owner: {
+                type: 'string',
+                description: 'You, or an organization you\'re in',
+              },
+              name: {
+                type: 'string',
+              },
+              description: {
+                type: 'string',
+              },
+              private: {
+                type: 'boolean',
+              },
+              readme: {
+                type: 'boolean',
+                description: 'A first commit with a README (default true)',
+              },
+              importUrl: {
+                type: 'string',
+                description: 'Import a copy from this http(s) URL instead',
+              },
+              importAuth: {
+                type: 'object',
+                properties: {
+                  username: {
+                    type: 'string',
+                  },
+                  password: {
+                    type: 'string',
+                  },
+                },
+              },
+              mirror: {
+                type: 'boolean',
+                description: 'Keep the import a pull mirror',
+              },
+            },
+            required: [
+              'owner',
+              'name',
+            ],
+          },
+        },
+      },
+    },
+  },
+})
+
 const body = z.object({
   owner: z.string().min(1),
-  name: z.string().trim().regex(/^[\w-][\w.-]*$/, 'Letters, digits, - _ and . only').max(100).refine(n => !n.toLowerCase().endsWith('.git'), 'Leave out .git'),
+  name: z.string().trim().regex(/^[\w-][\w.-]*$/, 'Letters, digits, - _ and . only').max(100).refine(n => !n.toLowerCase().endsWith('.git'), 'Leave out .git').refine(n => !n.toLowerCase().endsWith('.wiki'), 'Names ending in .wiki are the wikis\' own'),
   description: z.string().trim().max(500).default(''),
   private: z.boolean().default(false),
   readme: z.boolean().default(true),
@@ -51,6 +112,9 @@ export default defineEventHandler(async event => {
   }
   const id = insert('INSERT INTO repos (owner_id, name, description, private) VALUES (?, ?, ?, ?)', owner.id, input.name, input.description, input.private ? 1 : 0)
   run('INSERT INTO watches (user_id, repo_id) VALUES (?, ?)', user.id, id)
+  // In an organization whose members don't all write (its base role), the one who made it still runs it, as on GitHub.
+  if (owner.kind === 'org' && !user.isAdmin && orgRole(owner.id, user.id) !== 'owner')
+    run('INSERT INTO collaborators (repo_id, user_id, role) VALUES (?, ?, \'admin\')', id, user.id)
   if (input.importUrl) {
     run('UPDATE repos SET pushed_at = ?, mirror_url = ?, mirror_synced_at = ? WHERE id = ?', now(), input.mirror ? input.importUrl : null, input.mirror ? now() : null, id)
   }

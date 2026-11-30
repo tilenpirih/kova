@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 const body = z.object({
   owner: z.string().min(1),
-  name: z.string().trim().regex(/^[\w-][\w.-]*$/, 'Letters, digits, - _ and . only').max(100).refine(n => !n.toLowerCase().endsWith('.git'), 'Leave out .git'),
+  name: z.string().trim().regex(/^[\w-][\w.-]*$/, 'Letters, digits, - _ and . only').max(100).refine(n => !n.toLowerCase().endsWith('.git'), 'Leave out .git').refine(n => !n.toLowerCase().endsWith('.wiki'), 'Names ending in .wiki are the wikis\' own'),
 })
 
 /**
@@ -24,16 +24,29 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: 409, statusMessage: `${owner.name}/${input.name} exists` })
 
   const target = repoDir(useRuntimeConfig(event).dataDir, owner.name, input.name)!
+  // The wiki, if it has one, moves along.
+  const wiki = { from: wikiDir(repo), to: wikiDir({ owner: owner.name, name: input.name }) }
+  const hasWiki = await isRepo(wiki.from)
   if (target !== dir) {
     await mkdir(dirname(target), { recursive: true })
     await rename(dir, target)
+    if (hasWiki)
+      await rename(wiki.from, wiki.to)
   }
   try {
-    run('UPDATE repos SET owner_id = ?, name = ? WHERE id = ?', owner.id, input.name, repo.id)
+    transaction(() => {
+      run('UPDATE repos SET owner_id = ?, name = ? WHERE id = ?', owner.id, input.name, repo.id)
+      // The old organization's teams don't follow it.
+      if (owner.id !== repo.ownerId)
+        run('DELETE FROM team_repos WHERE repo_id = ?', repo.id)
+    })
   }
   catch (error) {
-    if (target !== dir)
+    if (target !== dir) {
       await rename(target, dir)
+      if (hasWiki)
+        await rename(wiki.to, wiki.from)
+    }
     throw error
   }
   return { owner: owner.name, name: input.name }

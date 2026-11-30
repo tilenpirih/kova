@@ -1,5 +1,74 @@
 import { z } from 'zod'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'CI',
+    ],
+    summary: 'Set a commit status (GitHub\'s fields), as an outside CI',
+    parameters: [
+      {
+        in: 'path',
+        name: 'owner',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'repo',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'path',
+        name: 'sha',
+        required: true,
+        schema: {
+          type: 'string',
+        },
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: {
+              state: {
+                type: 'string',
+                enum: [
+                  'pending',
+                  'success',
+                  'failure',
+                  'error',
+                ],
+              },
+              context: {
+                type: 'string',
+                description: 'Default "default"',
+              },
+              description: {
+                type: 'string',
+              },
+              target_url: {
+                type: 'string',
+              },
+            },
+            required: [
+              'state',
+            ],
+          },
+        },
+      },
+    },
+  },
+})
+
 // GitHub's field names, so a CI's GitHub status step can post here unchanged (but for the URL).
 const body = z.object({
   state: z.enum(['pending', 'success', 'failure', 'error']),
@@ -17,17 +86,6 @@ export default defineEventHandler(async event => {
   const { repo, dir } = await openRepo(event, 'write')
   const sha = await openCommit(dir, getRouterParam(event, 'sha') ?? '')
   const input = await readValidatedBody(event, body.parse)
-  run(
-    `INSERT INTO commit_statuses (repo_id, sha, context, state, description, target_url, creator_id) VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (repo_id, sha, context) DO UPDATE SET state = excluded.state, description = excluded.description,
-       target_url = excluded.target_url, creator_id = excluded.creator_id, updated_at = excluded.updated_at`,
-    repo.id,
-    sha,
-    input.context,
-    input.state,
-    input.description ?? '',
-    input.target_url ?? '',
-    user.id,
-  )
+  setCommitStatus(repo.id, sha, { context: input.context, state: input.state, description: input.description ?? '', targetUrl: input.target_url ?? '', creatorId: user.id })
   return { sha, context: input.context, state: input.state }
 })

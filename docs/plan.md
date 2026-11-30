@@ -155,8 +155,9 @@ viewer for repos you already have, and it builds every screen the later phases n
       must match. It runs items' onClick on Enter but follows `to` only on a click, so items navigate in onClick
 - [x] Code search (`/owner/repo/search`): `git grep -F -i` at a ref, five lines a file, 100 files, 1 MB of output
 - [x] Code and diffs on the page's own surface (`--diffs-*-bg` from Vuetify's in every wrapper), not Pierre's near-black
-- [ ] Polish: tree and code render only in the browser (SSR them via `@pierre/trees/ssr`, `@pierre/diffs/ssr` for
-      first paint)
+- [ ] Polish, decided against for now: tree and code render only in the browser. `@pierre/diffs/ssr` would run Shiki
+      and its grammars in the server process (the RAM goal), and `@pierre/trees/ssr` needs the whole file list in each
+      page's HTML, which the code page fetches in the browser on purpose. Worth it only if first paint matters more
 
 Memory, measured with the three test repos: 106 MB idle. Under load V8 grows its heap to ~300 MB because it may, not
 because it keeps anything: with `--max-old-space-size=96` the same 80 requests end at 175 MB and work the same.
@@ -256,8 +257,9 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
       needed, force-push, deletion; patterns (`release/*`). Enforced by a pre-receive hook on HTTP and SSH pushes
       (core.hooksPath on their command line; the app passes this person's rules in the environment)
 - [x] Required status checks: a protected branch lists contexts that must say success on a pull request's head
-- [ ] Roles: read / write / admin today (GitLab's Reporter / Developer / Maintainer). A "maintain" role between write
-      and admin, if GitLab's Maintainer-vs-Owner split is wanted: a new migration (the role CHECK constraints)
+- [x] Roles read / write / maintain / admin (migration 26): maintain is GitLab's Maintainer, write plus protected
+      branches, webhooks, mirrors and CI secrets; admin keeps access, visibility, rename, transfer and delete. Protected
+      branches take "maintainers" as a level
 
 ### Phase 5: Issues, board and time tracking ✅ (mostly)
 
@@ -337,7 +339,19 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
       `POST /api/repos/<owner>/<repo>/statuses/<sha>` with GitHub's fields (state, context, description, target_url)
       and a personal access token (`Authorization: Bearer …`, `token …` or Basic; the API takes them now, not only
       git). The latest per context; shown on pull requests (with Details links), commits and commit lists
-- [ ] Later, maybe: accept Forgejo Actions runners, which run GitHub Actions YAML. Most value, most work
+- [x] CI runners (server/utils/actions.ts, workflows.ts, protobuf.ts; server/api/actions): Gitea's runner protocol
+      (act_runner, Forgejo's runner) over Connect with binary protobuf, hand-coded for its few messages (tested; no
+      protobuf toolchain). Workflows from .forgejo, .gitea or .github/workflows (the first with any); push (branch,
+      tag, path filters), pull_request (opened, synchronize, reopened; from its head, refs/pull/N/head) and
+      workflow_dispatch with inputs. Matrices (include/exclude) and needs planned on the server, each job sent as a
+      workflow of its own (Gitea's jobparser); `if: always()/failure()` after a failed need, else skipped. Jobs are
+      commit statuses (`<workflow> / <job> (<event>)`), so required checks work. The job's token clones and pushes its
+      repo (write, that repo only); its pushes start no workflows. Secrets (masked by the runner) and variables per
+      repo; runners site-wide (Site administration → Runners), registered with one token. Nothing starts until a
+      runner exists. Logs in uploads/repos/<id>/actions. A job whose runner goes quiet for ten minutes fails. Tried
+      with act_runner 0.6.1 (host labels): matrix, needs, skips, secrets, token clone, cancel, re-run, dispatch, PRs
+- Not yet in CI: artifacts (actions/upload-artifact needs the runtime API), `schedule:` (cron), organization-level
+  secrets and runners, a notification when your run fails
 
 ### Phase 9: Extras, as needed
 
@@ -353,10 +367,18 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
   password isn't checked per object; over SSH `git-lfs-authenticate` hands out the same. Raw files and the file view
   show the content, not the pointer. No file locking (git-lfs says so on push). Tried with git-lfs 3.6 on HTTP and SSH
 - ~~Code search with `git grep`~~ (done, per repo; an index such as zoekt only if that gets too slow)
-- Organizations and teams; wiki (a second repo per repo, as GitHub)
+- [x] Teams (migration 26, Gitea's way): members, a role, all the organization's repos or chosen ones; an
+  organization's base role for members (none, read, write; write was the rule). `repo_access` (a view) has every
+  role from every source, for accessTo and the lists' SQL alike
+- [x] Wiki (server/utils/wiki.ts): `<repo>.wiki.git` beside the repo, pages as markdown files on main, `[[Page]]` and
+  `[[text|Page]]` links, history and old versions, edits refused if the wiki moved meanwhile; clones and pushes like
+  the repo (same access, no hooks); rename, transfer and delete take it along; repo names can't end in .wiki
 - ~~Admin: disk use, scheduled `git maintenance`~~ (done: Site administration → Repositories: storage totals, every repo
   by size with Optimize (`git gc`); `git maintenance run --auto` every six hours, server/plugins/maintenance.ts)
-- i18n (@nuxtjs/i18n, as TIM); public REST API with docs
+- i18n (@nuxtjs/i18n, as TIM): later
+- [x] API docs: Nitro's OpenAPI from the route files at /api/openapi.json (defineRouteMeta on the endpoints scripts
+  use), docs/api.md for the common calls. Nitro's Scalar/Swagger UI stays off: it loads unpinned scripts from a CDN
+  onto this origin
 - [x] MCP server for AI assistants (`/api/mcp`, server/utils/mcp.ts, tested): JSON-RPC over streamable HTTP, plain JSON
       answers, no sessions or event stream. A personal access token as Bearer; each tool is a call to the JSON API as
       that user (issues, pull requests, comments, reviews, labels, milestones), so access checks and events stay in one

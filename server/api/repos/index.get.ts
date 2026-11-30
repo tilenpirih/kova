@@ -1,3 +1,22 @@
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Repositories',
+    ],
+    summary: 'List repositories you can see',
+    parameters: [
+      {
+        in: 'query',
+        name: 'owner',
+        description: 'Only this user\'s or organization\'s',
+        schema: {
+          type: 'string',
+        },
+      },
+    ],
+  },
+})
+
 /** The repos the user can see, last pushed first; `?owner=` only one user's or organization's. */
 export default defineEventHandler(event => {
   const visible = visibleRepos(event.context.user)

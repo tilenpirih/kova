@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAlertCircleOutline, mdiArchiveOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiEye, mdiEyeOutline, mdiHistory, mdiLockOutline, mdiSourcePull, mdiSourceRepository, mdiStar, mdiStarOutline, mdiSync, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArchiveOutline, mdiBookOpenPageVariantOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiEye, mdiEyeOutline, mdiHistory, mdiLockOutline, mdiPlayCircleOutline, mdiSourcePull, mdiSourceRepository, mdiStar, mdiStarOutline, mdiSync, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // A repo's header and tabs; the tab's page fills the rest of the window and scrolls inside itself.
 const route = useRoute()
@@ -12,7 +12,7 @@ useHead({ title: () => `${owner.value}/${name.value}` })
 
 // The tab from the path's third part: /owner/repo/<part>/…; tree, blob, blame, search, branches, tags and releases are
 // the code's.
-const TABS: Record<string, string> = { issues: 'issues', milestones: 'issues', pull: 'pulls', pulls: 'pulls', compare: 'pulls', board: 'board', time: 'time', commits: 'commits', commit: 'commits', settings: 'settings' }
+const TABS: Record<string, string> = { issues: 'issues', milestones: 'issues', pull: 'pulls', pulls: 'pulls', compare: 'pulls', board: 'board', time: 'time', commits: 'commits', commit: 'commits', actions: 'actions', wiki: 'wiki', settings: 'settings' }
 const tab = computed(() => TABS[route.path.split('/')[3] ?? ''] ?? 'code')
 
 // Clone from the address the browser used (behind a proxy, the one it forwards). SSH on port 22 gets the short form.
@@ -111,7 +111,9 @@ async function watchRepo() {
         <v-tab value="board" :to="repoPath(owner, name, 'board')" :prepend-icon="mdiViewColumnOutline" text="Board" />
         <v-tab v-if="repo.access !== 'read'" value="time" :to="repoPath(owner, name, 'time')" :prepend-icon="mdiTimerOutline" text="Time" />
         <v-tab value="commits" :to="repoPath(owner, name, 'commits')" :prepend-icon="mdiHistory" text="Commits" />
-        <v-tab v-if="repo.access === 'admin'" value="settings" :to="repoPath(owner, name, 'settings')" :prepend-icon="mdiCogOutline" text="Settings" />
+        <v-tab value="actions" :to="repoPath(owner, name, 'actions')" :prepend-icon="mdiPlayCircleOutline" text="Actions" />
+        <v-tab value="wiki" :to="repoPath(owner, name, 'wiki')" :prepend-icon="mdiBookOpenPageVariantOutline" text="Wiki" />
+        <v-tab v-if="repo.access === 'admin' || repo.access === 'maintain'" value="settings" :to="repoPath(owner, name, 'settings')" :prepend-icon="mdiCogOutline" text="Settings" />
       </v-tabs>
     </header>
     <nuxt-page :repo="repo" class="flex-1 min-h-0" />

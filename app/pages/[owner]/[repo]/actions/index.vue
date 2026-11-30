@@ -1,0 +1,124 @@
+<script setup lang="ts">
+import type { Repo } from '#shared/types/git'
+import { mdiPlay, mdiPlayCircleOutline, mdiRunFast } from '@mdi/js'
+
+// /owner/repo/actions: CI runs, newest first (server/utils/actions.ts), ?workflow=<file> for one workflow's; its
+// workflows beside them, those with workflow_dispatch runnable from here. Refreshes while something is unfinished.
+const props = defineProps<{ repo: Repo }>()
+const { owner, name } = props.repo
+const api = `/api/repos/${owner}/${name}/actions`
+const route = useRoute()
+const dates = useDates()
+const canWrite = props.repo.access !== 'read' && !props.repo.archived
+useHead({ title: () => `Actions · ${owner}/${name}` })
+
+interface Run { id: number, number: number, workflow: string, name: string, event: string, ref: string, sha: string, title: string, actor: string | null, status: string, createdAt: string, startedAt: string | null, stoppedAt: string | null }
+interface WorkflowFile { path: string, name: string, error: string | null, dispatch: boolean, inputs: Record<string, { description?: string, default?: string }> }
+const query = computed(() => ({ workflow: route.query.workflow, page: route.query.page }))
+const { data, refresh } = await useFetch<{ runs: Run[], more: boolean, branch: string | null, workflows: WorkflowFile[], runners: boolean }>(`${api}/runs`, { query })
+const busy = computed(() => data.value?.runs.some(r => r.status === 'waiting' || r.status === 'running'))
+useIntervalFn(() => busy.value && refresh(), 5000)
+
+const page = computed(() => Math.max(1, Number(route.query.page) || 1))
+const at = (q: Record<string, string | undefined>) => ({ path: route.path, query: { ...route.query, ...q } })
+const refName = (ref: string) => ref.replace(/^refs\/(?:heads|tags)\//, '').replace(/^refs\/pull\/(\d+)\/head$/, '#$1')
+const took = (r: Run) => r.startedAt && r.stoppedAt ? runDuration((Date.parse(r.stoppedAt) - Date.parse(r.startedAt)) / 1000) : ''
+
+// Run workflow: a branch, and the workflow's inputs.
+const dispatching = ref<WorkflowFile>()
+const form = reactive({ branch: '', inputs: {} as Record<string, string> })
+const sending = ref(false)
+function openDispatch(w: WorkflowFile) {
+  dispatching.value = w
+  form.branch = data.value?.branch ?? props.repo.branches[0] ?? ''
+  form.inputs = Object.fromEntries(Object.entries(w.inputs).map(([k, v]) => [k, String(v?.default ?? '')]))
+}
+async function dispatch() {
+  sending.value = true
+  try {
+    const { number } = await $fetch<{ number: number }>(`${api}/dispatch`, { method: 'POST', body: { workflow: dispatching.value!.path, ...form } })
+    dispatching.value = undefined
+    await navigateTo(`/${owner}/${name}/actions/runs/${number}`)
+  }
+  catch (e) {
+    toast.error(e)
+  }
+  sending.value = false
+}
+</script>
+
+<template>
+  <div class="overflow-auto">
+    <div v-if="data" class="page-container py-6 grid gap-6 md:grid-cols-[15rem_1fr]">
+      <aside class="flex flex-col gap-1">
+        <v-list density="compact" nav class="py-0">
+          <v-list-item :to="at({ workflow: undefined, page: undefined })" :active="!route.query.workflow" title="All workflows" exact />
+          <v-list-item
+            v-for="w in data.workflows" :key="w.path" :to="at({ workflow: w.path, page: undefined })" :active="route.query.workflow === w.path"
+            :title="w.name" :subtitle="w.error ? `Can't be read: ${w.error}` : undefined"
+          >
+            <template v-if="w.dispatch && canWrite && data.runners" #append>
+              <v-btn :icon="mdiPlay" size="x-small" variant="text" :aria-label="`Run ${w.name}`" title="Run workflow" @click.prevent.stop="openDispatch(w)" />
+            </template>
+          </v-list-item>
+        </v-list>
+      </aside>
+
+      <div class="flex flex-col gap-3 min-w-0">
+        <v-alert v-if="!data.runners" type="info" variant="tonal" density="compact">
+          No runner has registered with this site yet, so workflows don't start. A site admin adds one in Site administration → Runners.
+        </v-alert>
+        <v-empty-state
+          v-if="!data.runs.length" :icon="data.workflows.length ? mdiRunFast : mdiPlayCircleOutline"
+          :headline="data.workflows.length ? 'No runs yet' : 'No workflows'"
+          :text="data.workflows.length ? 'They start when someone pushes or opens a pull request, as each workflow\'s on: says.' : 'Add GitHub Actions workflows (YAML) to .forgejo/workflows, .gitea/workflows or .github/workflows.'"
+        />
+        <v-card v-else variant="outlined" class="border-outline-variant">
+          <v-list class="py-0">
+            <v-list-item v-for="r in data.runs" :key="r.id" :to="`/${owner}/${name}/actions/runs/${r.number}`" lines="two" class="hairline-b">
+              <template #prepend>
+                <run-status :status="r.status" class="mr-3" />
+              </template>
+              <v-list-item-title class="font-medium">
+                {{ r.title || r.name }}
+              </v-list-item-title>
+              <v-list-item-subtitle>
+                {{ r.name }} #{{ r.number }} · {{ r.event.replace('_', ' ') }} on <code>{{ refName(r.ref) }}</code><template v-if="r.actor">
+                  by {{ r.actor }}
+                </template>
+              </v-list-item-subtitle>
+              <template #append>
+                <div class="text-right text-body-small text-medium-emphasis hidden sm:block">
+                  <div :title="dates.datetime(r.createdAt)">
+                    {{ dates.ago(r.createdAt) }}
+                  </div>
+                  <div>{{ took(r) }}</div>
+                </div>
+              </template>
+            </v-list-item>
+          </v-list>
+        </v-card>
+        <div v-if="page > 1 || data.more" class="flex justify-between">
+          <v-btn v-if="page > 1" variant="text" text="Newer" :to="at({ page: page > 2 ? String(page - 1) : undefined })" />
+          <v-spacer />
+          <v-btn v-if="data.more" variant="text" text="Older" :to="at({ page: String(page + 1) })" />
+        </div>
+      </div>
+
+      <v-dialog :model-value="!!dispatching" max-width="480" @update:model-value="open => !open && (dispatching = undefined)">
+        <v-card v-if="dispatching" :title="`Run ${dispatching.name}`">
+          <v-form class="flex flex-col gap-3 px-6" @submit.prevent="dispatch">
+            <v-select v-model="form.branch" :items="repo.branches" label="Branch" />
+            <v-text-field v-for="(input, key) in dispatching.inputs" :key="key" v-model="form.inputs[key]" :label="String(key)" :hint="input?.description" persistent-hint />
+            <button type="submit" hidden />
+          </v-form>
+          <v-card-actions>
+            <v-spacer />
+            <v-btn text="Cancel" @click="dispatching = undefined" />
+            <v-btn color="primary" variant="flat" :loading="sending" :prepend-icon="mdiPlay" text="Run" @click="dispatch" />
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
+    </div>
+  </div>
+</template>

@@ -3,14 +3,15 @@ import { mdiCodeTags, mdiFormatBold, mdiFormatHeader2, mdiFormatItalic, mdiForma
 
 // Markdown as typed, the way a forge keeps it (code, ```suggestion blocks and tables survive as they are): a textarea
 // with a toolbar and shortcuts, pictures pasted, dropped or attached, and a Preview the server renders as it will show.
-const props = defineProps<{ owner: string, repo: string, placeholder?: string, rows?: number, autofocus?: boolean }>()
+// wiki: previewed as a page of the repo's wiki ([[links]], links between pages).
+const props = defineProps<{ owner: string, repo: string, placeholder?: string, rows?: number, autofocus?: boolean, wiki?: boolean }>()
 const emit = defineEmits<{ submit: [] }>()
 const text = defineModel<string>({ required: true })
 const tab = ref('write')
 const preview = ref('')
 watch(tab, async t => {
   if (t === 'preview')
-    preview.value = (await $fetch<{ html: string }>(`/api/repos/${props.owner}/${props.repo}/markdown`, { method: 'POST', body: { text: text.value } })).html
+    preview.value = (await $fetch<{ html: string }>(`/api/repos/${props.owner}/${props.repo}/markdown`, { method: 'POST', body: { text: text.value, wiki: props.wiki } })).html
 })
 
 const field = useTemplateRef<{ $el: HTMLElement }>('field')

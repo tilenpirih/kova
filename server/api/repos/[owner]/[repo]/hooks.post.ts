@@ -13,7 +13,7 @@ const body = z.object({
  */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
-  const { repo } = await openRepo(event, 'admin')
+  const { repo } = await openRepo(event, 'maintain')
   const input = await readValidatedBody(event, body.parse)
   const url = new URL(input.url)
   // ponytail: checked when it's added; a name that later resolves inside the network isn't caught. Check per delivery if that matters.

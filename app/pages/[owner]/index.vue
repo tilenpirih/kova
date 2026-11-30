@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAccountOutline, mdiClose, mdiPlus, mdiPulse, mdiSourceRepository, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, mdiClose, mdiPlus, mdiPulse, mdiSourceRepository, mdiViewColumnOutline } from '@mdi/js'
 
 // A user's or organization's page: their repos; an organization's members, which its owners manage here.
 const route = useRoute()
@@ -67,6 +67,7 @@ async function removeMember(user: string) {
       <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`Repositories ${repos?.length ?? ''}`" />
       <v-tab v-if="owner.kind === 'org'" value="board" :prepend-icon="mdiViewColumnOutline" text="Board" />
       <v-tab v-if="owner.kind === 'org'" value="members" :prepend-icon="mdiAccountGroupOutline" :text="`Members ${owner.members.length}`" />
+      <v-tab v-if="owner.kind === 'org' && owner.canCreate" value="teams" :prepend-icon="mdiAccountMultipleOutline" text="Teams" />
       <v-tab v-else value="activity" :prepend-icon="mdiPulse" text="Activity" />
     </v-tabs>
 
@@ -78,6 +79,8 @@ async function removeMember(user: string) {
     <activity-feed v-else-if="tab === 'activity'" :user="owner.name" />
 
     <org-board v-else-if="tab === 'board' && owner.kind === 'org'" :org="owner.name" />
+
+    <org-teams v-else-if="tab === 'teams' && owner.kind === 'org'" :org="owner.name" :members="owner.members.map(m => m.name)" :can-manage="owner.canManage" />
 
     <template v-else>
       <v-alert v-if="memberError" type="error" variant="tonal" density="compact" :text="memberError" />

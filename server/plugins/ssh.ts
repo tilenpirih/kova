@@ -82,16 +82,20 @@ export default defineNitroPlugin(nitro => {
         if (!command)
           return refuse(stream, 'Only git clone, fetch and push are served here.')
         const push = command.service === 'git-receive-pack'
-        const repo = findRepo(command.owner, command.name)
+        // The repo, or its wiki (owner/name.wiki): same access, no branch protection or push events.
+        const target = findGitRepo(command.owner, command.name)
+        const repo = target?.repo
         const access = repo && accessTo(repo, user)
         if (!hasAccess(access, push ? 'write' : 'read'))
           return refuse(stream, access ? 'You can\'t push to this repository.' : 'Repository not found.')
-        if (push && repo!.mirrorUrl)
+        if (target!.wiki && !existsSync(target!.dir))
+          return refuse(stream, 'This wiki has no pages yet: make the first one in the browser.')
+        if (push && !target!.wiki && repo!.mirrorUrl)
           return refuse(stream, `A mirror of ${repo!.mirrorUrl}: push there.`)
-        const dir = repoDir(config.dataDir, repo!.owner, repo!.name)!
+        const dir = target!.dir
         const v2 = !push && /version=2/.test(protocol)
         // A push goes through the branch protection hook.
-        const hook = push ? receivePackHook(config.dataDir, repo!.id, access!) : undefined
+        const hook = push && !target!.wiki ? receivePackHook(config.dataDir, repo!.id, access!) : undefined
         const child = spawn('git', [...(hook?.args ?? ['-c', 'uploadpack.allowFilter=true']), command.service.slice(4), dir], {
           env: { ...gitEnv, ...hook?.env, ...(v2 && { GIT_PROTOCOL: 'version=2' }) },
         })
@@ -100,8 +104,8 @@ export default defineNitroPlugin(nitro => {
         child.stdout.pipe(stream, { end: false })
         child.stderr.on('data', (chunk: Buffer) => stream.stderr.write(chunk))
         child.on('close', code => {
-          if (push && code === 0)
-            afterPush(dir, repo!, user?.id ?? null, hook!.pushed)
+          if (hook && code === 0)
+            afterPush(dir, repo!, user?.id ?? null, hook.pushed)
           stream.exit(code ?? 1)
           stream.end()
         })

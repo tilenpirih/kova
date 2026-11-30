@@ -11,7 +11,8 @@ export interface RepoSummary {
 }
 
 /** What a user may do in a repo. */
-export type Access = 'read' | 'write' | 'admin'
+/** maintain: GitLab's Maintainer, write plus protected branches, webhooks, mirrors and CI; admin: who has access, and the repo itself. */
+export type Access = 'read' | 'write' | 'maintain' | 'admin'
 
 export interface Repo {
   owner: string

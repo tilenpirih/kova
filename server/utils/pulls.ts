@@ -70,7 +70,7 @@ export interface PushedRef { old: string, sha: string, ref: string }
  * After a push (HTTP or SSH) that receive-pack accepted: the repo's pushed time, then each ref it moved (refMoved).
  * Never throws: the push is in either way.
  */
-export async function afterPush(dir: string, repo: RepoRow, userId: number | null, pushed: string) {
+export async function afterPush(dir: string, repo: RepoRow, userId: number | null, pushed: string, options: { ci?: boolean } = {}) {
   run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), repo.id)
   try {
     const refs: PushedRef[] = (await readFile(pushed, 'utf8').catch(() => ''))
@@ -82,7 +82,7 @@ export async function afterPush(dir: string, repo: RepoRow, userId: number | nul
       })
     await rm(pushed, { force: true })
     for (const ref of refs)
-      await refMoved(dir, repo, userId, ref)
+      await refMoved(dir, repo, userId, ref, options)
   }
   catch (error) {
     console.warn(`[push] ${dir}: ${(error as Error).message}`)
@@ -93,7 +93,7 @@ export async function afterPush(dir: string, repo: RepoRow, userId: number | nul
  * A ref moved, by a push, a merge or an edit in the browser: issues closed by "Fixes #12" in commits that reached the
  * default branch, and a push webhook.
  */
-export async function refMoved(dir: string, repo: RepoRow, userId: number | null, moved: PushedRef) {
+export async function refMoved(dir: string, repo: RepoRow, userId: number | null, moved: PushedRef, { ci = false } = {}) {
   const { old, sha, ref } = moved
   const zero = /^0+$/
   // The commits it brings (SHAs from git itself): since the old one, or for a new branch, those no other branch has.
@@ -109,6 +109,9 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
   }
   pushEvent(repo, moved, commits, userId)
   queuePushMirrors(repo.id)
+  // A CI job's own push (its token) starts no workflows: a workflow that pushes would run forever (GitHub's rule).
+  if (!ci)
+    await actionsOnRefMoved(dir, repo, userId, moved, commits)
 }
 
 /**
@@ -231,7 +234,7 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
     : repo.mirrorUrl
       ? `A mirror: its branches come from ${repo.mirrorUrl}`
       : !hasAccess(access, mergeLevel)
-          ? `Only ${mergeLevel === 'admin' ? 'admins' : 'people with write access'} can merge into ${pull.base}`
+          ? `Only ${{ write: 'people with write access', maintain: 'maintainers', admin: 'admins' }[mergeLevel]} can merge into ${pull.base}`
           : state === 'conflicts'
             ? 'It has conflicts with the base branch'
             : state === 'gone'

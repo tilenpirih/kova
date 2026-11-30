@@ -46,6 +46,17 @@ export default defineNuxtConfig({
   css: [
     'assets/styles/layers.css',
   ],
+  // The JSON API described as OpenAPI from the route files (their defineRouteMeta) at /api/openapi.json, in production
+  // too (docs/api.md). No reference UI: Nitro's load unpinned scripts from a CDN onto this origin, where a session lives.
+  nitro: {
+    experimental: { openAPI: true },
+    openAPI: {
+      meta: { title: 'Kova API', description: 'The JSON API behind Kova\'s pages, for scripts and tools: a personal access token (Settings → Tokens) as Authorization: Bearer <token>.', version: pkg.version },
+      route: '/api/openapi.json',
+      production: 'runtime',
+      ui: { scalar: false, swagger: false },
+    },
+  },
   runtimeConfig: {
     // NUXT_DATA_DIR: repositories in <dataDir>/repos/<owner>/<name>.git. Relative to the working directory.
     dataDir: './data',

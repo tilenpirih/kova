@@ -116,6 +116,7 @@ async function removeLogo() {
       <v-tab value="branding" text="Branding" />
       <v-tab value="users" text="Users" />
       <v-tab value="repos" text="Repositories" />
+      <v-tab value="runners" text="Runners" />
     </v-tabs>
 
     <v-window v-model="tab">
@@ -233,6 +234,9 @@ async function removeLogo() {
 
       <v-window-item value="users">
         <admin-users />
+      </v-window-item>
+      <v-window-item value="runners">
+        <admin-runners />
       </v-window-item>
       <v-window-item value="repos">
         <admin-repos />

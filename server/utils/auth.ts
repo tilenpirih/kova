@@ -10,6 +10,8 @@ declare module 'h3' {
     /** The session's row id, to mark "this device" in the list of sessions. */
     sessionId?: number
     site: Site
+    /** A CI job's token (GITHUB_TOKEN) in Authorization: the job and its repo, while it runs (server/utils/actions.ts). */
+    ciJob?: { id: number, repoId: number }
   }
 }
 
@@ -100,6 +102,13 @@ export async function basicAuthUser(event: H3Event) {
   const bare = /^(?:Bearer|token) (\S+)$/i.exec(header ?? '')?.[1]
   // Only wrong tokens count towards the limit: a token is too long to guess, and an AI assistant (MCP) or a CI with a
   // good one makes many calls. Passwords count on every try.
+  // A CI job's token: no one's account, write access to its own repo only (the git endpoints check that).
+  const presented = bare ?? (header?.startsWith('Basic ') ? Buffer.from(header.slice(6), 'base64').toString().replace(/^[^:]*:/, '') : '')
+  const ciJob = presented.length === 40 && /^[0-9a-f]+$/.test(presented) ? jobByToken(presented) : undefined
+  if (ciJob) {
+    event.context.ciJob = ciJob
+    return
+  }
   if (bare) {
     const row = one<UserRow & { tokenId: number }>(`SELECT ${USER_COLUMNS}, t.id AS tokenId FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND u.disabled_at IS NULL`, hashToken(bare))
     if (!row) {
