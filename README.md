@@ -86,17 +86,18 @@ acme/website has pull requests (one approved and ready to merge, a draft, one me
 changes only through them. acme/forge (this project's own history) has three years of issues, 2,400 of them, most
 closed: the board and the lists as a long-running project has them. Every account's password is `demo-password` (scripts/seed.ts):
 
-| User         | Who                                              |
-| ------------ | ------------------------------------------------ |
-| mira         | site admin                                       |
-| alice        | owns the acme organization                       |
-| bob          | acme member; his stopwatch is running            |
-| carol        | in acme and globex                               |
-| dave         | owns globex                                      |
-| frank        | globex member                                    |
-| erin         | in no organization; collaborator on acme/website |
-| gregor, hana | acme members                                     |
-| ivan, jana   | globex members                                   |
+| User         | Who                                               |
+| ------------ | ------------------------------------------------- |
+| mira         | site admin                                        |
+| alice        | owns the acme organization                        |
+| bob          | acme member; his stopwatch is running             |
+| carol        | in acme and globex                                |
+| dave         | owns globex                                       |
+| frank        | globex member                                     |
+| erin         | in no organization; collaborator on acme/website  |
+| gregor, hana | acme members                                      |
+| ivan         | globex member who left: his account is turned off |
+| jana         | globex member                                     |
 
 Open the demo at `127.0.0.1`, not `localhost`: browsers share cookies between ports of one host, so signing in on one
 server would sign you out of the other.

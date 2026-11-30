@@ -5,7 +5,7 @@
 //   mira   site admin
 //   alice  owns acme            bob    acme member        carol  acme and globex member
 //   dave   owns globex          frank  globex member      erin   no organization; collaborator on acme/website
-//   gregor, hana  acme members      ivan, jana  globex members
+//   gregor, hana  acme members      ivan, jana  globex members (ivan left: his account is turned off)
 //
 // Runs with plain node (Node 26 strips the types).
 import type { DatabaseSync } from 'node:sqlite'
@@ -84,7 +84,7 @@ for (const org of ORGS) {
   for (const [user, role] of Object.entries(org.members))
     run('INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, ?)', userIds[org.name]!, userIds[user]!, role)
 }
-run(`INSERT INTO settings (key, value) VALUES ('name', 'Demo Forge'), ('version', ?)`, String(Date.now()))
+run(`INSERT INTO settings (key, value) VALUES ('name', 'Kova'), ('version', ?)`, String(Date.now()))
 
 // Repositories, built commit by commit in a scratch work tree and cloned bare into place.
 interface CommitSpec { author: string, days: number, message: string, files: Record<string, string> }
@@ -483,10 +483,14 @@ run('INSERT INTO protected_branches (repo_id, pattern, push_level, merge_level, 
 const darkMode = db.prepare(`SELECT i.id FROM issues i WHERE i.repo_id = ? AND i.title = 'Lighthouse performance under 80 on mobile'`).get(repoIds['acme/website']!) as { id: number }
 run('INSERT INTO time_entries (issue_id, user_id, started_at) VALUES (?, ?, ?)', darkMode.id, userIds.bob!, iso(new Date(Date.now() - 40 * 60_000)))
 
+// Site administration → Users: ivan left (his account is off, his work stays) and a new hire's invite is waiting.
+run('UPDATE users SET disabled_at = ? WHERE id = ?', iso(daysAgo(6)), userIds.ivan!)
+run(`INSERT INTO user_links (kind, token_hash, email, created_by, expires_at) VALUES ('invite', ?, 'new.hire@demo.test', ?, ?)`, 'seed-invite-no-token', userIds.mira!, iso(new Date(Date.now() + 5 * 86_400_000)))
+
 // Who watches what, and the activity feed, from what's here now (as the migrations do for a database with data).
 db.exec(WATCH_BACKFILL)
 db.exec(ACTIVITY_BACKFILL)
 
 const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
 console.log(`Seeded ${dataDir}: ${count('users')} users and organizations, ${count('repos')} repositories, ${count('issues')} issues, ${count('time_entries')} time entries.`)
-console.log(`Sign in as mira (admin), or ${USERS.slice(1).map(u => u.name).join(', ')}, with the password "${DEMO_PASSWORD}". Then: pnpm dev:demo`)
+console.log(`Sign in as mira (admin), or ${USERS.slice(1).filter(u => u.name !== 'ivan').map(u => u.name).join(', ')}, with the password "${DEMO_PASSWORD}". Then: pnpm dev:demo`)
