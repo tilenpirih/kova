@@ -19,6 +19,43 @@ pnpm build && node .output/server/index.mjs
 Everything lives in `data/` (or `$NUXT_DATA_DIR`): `app.db` (SQLite) and the bare repositories in
 `repos/<owner>/<name>.git`. A bare repo copied in shows up under Site administration → Repositories, to adopt.
 
+## Run it
+
+One container; everything to back up is the `/data` volume (the repositories are plain bare git repos):
+
+```sh
+docker compose up -d   # http://localhost:3000, git over SSH on port 2222
+```
+
+Settings come from the environment (compose.yaml has them commented):
+
+| Variable               | What                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------- |
+| `NUXT_DATA_DIR`        | Where `app.db`, `repos/` and `uploads/` live (`/data` in the image)                         |
+| `NUXT_PUBLIC_SSH_PORT` | git over SSH listens here and clone URLs show it; `0` turns SSH off                         |
+| `NUXT_BASE_URL`        | The address links in webhooks and emails use (else the one the site was last opened at)     |
+| `NUXT_SMTP_URL`        | `smtp://user:password@host:587` (`smtps://` for TLS from the start): notifications by email |
+| `NUXT_SMTP_FROM`       | The sender, e.g. `Git <git@example.com>`                                                    |
+
+`/api/health` answers when the database and git do (the image's health check uses it). Every six hours each
+repository gets `git maintenance run --auto`; pull mirrors fetch every hour.
+
+## CI
+
+A CI server (Woodpecker, Drone, Jenkins …) learns about pushes and pull requests from a webhook (repository Settings →
+Webhooks: GitHub's JSON and headers, signed with `X-Hub-Signature-256`) and reports back as GitHub's commit statuses,
+with a personal access token (your Settings → Tokens) of someone with write access:
+
+```sh
+curl -X POST https://git.example.com/api/repos/acme/website/statuses/$SHA \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"state": "success", "context": "ci/build", "description": "Built in 42 s", "target_url": "https://ci.example.com/7"}'
+```
+
+States: `pending`, `success`, `failure`, `error`. They show on pull requests, commits and commit lists; a protected
+branch can require contexts to say `success` before a pull request merges into it. Webhooks can also post to Slack
+(and Mattermost, Rocket.Chat) or Discord as chat messages.
+
 ## Demo data
 
 ```sh

@@ -32,6 +32,15 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   Merging and branch protection live in server/utils/pulls.ts; git plumbing (mergeTree, commitTree, rebaseOnto,
   updateRef with the old SHA, preReceiveHook) in git.ts, tested in test/git.test.ts. Every receive-pack goes through
   `receivePackHook` (HTTP and SSH alike).
+- Something that happens in a repo goes through server/utils/events.ts (`issueEvent`, `commentEvent`,
+  `assignedEvent`, `pushEvent`, `releaseEvent`): it feeds the activity table, notifications (and their emails) and
+  webhooks at once. Anything that moves a branch (push, merge, web edit, applied suggestion, resolved conflicts,
+  mirror fetch) calls `refMoved`, which also closes "Fixes #12" issues.
+- Talking to another server: git through `remoteEnv` (http(s) only, no redirects, credentials in the environment);
+  a URL someone gives (import, webhook) passes `isPublicHost` unless an admin gives it.
+- Git hooks are extensionless files Node may read as ES modules: `process.getBuiltinModule`, never `require`.
+- A page on an alias route (`/pull/:n` is issues/[number].vue): navigate with `{ path: route.path, query }`, never a
+  query alone, which resolves to the canonical path and loses it.
 - Database: `node:sqlite`, plain SQL through `one`/`all`/`run`/`insert`/`transaction` (server/utils/db.ts), `?`
   parameters only, snake_case columns aliased to camelCase. Schema changes are a new entry in `server/db/migrations.ts`,
   never an edit of a shipped one.
