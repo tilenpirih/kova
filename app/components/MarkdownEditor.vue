@@ -3,7 +3,7 @@ import { mdiCodeTags, mdiFormatBold, mdiFormatHeader2, mdiFormatItalic, mdiForma
 
 // Markdown as typed, the way a forge keeps it (code, ```suggestion blocks and tables survive as they are): a textarea
 // with a toolbar and shortcuts, pictures pasted, dropped or attached, and a Preview the server renders as it will show.
-const props = defineProps<{ owner: string, repo: string, placeholder?: string, rows?: number }>()
+const props = defineProps<{ owner: string, repo: string, placeholder?: string, rows?: number, autofocus?: boolean }>()
 const emit = defineEmits<{ submit: [] }>()
 const text = defineModel<string>({ required: true })
 const tab = ref('write')
@@ -140,7 +140,7 @@ function onPick(event: Event) {
     </div>
     <v-textarea
       v-if="tab === 'write'" ref="field" v-model="text" :placeholder="placeholder ?? 'Markdown: **bold**, `code`, - lists, #12 for an issue, @name for a person'"
-      :rows="rows ?? 6" auto-grow variant="plain" hide-details class="px-3" @keydown="onKeydown"
+      :rows="rows ?? 6" :autofocus="autofocus" auto-grow variant="plain" hide-details class="px-3" @keydown="onKeydown"
     />
     <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
     <div v-else v-highlight class="markdown-body px-4 py-3 min-h-24" v-html="preview || '<p>Nothing to preview</p>'" />

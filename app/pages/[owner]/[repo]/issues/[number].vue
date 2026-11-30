@@ -149,6 +149,19 @@ async function markViewed(path: string, blob: string | null) {
   await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/viewed`, { method: 'POST', body: { path, blob } }).catch(toast.error)
   await refreshViewed()
 }
+// Your own comments, edited in place.
+const editingComment = ref<number>()
+const commentDraft = ref('')
+async function saveComment() {
+  try {
+    await $fetch(`${api.value}/comments/${editingComment.value}`, { method: 'PATCH', body: { body: commentDraft.value } })
+    editingComment.value = undefined
+    await refresh()
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
 async function deleteComment(id: number) {
   await $fetch(`${api.value}/comments/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refresh()
@@ -282,7 +295,7 @@ async function deleteTime(id: number) {
               <b>{{ issue.author ?? 'Someone' }}</b> <span class="text-medium-emphasis" :title="fullDate(issue.createdAt)">{{ timeAgo(issue.createdAt) }}</span>
             </div>
             <div v-if="editing" class="p-3 flex flex-col gap-2">
-              <markdown-editor v-model="draft.body" :owner="owner" :repo="name" :rows="8" @submit="saveEdit" />
+              <markdown-editor v-model="draft.body" :owner="owner" :repo="name" :rows="8" autofocus @submit="saveEdit" />
               <div class="flex gap-2 justify-end">
                 <v-btn variant="text" text="Cancel" @click="editing = false" />
                 <v-btn color="primary" text="Save" @click="saveEdit" />
@@ -306,11 +319,23 @@ async function deleteTime(id: number) {
                 <v-chip v-if="c.path && c.commitSha && pull?.headSha && c.commitSha !== pull.headSha" size="x-small" variant="outlined" text="Outdated" />
                 <v-chip v-if="c.resolvedBy" size="x-small" variant="tonal" color="success" :text="`Resolved by ${c.resolvedBy}`" />
                 <v-chip v-if="c.pending" size="x-small" variant="tonal" color="warning" text="Pending" />
+                <span v-if="c.edited" class="text-medium-emphasis">· edited</span>
                 <v-spacer />
+                <v-btn
+                  v-if="c.mine && editingComment !== c.id" :icon="mdiPencilOutline" size="x-small" variant="text" aria-label="Edit comment"
+                  @click="editingComment = c.id; commentDraft = c.source"
+                />
                 <v-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" aria-label="Delete comment" @click="deleteComment(c.id)" />
               </div>
+              <div v-if="editingComment === c.id" class="p-3 flex flex-col gap-2">
+                <markdown-editor v-model="commentDraft" :owner="owner" :repo="name" :rows="4" autofocus @submit="commentDraft.trim() && saveComment()" />
+                <div class="flex gap-2 justify-end">
+                  <v-btn variant="text" text="Cancel" @click="editingComment = undefined" />
+                  <v-btn color="primary" :disabled="!commentDraft.trim()" text="Save" @click="saveComment" />
+                </div>
+              </div>
               <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server -->
-              <article v-if="c.html" v-highlight class="markdown-body px-4 py-3" v-html="c.html" />
+              <article v-else-if="c.html" v-highlight class="markdown-body px-4 py-3" v-html="c.html" />
             </v-card>
             <div v-else class="flex flex-wrap items-center gap-x-2 pl-4 text-body-small text-medium-emphasis">
               <v-icon

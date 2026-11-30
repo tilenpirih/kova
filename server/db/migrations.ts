@@ -454,4 +454,9 @@ export const MIGRATIONS = [
   `
   ALTER TABLE comments ADD COLUMN pending INTEGER NOT NULL DEFAULT 0;
   `,
+
+  // 21: when a comment's author last changed its text.
+  `
+  ALTER TABLE comments ADD COLUMN edited_at TEXT;
+  `,
 ]

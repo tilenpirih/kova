@@ -113,6 +113,9 @@ export interface IssueComment {
   resolvedBy?: string | null
   /** A line comment waiting in its author's review, which only they see. */
   pending?: boolean
+  /** Changed since it was written; written by the viewer, who may edit it. */
+  edited?: boolean
+  mine?: boolean
 }
 
 export interface TimeEntry {

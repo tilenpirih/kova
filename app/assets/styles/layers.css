@@ -280,3 +280,9 @@ pre.highlighted code span {
   font-style: var(--shiki-dark-font-style);
   font-weight: var(--shiki-dark-font-weight);
 }
+
+/* Empty states: a headline the size of a page title; Vuetify's display size is louder than the page around it. */
+.v-empty-state__headline {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
