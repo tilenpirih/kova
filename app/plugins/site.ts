@@ -8,5 +8,6 @@ export default defineNuxtPlugin(nuxtApp => {
     site.value = { ...context!.site, mail: !!useRuntimeConfig().smtpUrl }
     user.value = context?.user ?? null
   }
-  nuxtApp.hook('vuetify:ready', vuetify => applyBrand(vuetify.theme, site.value))
+  // The person's own theme, or the site's.
+  nuxtApp.hook('vuetify:ready', vuetify => applyBrand(vuetify.theme, site.value, user.value?.theme))
 })

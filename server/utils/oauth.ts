@@ -77,7 +77,7 @@ async function endpoints(p: Provider): Promise<Endpoints> {
 async function getJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     ...init,
-    headers: { 'accept': 'application/json', 'user-agent': 'self-hosted-git', ...init.headers },
+    headers: { 'accept': 'application/json', 'user-agent': 'Kova', ...init.headers },
     signal: AbortSignal.timeout(10_000),
   })
   if (!res.ok)

@@ -20,7 +20,7 @@ const TOUCH_AFTER_MS = 5 * 60_000
 
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
 export const USER_COLUMNS = `u.id, u.name, u.full_name AS fullName, u.email, u.is_admin AS isAdmin, u.timezone, u.date_format AS dateFormat,
-  u.time_format AS timeFormat, u.email_notifications AS emailNotifications`
+  u.time_format AS timeFormat, u.email_notifications AS emailNotifications, u.theme`
 type UserRow = Omit<SessionUser, 'isAdmin' | 'emailNotifications'> & { isAdmin: number, emailNotifications: number }
 const toUser = ({ isAdmin, emailNotifications, ...row }: UserRow): SessionUser => ({ ...row, isAdmin: !!isAdmin, emailNotifications: !!emailNotifications })
 

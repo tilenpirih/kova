@@ -5,6 +5,8 @@ export interface SessionUser {
   fullName: string
   email: string
   isAdmin: boolean
+  /** Their own theme (shared/themes.ts); null: the site's. */
+  theme: string | null
   /** Display preferences; null: the browser's time zone, the default formats. */
   timezone: string | null
   dateFormat: string | null
@@ -16,7 +18,9 @@ export interface SessionUser {
 /** The site's own settings (admin → Branding). */
 export interface Site {
   name: string
-  /** Seed colour of the Material theme, '#rrggbb'; '' for the built-in one. */
+  /** A theme from shared/themes.ts, or 'custom' (the colour and style below); '' for an older site (siteTheme). */
+  theme?: string
+  /** The custom theme's seed colour, '#rrggbb'. */
   color: string
   /** Material's scheme style (app/utils/theme.ts STYLES). */
   style: string

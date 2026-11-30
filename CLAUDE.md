@@ -1,6 +1,6 @@
-# self-hosted-git
+# Kova (self-hosted-git)
 
-A lightweight self-hosted git forge: Nuxt 4, Vuetify 4, UnoCSS, the `git` CLI, `@pierre/trees`, `@pierre/diffs`.
+Kova, a lightweight self-hosted git forge: Nuxt 4, Vuetify 4, UnoCSS, the `git` CLI, `@pierre/trees`, `@pierre/diffs`.
 The plan, its phases and open decisions are in `docs/plan.md`: read it before starting a task, tick its boxes when one is
 done.
 

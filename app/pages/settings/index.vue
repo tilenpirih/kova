@@ -33,6 +33,14 @@ async function saveProfile() {
   }
 }
 
+// Your own theme, over the site's: shown at once, kept as you pick.
+const vuetifyTheme = useTheme()
+async function setTheme(theme: string | null) {
+  user.value = { ...user.value!, theme }
+  applyBrand(vuetifyTheme, site.value, theme)
+  await $fetch('/api/me', { method: 'PATCH', body: { theme } }).catch(toast.error)
+}
+
 // Profile picture: picked, cropped in <image-cropper>, uploaded.
 const { data: avatars } = useNuxtData<Record<string, string>>('avatars')
 const avatarInput = ref<HTMLInputElement>()
@@ -218,6 +226,11 @@ async function disableTotp() {
           </template>
           <v-btn type="submit" color="primary" class="self-start" text="Save" />
         </v-form>
+      </v-card>
+      <v-card variant="outlined" class="border-outline-variant" title="Theme" subtitle="Yours only: everyone else sees the site's. Light, dark or automatic is in the account menu.">
+        <div class="px-4 pb-4">
+          <theme-picker :model-value="user!.theme" :inherit="site" @update:model-value="setTheme" />
+        </div>
       </v-card>
     </template>
 

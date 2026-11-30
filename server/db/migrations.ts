@@ -483,4 +483,9 @@ export const MIGRATIONS = [
   ALTER TABLE notifications_new RENAME TO notifications;
   CREATE INDEX notifications_user ON notifications (user_id, updated_at);
   `,
+
+  // 23: someone's own theme (shared/themes.ts), over the site's.
+  `
+  ALTER TABLE users ADD COLUMN theme TEXT;
+  `,
 ]

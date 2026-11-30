@@ -10,15 +10,23 @@ export const LOGO_TYPES: Record<string, string> = {
   ico: 'image/x-icon',
 }
 
-const DEFAULTS: Site = { name: 'Git', color: '', style: 'tonalSpot', colors: { light: {}, dark: {} }, logo: '', registration: 'open', version: '0' }
+const DEFAULTS: Site = { name: 'Kova', theme: '', color: '', style: 'tonalSpot', colors: { light: {}, dark: {} }, logo: '', registration: 'open', version: '0' }
 // Stored as JSON text; the rest are plain strings.
 const JSON_KEYS = new Set(['colors'])
 
 // Read on every request (middleware), so kept in memory and dropped on save.
 let cache: Site | undefined
 
+// Pages load the logo and manifest as ?v=<version>, cached for good: this changes with the built-in logo, so a new one
+// reaches browsers that kept the old. ponytail: bump it by hand when the built-in logo changes.
+const BUILT_IN = 'kova1'
+
 export function getSite(): Site {
-  return cache ??= { ...DEFAULTS, ...Object.fromEntries(all<{ key: string, value: string }>('SELECT key, value FROM settings').map(r => [r.key, JSON_KEYS.has(r.key) ? JSON.parse(r.value) : r.value])) }
+  if (!cache) {
+    const saved = Object.fromEntries(all<{ key: string, value: string }>('SELECT key, value FROM settings').map(r => [r.key, JSON_KEYS.has(r.key) ? JSON.parse(r.value) : r.value]))
+    cache = { ...DEFAULTS, ...saved, version: `${saved.version ?? DEFAULTS.version}.${BUILT_IN}` }
+  }
+  return cache
 }
 
 export function saveSite(values: Partial<Site>) {

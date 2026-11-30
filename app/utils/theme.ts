@@ -1,10 +1,14 @@
 import type { ThemeInstance } from 'vuetify'
+import type { ThemeVariant } from '#shared/themes'
 import type { Site } from '#shared/types/site'
 import { argbFromHex, Hct, hexFromArgb, SchemeExpressive, SchemeFidelity, SchemeMonochrome, SchemeNeutral, SchemeTonalSpot, SchemeVibrant } from '@material/material-color-utilities'
 import vuetifyConfig from '~~/vuetify.config'
+import { isThemeName, siteTheme, THEMES } from '#shared/themes'
 
-// The site's theme from one seed colour, as Material 3 builds a scheme (same approach as TIM's generator). Colours
-// Material has no role for (success, warning, info) stay as in vuetify.config.ts. Colours the admin set by hand win.
+// Themes as Vuetify colours. A theme (shared/themes.ts) names its accent and maybe its surface; Material 3 builds every
+// other role from the accent (same approach as TIM's generator and Ventic's), and a theme's own grey is walked out
+// into the surface roles. Colours Material has no role for (success, warning, info) stay as in vuetify.config.ts.
+// The site's "custom" theme is one colour and a style of the admin's; colours the admin set by hand win.
 
 /** Material's styles: how colourful the scheme is and how far its other colours stray from the seed. */
 export const STYLES = {
@@ -49,19 +53,70 @@ const ROLES = {
   'on-error-container': 'onErrorContainer',
 } as const
 
-export function palette(color: string, style: string) {
-  const source = Hct.fromInt(argbFromHex(color))
+/** Material's roles for one colour, light or dark. */
+export function scheme(color: string, style: string, dark: boolean): Record<string, string> {
   const Scheme = STYLES[style as keyof typeof STYLES] ?? SchemeTonalSpot
-  const colors = (dark: boolean) => {
-    const scheme = new Scheme(source, dark, 0)
-    return Object.fromEntries(Object.entries(ROLES).map(([key, role]) => [key, hexFromArgb(scheme[role])]))
-  }
-  return { light: colors(false), dark: colors(true) }
+  const s = new Scheme(Hct.fromInt(argbFromHex(color)), dark, 0)
+  return Object.fromEntries(Object.entries(ROLES).map(([key, role]) => [key, hexFromArgb(s[role])]))
 }
 
-/** Puts the site's colours on Vuetify's themes, or back to vuetify.config.ts's when it has none. */
-export function applyBrand(theme: ThemeInstance, site: Pick<Site, 'color' | 'style' | 'colors'>) {
-  const generated = /^#[0-9a-f]{6}$/i.test(site.color) ? palette(site.color, site.style) : undefined
-  for (const name of ['light', 'dark'] as const)
-    Object.assign(theme.themes.value[name]!.colors, vuetifyConfig.theme.themes[name].colors, generated?.[name], site.colors?.[name])
+const isHex = (color: unknown): color is string => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)
+const rgb = (hex: string) => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16))
+/** `amount` (0–1) of `b` blended into `a`. */
+function mix(a: string, b: string, amount: number) {
+  const [x, y] = [rgb(a), rgb(b)]
+  return `#${x.map((v, i) => Math.round(v + (y[i]! - v) * amount).toString(16).padStart(2, '0')).join('')}`
+}
+
+/**
+ * From Ventic: the surface roles and the text and lines on them, walked out of a theme's own grey, toward white on a
+ * dark theme and toward black on a light one. Keeps Nord's blue-grey or Gruvbox's brown, which the generator would
+ * turn into the accent's neutral.
+ */
+function ramp(surface: string, dark: boolean) {
+  const step = (amount: number) => mix(surface, dark ? '#ffffff' : '#000000', amount)
+  return {
+    'surface': surface,
+    'background': surface,
+    'surface-dim': dark ? surface : step(0.14),
+    'surface-bright': dark ? step(0.17) : surface,
+    'surface-container-lowest': dark ? mix(surface, '#000000', 0.25) : '#ffffff',
+    'surface-container-low': step(0.04),
+    'surface-container': step(0.06),
+    'surface-container-high': step(0.1),
+    'surface-container-highest': step(0.15),
+    'surface-light': step(dark ? 0.17 : 0.07),
+    'on-surface': step(0.9),
+    'outline': step(0.55),
+    'outline-variant': step(0.24),
+  }
+}
+
+/** A theme variant's colours. */
+export function variantColors(v: ThemeVariant, dark: boolean): Record<string, string> {
+  return { ...scheme(v.accent, v.style ?? 'tonalSpot', dark), ...(v.surface && ramp(v.surface, dark)), ...v.colors }
+}
+
+/** The colours a theme paints with: one of THEMES, or the site's own ("custom"). */
+export function themeColors(name: string, site: Pick<Site, 'color' | 'style'>, dark: boolean): Record<string, string> | undefined {
+  if (isThemeName(name))
+    return variantColors(THEMES[name][dark ? 'dark' : 'light'], dark)
+  return isHex(site.color) ? scheme(site.color, site.style, dark) : undefined
+}
+
+/**
+ * Puts a theme on Vuetify's light and dark themes: the person's own (`mine`) or the site's, with the colours the
+ * admin set by hand on the site's.
+ */
+export function applyBrand(theme: ThemeInstance, site: Pick<Site, 'theme' | 'color' | 'style' | 'colors'>, mine?: string | null) {
+  const name = isThemeName(mine) ? mine : siteTheme(site)
+  const byHand = name === siteTheme(site)
+  for (const mode of ['light', 'dark'] as const) {
+    Object.assign(
+      theme.themes.value[mode]!.colors,
+      vuetifyConfig.theme.themes[mode].colors,
+      themeColors(name, site, mode === 'dark'),
+      byHand ? site.colors?.[mode] : undefined,
+    )
+  }
 }

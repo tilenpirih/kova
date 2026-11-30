@@ -1,7 +1,7 @@
-# self-hosted-git
+# <img src="docs/kova.svg" alt="" width="36" align="top"> Kova
 
 A lightweight self-hosted git forge with a modern UI: Nuxt 4, Vuetify 4, [trees](https://trees.software) and
-[diffs](https://diffs.com). Plan and progress: [docs/plan.md](docs/plan.md).
+[diffs](https://diffs.com). The name is Slovene: _kovati_, to forge. Plan and progress: [docs/plan.md](docs/plan.md).
 
 ## Develop
 

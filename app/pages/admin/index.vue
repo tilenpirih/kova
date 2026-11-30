@@ -2,6 +2,7 @@
 import type { Site } from '#shared/types/site'
 import { mdiDeleteOutline, mdiRestore, mdiUpload } from '@mdi/js'
 import { themeColors } from '~~/vuetify.config'
+import { KOVA_BLUE, siteTheme } from '#shared/themes'
 
 definePageMeta({ middleware: 'admin' })
 useHead({ title: 'Site administration' })
@@ -16,15 +17,19 @@ const tab = computed({
 })
 
 // Branding: edited on a copy, previewed live on the whole page, and put back if left unsaved.
+const user = useUser()
 const draft = reactive({
   name: site.value.name,
+  theme: siteTheme(site.value) as string,
   color: site.value.color,
   style: site.value.style,
   colors: structuredClone(toRaw(site.value.colors)),
   registration: site.value.registration,
 })
 watch(draft, () => applyBrand(theme, draft), { deep: true })
-onBeforeUnmount(() => applyBrand(theme, site.value))
+// Your own colour starts from Kova's.
+watch(() => draft.theme, t => t === 'custom' && !draft.color && (draft.color = KOVA_BLUE))
+onBeforeUnmount(() => applyBrand(theme, site.value, user.value?.theme))
 
 // Every colour, by hand: the scheme's until set, then the admin's whatever the seed. Grouped by role (on-primary is
 // primary's); the rest are surfaces, text and lines.
@@ -48,7 +53,7 @@ const STYLE_ITEMS = [
   { title: 'Neutral', value: 'neutral' },
   { title: 'Monochrome', value: 'monochrome' },
 ]
-const SWATCHES = [['#3f51b5', '#1d5f8a', '#0f8b8d'], ['#2f6b3a', '#6750a4', '#c4572a'], ['#b3261e', '#475d74', '#7d5260']]
+const SWATCHES = [[KOVA_BLUE, '#1d5f8a', '#0f8b8d'], ['#2f6b3a', '#6750a4', '#c4572a'], ['#b3261e', '#475d74', '#7d5260']]
 
 const saving = ref(false)
 async function save() {
@@ -133,13 +138,19 @@ async function removeLogo() {
             </div>
           </v-card>
 
-          <v-card variant="outlined" class="border-outline-variant md:col-span-2" title="Theme" subtitle="One colour; Material 3 builds the light and dark schemes from it. The page shows it as you pick.">
-            <div class="flex flex-wrap gap-6 px-4 pb-4">
+          <v-card
+            variant="outlined" class="border-outline-variant md:col-span-2" title="Theme"
+            subtitle="Everyone's, unless they pick their own in Settings. Each has a light and a dark side; the page shows it as you pick."
+          >
+            <div class="px-4 pb-4">
+              <theme-picker :model-value="draft.theme" :custom="{ color: draft.color || KOVA_BLUE, style: draft.style }" @update:model-value="(t: string | null) => draft.theme = t ?? 'kova'" />
+            </div>
+            <div v-if="draft.theme === 'custom'" class="flex flex-wrap gap-6 px-4 pb-4">
               <!-- In the browser only: its eyedropper button exists only where the browser has one, so the server's HTML
                    can't match. -->
               <client-only>
                 <v-color-picker
-                  :model-value="draft.color || '#3f51b5'" mode="hex" :modes="['hex']" show-swatches :swatches="SWATCHES" elevation="0"
+                  :model-value="draft.color || KOVA_BLUE" mode="hex" :modes="['hex']" show-swatches :swatches="SWATCHES" elevation="0"
                   @update:model-value="(c: string) => draft.color = c.slice(0, 7)"
                 />
                 <template #fallback>
@@ -148,7 +159,6 @@ async function removeLogo() {
               </client-only>
               <div class="flex flex-col gap-3 min-w-64 flex-1">
                 <v-select v-model="draft.style" :items="STYLE_ITEMS" label="Style" class="flex-none" />
-                <v-btn :prepend-icon="mdiRestore" variant="text" class="self-start" text="Built-in colours" @click="draft.color = ''" />
                 <!-- In the mode picked below, whichever the page is in. -->
                 <v-theme-provider :theme="mode" with-background class="flex flex-col gap-3 p-3 rounded-lg hairline">
                   <div class="flex flex-wrap gap-2">

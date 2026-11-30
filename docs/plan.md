@@ -1,4 +1,4 @@
-# Plan: a lightweight self-hosted git forge
+# Plan: Kova, a lightweight self-hosted git forge
 
 GitLab needs gigabytes of RAM and a fleet of services; Gitea/Forgejo are light but look and feel dated. This is a forge
 that is **as light as Gitea, with a UI people enjoy using**: Vuetify 4 (Material 3), a virtualized file tree
@@ -177,6 +177,10 @@ Gotchas found on the way (also in CLAUDE.md):
 - [x] First user becomes admin; open or closed registration; admins add users and make admins
 - [x] Branding (admin): site name, logo (also the favicon, cropped square), Material 3 theme from one colour and a
       style, and every theme colour by hand on top (light and dark), previewed live and rendered on the server
+- [x] Themes (shared/themes.ts, after Ventic's): Kova (the default blue), Catppuccin, Nord, Tokyo Night, Rosé Pine,
+      Gruvbox, Solarized, Dracula, Forest, Graphite, Midnight (OLED), each a light and a dark side from an accent and
+      the theme's own surface, Material 3 for the rest. The admin picks the site's (or their own colour); anyone may
+      pick theirs in Settings → Profile (users.theme), rendered on the server
 - [x] Organizations: create, owners and members, profile pages for users and organizations
 - [x] Create (optionally with a README commit), edit, delete repos; public/private; admins adopt repos found on disk
 - [x] Clone/fetch/push over smart HTTP (protocol v2 for fetches, partial clones), password or personal access token
@@ -349,7 +353,9 @@ memory is to measure on the same machine before anything goes public.
 
 My recommendation first; tell me if you want otherwise.
 
-1. **Name**: the UI says "Git" for now.
+1. ~~Name~~: decided, **Kova** (Slovene *kovati*, to forge; "Git" can't be part of a name, by Git's trademark
+   policy). The mark: a K whose arms are branches meeting in a commit, the spark (docs/kova.svg;
+   server/routes/site/logo.get.ts draws it in the site theme's colour). Kova blue #2f6bdb, spark #ff8a3d
 2. ~~Database~~: decided, SQLite through `node:sqlite` with plain SQL (see Stack).
 3. **SSH**: embedded `ssh2` rather than OpenSSH in the container with `AuthorizedKeysCommand` (Gitea's way: two
    processes and a callback script).

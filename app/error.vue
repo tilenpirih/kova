@@ -19,7 +19,7 @@ const text = computed(() => {
     return statusMessage || message || 'You can\'t open this.'
   return `${message || statusMessage} (${statusCode})`
 })
-useHead({ title: () => `${headline.value} · ${site.value?.name ?? 'Git'}` })
+useHead({ title: () => `${headline.value} · ${site.value?.name ?? 'Kova'}` })
 const route = useRoute()
 const router = useRouter()
 const back = () => clearError().then(() => router.back())

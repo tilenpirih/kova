@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCompassOutline, mdiDownloadOutline, mdiHomeOutline, mdiMagnify, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
+import { brandColor } from '#shared/themes'
 // Imported, not auto-imported: the template's v-model can't assign to an auto-import.
 import { toasts } from '~/utils/toast'
 
@@ -10,7 +11,7 @@ const logo = computed(() => `/site/logo?v=${site.value.version}`)
 useHead({
   titleTemplate: title => title ? `${title} · ${site.value.name}` : site.value.name,
   link: [{ rel: 'icon', href: logo }, { rel: 'manifest', href: () => `/site/manifest.webmanifest?v=${site.value.version}` }],
-  meta: [{ name: 'theme-color', content: () => site.value.color || '#4355b9' }],
+  meta: [{ name: 'theme-color', content: () => brandColor(site.value) }],
 })
 // Who has a profile picture (UserAvatar), once per page load; refreshed when you change yours.
 await useFetch('/api/users/avatars', { key: 'avatars', default: () => ({}) })

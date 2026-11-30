@@ -11,7 +11,7 @@ type Cell = Mark | [Mark, string]
 interface Row { feature: string, ours: Cell, gitea: Cell, forgejo: Cell, gitlab: Cell, github: Cell }
 
 const FORGES = [
-  { key: 'ours', name: 'This forge' },
+  { key: 'ours', name: 'Kova' },
   { key: 'gitea', name: 'Gitea' },
   { key: 'forgejo', name: 'Forgejo' },
   { key: 'gitlab', name: 'GitLab CE' },

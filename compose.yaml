@@ -1,8 +1,8 @@
-# The forge in one container: http://localhost:3000, git over SSH on port 2222. Everything to back up is the volume.
+# Kova in one container: http://localhost:3000, git over SSH on port 2222. Everything to back up is the volume.
 services:
   forge:
     build: .
-    image: self-hosted-git
+    image: kova
     ports:
       - '3000:3000'
       - '2222:2222'
