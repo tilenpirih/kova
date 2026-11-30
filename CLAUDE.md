@@ -24,7 +24,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 - `@pierre/trees` and `@pierre/diffs`: their vanilla classes in `.client.vue` wrappers (`docs/plan.md` has the pattern).
   React is not installed; don't import their `/react` entry points.
   Set them up in a function ref (`:ref="bind"`), not `onMounted`: on a page's first load a `.client` component's
-  `onMounted` runs before its element exists.
+  `onMounted` runs before its element exists. Coming from another page it is the other way round (the page is built
+  detached until its data arrives): anything that measures waits for `isConnected` (CodeEditor.client.vue).
 - Git: everything through `server/utils/git.ts` (spawned with an argument array, never a shell string, user config
   ignored, literal pathspecs). `--end-of-options` before user-supplied refs, `--` before paths; refs and SHAs from URLs
   go through `resolveSpec`/`openCommit` first. `pnpm test` covers it.

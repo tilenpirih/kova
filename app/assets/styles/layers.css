@@ -57,11 +57,12 @@
   --diffs-font-family: var(--v-font-code);
   --diffs-header-font-family: var(--v-font-body);
 }
-/* The tree follows the device's light/dark (color-scheme: light dark) unless told: follow Vuetify's instead. */
-.v-theme--light file-tree-container {
+/* The tree and the diffs follow the device's light/dark (color-scheme: light dark) unless told: follow Vuetify's
+   instead. The code editor relies on it (themeType 'system'). */
+.v-theme--light :is(file-tree-container, diffs-container) {
   color-scheme: light;
 }
-.v-theme--dark file-tree-container {
+.v-theme--dark :is(file-tree-container, diffs-container) {
   color-scheme: dark;
 }
 
