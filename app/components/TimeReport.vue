@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { LocationQueryRaw } from 'vue-router'
 import type { TimeEntry } from '#shared/types/issues'
 import { mdiDeleteOutline, mdiDownload, mdiPencilOutline, mdiPlus } from '@mdi/js'
 
@@ -8,13 +9,26 @@ const props = defineProps<{ repo?: string }>()
 const user = useUser()
 const dates = useDates()
 
-// Days in the user's time zone; the API gets them as UTC instants (to: the start of the day after).
-const filters = reactive({
-  from: dates.local().startOf('month').format('YYYY-MM-DD') as string | null,
-  to: dates.day() as string | null,
-  owner: null as string | null,
-  user: null as string | null,
+// The filters are in the URL (?from, ?to, ?owner, ?user, ?by), so a report can be linked or bookmarked. Days in the
+// user's time zone; the API gets them as UTC instants (to: the start of the day after). ?from= (empty): no bound.
+const route = useRoute()
+const router = useRouter()
+const DEFAULTS = { from: dates.local().startOf('month').format('YYYY-MM-DD'), to: dates.day(), owner: null, user: null, by: 'user' } as const
+interface Filters { from: string | null, to: string | null, owner: string | null, user: string | null, by: 'user' | 'issue' | 'repo' | 'day' }
+const filters = computed(() => {
+  const read = <K extends keyof Filters>(key: K): Filters[K] => {
+    const v = route.query[key]
+    return (typeof v === 'string' ? v || null : DEFAULTS[key]) as Filters[K]
+  }
+  return { from: read('from'), to: read('to'), owner: read('owner'), user: read('user'), by: read('by') ?? 'user' } satisfies Filters
 })
+function setFilters(change: Partial<Filters>) {
+  const query: Record<string, unknown> = { ...route.query }
+  for (const [key, value] of Object.entries(change) as [keyof Filters, string | null | undefined][])
+    query[key] = value === DEFAULTS[key] ? undefined : value ?? ''
+  router.replace({ path: route.path, query: query as LocationQueryRaw })
+}
+const group = computed({ get: () => filters.value.by, set: by => setFilters({ by }) })
 
 // The periods people ask for: mostly "last month", for billing. Weeks start on Monday.
 const day = (d: ReturnType<typeof dates.local>) => d.format('YYYY-MM-DD')
@@ -32,7 +46,11 @@ function periods() {
   ]
 }
 const PERIODS = periods()
-const period = computed(() => PERIODS.find(p => p.from === filters.from && p.to === filters.to)?.title)
+const period = computed(() => PERIODS.find(p => p.from === filters.value.from && p.to === filters.value.to)?.title)
+function pickPeriod(title: string) {
+  const { from, to } = PERIODS.find(p => p.title === title)!
+  setFilters({ from, to })
+}
 
 // An hourly rate, to see what the time is worth (kept in a cookie for next time; not stored on the server).
 const rate = useCookie<number | null>('time_rate', { default: () => null, maxAge: 365 * 86_400 })
@@ -40,13 +58,12 @@ const currency = useCookie<string>('time_currency', { default: () => 'EUR', maxA
 const money = computed(() => new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.value }))
 const hours = (seconds: number) => (seconds / 3600).toFixed(2)
 const amount = (seconds: number) => rate.value ? money.value.format(seconds / 3600 * rate.value) : ''
-const group = ref<'user' | 'issue' | 'repo' | 'day'>('user')
 const query = computed(() => ({
-  from: filters.from ? dates.toUtc(filters.from) : undefined,
-  to: filters.to ? dates.local(dates.toUtc(filters.to)).add(1, 'day').utc().format() : undefined,
+  from: filters.value.from ? dates.toUtc(filters.value.from) : undefined,
+  to: filters.value.to ? dates.local(dates.toUtc(filters.value.to)).add(1, 'day').utc().format() : undefined,
   repo: props.repo,
-  owner: props.repo ? undefined : filters.owner ?? undefined,
-  user: filters.user ?? undefined,
+  owner: props.repo ? undefined : filters.value.owner ?? undefined,
+  user: filters.value.user ?? undefined,
 }))
 // Keyed, so the time page can refresh it after stopping the timer.
 const { data: entries, refresh } = await useFetch<TimeEntry[]>('/api/time', { key: 'time-report', query, default: () => [] })
@@ -98,7 +115,7 @@ function exportCsv() {
     ]),
   ]
   const url = URL.createObjectURL(new Blob([rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }))
-  const a = Object.assign(document.createElement('a'), { href: url, download: `time-${filters.from}-${filters.to}.csv` })
+  const a = Object.assign(document.createElement('a'), { href: url, download: `time-${filters.value.from ?? 'start'}-${filters.value.to ?? 'now'}.csv` })
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -106,18 +123,21 @@ function exportCsv() {
 
 <template>
   <div class="flex flex-col gap-3">
-    <v-chip-group :model-value="period" mandatory selected-class="text-primary" class="py-0" @update:model-value="(title: string) => Object.assign(filters, PERIODS.find(p => p.title === title))">
+    <v-chip-group :model-value="period" mandatory selected-class="text-primary" class="py-0" @update:model-value="(title: string) => pickPeriod(title)">
       <v-chip v-for="p in PERIODS" :key="p.title" :value="p.title" :text="p.title" variant="outlined" filter />
     </v-chip-group>
     <!-- Fields at their own width, wrapping to a new line rather than squeezing until a date doesn't fit. -->
     <div class="grid gap-2 grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
-      <date-field v-model="filters.from" label="From" density="compact" hide-details class="sm:flex-none sm:w-44" />
-      <date-field v-model="filters.to" label="To" density="compact" hide-details class="sm:flex-none sm:w-44" />
+      <date-field :model-value="filters.from" label="From" density="compact" hide-details class="sm:flex-none sm:w-44" @update:model-value="(from?: string | null) => setFilters({ from })" />
+      <date-field :model-value="filters.to" label="To" density="compact" hide-details class="sm:flex-none sm:w-44" @update:model-value="(to?: string | null) => setFilters({ to })" />
       <v-select
-        v-if="!repo" v-model="filters.owner" :items="[user!.name, ...orgs.map(o => o.name)]" label="Organization" clearable
-        density="compact" hide-details class="sm:flex-none sm:w-48"
+        v-if="!repo" :model-value="filters.owner" :items="[user!.name, ...orgs.map(o => o.name)]" label="Organization" clearable
+        density="compact" hide-details class="sm:flex-none sm:w-48" @update:model-value="(owner: string | null) => setFilters({ owner })"
       />
-      <v-select v-model="filters.user" :items="people" label="Person" clearable density="compact" hide-details class="sm:flex-none sm:w-44" />
+      <v-select
+        :model-value="filters.user" :items="people" label="Person" clearable density="compact" hide-details class="sm:flex-none sm:w-44"
+        @update:model-value="(user: string | null) => setFilters({ user })"
+      />
       <v-btn-toggle v-model="group" mandatory density="compact" variant="outlined" divided color="primary" class="col-span-2 overflow-x-auto">
         <v-btn value="user" text="Person" />
         <v-btn value="issue" text="Issue" />
@@ -125,8 +145,10 @@ function exportCsv() {
         <v-btn value="day" text="Day" />
       </v-btn-toggle>
       <v-spacer class="hidden sm:block" />
-      <v-btn :prepend-icon="mdiPlus" color="primary" variant="tonal" text="Add time" @click="adding = true" />
-      <v-btn :prepend-icon="mdiDownload" variant="outlined" :disabled="!entries.length" text="CSV" @click="exportCsv" />
+      <div class="col-span-2 flex gap-2">
+        <v-btn :prepend-icon="mdiPlus" color="primary" variant="tonal" text="Add time" class="flex-1 sm:flex-none" @click="adding = true" />
+        <v-btn :prepend-icon="mdiDownload" variant="outlined" :disabled="!entries.length" text="CSV" @click="exportCsv" />
+      </div>
     </div>
 
     <v-card variant="outlined" class="border-outline-variant">
