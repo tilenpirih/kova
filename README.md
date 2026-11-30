@@ -83,7 +83,8 @@ pnpm dev:demo       # http://127.0.0.1:3001 (SSH on 2223), next to pnpm dev (SSH
 Users in different organizations and roles, repositories with history and branches, issues on boards (several with more
 than one person on them), and three months of tracked time, so "last month" in the time report is a full one.
 acme/website has pull requests (one approved and ready to merge, a draft, one merged) and a protected `main` that takes
-changes only through them. Every account's password is `demo-password` (scripts/seed.ts):
+changes only through them. acme/forge (this project's own history) has three years of issues, 2,400 of them, most
+closed: the board and the lists as a long-running project has them. Every account's password is `demo-password` (scripts/seed.ts):
 
 | User         | Who                                              |
 | ------------ | ------------------------------------------------ |
