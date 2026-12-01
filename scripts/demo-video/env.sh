@@ -3,7 +3,8 @@
 # data folder (.work/data, filled by scripts/seed.ts). The dev servers, data/ and data-demo/ stay untouched.
 #   env.sh record [nobuild]   build, fresh seed, record every scene (.work/out/kova-tour.mp4), stop
 #   env.sh pretty [args]      the composed film, narrated, from the recorded clips (.work/out/kova-tour-hf.mp4), see pretty.mjs
-#   env.sh trailer [args]     a minute cut to music from the same clips (.work/out/kova-trailer.mp4), see trailer.mjs
+#   env.sh trailer [args]     a minute cut to music from the same clips (.work/out/kova-trailer-mix.mp4; CUT=flat, punch,
+#                             follow or studio for the others), see trailer.mjs; devices.mjs records its desktop/tablet/phone clip
 #   env.sh build              production copy of the current code (~1 min)
 #   env.sh reset              fresh seed, no saved sessions; (re)starts the server
 #   env.sh save NAME          checkpoint: data folder and saved sessions
@@ -74,5 +75,5 @@ case "${1:-}" in
     start ;;
   restart) stop; start ;;
   stop) stop ;;
-  *) sed -n 2,12p "$0"; exit 1 ;;
+  *) sed -n 2,13p "$0"; exit 1 ;;
 esac

@@ -18,8 +18,8 @@ const VENV = `${WORK}tts-venv/`
 const DIR = `${WORK}voice/`
 const VOICE = process.env.VOICE ?? 'am_michael'
 export const NARRATE = process.env.NARRATE !== '0'
-/** The films' size: 1080p, or RES=4k. */
-export const RES = process.env.RES === '4k' ? '4k' : '1080p'
+/** The films' size: 1080p, RES=4k for a master, RES=720p for a quick look. */
+export const RES = ['4k', '720p'].includes(process.env.RES) ? process.env.RES : '1080p'
 /** A line starts this long after its caption: the caption is in before the voice. */
 export const VOICE_AT = 0.15
 
@@ -98,22 +98,44 @@ export function speak(text) {
   return lines.get(file)
 }
 
-// Under CC BY: credit is the line the film's description needs. Picked by measuring, not by ear (hyperframes audio,
-// beat_this for the trailer's beats): the bed is quiet and longer than the tour, so it never loops; the trailer's track
-// holds a steady 125 BPM, starts thin, explodes, stops dead and explodes again, which trailer.mjs is cut to.
+// Under CC BY: credit is the line the film's description needs. The trailer's track was picked by measuring
+// (hyperframes audio, beat_this for its beats): it holds a steady 125 BPM, starts thin, explodes, stops dead and
+// explodes again, which trailer.mjs is cut to. The bed: three lounge pieces, live instruments rather than synth pads
+// (the first bed, "Teacher Chillout", sounded like space), each as steady as a bed should be (2–4 LU of loudness range),
+// one after another as long as the tour, so it never loops.
+const MACLEOD = 'https://incompetech.com/music/royalty-free/mp3-royaltyfree/'
+const CC_BY_4 = 'licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/'
 const TRACKS = {
-  bed: { file: 'bed-1304452.mp3', url: 'https://prod-1.storage.jamendo.com/?trackid=1304452&format=mp32', credit: 'Music: "Teacher Chillout" by Jaros, https://www.jamendo.com/track/1304452 (CC BY 3.0)' },
-  trailer: { file: 'furious-freak.mp3', url: 'https://incompetech.com/music/royalty-free/mp3-royaltyfree/Furious%20Freak.mp3', credit: 'Music: "Furious Freak" by Kevin MacLeod (incompetech.com), licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/' },
+  bed: { file: 'bed-lounge.mp3', parts: ['Airport Lounge', 'Backbay Lounge', 'Bossa Antigua'], credit: `Music: "Airport Lounge", "Backbay Lounge" and "Bossa Antigua" by Kevin MacLeod (incompetech.com), ${CC_BY_4}` },
+  trailer: { file: 'furious-freak.mp3', url: `${MACLEOD}Furious%20Freak.mp3`, credit: `Music: "Furious Freak" by Kevin MacLeod (incompetech.com), ${CC_BY_4}` },
 }
 export function track(name) {
-  const { file, url, credit } = TRACKS[name]
+  const { file, url, parts, credit } = TRACKS[name]
   const path = `${WORK}music/${file}`
-  if (!existsSync(path)) {
-    mkdirSync(`${WORK}music`, { recursive: true })
-    sh('curl', ['-sfL', '--max-time', '300', '-o', `${path}.part`, url])
-    renameSync(`${path}.part`, path)
-  }
+  if (!existsSync(path))
+    parts ? medley(path, parts) : download(url, path)
   return { file: path, credit }
+}
+function download(url, path) {
+  if (existsSync(path))
+    return
+  mkdirSync(`${WORK}music`, { recursive: true })
+  sh('curl', ['-sfL', '--max-time', '300', '-o', `${path}.part`, url])
+  renameSync(`${path}.part`, path)
+}
+/** MacLeod pieces one after another, each at -15 LUFS (where pretty.mjs expects its bed), crossfaded over 6 s. */
+function medley(path, names) {
+  const files = names.map(n => `${WORK}music/${n}.mp3`)
+  names.forEach((n, i) => download(`${MACLEOD}${encodeURIComponent(n)}.mp3`, files[i]))
+  const gain = files.map(f => {
+    const { stderr } = spawnSync('ffmpeg', ['-hide_banner', '-i', f, '-af', 'loudnorm=print_format=json', '-f', 'null', '-'], { encoding: 'utf8' })
+    return -15 - JSON.parse(stderr.slice(stderr.lastIndexOf('{'), stderr.lastIndexOf('}') + 1)).input_i
+  })
+  // Raised that much, the quieter pieces peak past full scale: a limiter keeps them 1 dB under it.
+  const level = files.map((_, i) => `[${i}:a]volume=${gain[i].toFixed(2)}dB,alimiter=limit=0.89:level=disabled[l${i}]`)
+  const joins = files.slice(1).map((_, i) => `[${i ? `x${i}` : 'l0'}][l${i + 1}]acrossfade=d=6:c1=tri:c2=tri${i === files.length - 2 ? '' : `[x${i + 1}]`}`)
+  sh('ffmpeg', ['-v', 'error', '-y', ...files.flatMap(f => ['-i', f]), '-filter_complex', [...level, ...joins].join(';'), '-ar', '48000', '-b:a', '256k', `${path}.part.mp3`])
+  renameSync(`${path}.part.mp3`, path)
 }
 
 /**
@@ -136,11 +158,22 @@ export function hyperframes(project, video, [command = 'render', ...args]) {
   if (master)
     args.push('--output', video, '--resolution', RES, '--video-frame-format', 'png', ...(process.env.GPU !== '0' ? ['--gpu', '--crf', '18'] : ['--crf', '14']))
   sh(`${CLI}node_modules/.bin/hyperframes`, [command, project, ...args], { env })
-  if (master) {
-    const loud = video.replace(/\.mp4$/, '-loud.mp4')
-    sh('ffmpeg', ['-v', 'error', '-y', '-i', video, '-c:v', 'copy', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', loud])
-    renameSync(loud, video)
-  }
+  if (master)
+    loudness(video)
+}
+
+/**
+ * The film's sound at -14 LUFS, the picture as it is. Two passes: measured first, then set to it exactly (one pass
+ * adjusts as it goes and landed the tour 1.3 dB short); a limiter at -2.5 dB, which AAC overshoots by about a dB, keeps
+ * the voice's peaks under -1 dB true peak.
+ */
+export function loudness(video) {
+  const target = 'I=-14:TP=-1.5:LRA=11'
+  const { stderr } = spawnSync('ffmpeg', ['-hide_banner', '-i', video, '-vn', '-af', `loudnorm=${target}:print_format=json`, '-f', 'null', '-'], { encoding: 'utf8' })
+  const m = JSON.parse(stderr.slice(stderr.lastIndexOf('{'), stderr.lastIndexOf('}') + 1))
+  const loud = video.replace(/\.mp4$/, '-loud.mp4')
+  sh('ffmpeg', ['-v', 'error', '-y', '-i', video, '-c:v', 'copy', '-af', `loudnorm=${target}:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true,alimiter=limit=0.75:level=disabled`, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', loud])
+  renameSync(loud, video)
 }
 
 function sh(cmd, args, options) {

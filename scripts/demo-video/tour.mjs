@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { request } from 'playwright-core'
-import { BASE, card, chapter, finish, launch, OUT, overlay, scene, setScene, sleep } from './lib.mjs'
+import { BASE, card, chapter, finish, launch, OUT, overlay, scene, setScene, sleep, terminalPage } from './lib.mjs'
 
 const STATE = `${OUT}state/`
 mkdirSync(STATE, { recursive: true })
@@ -117,49 +117,6 @@ async function drawAvatar(browser) {
   await page.locator('#a').screenshot({ path: file })
   await page.close()
   return file
-}
-
-/** A terminal window, drawn in the page; terminal() types into it. */
-async function terminalPage(page) {
-  await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
-    html, body { margin: 0; height: 100%; }
-    body { display: grid; place-items: center; background: radial-gradient(ellipse at 30% 10%, #1f3d7a, #0b1322 70%); }
-    .win { width: 1180px; height: 640px; border-radius: 12px; overflow: hidden; background: #0f1420; box-shadow: 0 40px 80px -20px #000a, 0 0 0 1px #ffffff1a; display: flex; flex-direction: column; }
-    .bar { flex: none; height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 16px; background: #1b2130; color: #9aa4b8; font: 600 14px Inter, system-ui, sans-serif; }
-    .bar i { width: 12px; height: 12px; border-radius: 50%; } .bar span { margin: 0 auto; transform: translateX(-30px); }
-    #t { flex: 1; margin: 0; padding: 18px 22px; overflow: hidden; color: #d7dce5; font: 17px/1.5 'JetBrains Mono', 'JetBrainsMono Nerd Font', monospace; white-space: pre-wrap; }
-    .p { color: #7ee2a8; } .d { color: #7aa7ff; } .s { color: #d7dce5; } .out { color: #b9c1cf; }
-    .b { font-weight: 700; } .r { color: #ff7b72; } .g { color: #7ee2a8; } .y { color: #e3c06b; } .c { color: #79c0ff; }
-    .caret { display: inline-block; width: 9px; height: 1.1em; vertical-align: -3px; background: #d7dce5; animation: blink 1s steps(1) infinite; }
-    @keyframes blink { 50% { opacity: 0 } }
-    #__demo .cursor { display: none; }
-  </style></head><body><div class="win"><div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span>alice@laptop: ~/work</span></div><pre id="t"></pre></div>
-  <script>
-    const t = document.getElementById('t')
-    const end = () => t.scrollTop = t.scrollHeight
-    window.__term = {
-      dir: '~/work',
-      prompt() {
-        const line = document.createElement('div')
-        line.innerHTML = '<span class="p">alice@laptop</span> <span class="d">' + this.dir + '</span> <span class="s">$</span> <span class="cmd"></span><span class="caret"></span>'
-        t.append(line)
-        this.cmd = line.querySelector('.cmd')
-        end()
-      },
-      type(c) { this.cmd.textContent += c },
-      output(html) {
-        t.querySelector('.caret')?.remove()
-        if (html) {
-          const out = document.createElement('div')
-          out.className = 'out'
-          out.innerHTML = html
-          t.append(out)
-        }
-        end()
-      },
-    }
-  </script></body></html>`)
-  await page.addScriptTag({ content: `(${overlay})()` })
 }
 
 /** git's colours as HTML. */

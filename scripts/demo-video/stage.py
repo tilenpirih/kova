@@ -5,10 +5,10 @@
 #
 # A shot: {name, duration (s), devices: [{kind, clip, at (s into it), rate, pos, rot (deg), power: [[t, 0..1]…]}],
 #          camera: [{t, pos, aim, lens, focus?}…], fstop}
-# kind: monitor (on a stand), panel (a bare screen), laptop, phone, or logo (Kova's mark, its strokes drawn by draw: [[t, 0..1]…],
-# no clip). Rotations key like the camera: rot may be [[t, [x, y, z]]…]. lights: {key, rim, top, glow, hdri}
-# multipliers, turn (the studio's rotation, degrees);
-# floor: false for screens in a void.
+# kind: monitor (on a stand), panel (a bare screen), laptop, phone, tablet (crop: [u0, v0, u1, v1] of the clip, which
+# sets its shape), or logo (Kova's mark, its strokes drawn by draw: [[t, 0..1]…], no clip). Rotations key like the
+# camera: rot may be [[t, [x, y, z]]…]; scale sizes a device. lights: {key, rim, top, glow, hdri} multipliers, turn (the
+# studio's rotation, degrees); floor: false for screens in a void.
 import json
 import math
 import os
@@ -277,7 +277,7 @@ def device(spec, i, frames):
     w, h = SCREEN_W, SCREEN_H
     if kind == 'monitor':
         # A studio display: thin bezels, a leaning arm of one aluminium sheet, a flat foot on the floor.
-        parts = display(f'mon{i}', w, h, 0.05, 0.035, 0.04, scr)
+        parts = display(f'mon{i}', w, h, 0.05, 0.035, 0.04, scr, spec.get('crop'))
         arm = rounded_slab(f'arm{i}', 0.44, 0.98, 0.03, 0.026, 0.006, MATS['alu'])
         arm.rotation_euler = (math.radians(-14), 0, 0)
         arm.location = (0, 0.21, -0.55)
@@ -286,12 +286,12 @@ def device(spec, i, frames):
         foot.location = (0, 0.18, FLOOR + 0.011)
         parts += [arm, foot]
     elif kind == 'panel':
-        parts = display(f'pan{i}', w, h, 0.022, 0.026, 0.018, scr)
+        parts = display(f'pan{i}', w, h, 0.022, 0.026, 0.018, scr, spec.get('crop'))
     elif kind == 'laptop':
         # The lid leans back 14° on a hinge at its foot; the base, with its keys and trackpad, runs forward from there.
         lid = bpy.data.objects.new(f'lid{i}', None)
         bpy.context.collection.objects.link(lid)
-        lid_parts = display(f'lap{i}', w, h, 0.07, 0.05, 0.022, scr)
+        lid_parts = display(f'lap{i}', w, h, 0.07, 0.05, 0.022, scr, spec.get('crop'))
         for o in lid_parts:
             o.parent = lid
         hinge_z = -h / 2 - 0.07
@@ -322,8 +322,12 @@ def device(spec, i, frames):
         pad.location = (0, -1.06, deck + 0.0006)
         pad.data.materials.append(MATS['pad'])
         parts = [lid, base, well, keys, pad]
-    else:  # phone: crop picks its screen out of the clip, whose own corners (4.9% of its height) the glass's match
-        parts = display(f'ph{i}', 0.472, 1.0, 0.018, CORNER + 0.018, 0.042, scr, spec.get('crop'), CORNER)
+    else:  # phone, tablet: crop picks the screen out of the clip (the tour's phones have corners of 4.9% of their height)
+        c = spec.get('crop')
+        aspect = SCREEN_W / SCREEN_H * (c[2] - c[0]) / (c[3] - c[1]) if c else 0.472
+        bezel, thick = (0.018, 0.042) if kind == 'phone' else (0.04, 0.026)
+        r = CORNER if kind == 'phone' else 0.016
+        parts = display(f'{kind}{i}', aspect, 1.0, bezel, r + bezel, thick, scr, c, r)
     for o in parts:
         o.parent = root
     for t, v in spec.get('power', []):
