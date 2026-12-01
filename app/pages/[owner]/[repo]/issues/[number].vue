@@ -2,7 +2,7 @@
 import type { Repo } from '#shared/types/git'
 import type { Commit } from '#shared/types/git'
 import type { IssueDetail, Label, Milestone } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiDeleteOutline, mdiFileDocumentMultipleOutline, mdiHistory, mdiPencilOutline, mdiPlay, mdiPlus, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiStop, mdiTimerOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiDeleteOutline, mdiFileDocumentMultipleOutline, mdiHistory, mdiLockOutline, mdiPencilOutline, mdiPlay, mdiPlus, mdiRepeat, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiStop, mdiTimerOutline, mdiTruckDeliveryOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 // An issue, or a pull request (an issue with branches: /pull/<n> is this page too, with its commits, files and merge
@@ -120,7 +120,7 @@ async function discardReview() {
   reviewMenu.value = false
   await refresh()
 }
-async function commentOnLine(at: { path: string, line: number, side: 'additions' | 'deletions', body: string, pending: boolean }) {
+async function commentOnLine(at: { path: string, line: number, startLine?: number, side: 'additions' | 'deletions', body: string, pending: boolean }) {
   try {
     await $fetch(`${api.value}/comments`, { method: 'POST', body: at })
     await refresh()
@@ -184,6 +184,12 @@ const adding = ref(false)
 const editingEntry = ref<IssueDetail['time'][number]>()
 const editOpen = computed({ get: () => !!editingEntry.value, set: open => !open && (editingEntry.value = undefined) })
 const dates = useDates()
+// "acme/site#12": where a moved issue went, or came from.
+function movedLink(ref: string) {
+  const [path = '', n = ''] = ref.split('#')
+  const at = path.lastIndexOf('/')
+  return repoPath(path.slice(0, at), path.slice(at + 1), 'issues', n)
+}
 const estimateText = ref('')
 watch(() => issue.value?.estimateMinutes, m => estimateText.value = m ? formatDuration(m * 60) : '', { immediate: true })
 function saveEstimate() {
@@ -213,9 +219,14 @@ async function deleteTime(id: number) {
           {{ issue.title }} <span class="text-medium-emphasis font-400">#{{ issue.number }}</span>
           <v-spacer />
           <v-btn v-if="issue.canEdit" :prepend-icon="mdiPencilOutline" variant="outlined" size="small" text="Edit" @click="edit" />
+          <issue-menu :issue="issue" :owner="owner" :name="name" @changed="refresh" />
         </h1>
         <div class="flex flex-wrap items-center gap-2 text-body-medium">
           <v-chip :prepend-icon="stateChip.icon" :color="stateChip.color" variant="flat" :text="stateChip.text" />
+          <v-chip
+            v-if="issue.confidential" :prepend-icon="mdiLockOutline" color="warning" variant="tonal" text="Confidential"
+            title="Only its author, the people on it and those who can write see it"
+          />
           <span v-if="pull" class="text-medium-emphasis flex flex-wrap items-center gap-1">
             <b>{{ (pull.mergedAt ? pull.mergedBy : issue.author) ?? 'Someone' }}</b> {{ pull.mergedAt ? 'merged' : 'wants to merge' }} {{ pull.ahead }} {{ pull.ahead === 1 ? 'commit' : 'commits' }} into
             <nuxt-link :to="repoPath(owner, name, 'tree', pull.base)" class="branch-chip">{{ pull.base }}</nuxt-link>
@@ -314,7 +325,7 @@ async function deleteTime(id: number) {
                 <span v-else-if="c.kind === 'changes_requested'" class="flex items-center gap-1 text-error"><v-icon :icon="mdiCloseCircle" size="16" />asked for changes</span>
                 <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
                 <nuxt-link v-if="c.path" :to="{ path: $route.path, query: { tab: 'files' } }" class="text-primary font-code truncate min-w-0">
-                  {{ c.path }}:{{ c.line }}
+                  {{ c.path }}:{{ c.startLine ? `${c.startLine}–${c.line}` : c.line }}
                 </nuxt-link>
                 <v-chip v-if="c.path && c.commitSha && pull?.headSha && c.commitSha !== pull.headSha" size="x-small" variant="outlined" text="Outdated" />
                 <v-chip v-if="c.resolvedBy" size="x-small" variant="tonal" color="success" :text="`Resolved by ${c.resolvedBy}`" />
@@ -339,10 +350,17 @@ async function deleteTime(id: number) {
             </v-card>
             <div v-else class="flex flex-wrap items-center gap-x-2 pl-4 text-body-small text-medium-emphasis">
               <v-icon
-                :icon="c.kind === 'merged' ? mdiSourceMerge : c.kind === 'closed' ? mdiCheckCircleOutline : mdiAlertCircleOutline"
+                :icon="c.kind === 'merged' ? mdiSourceMerge : c.kind.startsWith('moved') ? mdiTruckDeliveryOutline : c.kind === 'closed' ? mdiCheckCircleOutline : mdiAlertCircleOutline"
                 :color="c.kind === 'reopened' ? 'success' : 'tertiary'" size="18"
               />
-              <b>{{ c.author ?? 'Someone' }}</b> {{ c.kind }} this
+              <b>{{ c.author ?? 'Someone' }}</b>
+              <template v-if="c.kind.startsWith('moved') && c.source">
+                moved this {{ c.kind === 'moved_to' ? 'to' : 'here from' }}
+                <nuxt-link :to="movedLink(c.source)" class="text-primary">{{ c.source }}</nuxt-link>
+              </template>
+              <template v-else>
+                {{ c.kind }} this
+              </template>
               <template v-if="c.kind === 'merged' && c.source">
                 ({{ ({ merge: 'merge commit', squash: 'squashed', rebase: 'rebased' } as Record<string, string>)[c.source] ?? c.source }})
               </template>
@@ -354,7 +372,7 @@ async function deleteTime(id: number) {
             </div>
           </template>
 
-          <pull-merge-box v-if="pull" :pull="pull" :owner="owner" :name="name" :number="issue.number" :can-edit="issue.canEdit" @changed="refresh" />
+          <pull-merge-box v-if="pull" :pull="pull" :owner="owner" :name="name" :number="issue.number" :can-edit="issue.canEdit" :can-write="issue.canWrite" @changed="refresh" />
 
           <div v-if="user" class="flex flex-col gap-2">
             <v-alert v-if="pending.length" type="warning" variant="tonal" density="compact">
@@ -425,6 +443,20 @@ async function deleteTime(id: number) {
             </div>
           </div>
 
+          <div v-if="issue.branches.length" class="flex flex-col gap-1">
+            <span class="text-label-large text-medium-emphasis">Branches</span>
+            <div class="flex flex-wrap gap-1">
+              <nuxt-link v-for="b in issue.branches" :key="b" :to="repoPath(owner, name, 'tree', b)" class="branch-chip">{{ b }}</nuxt-link>
+            </div>
+          </div>
+          <div v-if="issue.repeat" class="flex flex-col gap-1">
+            <span class="text-label-large text-medium-emphasis">Repeats</span>
+            <span class="text-body-medium flex items-center gap-1">
+              <v-icon :icon="mdiRepeat" size="16" />
+              {{ ({ daily: 'Every day', weekly: 'Every week', monthly: 'Every month' })[issue.repeat.every] }}, next on
+              <span :title="dates.datetime(issue.repeat.at)">{{ dates.date(issue.repeat.at) }}</span>
+            </span>
+          </div>
           <div v-if="issue.canWrite || issue.milestone" class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">Milestone</span>
             <v-select

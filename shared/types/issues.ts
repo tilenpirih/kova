@@ -1,5 +1,8 @@
 import type { CommitCheck } from './git'
 
+/** How often a repeating issue comes back. */
+export type Repeat = 'daily' | 'weekly' | 'monthly'
+
 export interface Label {
   id: number
   name: string
@@ -39,6 +42,8 @@ export interface IssueSummary {
   createdAt: string
   updatedAt: string
   closedAt: string | null
+  /** Seen only by its author, the people on it, and those who can write to the repo. */
+  confidential: boolean
   /** Set on a pull request. */
   pull: PullSummary | null
 }
@@ -107,6 +112,8 @@ export interface IssueComment {
   /** On a line of a pull request's diff; commitSha: its head then. */
   path: string | null
   line: number | null
+  /** A comment on several lines: the first of them (line is the last). */
+  startLine: number | null
   side: 'additions' | 'deletions' | null
   commitSha: string | null
   /** A line comment's thread was marked resolved, by them. */
@@ -139,6 +146,15 @@ export interface IssueDetail extends IssueSummary {
   canWrite: boolean
   /** May edit the title and text: the author too. */
   canEdit: boolean
+  /** The signed-in user hears of what happens on it. */
+  subscribed: boolean
+  /** It comes back: a copy opens at `at`, then again every day, week or month. */
+  repeat: { every: Repeat, at: string } | null
+  /** Branches made for it (named <number>-…). */
+  branches: string[]
+  /** The repo's default branch and all its branches, for making one. */
+  defaultBranch: string
+  repoBranches: string[]
 }
 
 export interface BoardColumn {

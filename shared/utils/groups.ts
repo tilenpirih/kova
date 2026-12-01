@@ -6,7 +6,7 @@
 /** The first part of a repo's pages and routes (app/pages/[owner]/[repo], server/routes/[owner]/[repo]). */
 export const REPO_WORDS = ['actions', 'archive', 'blame', 'blob', 'board', 'branches', 'commit', 'commits', 'compare', 'edit', 'info', 'issues', 'milestones', 'pull', 'pulls', 'raw', 'releases', 'search', 'settings', 'tags', 'time', 'tree', 'uploads', 'wiki', 'wiki-files']
 /** An organization's API routes after its name (server/api/owners/[owner]). */
-export const OWNER_WORDS = ['board', 'members', 'teams', 'transfer']
+export const OWNER_WORDS = ['board', 'members', 'pins', 'teams', 'transfer']
 
 const WORDS = new Set([...REPO_WORDS, ...OWNER_WORDS])
 

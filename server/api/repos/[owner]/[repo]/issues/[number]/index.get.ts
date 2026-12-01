@@ -1,4 +1,4 @@
-import type { IssueComment, IssueDetail, TimeEntry } from '#shared/types/issues'
+import type { IssueComment, IssueDetail, Repeat, TimeEntry } from '#shared/types/issues'
 
 defineRouteMeta({
   openAPI: {
@@ -43,12 +43,14 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
     run('UPDATE notifications SET read_at = ? WHERE user_id = ? AND issue_id = ? AND read_at IS NULL', now(), user.id, issue.id)
   const canWrite = hasAccess(access, 'write')
   const summary = queryIssues(repo.id, ['i.id = ?'], [issue.id])[0]!
-  const ref = await defaultBranch(dir, await listRefs(dir)) ?? 'main'
+  const refs = await listRefs(dir)
+  const ref = await defaultBranch(dir, refs) ?? 'main'
+  const repoBranches = refs.filter(r => r.kind === 'branch').map(r => r.name)
   const render = (source: string) => renderIssueText(source, { owner: repo.owner, name: repo.name }, ref)
   // Pending review comments: their author's only.
   const thread = all<Omit<IssueComment, 'html' | 'canEdit' | 'pending' | 'edited' | 'mine'> & { authorId: number | null, pending: number, edited: number }>(
     `SELECT c.id, u.name AS author, c.author_id AS authorId, c.body AS source, c.kind, c.created_at AS createdAt,
-       c.path, c.line, c.side, c.commit_sha AS commitSha, c.pending,
+       c.path, c.line, c.start_line AS startLine, c.side, c.commit_sha AS commitSha, c.pending,
        c.edited_at IS NOT NULL AS edited,
        CASE WHEN t.issue_id IS NOT NULL THEN coalesce(ru.name, 'someone') END AS resolvedBy
      FROM comments c LEFT JOIN users u ON u.id = c.author_id
@@ -67,6 +69,10 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
       )
     : []
   const pull = summary.pull && findPull(issue.id)
+  const repeat = one<{ every: Repeat | null, at: string | null }>('SELECT repeat AS every, repeat_at AS at FROM issues WHERE id = ?', issue.id)!
+  // Branches for it: named after its number (12-fix-login), as "Create a branch" names them.
+  const branches = summary.pull ? [] : repoBranches.filter(b => b.startsWith(`${issue.number}-`))
+  const subscribed = !!user && !!one(`SELECT 1 FROM issues i WHERE i.id = ? AND ${FOLLOWS}`, issue.id, ...followsParams(user!.id))
   return {
     ...summary,
     pullDetail: pull ? await pullDetail({ dir, repo, access, issue, pull, user }) : null,
@@ -76,5 +82,10 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
     time,
     canWrite,
     canEdit: canWrite || (!!user && user.id === issue.authorId),
+    subscribed,
+    repeat: repeat.every ? { every: repeat.every, at: repeat.at! } : null,
+    branches,
+    defaultBranch: ref,
+    repoBranches,
   }
 })

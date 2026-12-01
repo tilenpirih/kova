@@ -24,7 +24,7 @@ const props = defineProps<{
   review?: boolean
   reviewing?: boolean
   /** @comment: saves a line comment; a prop, not an event, so the thread can wait for it. */
-  onComment?: (at: { path: string, line: number, side: 'additions' | 'deletions', body: string, pending: boolean }) => Promise<unknown> | void
+  onComment?: (at: { path: string, line: number, startLine?: number, side: 'additions' | 'deletions', body: string, pending: boolean }) => Promise<unknown> | void
 }>()
 const emit = defineEmits<{
   remove: [comment: number]
@@ -40,7 +40,8 @@ const STATUS: Record<FileDiffMetadata['type'], GitStatus> = { 'change': 'modifie
 // Where a thread is: file, side, line.
 interface Spot { path: string, side: 'additions' | 'deletions', line: number }
 const keyOf = (s: Spot) => `${s.path}\n${s.side}\n${s.line}`
-const composer = ref<Spot>()
+// The new comment's spot; `start` when it's on several lines (dragged along the gutter's "+").
+const composer = ref<Spot & { start?: number }>()
 const threadsAt = computed(() => {
   const map = new Map<string, IssueComment[]>()
   for (const c of props.threads ?? []) {
@@ -76,6 +77,11 @@ function lineText(path: string, line: number) {
   const hunk = f?.hunks.find(h => line >= h.additionStart && line < h.additionStart + h.additionCount)
   const text = hunk && f!.additionLines[hunk.additionLineIndex + line - hunk.additionStart]
   return typeof text === 'string' ? text.replace(/\r?\n$/, '') : null
+}
+/** Lines `from` to `to` (one line when they're the same), or null if the diff doesn't show them all. */
+function linesText(path: string, from: number, to: number) {
+  const lines = Array.from({ length: to - from + 1 }, (_, i) => lineText(path, from + i))
+  return lines.includes(null) ? null : lines.join('\n')
 }
 
 // The "Viewed" box in each file's header: plain DOM that CodeView slots in, made once per file.
@@ -118,8 +124,9 @@ function renderAnnotation(annotation: DiffLineAnnotation<string>) {
       headSha: () => props.headSha ?? null,
       canResolve: () => !!props.canResolve,
       canApply: () => !!props.canApply,
-      lineText: () => spot.side === 'additions' ? lineText(spot.path, spot.line) : null,
-      submit: (body: string, pending: boolean) => props.onComment?.({ ...spot, body, pending }),
+      lineText: () => spot.side === 'additions' ? linesText(spot.path, composer.value?.start ?? spot.line, spot.line) : null,
+      lines: () => composer.value?.start && keyOf(composer.value) === key ? `${composer.value.start}–${spot.line}` : undefined,
+      submit: (body: string, pending: boolean) => props.onComment?.({ ...spot, startLine: composer.value?.start, body, pending }),
       review: !!props.review,
       reviewing: () => !!props.reviewing,
       onRemove: (comment: number) => emit('remove', comment),
@@ -135,7 +142,9 @@ function renderAnnotation(annotation: DiffLineAnnotation<string>) {
   return el
 }
 function startComment(range: SelectedLineRange, path: string) {
-  composer.value = { path, side: range.side ?? 'additions', line: range.end }
+  const [start, end] = [Math.min(range.start, range.end), Math.max(range.start, range.end)]
+  const side = range.side ?? 'additions'
+  composer.value = { path, side, line: end, start: start < end && (range.endSide ?? side) === side ? start : undefined }
 }
 // The page saved the comment and refreshed: the thread has it now.
 watch(() => props.threads, () => composer.value = undefined)

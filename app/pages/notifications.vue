@@ -1,17 +1,33 @@
 <script setup lang="ts">
 import type { NotificationItem } from '#shared/types/site'
-import { mdiAlertCircleOutline, mdiBellOffOutline, mdiCheck, mdiCheckAll, mdiCheckCircleOutline, mdiEmailOpenOutline, mdiEmailOutline, mdiSourceCommit, mdiSourceMerge, mdiSourcePull } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiBellOffOutline, mdiCheck, mdiCheckAll, mdiCheckCircleOutline, mdiEmailOpenOutline, mdiEmailOutline, mdiEyeOffOutline, mdiSourceCommit, mdiSourceMerge, mdiSourcePull, mdiSourceRepository } from '@mdi/js'
 
 // Your notifications: issues, pull requests and commits you follow (yours, assigned, mentioned, commented on, or in a
 // repo you watch) where something new happened. Opening one reads it.
 definePageMeta({ middleware: 'auth' })
 useHead({ title: 'Notifications' })
 const dates = useDates()
-const showAll = ref(false)
+// Unread, all, or what you follow (?view=all, ?view=subscriptions).
+const route = useRoute()
+const view = computed({
+  get: () => String(route.query.view ?? 'unread'),
+  set: v => navigateTo({ query: { view: v === 'unread' ? undefined : v } }, { replace: true }),
+})
+const showAll = computed(() => view.value === 'all')
 const { data: items, refresh } = await useFetch<NotificationItem[]>('/api/notifications', { query: computed(() => showAll.value ? { all: '' } : {}), default: () => [] })
+const { data: following, refresh: refreshFollowing } = useFetch('/api/me/subscriptions', { immediate: false, watch: false })
+watch(view, v => v === 'subscriptions' && refreshFollowing(), { immediate: true })
+async function unwatch(owner: string, repo: string) {
+  await $fetch(`/api/repos/${owner}/${repo}/watch`, { method: 'DELETE' }).catch(toast.error)
+  await refreshFollowing()
+}
+async function mute(owner: string, repo: string, number: number) {
+  await $fetch(`/api/repos/${owner}/${repo}/issues/${number}/subscription`, { method: 'PUT', body: { subscribed: false } }).catch(toast.error)
+  await refreshFollowing()
+}
 const { data: count } = useNuxtData<{ unread: number }>('notifications-count')
 
-const REASONS: Record<string, string> = { mention: 'Mentioned', assigned: 'Assigned', author: 'Yours', participating: 'Participating', watching: 'Watching' }
+const REASONS: Record<string, string> = { mention: 'Mentioned', assigned: 'Assigned', author: 'Yours', participating: 'Participating', subscribed: 'Subscribed', watching: 'Watching' }
 const DONE: Record<string, string> = {
   issue_opened: 'opened it',
   pull_opened: 'opened it',
@@ -50,13 +66,59 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
         Notifications
       </h1>
       <v-spacer />
-      <v-btn-toggle v-model="showAll" mandatory density="compact" variant="outlined" divided color="primary">
-        <v-btn :value="false" :text="`Unread${count?.unread ? ` ${count.unread}` : ''}`" size="small" />
-        <v-btn :value="true" text="All" size="small" />
+      <v-btn-toggle v-model="view" mandatory density="compact" variant="outlined" divided color="primary">
+        <v-btn value="unread" :text="`Unread${count?.unread ? ` ${count.unread}` : ''}`" size="small" />
+        <v-btn value="all" text="All" size="small" />
+        <v-btn value="subscriptions" text="Following" size="small" />
       </v-btn-toggle>
-      <v-btn :prepend-icon="mdiCheckAll" variant="text" :disabled="!unread" text="Mark all read" @click="mark(undefined)" />
+      <v-btn v-if="view !== 'subscriptions'" :prepend-icon="mdiCheckAll" variant="text" :disabled="!unread" text="Mark all read" @click="mark(undefined)" />
     </div>
-    <v-card v-if="items.length" variant="outlined" class="border-outline-variant">
+    <template v-if="view === 'subscriptions'">
+      <template v-if="following">
+        <h2 class="text-title-medium">
+          Repositories you watch
+        </h2>
+        <v-card v-if="following.repos.length" variant="outlined" class="border-outline-variant">
+          <v-list class="py-0">
+            <div v-for="r in following.repos" :key="`${r.owner}/${r.name}`" class="flex items-center hairline-b">
+              <v-list-item :to="repoPath(r.owner, r.name)" :prepend-icon="mdiSourceRepository" :title="`${r.owner}/${r.name}`" class="flex-1 min-w-0" />
+              <v-btn variant="text" size="small" class="mx-2" text="Unwatch" @click="unwatch(r.owner, r.name)" />
+            </div>
+          </v-list>
+        </v-card>
+        <p v-else class="text-body-medium text-medium-emphasis">
+          None: watch one with the eye beside its star.
+        </p>
+        <h2 class="text-title-medium">
+          Open issues and pull requests you follow
+        </h2>
+        <v-card v-if="following.issues.length" variant="outlined" class="border-outline-variant">
+          <v-list class="py-0">
+            <div v-for="i in following.issues" :key="`${i.owner}/${i.repo}#${i.number}`" class="flex items-center hairline-b">
+              <v-list-item :to="repoPath(i.owner, i.repo, i.pull ? 'pull' : 'issues', String(i.number))" class="flex-1 min-w-0 py-2">
+                <template #prepend>
+                  <v-icon :icon="i.pull ? mdiSourcePull : mdiAlertCircleOutline" color="success" class="mr-1" />
+                </template>
+                <div class="text-body-small text-medium-emphasis">
+                  {{ i.owner }}/{{ i.repo }} #{{ i.number }}
+                </div>
+                <div class="title text-body-large">
+                  {{ i.title }}
+                </div>
+              </v-list-item>
+              <v-btn
+                :icon="mdiEyeOffOutline" variant="text" size="small" class="mx-2 shrink-0" aria-label="Unsubscribe" title="Unsubscribe: only mentions and assignments reach you"
+                @click="mute(i.owner, i.repo, i.number)"
+              />
+            </div>
+          </v-list>
+        </v-card>
+        <p v-else class="text-body-medium text-medium-emphasis">
+          None open.
+        </p>
+      </template>
+    </template>
+    <v-card v-else-if="items.length" variant="outlined" class="border-outline-variant">
       <v-list class="py-0">
         <!-- The row links to the issue; the read button sits beside it, not inside the link. -->
         <div v-for="n in items" :key="n.id" class="flex items-center hairline-b" :class="{ 'bg-surface-container-low': n.unread }">

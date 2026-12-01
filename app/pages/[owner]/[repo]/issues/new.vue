@@ -20,6 +20,8 @@ const form = reactive({
   assignees: [] as string[],
   // From the board's "add" button: straight into that column.
   columnId: route.query.column ? Number(route.query.column) : null,
+  // A security report on a public repo, say: only the author, the people on it and those who can write see it.
+  confidential: false,
 })
 const error = ref('')
 const busy = ref(false)
@@ -54,7 +56,13 @@ async function submit() {
           hide-details
         />
       </div>
-      <v-btn type="submit" color="primary" size="large" class="self-start" :loading="busy" :disabled="!form.title" text="Open issue" />
+      <div class="flex flex-wrap items-center gap-3">
+        <v-btn type="submit" color="primary" size="large" :loading="busy" :disabled="!form.title" text="Open issue" />
+        <v-checkbox
+          v-model="form.confidential" label="Confidential" density="compact" hide-details
+          title="Only you, the people on it and those who can write to the repository see it"
+        />
+      </div>
     </v-form>
   </div>
 </template>

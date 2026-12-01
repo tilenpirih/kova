@@ -13,8 +13,10 @@ const props = defineProps<{
   canResolve: () => boolean
   canApply: () => boolean
   headSha: () => string | null
-  /** The line's text now, on the new side: what a suggestion starts from. */
+  /** The line's (or a new comment's lines') text now, on the new side: what a suggestion starts from. */
   lineText: () => string | null
+  /** A new comment on several lines: which ("10–14"; the thread sits under the last). */
+  lines?: () => string | undefined
   /** Saves a new comment, on its own or pending in a review; the text stays if that fails. */
   submit: (body: string, pending: boolean) => Promise<unknown> | void
   /** Comments may wait in a review (pull requests); whether the viewer has one going. */
@@ -59,6 +61,7 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
           <user-avatar v-if="c.author" :name="c.author" :size="20" />
           <b>{{ c.author ?? 'Someone' }}</b>
           <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
+          <span v-if="c.startLine" class="text-medium-emphasis">lines {{ c.startLine }}–{{ c.line }}</span>
           <v-chip v-if="outdated(c)" size="x-small" variant="outlined" text="Outdated" />
           <v-chip v-if="c.pending" size="x-small" color="warning" variant="tonal" text="Pending" title="Only you see it until you submit your review" />
           <v-spacer />
@@ -86,7 +89,7 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
       </div>
       <div v-if="composing()" class="flex flex-col gap-2 p-3">
         <v-textarea
-          v-model="text" placeholder="Comment on this line (markdown)" rows="3" auto-grow hide-details autofocus density="compact"
+          v-model="text" :placeholder="lines?.() ? `Comment on lines ${lines()} (markdown)` : 'Comment on this line (markdown)'" rows="3" auto-grow hide-details autofocus density="compact"
           @keydown.ctrl.enter="text.trim() && send(reviewing())" @keydown.meta.enter="text.trim() && send(reviewing())"
         />
         <div class="flex items-center gap-2">

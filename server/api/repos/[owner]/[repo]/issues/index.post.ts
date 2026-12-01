@@ -77,6 +77,8 @@ const body = z.object({
   assignees: z.array(z.string()).max(20).default([]),
   milestone: z.number().int().nullish(),
   columnId: z.number().int().nullish(),
+  /** Seen only by its author, the people on it, and those who can write. */
+  confidential: z.boolean().default(false),
 })
 
 /** A new issue. Anyone signed in who can see the repo may open one; labels and the rest need write access. */
@@ -88,8 +90,8 @@ export default defineEventHandler(async event => {
   const { number, id } = transaction(() => {
     const next = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM issues WHERE repo_id = ?', repo.id)!.n
     const id = insert(
-      `INSERT INTO issues (repo_id, number, title, body, author_id, milestone_id, column_id, position)
-       VALUES (?, ?, ?, ?, ?, (SELECT id FROM milestones WHERE id = ? AND repo_id = ?), (SELECT id FROM board_columns WHERE id = ? AND repo_id = ?), ?)`,
+      `INSERT INTO issues (repo_id, number, title, body, author_id, milestone_id, column_id, position, confidential)
+       VALUES (?, ?, ?, ?, ?, (SELECT id FROM milestones WHERE id = ? AND repo_id = ?), (SELECT id FROM board_columns WHERE id = ? AND repo_id = ?), ?, ?)`,
       repo.id,
       next,
       input.title,
@@ -101,6 +103,7 @@ export default defineEventHandler(async event => {
       repo.id,
       // New issues go to the top of their column.
       -Date.now() / 1000,
+      Number(input.confidential),
     )
     if (writer) {
       setLabels(id, repo.id, input.labels)

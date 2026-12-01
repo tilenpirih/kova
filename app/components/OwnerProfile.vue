@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, mdiClose, mdiCogOutline, mdiFolderOutline, mdiPlus, mdiPulse, mdiSourceRepository, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, mdiClose, mdiCogOutline, mdiFolderOutline, mdiLockOutline, mdiPinOutline, mdiPlus, mdiPulse, mdiSourceRepository, mdiStarOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // A user's or organization's page: their repos; an organization's subgroups and members, which its owners manage
 // here. A subgroup (acme/platform) is an organization too: /acme/platform shows it (app/pages/[owner]/[repo].vue).
@@ -38,6 +38,29 @@ async function addMember() {
 async function setRole(user: string, role: 'owner' | 'member') {
   await $fetch(`${api.value}/members`, { method: 'POST', body: { name: user, role } }).catch(e => memberError.value = errorMessage(e))
   await refresh()
+}
+// Pins: up to six repos on top, chosen from theirs (an organization's, its subgroups' too) or any they can see.
+const pinning = ref(false)
+const pinned = ref<string[]>([])
+const { data: pinnable, execute: loadPinnable } = useFetch('/api/repos', {
+  query: owner.value?.kind === 'org' ? { owner: props.name, subgroups: 1 } : {},
+  immediate: false,
+  default: () => [],
+})
+function choosePins() {
+  pinned.value = owner.value!.pins.map(r => `${r.owner}/${r.name}`)
+  pinning.value = true
+  loadPinnable()
+}
+async function savePins() {
+  try {
+    await $fetch(`${api.value}/pins`, { method: 'PUT', body: { repos: pinned.value } })
+    pinning.value = false
+    await refresh()
+  }
+  catch (e) {
+    toast.error(e)
+  }
 }
 async function removeMember(user: string) {
   await $fetch(`${api.value}/members/${user}`, { method: 'DELETE' }).catch(e => memberError.value = errorMessage(e))
@@ -87,6 +110,43 @@ async function removeMember(user: string) {
     </v-tabs>
 
     <template v-if="tab === 'repos'">
+      <div v-if="owner.pins.length" class="grid sm:grid-cols-2 gap-3">
+        <v-card
+          v-for="r in owner.pins" :key="`${r.owner}/${r.name}`" :to="repoPath(r.owner, r.name)" variant="outlined" class="border-outline-variant"
+        >
+          <v-card-item>
+            <v-card-title class="text-title-small flex items-center gap-2">
+              <v-icon :icon="mdiSourceRepository" size="18" class="text-medium-emphasis" />
+              <span class="truncate">{{ r.owner === owner.name ? r.name : `${r.owner}/${r.name}` }}</span>
+              <v-icon v-if="r.private" :icon="mdiLockOutline" size="14" class="text-medium-emphasis" aria-label="Private" />
+            </v-card-title>
+            <v-card-subtitle v-if="r.description" class="whitespace-normal line-clamp-2">
+              {{ r.description }}
+            </v-card-subtitle>
+          </v-card-item>
+          <v-card-text v-if="r.stars" class="pt-0 flex items-center gap-1 text-body-small text-medium-emphasis">
+            <v-icon :icon="mdiStarOutline" size="14" />{{ r.stars }}
+          </v-card-text>
+        </v-card>
+      </div>
+      <div v-if="owner.canPin" class="flex justify-end -my-2">
+        <v-btn :prepend-icon="mdiPinOutline" variant="text" size="small" :text="owner.pins.length ? 'Change pins' : 'Pin repositories'" @click="choosePins" />
+      </div>
+      <v-dialog v-model="pinning" max-width="560">
+        <v-card title="Pinned repositories" subtitle="Up to six, on top of this page, in this order.">
+          <v-card-text>
+            <v-autocomplete
+              v-model="pinned" :items="pinnable.map(r => `${r.owner}/${r.name}`)" label="Repositories" multiple chips closable-chips
+              :counter="6" :rules="[(v: string[]) => v.length <= 6 || 'Six at most']" hide-details="auto"
+            />
+          </v-card-text>
+          <v-card-actions>
+            <v-spacer />
+            <v-btn text="Cancel" @click="pinning = false" />
+            <v-btn color="primary" variant="flat" :disabled="pinned.length > 6" text="Save" @click="savePins" />
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
       <v-card v-if="owner.subgroups.length" variant="outlined" class="border-outline-variant">
         <v-list class="py-0">
           <v-list-item

@@ -87,8 +87,9 @@ defineRouteMeta({
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event)
   const query = getQuery(event)
-  const where: string[] = [ONLY_ISSUES]
-  const params: SQLInputValue[] = []
+  const see = seeConfidential(event.context.user)
+  const where: string[] = [ONLY_ISSUES, see.where]
+  const params: SQLInputValue[] = [...see.params]
   if (query.state !== 'all')
     where.push(query.state === 'closed' ? 'i.closed_at IS NOT NULL' : 'i.closed_at IS NULL')
   if (query.label) {
@@ -108,9 +109,10 @@ export default defineEventHandler(async event => {
     params.push(`%${String(query.q).replace(/[%_\\]/g, '\\$&')}%`)
   }
   const counts = one<{ open: number, closed: number }>(
-    `SELECT count(*) FILTER (WHERE closed_at IS NULL) AS open, count(*) FILTER (WHERE closed_at IS NOT NULL) AS closed FROM issues
-     WHERE repo_id = ? AND id NOT IN (SELECT issue_id FROM pull_requests)`,
+    `SELECT count(*) FILTER (WHERE closed_at IS NULL) AS open, count(*) FILTER (WHERE closed_at IS NOT NULL) AS closed FROM issues i
+     WHERE repo_id = ? AND id NOT IN (SELECT issue_id FROM pull_requests) AND ${see.where}`,
     repo.id,
+    ...see.params,
   )!
   const pages = Math.ceil(countIssues(repo.id, where, params) / PAGE_SIZE)
   return { counts, pages, issues: queryIssues(repo.id, where, params, PAGE_SIZE, { offset: pageOffset(query.page) }) }

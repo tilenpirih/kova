@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { IssueSummary } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiCloseCircleOutline, mdiCommentOutline, mdiSourceMerge, mdiSourcePull, mdiTimerOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiCloseCircleOutline, mdiCommentOutline, mdiLockOutline, mdiSourceMerge, mdiSourcePull, mdiTimerOutline } from '@mdi/js'
 
 // One issue or pull request in a list: a repo's, or yours across repos (`showRepo`), which names its repo.
 const props = defineProps<{ issue: IssueSummary, showRepo?: boolean }>()
@@ -21,6 +21,7 @@ const look = computed(() => {
     </template>
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-title-small">{{ issue.title }}</span>
+      <v-icon v-if="issue.confidential" :icon="mdiLockOutline" size="14" color="warning" aria-label="Confidential" title="Confidential" />
       <v-chip v-if="issue.pull?.draft && issue.state === 'open'" size="x-small" variant="outlined" text="Draft" />
       <issue-label v-for="l in issue.labels" :key="l.id" :name="l.name" :color="l.color" size="small" />
     </div>

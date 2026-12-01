@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { PullDetail } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiCheckCircle, mdiChevronDown, mdiCloseCircle, mdiPencilCircleOutline, mdiSourceBranchRemove, mdiSourceBranchSync, mdiSourceMerge } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiCheckCircle, mdiChevronDown, mdiCloseCircle, mdiPencilCircleOutline, mdiSourceBranchRemove, mdiSourceBranchSync, mdiSourceMerge, mdiUndoVariant } from '@mdi/js'
 
 // The bottom of a pull request's conversation: can it merge, what's missing, and the button (merge commit, squash or
 // rebase, the last choice remembered). After it's in: who merged it, and the head branch's delete button.
-const props = defineProps<{ pull: PullDetail, owner: string, name: string, number: number, canEdit: boolean }>()
+const props = defineProps<{ pull: PullDetail, owner: string, name: string, number: number, canEdit: boolean, canWrite?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 const api = computed(() => `/api/repos/${props.owner}/${props.name}/pulls/${props.number}`)
 
@@ -32,6 +32,20 @@ async function act(fn: () => Promise<unknown>, done: string) {
 }
 const merge = () => act(() => $fetch(`${api.value}/merge`, { method: 'POST', body: { method: method.value } }), 'Merged')
 const ready = () => act(() => $fetch(api.value, { method: 'PATCH', body: { draft: false } }), 'Ready for review')
+// A merged one undone: a new pull request with one commit reverting it all.
+async function revert() {
+  busy.value = true
+  try {
+    const { number } = await $fetch<{ number: number }>(`${api.value}/revert`, { method: 'POST' })
+    await navigateTo(repoPath(props.owner, props.name, 'pull', String(number)))
+  }
+  catch (e) {
+    toast.error(e)
+  }
+  finally {
+    busy.value = false
+  }
+}
 const deleteBranch = () => act(() => $fetch(`/api/repos/${props.owner}/${props.name}/branches/${props.pull.head}`, { method: 'DELETE' }), `${props.pull.head} deleted`)
 
 // One line per thing that matters: conflicts, approvals, draft.
@@ -75,6 +89,10 @@ const checks = computed(() => {
         <template v-else>Closed without merging.</template>
       </span>
       <v-btn v-if="pull.canDeleteBranch" :prepend-icon="mdiSourceBranchRemove" variant="outlined" :loading="busy" :text="`Delete ${pull.head}`" @click="deleteBranch" />
+      <v-btn
+        v-if="pull.state === 'merged' && canWrite" :prepend-icon="mdiUndoVariant" variant="text" :loading="busy" text="Revert"
+        title="A new pull request that undoes this one" @click="revert"
+      />
     </div>
     <template v-else>
       <div class="flex flex-col gap-2 p-4">

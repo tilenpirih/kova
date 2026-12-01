@@ -17,6 +17,7 @@ const WHY: Record<string, string> = {
   assigned: 'it\'s assigned to you',
   author: 'you opened it',
   participating: 'you commented on it',
+  subscribed: 'you subscribed to it',
   watching: 'you watch this repository',
 }
 const DID: Record<string, string> = {
@@ -126,18 +127,22 @@ const MENTION = /(?<![\w@/])@([\w-][\w.-]*)/g
 
 /**
  * Notifies the people following an issue: those @mentioned in this text, its assignees, its author, everyone who
- * commented, and the repo's watchers (each for the first of those reasons), but not the one who did it, and only
- * people who can still see the repo.
+ * commented, those who subscribed, and the repo's watchers (each for the first of those reasons), but not the one who
+ * did it, those who muted it (unless mentioned or assigned), and only people who can still see it.
  */
 function notify(repo: RepoRow, issueId: number, activityId: number, actorId: number | null, text: string) {
   const reasons = followers(actorId, text, [
     [ids('SELECT user_id AS id FROM issue_assignees WHERE issue_id = ?', issueId), 'assigned'],
     [ids('SELECT author_id AS id FROM issues WHERE id = ? AND author_id IS NOT NULL', issueId), 'author'],
     [ids('SELECT DISTINCT author_id AS id FROM comments WHERE issue_id = ? AND author_id IS NOT NULL', issueId), 'participating'],
+    [ids('SELECT user_id AS id FROM issue_subscriptions WHERE issue_id = ? AND subscribed = 1', issueId), 'subscribed'],
     [ids('SELECT user_id AS id FROM watches WHERE repo_id = ?', repo.id), 'watching'],
   ])
-  for (const [id, reason] of reasons)
-    upsert(repo, id, issueId, reason, activityId)
+  const muted = new Set(ids('SELECT user_id AS id FROM issue_subscriptions WHERE issue_id = ? AND subscribed = 0', issueId))
+  for (const [id, reason] of reasons) {
+    if (!muted.has(id) || reason === 'mention' || reason === 'assigned')
+      upsert(repo, id, issueId, reason, activityId)
+  }
 }
 
 /** Person → why they hear of it: @mentioned in the text, else the first group they're in; never the one who did it. */
@@ -159,7 +164,7 @@ function followers(actorId: number | null, text: string, groups: [number[], stri
 
 function upsert(repo: RepoRow, userId: number, issueId: number, reason: string, activityId: number) {
   const user = userById(userId)
-  if (!user || !accessTo(repo, user))
+  if (!user || !accessTo(repo, user) || !canSeeConfidential(user, issueId))
     return
   if (user.emailNotifications)
     email(repo, user.email, issueId, reason, activityId)

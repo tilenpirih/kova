@@ -34,6 +34,13 @@ export default defineEventHandler(event => {
       )
     : []
   const role = user && org ? orgRole(owner.id, user.id) : undefined
+  // Pinned repos, those the viewer can see.
+  const pins = all<RepoRow>(
+    `SELECT ${REPO_COLUMNS} FROM pins p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id
+     WHERE p.owner_id = ? AND ${visible.where} ORDER BY p.position`,
+    owner.id,
+    ...visible.params,
+  ).map(toSummary)
   return {
     ...owner,
     members,
@@ -41,6 +48,9 @@ export default defineEventHandler(event => {
     inherited: everyone.filter((m, i) => m.from !== owner.name && !members.some(d => d.name === m.name) && everyone.findIndex(e => e.name === m.name) === i),
     subgroups,
     parents,
+    pins,
+    // Can pin repos to it: themselves, or the organization's owners.
+    canPin: !!user && (user.id === owner.id || user.isAdmin || role === 'owner'),
     // Can create repos here / manage members, subgroups and settings.
     canCreate: !!user && (user.id === owner.id || user.isAdmin || !!role),
     canManage: !!user && org && (user.isAdmin || role === 'owner'),

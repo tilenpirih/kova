@@ -87,13 +87,5 @@ export default defineEventHandler(async event => {
   )
   if (open)
     throw createError({ statusCode: 409, statusMessage: `#${open.number} already asks to merge ${head.name} into ${base.name}` })
-  const { number, id } = transaction(() => {
-    const next = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM issues WHERE repo_id = ?', repo.id)!.n
-    const id = insert('INSERT INTO issues (repo_id, number, title, body, author_id) VALUES (?, ?, ?, ?, ?)', repo.id, next, input.title, input.body, user.id)
-    run('INSERT INTO pull_requests (issue_id, head, base, draft) VALUES (?, ?, ?, ?)', id, head.name, base.name, input.draft ? 1 : 0)
-    return { number: next, id }
-  })
-  await git(dir, ['update-ref', `refs/pull/${number}/head`, head.commit])
-  issueEvent(repo, id, 'opened', user.id)
-  return { number }
+  return { number: await createPull(dir, repo, user.id, { title: input.title, body: input.body, head, base: base.name, draft: input.draft }) }
 })

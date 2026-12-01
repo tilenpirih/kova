@@ -76,6 +76,8 @@ const body = z.object({
   // On a line of a pull request's diff.
   path: z.string().min(1).max(4096).optional(),
   line: z.number().int().min(1).optional(),
+  // On several lines: the first (line is the last).
+  startLine: z.number().int().min(1).optional(),
   side: z.enum(['additions', 'deletions']).optional(),
   // A line comment kept for a review, sent with it (review.post.ts).
   pending: z.boolean().optional(),
@@ -98,7 +100,7 @@ export default defineEventHandler(async event => {
   }
   const pending = !!input.path && !!input.pending
   const id = insert(
-    'INSERT INTO comments (issue_id, author_id, body, path, line, side, commit_sha, pending) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO comments (issue_id, author_id, body, path, line, side, commit_sha, pending, start_line) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     issue.id,
     user.id,
     input.body,
@@ -107,6 +109,7 @@ export default defineEventHandler(async event => {
     input.path ? input.side! : null,
     commitSha,
     pending ? 1 : 0,
+    input.path && input.startLine && input.startLine < input.line! ? input.startLine : null,
   )
   if (pending)
     return { id }

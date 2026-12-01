@@ -29,7 +29,7 @@ export default defineEventHandler(event => {
   const names = [...[...middle].filter(n => !done.has(n)), ...done]
   const only = String(query.repos ?? '').split(',').filter(Boolean)
   const shown = boards.filter(b => !only.length || only.includes(b.path))
-  const filter = boardFilter(query, user?.id)
+  const filter = boardFilter(query, user)
   /** A column's cards across the repos: in each repo's column of that name. */
   function page(name: string, offset: number) {
     const parts = shown.flatMap(b => {

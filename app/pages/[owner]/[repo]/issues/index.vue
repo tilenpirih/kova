@@ -22,20 +22,20 @@ const filter = computed(() => ({
 // Another filter starts again at the first page.
 const setFilter = (change: Record<string, string | undefined>) => router.replace({ query: { ...route.query, page: undefined, ...change } })
 const { data } = await useFetch<{ counts: { open: number, closed: number }, pages: number, issues: IssueSummary[] }>(`${api}/issues`, { query: filter })
-const { data: labels, refresh: refreshLabels } = await useFetch<(Label & { issues: number })[]>(`${api}/labels`)
+const { data: labels, refresh: refreshLabels } = await useFetch<(Label & { issues: number, removeOnClose: boolean })[]>(`${api}/labels`)
 const { data: milestones } = await useFetch<Milestone[]>(`${api}/milestones`, { query: { state: 'all' } })
 const search = ref(filter.value.q ?? '')
 const canWrite = computed(() => props.repo.access !== 'read')
 
 // Labels, managed in a dialog by people with write access.
 const labelDialog = ref(false)
-const labelForm = reactive({ id: undefined as number | undefined, name: '', color: '#3f51b5', description: '' })
+const labelForm = reactive({ id: undefined as number | undefined, name: '', color: '#3f51b5', description: '', removeOnClose: false })
 const labelError = ref('')
 async function saveLabel(body: object) {
   labelError.value = ''
   try {
     await $fetch(`${api}/labels`, { method: 'POST', body })
-    Object.assign(labelForm, { id: undefined, name: '', color: '#3f51b5', description: '' })
+    Object.assign(labelForm, { id: undefined, name: '', color: '#3f51b5', description: '', removeOnClose: false })
     await refreshLabels()
   }
   catch (e) {
@@ -96,11 +96,13 @@ async function deleteLabel(id: number) {
         <div class="flex flex-col gap-3 px-4 pb-4">
           <v-alert v-if="labelError" type="error" variant="tonal" density="compact" :text="labelError" />
           <v-list density="compact" class="py-0">
-            <v-list-item v-for="l in labels" :key="l.id" @click="Object.assign(labelForm, { id: l.id, name: l.name, color: l.color, description: l.description })">
+            <v-list-item v-for="l in labels" :key="l.id" @click="Object.assign(labelForm, { id: l.id, name: l.name, color: l.color, description: l.description, removeOnClose: l.removeOnClose })">
               <!-- The description under the label on phones, beside it where there's room. -->
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <issue-label :name="l.name" :color="l.color" />
-                <span class="text-body-small text-medium-emphasis min-w-40 flex-1">{{ l.description }}</span>
+                <span class="text-body-small text-medium-emphasis min-w-40 flex-1">
+                  {{ l.description }}<template v-if="l.removeOnClose">{{ l.description ? ' · ' : '' }}comes off when closed</template>
+                </span>
               </div>
               <template #append>
                 <span class="text-body-small text-medium-emphasis mr-2 whitespace-nowrap">{{ l.issues }} open</span>
@@ -113,6 +115,10 @@ async function deleteLabel(id: number) {
             <input v-model="labelForm.color" type="color" aria-label="Colour" class="w-10 h-10 rounded cursor-pointer border-0 bg-transparent">
             <v-text-field v-model="labelForm.name" label="Name" density="compact" hide-details class="min-w-36" />
             <v-text-field v-model="labelForm.description" label="Description" density="compact" hide-details class="min-w-48" />
+            <v-checkbox
+              v-model="labelForm.removeOnClose" label="Comes off when closed" density="compact" hide-details
+              title="For labels such as “in progress”: closing the issue takes it off"
+            />
             <v-btn type="submit" color="primary" :disabled="!labelForm.name" :text="labelForm.id ? 'Save' : 'Add'" />
           </v-form>
         </div>

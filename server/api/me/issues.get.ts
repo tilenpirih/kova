@@ -17,8 +17,9 @@ export default defineEventHandler(event => {
   const user = requireUser(event)
   const query = getQuery(event)
   const visible = visibleRepos(user)
-  const where = [visible.where, 'i.id NOT IN (SELECT issue_id FROM pull_requests)', query.filter === 'created' ? 'i.author_id = ?' : 'i.id IN (SELECT issue_id FROM issue_assignees WHERE user_id = ?)']
-  const params: SQLInputValue[] = [...visible.params, user.id]
+  const see = seeConfidential(user)
+  const where = [visible.where, see.where, 'i.id NOT IN (SELECT issue_id FROM pull_requests)', query.filter === 'created' ? 'i.author_id = ?' : 'i.id IN (SELECT issue_id FROM issue_assignees WHERE user_id = ?)']
+  const params: SQLInputValue[] = [...visible.params, ...see.params, user.id]
   const counts = one<{ open: number, closed: number }>(
     `SELECT count(*) FILTER (WHERE i.closed_at IS NULL) AS open, count(*) FILTER (WHERE i.closed_at IS NOT NULL) AS closed
      FROM issues i JOIN repos r ON r.id = i.repo_id WHERE ${where.join(' AND ')}`,

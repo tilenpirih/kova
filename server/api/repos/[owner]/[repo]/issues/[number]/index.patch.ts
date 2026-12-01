@@ -104,6 +104,9 @@ const body = z.object({
   estimateMinutes: z.number().int().min(0).max(100_000).nullable().optional(),
   columnId: z.number().int().nullable().optional(),
   position: z.number().optional(),
+  confidential: z.boolean().optional(),
+  /** Comes back every day, week or month from `at` (a copy opens then); null stops it. */
+  repeat: z.object({ every: z.enum(['daily', 'weekly', 'monthly']), at: z.iso.datetime({ offset: true }) }).nullable().optional(),
 })
 
 /**
@@ -116,7 +119,7 @@ export default defineEventHandler(async event => {
   const input = await readValidatedBody(event, body.parse)
   const writer = hasAccess(access, 'write')
   const author = issue.authorId === user.id
-  const metadata = ['labels', 'assignees', 'milestone', 'estimateMinutes', 'columnId', 'position'].some(k => k in input)
+  const metadata = ['labels', 'assignees', 'milestone', 'estimateMinutes', 'columnId', 'position', 'repeat'].some(k => k in input)
   if ((!writer && !author) || (!writer && metadata))
     throw createError({ statusCode: 403, statusMessage: 'You need write access to this repository' })
 
@@ -127,6 +130,9 @@ export default defineEventHandler(async event => {
       set('title', input.title)
     if (input.body !== undefined)
       set('body', input.body)
+    // Issues only: a pull request's code is the repo's to see.
+    if (input.confidential !== undefined && !findPull(issue.id))
+      set('confidential', Number(input.confidential))
     if (input.assignees) {
       const before = new Set(all<{ id: number }>('SELECT user_id AS id FROM issue_assignees WHERE issue_id = ?', issue.id).map(r => r.id))
       setAssignees(issue.id, input.assignees)
@@ -134,6 +140,10 @@ export default defineEventHandler(async event => {
     }
     if (input.milestone !== undefined)
       set('milestone_id', input.milestone === null ? null : one<{ id: number }>('SELECT id FROM milestones WHERE id = ? AND repo_id = ?', input.milestone, repo.id)?.id ?? null)
+    if (input.repeat !== undefined) {
+      set('repeat', input.repeat?.every ?? null)
+      set('repeat_at', input.repeat ? new Date(input.repeat.at).toISOString().replace(/\.\d+Z$/, 'Z') : null)
+    }
     if (input.estimateMinutes !== undefined)
       set('estimate_minutes', input.estimateMinutes)
     if (input.position !== undefined)

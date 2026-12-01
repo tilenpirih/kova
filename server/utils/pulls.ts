@@ -326,6 +326,19 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
   return { sha }
 }
 
+/** A new pull request (its branches checked already) with refs/pull/<n>/head, and the event. Its number. */
+export async function createPull(dir: string, repo: RepoRow, authorId: number, pr: { title: string, body: string, head: { name: string, commit: string }, base: string, draft?: boolean }) {
+  const { number, id } = transaction(() => {
+    const next = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM issues WHERE repo_id = ?', repo.id)!.n
+    const id = insert('INSERT INTO issues (repo_id, number, title, body, author_id) VALUES (?, ?, ?, ?, ?)', repo.id, next, pr.title, pr.body, authorId)
+    run('INSERT INTO pull_requests (issue_id, head, base, draft) VALUES (?, ?, ?, ?)', id, pr.head.name, pr.base, pr.draft ? 1 : 0)
+    return { number: next, id }
+  })
+  await git(dir, ['update-ref', `refs/pull/${number}/head`, pr.head.commit])
+  issueEvent(repo, id, 'opened', authorId)
+  return number
+}
+
 /** The pull request named by the route's :number, as openIssue opens an issue; 404 for an issue that isn't one. */
 export async function openPull(event: H3Event, need: Access = 'read') {
   const opened = await openIssue(event, need)

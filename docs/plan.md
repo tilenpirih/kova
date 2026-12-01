@@ -397,6 +397,31 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
       that user (issues, pull requests, comments, reviews, labels, milestones), so access checks and events stay in one
       place. Only wrong tokens count towards the auth rate limit now. Settings → Tokens shows the `claude mcp add` line
 
+### Phase 10: What Gitea, GitLab and Forgejo users ask for most
+
+Picked from their trackers by votes (Gitea #1872 subgroups had the most), as long as it fits a light forge. Rarely
+used actions stay out of the way: an issue's "⋯" menu, a repo's or an organization's settings.
+
+- [x] Subgroups (Phase 9, Gitea #1872, Forgejo #12873)
+- [x] Pinned repos (Gitea #10375): up to six on a user's or organization's page ("Pin repositories", for them only)
+- [x] A label that comes off when its issue closes (GitLab #17461): a trigger on issues.closed_at, so every way of
+      closing does it
+- [x] Subscribe to or mute an issue (issue_subscriptions; a mute keeps @mentions and assignments), and Notifications →
+      Following: the repos you watch and the open issues you follow (GitLab #14972)
+- [x] Create a branch from an issue (Gitea #20226, GitLab #15901): named `<number>-<title>`, listed on the issue
+- [x] Revert a merged pull request (Gitea #6375): one commit undoing it (merge, squash or rebase), in a new pull request
+- [x] Confidential issues (Gitea #3217): seen by their author, the people on them and those who can write
+      (`seeConfidential` in every list, the board, the feed and notifications; openIssue 404s)
+- [x] Move an issue to another repo (Gitea #453): GitLab's way, a copy with its comments, labels and milestone by name,
+      people, subscriptions and time; the old one closes and links to it
+- [x] Repeating issues (GitLab #15981): a copy opens every day, week or month (server/plugins/recurring.ts)
+- [x] Review comments on several lines (Gitea #12640): drag the gutter's "+"; a suggestion replaces them all
+- [ ] Runner priority (GitLab #14976, Gitea #27042)
+- [ ] Organization and repo access tokens (Gitea #25900, Forgejo #14026)
+- [ ] Browser push notifications (GitLab #17232)
+- [ ] Wiki folders, uploads and search (Gitea #823, #574, #3670)
+- [ ] Snippets (Gitea #16670, GitLab #15958)
+
 ### Ops (with Phase 2, or when you ask)
 
 - [x] Image and compose file (Phase 0 box), config through `NUXT_*` env (`DATA_DIR`, `BASE_URL`, `SSH_PORT`, `SMTP_*`);

@@ -1,5 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 import type { BoardColumn, IssueSummary } from '#shared/types/issues'
+import type { SessionUser } from '#shared/types/site'
 import type { RepoRow } from './repo'
 
 const DEFAULT_COLUMNS = ['Backlog', 'To do', 'In progress', 'Review', 'Done']
@@ -37,18 +38,21 @@ export function inColumn(repoId: number, columns: BoardColumn[], id: number): Sq
 export interface BoardFilter {
   words: string[]
   userId?: number
+  /** Confidential issues they may see (seeConfidential). */
+  see: { where: string, params: SQLInputValue[] }
 }
 
-export function boardFilter(query: Record<string, unknown>, userId?: number): BoardFilter {
+export function boardFilter(query: Record<string, unknown>, user?: SessionUser): BoardFilter {
   return {
     words: String(query.q ?? '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 10),
-    userId: query.mine === '1' && userId ? userId : undefined,
+    userId: query.mine === '1' && user ? user.id : undefined,
+    see: seeConfidential(user),
   }
 }
 
 function filterSql(f: BoardFilter): Sql {
-  const where: string[] = []
-  const params: SQLInputValue[] = []
+  const where: string[] = [f.see.where]
+  const params: SQLInputValue[] = [...f.see.params]
   // ponytail: SQLite's lower() folds ASCII only; "Č" doesn't find "č". The ICU extension if that matters.
   for (const w of f.words) {
     where.push(`(instr(lower(i.title), ?) OR instr('#' || i.number, ?) OR instr(lower(r.name), ?)

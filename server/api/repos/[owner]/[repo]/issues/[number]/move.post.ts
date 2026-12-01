@@ -1,0 +1,46 @@
+import { z } from 'zod'
+
+const body = z.object({ owner: z.string().min(1), repo: z.string().min(1) })
+
+/**
+ * Moves an issue to another repo, GitLab's way: a copy opens there with its comments, labels and milestone by name,
+ * people, subscriptions and tracked time; this one closes, saying where it went, so its links still lead somewhere.
+ * Write access to both.
+ */
+export default defineEventHandler(async event => {
+  const user = requireUser(event)
+  const { repo, access, issue } = await openIssue(event)
+  requireWrite(access)
+  if (findPull(issue.id))
+    throw createError({ statusCode: 400, statusMessage: 'A pull request stays with its branches' })
+  if (issue.closedAt)
+    throw createError({ statusCode: 400, statusMessage: 'Reopen it to move it' })
+  const input = await readValidatedBody(event, body.parse)
+  const target = findRepo(input.owner, input.repo)
+  if (!target || !accessTo(target, user))
+    throw createError({ statusCode: 404, statusMessage: `No repository ${input.owner}/${input.repo}` })
+  if (target.id === repo.id)
+    throw createError({ statusCode: 400, statusMessage: 'It\'s in that repository already' })
+  if (!hasAccess(accessTo(target, user), 'write'))
+    throw createError({ statusCode: 403, statusMessage: `You need write access to ${target.owner}/${target.name}` })
+  const moved = transaction(() => {
+    const copy = copyIssue(issue.id, target.id)
+    run(
+      `INSERT INTO comments (issue_id, author_id, body, kind, created_at, updated_at, edited_at)
+       SELECT ?, author_id, body, kind, created_at, updated_at, edited_at FROM comments WHERE issue_id = ? AND pending = 0 AND path IS NULL ORDER BY id`,
+      copy.id,
+      issue.id,
+    )
+    run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'moved_from\')', copy.id, user.id, `${repo.owner}/${repo.name}#${issue.number}`)
+    run('INSERT INTO issue_subscriptions (user_id, issue_id, subscribed) SELECT user_id, ?, subscribed FROM issue_subscriptions WHERE issue_id = ?', copy.id, issue.id)
+    run('UPDATE time_entries SET issue_id = ? WHERE issue_id = ?', copy.id, issue.id)
+    // The repeat goes with it.
+    run('UPDATE issues SET repeat = (SELECT repeat FROM issues WHERE id = ?), repeat_at = (SELECT repeat_at FROM issues WHERE id = ?) WHERE id = ?', issue.id, issue.id, copy.id)
+    run('UPDATE issues SET closed_at = ?, updated_at = ?, repeat = NULL, repeat_at = NULL WHERE id = ?', now(), now(), issue.id)
+    run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'moved_to\')', issue.id, user.id, `${target.owner}/${target.name}#${copy.number}`)
+    return copy
+  })
+  issueEvent(repo, issue.id, 'closed', user.id)
+  issueEvent(target, moved.id, 'opened', user.id)
+  return { owner: target.owner, repo: target.name, number: moved.number }
+})

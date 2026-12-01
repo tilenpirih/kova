@@ -1,7 +1,9 @@
 import type { H3Event } from 'h3'
 import type { SQLInputValue } from 'node:sqlite'
 import type { Access } from '#shared/types/git'
-import type { IssueSummary, Label, TimeEntry } from '#shared/types/issues'
+import type { IssueSummary, Label, Repeat, TimeEntry } from '#shared/types/issues'
+import type { SessionUser } from '#shared/types/site'
+import type { RepoRow } from './repo'
 
 export interface IssueRow {
   id: number
@@ -11,19 +13,84 @@ export interface IssueRow {
   body: string
   authorId: number | null
   closedAt: string | null
+  confidential: number
 }
 
 /** The issue named by the route's :number in the route's repo, with the user's access; 404 if either isn't there. */
 export async function openIssue(event: H3Event, need: Access = 'read') {
   const opened = await openRepo(event, need)
   const issue = one<IssueRow>(
-    `SELECT id, repo_id AS repoId, number, title, body, author_id AS authorId, closed_at AS closedAt FROM issues WHERE repo_id = ? AND number = ?`,
+    `SELECT id, repo_id AS repoId, number, title, body, author_id AS authorId, closed_at AS closedAt, confidential FROM issues WHERE repo_id = ? AND number = ?`,
     opened.repo.id,
     Number(getRouterParam(event, 'number')),
   )
-  if (!issue)
+  // A confidential one is as if it weren't there, to those who may not see it.
+  if (!issue || (issue.confidential && !canSeeConfidential(event.context.user, issue.id)))
     throw createError({ statusCode: 404, statusMessage: 'No such issue' })
   return { ...opened, issue }
+}
+
+/**
+ * SQL: the issue `i` is one the user may see in a repo they can see: not confidential, or theirs, on them, or in a
+ * repo they can write to.
+ */
+export function seeConfidential(user?: SessionUser): { where: string, params: SQLInputValue[] } {
+  if (user?.isAdmin)
+    return { where: '1', params: [] }
+  if (!user)
+    return { where: 'i.confidential = 0', params: [] }
+  return {
+    where: `(i.confidential = 0 OR i.author_id = ? OR EXISTS (SELECT 1 FROM issue_assignees ca WHERE ca.issue_id = i.id AND ca.user_id = ?)
+      OR i.repo_id IN (SELECT repo_id FROM repo_access WHERE user_id = ? AND role != 'read'))`,
+    params: [user.id, user.id, user.id],
+  }
+}
+
+export function canSeeConfidential(user: SessionUser | undefined, issueId: number) {
+  const see = seeConfidential(user)
+  return !!one(`SELECT 1 FROM issues i WHERE i.id = ? AND ${see.where}`, issueId, ...see.params)
+}
+
+/**
+ * A copy of an issue in a repo (the same one, or another): its title, text, author, confidentiality, people, and the
+ * labels and milestone that repo has by the same names. Its id and number.
+ */
+export function copyIssue(issueId: number, repoId: number) {
+  return transaction(() => {
+    const number = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM issues WHERE repo_id = ?', repoId)!.n
+    const id = insert(
+      `INSERT INTO issues (repo_id, number, title, body, author_id, confidential, estimate_minutes, position, milestone_id)
+       SELECT ?, ?, i.title, i.body, i.author_id, i.confidential, i.estimate_minutes, ?,
+         (SELECT n.id FROM milestones n JOIN milestones m ON m.title = n.title WHERE m.id = i.milestone_id AND n.repo_id = ? AND n.closed_at IS NULL)
+       FROM issues i WHERE i.id = ?`,
+      repoId,
+      number,
+      -Date.now() / 1000,
+      repoId,
+      issueId,
+    )
+    run(`INSERT INTO issue_labels (issue_id, label_id) SELECT ?, n.id FROM issue_labels il JOIN labels l ON l.id = il.label_id JOIN labels n ON n.name = l.name AND n.repo_id = ? WHERE il.issue_id = ?`, id, repoId, issueId)
+    run('INSERT INTO issue_assignees (issue_id, user_id) SELECT ?, user_id FROM issue_assignees WHERE issue_id = ?', id, issueId)
+    return { id, number }
+  })
+}
+
+/** Repeating issues that are due: a copy of each opens, carrying the repeat on to the next time. */
+export function openRepeats(at = now()) {
+  for (const due of all<{ id: number, repoId: number, repeat: Repeat, repeatAt: string, authorId: number | null }>(
+    'SELECT id, repo_id AS repoId, repeat, repeat_at AS repeatAt, author_id AS authorId FROM issues WHERE repeat_at <= ?',
+    at,
+  )) {
+    const copy = transaction(() => {
+      const copy = copyIssue(due.id, due.repoId)
+      run('UPDATE issues SET repeat = ?, repeat_at = ? WHERE id = ?', due.repeat, nextRepeat(due.repeatAt, due.repeat, at), copy.id)
+      run('UPDATE issues SET repeat = NULL, repeat_at = NULL WHERE id = ?', due.id)
+      return copy
+    })
+    const repo = one<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE r.id = ?`, due.repoId)
+    if (repo)
+      issueEvent(repo, copy.id, 'opened', due.authorId)
+  }
 }
 
 /** Throws unless the user may change labels, assignees, state and the board: write access. */
@@ -32,7 +99,7 @@ export function requireWrite(access: Access) {
     throw createError({ statusCode: 403, statusMessage: 'You need write access to this repository' })
 }
 
-const ISSUE_COLUMNS = `i.id, ro.name AS owner, r.name AS repo, i.number, i.title, i.closed_at AS closedAt, i.created_at AS createdAt, i.updated_at AS updatedAt,
+const ISSUE_COLUMNS = `i.id, ro.name AS owner, r.name AS repo, i.number, i.title, i.closed_at AS closedAt, i.created_at AS createdAt, i.updated_at AS updatedAt, i.confidential,
   i.position, i.column_id AS columnId, i.estimate_minutes AS estimateMinutes, a.name AS author,
   m.id AS milestoneId, m.title AS milestoneTitle,
   p.head AS pullHead, p.base AS pullBase, p.draft AS pullDraft, p.merged_at AS pullMergedAt,
@@ -42,8 +109,9 @@ const ISSUE_JOINS = `FROM issues i JOIN repos r ON r.id = i.repo_id JOIN users r
   LEFT JOIN users a ON a.id = i.author_id LEFT JOIN milestones m ON m.id = i.milestone_id
   LEFT JOIN pull_requests p ON p.issue_id = i.id`
 
-type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone' | 'assignees' | 'pull'> & {
+type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone' | 'assignees' | 'pull' | 'confidential'> & {
   id: number
+  confidential: number
   milestoneId: number | null
   milestoneTitle: string | null
   pullHead: string | null
@@ -51,6 +119,20 @@ type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone' | 'assig
   pullDraft: number | null
   pullMergedAt: string | null
 }
+
+/**
+ * SQL: the user (? five times) hears of the issue `i`: subscribed to it, or, unless they muted it, they opened it, are
+ * on it, commented, or watch its repo.
+ */
+export const FOLLOWS = `coalesce(
+  (SELECT s.subscribed FROM issue_subscriptions s WHERE s.issue_id = i.id AND s.user_id = ?),
+  i.author_id = ? OR EXISTS (SELECT 1 FROM issue_assignees ia WHERE ia.issue_id = i.id AND ia.user_id = ?)
+    OR EXISTS (SELECT 1 FROM comments c WHERE c.issue_id = i.id AND c.author_id = ?)
+    OR EXISTS (SELECT 1 FROM watches w WHERE w.repo_id = i.repo_id AND w.user_id = ?)
+) = 1`
+
+/** FOLLOWS' parameters: the user, five times. */
+export const followsParams = (userId: number) => [userId, userId, userId, userId, userId]
 
 /** In queryIssues' `where`: issues only, or pull requests only. */
 export const ONLY_ISSUES = 'p.issue_id IS NULL'
@@ -72,6 +154,7 @@ export function queryIssues(repoId: number | null, where: string[] = [], params:
   const assignees = assigneesOf(rows.map(r => r.id))
   return rows.map(({ milestoneId, milestoneTitle, pullHead, pullBase, pullDraft, pullMergedAt, ...r }) => ({
     ...r,
+    confidential: !!r.confidential,
     state: r.closedAt ? 'closed' : 'open',
     pull: pullHead ? { head: pullHead, base: pullBase!, draft: !!pullDraft, mergedAt: pullMergedAt } : null,
     labels: labels.get(r.id) ?? [],

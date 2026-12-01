@@ -697,4 +697,51 @@ export const MIGRATIONS = [
       JOIN repos r ON r.owner_id = g.org_id
       WHERE t.all_repos = 1;
   `,
+
+  // 29: repos a user or organization pins to the top of its page (six at most), in their order.
+  `
+  CREATE TABLE pins (
+    owner_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (owner_id, repo_id)
+  );
+  `,
+
+  // 30: a label that comes off when its issue closes ("in progress", "needs review"), whatever closed it.
+  `
+  ALTER TABLE labels ADD COLUMN remove_on_close INTEGER NOT NULL DEFAULT 0;
+  CREATE TRIGGER issues_closed_labels AFTER UPDATE OF closed_at ON issues
+    WHEN NEW.closed_at IS NOT NULL AND OLD.closed_at IS NULL
+  BEGIN
+    DELETE FROM issue_labels WHERE issue_id = NEW.id AND label_id IN (SELECT id FROM labels WHERE repo_id = NEW.repo_id AND remove_on_close = 1);
+  END;
+  `,
+
+  // 31: someone's own say on an issue's notifications: subscribed (1) to one they'd otherwise not hear of, or muted (0)
+  // one they would (an @mention or an assignment still reaches them).
+  `
+  CREATE TABLE issue_subscriptions (
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    subscribed INTEGER NOT NULL,
+    PRIMARY KEY (user_id, issue_id)
+  );
+  `,
+  // 32: confidential issues on any repo (GitLab's): seen only by its author, the people on it, and those who can write.
+  `
+  ALTER TABLE issues ADD COLUMN confidential INTEGER NOT NULL DEFAULT 0;
+  `,
+
+  // 33: an issue that comes back (GitLab's recurring issues): at repeat_at a copy opens, which carries the repeat on.
+  `
+  ALTER TABLE issues ADD COLUMN repeat TEXT CHECK (repeat IN ('daily', 'weekly', 'monthly'));
+  ALTER TABLE issues ADD COLUMN repeat_at TEXT;
+  CREATE INDEX issues_repeat ON issues (repeat_at) WHERE repeat_at IS NOT NULL;
+  `,
+
+  // 34: a review comment on several lines: from start_line to line (where its thread shows). Null: just the one.
+  `
+  ALTER TABLE comments ADD COLUMN start_line INTEGER;
+  `,
 ]

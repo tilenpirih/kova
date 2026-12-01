@@ -11,8 +11,8 @@ export default defineEventHandler(async event => {
   const user = requireUser(event)
   const { issue, pull, context, dir, repo, access } = await openPull(event, 'write')
   const input = await readValidatedBody(event, body.parse)
-  const c = one<{ body: string, path: string | null, line: number | null, side: string | null, commitSha: string | null, author: string | null }>(
-    `SELECT c.body, c.path, c.line, c.side, c.commit_sha AS commitSha, u.name AS author FROM comments c LEFT JOIN users u ON u.id = c.author_id
+  const c = one<{ body: string, path: string | null, line: number | null, startLine: number | null, side: string | null, commitSha: string | null, author: string | null }>(
+    `SELECT c.body, c.path, c.line, c.start_line AS startLine, c.side, c.commit_sha AS commitSha, u.name AS author FROM comments c LEFT JOIN users u ON u.id = c.author_id
      WHERE c.id = ? AND c.issue_id = ?`,
     input.comment,
     issue.id,
@@ -33,9 +33,11 @@ export default defineEventHandler(async event => {
   const file = old.split('\n')
   if (c.line > file.length)
     throw createError({ statusCode: 409, statusMessage: 'That line isn\'t there any more' })
-  file.splice(c.line - 1, 1, ...lines)
+  // Its lines (one, or from startLine) become the suggested ones.
+  const first = c.startLine ?? c.line
+  file.splice(first - 1, c.line - first + 1, ...lines)
   const me = { name: user.fullName || user.name, email: user.email }
-  const message = `Apply suggestion${c.author ? ` from @${c.author}` : ''}\n\nOn ${c.path}:${c.line} in #${issue.number}.`
+  const message = `Apply suggestion${c.author ? ` from @${c.author}` : ''}\n\nOn ${c.path}:${first === c.line ? c.line : `${first}-${c.line}`} in #${issue.number}.`
   const sha = await commitFiles(dir, detail.headSha, [{ path: c.path, content: file.join('\n') }], message, me)
   await updateRef(dir, `refs/heads/${pull.head}`, sha, detail.headSha).catch(() => {
     throw createError({ statusCode: 409, statusMessage: `${pull.head} moved meanwhile: try again` })
