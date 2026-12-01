@@ -6,7 +6,10 @@ const body = z.object({
   description: z.string().trim().max(500).default(''),
   role: z.enum(['read', 'write', 'maintain', 'admin']),
   allRepos: z.boolean(),
-  /** The organization's members in it, and (unless allRepos) its repos: the whole list, as it should be. */
+  /**
+   * The organization's members in it (theirs, or those of an organization it's in), and unless allRepos its repos (a
+   * subgroup's by their path in it: platform/api): the whole list, as it should be.
+   */
   members: z.array(z.string()).max(1000),
   repos: z.array(z.string()).max(1000),
 })
@@ -21,12 +24,22 @@ export default defineEventHandler(async event => {
   const clash = one<{ id: number }>('SELECT id FROM teams WHERE org_id = ? AND name = ?', org.id, input.name)
   if (clash && clash.id !== input.id)
     throw createError({ statusCode: 409, statusMessage: `There is a team ${input.name} already` })
-  // Only people in the organization, only its own repos: anything else in the lists is ignored.
+  // Only people in the organization, only its own repos and its subgroups': anything else in the lists is ignored.
   const members = input.members.length
-    ? all<{ id: number }>(`SELECT m.user_id AS id FROM org_members m JOIN users u ON u.id = m.user_id WHERE m.org_id = ? AND u.name IN (${input.members.map(() => '?').join(',')})`, org.id, ...input.members)
+    ? all<{ id: number }>(
+        `SELECT DISTINCT m.user_id AS id FROM org_tree t JOIN org_members m ON m.org_id = t.ancestor_id JOIN users u ON u.id = m.user_id
+         WHERE t.org_id = ? AND u.name IN (${input.members.map(() => '?').join(',')})`,
+        org.id,
+        ...input.members,
+      )
     : []
   const repos = input.repos.length && !input.allRepos
-    ? all<{ id: number }>(`SELECT id FROM repos WHERE owner_id = ? AND name IN (${input.repos.map(() => '?').join(',')})`, org.id, ...input.repos)
+    ? all<{ id: number }>(
+        `SELECT r.id FROM repos r JOIN users o ON o.id = r.owner_id
+         WHERE r.owner_id IN (SELECT org_id FROM org_tree WHERE ancestor_id = ?) AND o.name || '/' || r.name IN (${input.repos.map(() => '?').join(',')})`,
+        org.id,
+        ...input.repos.map(path => `${org.name}/${path}`),
+      )
     : []
   const id = transaction(() => {
     const id = input.id ?? insert('INSERT INTO teams (org_id, name) VALUES (?, ?)', org.id, input.name)

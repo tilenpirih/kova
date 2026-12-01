@@ -2,7 +2,8 @@ import type { SQLInputValue } from 'node:sqlite'
 
 /**
  * Tracked time across the repos where the user has write access (the teams they're on), for reports:
- * ?owner=<user or org>, ?repo=<owner/name>, ?user=<name>, ?from and ?to (UTC instants, from inclusive, to exclusive).
+ * ?owner=<user or org> (an organization's subgroups too), ?repo=<owner/name>, ?user=<name>, ?from and ?to (UTC
+ * instants, from inclusive, to exclusive).
  * Without write access anywhere, a user sees only their own time.
  */
 export default defineEventHandler(event => {
@@ -17,13 +18,14 @@ export default defineEventHandler(event => {
     params.push(user.id, ...writable.params)
   }
   if (query.owner) {
-    where.push('o.name = ?')
-    params.push(String(query.owner))
+    where.push(OWNED_BY)
+    params.push(String(query.owner), String(query.owner))
   }
   if (query.repo) {
-    const [owner, name] = String(query.repo).split('/')
+    // The owner may be a subgroup: acme/platform/api.
+    const repo = String(query.repo)
     where.push('o.name = ? AND r.name = ?')
-    params.push(owner ?? '', name ?? '')
+    params.push(repo.slice(0, Math.max(0, repo.lastIndexOf('/'))), repo.slice(repo.lastIndexOf('/') + 1))
   }
   if (query.user) {
     where.push('u.name = ?')

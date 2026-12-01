@@ -370,6 +370,19 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
 - [x] Teams (migration 26, Gitea's way): members, a role, all the organization's repos or chosen ones; an
   organization's base role for members (none, read, write; write was the rule). `repo_access` (a view) has every
   role from every source, for accessTo and the lists' SQL alike
+- [x] Subgroups (migration 28, GitLab's; shared/utils/groups.ts): an organization inside another, named by its whole
+  path (`acme/platform`, users.parent_id), so its repos are `acme/platform/api` in URLs, clone addresses (HTTP and
+  SSH, LFS) and on disk (`repos/acme/platform/api.git`). `org_tree` (a recursive view) carries roles down:
+  an organization's members and owners have theirs in every subgroup below (`orgRole`, `repo_access`), a team with
+  all repos has its subgroups' too, and a team may pick a subgroup's repo (`platform/api`). The organization's page
+  lists its subgroups; New subgroup, members inherited ("via acme"), Settings: rename, move into another
+  organization (folders move along), delete when empty. Board, time report and Explore counts span subgroups.
+  Reading a path: the router's `:owner` takes several segments up to the repo (app/router.options.ts), so below the
+  top level no subgroup or repo may be named after a repo page's word (`issues`, `tree` …; tested against the page
+  folders); `/acme/platform` is the repo layout showing the subgroup when there's no such repo (a repo and a subgroup
+  never share a name). The server's `[owner]` routes get the subgroup as one segment (`acme%2Fplatform`): a Nitro
+  plugin rewrites API and file paths before h3 reads them. Not yet: a subgroup back to the top level, old URLs
+  redirecting, private subgroups, organization-level CI secrets
 - [x] Wiki (server/utils/wiki.ts): `<repo>.wiki.git` beside the repo, pages as markdown files on main, `[[Page]]` and
   `[[text|Page]]` links, history and old versions, edits refused if the wiki moved meanwhile; clones and pushes like
   the repo (same access, no hooks); rename, transfer and delete take it along; repo names can't end in .wiki

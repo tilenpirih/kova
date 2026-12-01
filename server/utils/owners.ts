@@ -1,22 +1,106 @@
 import type { H3Event } from 'h3'
+import { mkdir, rename, rmdir, stat } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 
-export interface OwnerRow { id: number, kind: 'user' | 'org', name: string, fullName: string, description: string, createdAt: string }
+export interface OwnerRow { id: number, kind: 'user' | 'org', name: string, fullName: string, description: string, createdAt: string, parentId: number | null }
 
-/** The user or organization named by the route's :owner, or a 404. */
+const OWNER_COLUMNS = 'id, kind, name, full_name AS fullName, description, created_at AS createdAt, parent_id AS parentId'
+
+export const findOwner = (name: string) => one<OwnerRow>(`SELECT ${OWNER_COLUMNS} FROM users WHERE name = ?`, name)
+
+/** The user or organization named by the route's :owner (a subgroup's whole path, `acme%2Fplatform`), or a 404. */
 export function openOwner(event: H3Event) {
-  const owner = one<OwnerRow>(
-    'SELECT id, kind, name, full_name AS fullName, description, created_at AS createdAt FROM users WHERE name = ?',
-    getRouterParam(event, 'owner') ?? '',
-  )
+  const owner = findOwner(getRouterParam(event, 'owner', { decode: true }) ?? '')
   if (!owner)
     throw createError({ statusCode: 404, statusMessage: 'No such user or organization' })
   return owner
 }
 
-/** Throws unless the signed-in user may manage the organization: its owners and site admins. */
+/** Throws unless the signed-in user may manage the organization: its owners (or those of one it's in) and site admins. */
 export function requireOrgOwner(event: H3Event, org: OwnerRow) {
   const user = requireUser(event)
   if (org.kind !== 'org' || (!user.isAdmin && orgRole(org.id, user.id) !== 'owner'))
     throw createError({ statusCode: 403, statusMessage: 'Only the organization\'s owners can do this' })
   return user
+}
+
+/** The longest of these names that is an organization's (server/middleware/groups.ts). */
+export function longestGroup(names: string[]) {
+  return one<{ name: string }>(
+    `SELECT name FROM users WHERE kind = 'org' AND name IN (${names.map(() => '?').join(',')}) ORDER BY length(name) DESC LIMIT 1`,
+    ...names,
+  )?.name
+}
+
+/** SQL: the repo `r` is the owner's (?) or in a subgroup below it (? again). */
+export const OWNED_BY = `(r.owner_id IN (SELECT id FROM users WHERE name = ? UNION SELECT g.org_id FROM org_tree g JOIN users a ON a.id = g.ancestor_id WHERE a.name = ?))`
+
+/**
+ * Throws unless a repo may take this name under this owner: below the top level not one of the repo's own words, and
+ * never a subgroup's name there (`acme/platform` is one or the other).
+ */
+export function assertRepoName(owner: Pick<OwnerRow, 'name'>, name: string) {
+  if (owner.name.includes('/') && reservedInGroup(name))
+    throw createError({ statusCode: 400, statusMessage: `"${name}" is a word of the repo's pages: in a subgroup, pick another name` })
+  if (one('SELECT 1 FROM users WHERE name = ?', `${owner.name}/${name}`))
+    throw createError({ statusCode: 409, statusMessage: `${owner.name}/${name} is a subgroup` })
+}
+
+const SEGMENT = /^[\w-][\w.-]*$/
+
+/** Throws unless `name` can be a subgroup's in `parent` (`id`: the subgroup that's being renamed, which may keep it). */
+export function assertGroupName(parent: Pick<OwnerRow, 'name'>, name: string, id?: number) {
+  if (!SEGMENT.test(name) || name.length > 39)
+    throw createError({ statusCode: 400, statusMessage: 'A name: letters, digits, - _ and . only, 39 at most' })
+  if (reservedInGroup(name) || name.toLowerCase().endsWith('.git'))
+    throw createError({ statusCode: 400, statusMessage: `"${name}" is reserved` })
+  if (findRepo(parent.name, name))
+    throw createError({ statusCode: 409, statusMessage: `${parent.name}/${name} is a repository` })
+  const taken = one<{ id: number }>('SELECT id FROM users WHERE name = ?', `${parent.name}/${name}`)
+  if (taken && taken.id !== id)
+    throw createError({ statusCode: 409, statusMessage: `${parent.name}/${name} exists` })
+}
+
+/**
+ * Renames an organization or moves it into another (`parent`), with every subgroup below it: their names and their
+ * repos' folder (repos/<name>, which holds the subgroups' folders too). ponytail: old URLs don't redirect, as for repos.
+ */
+export async function moveGroup(root: string, org: OwnerRow, parent: OwnerRow | null, name: string) {
+  const to = parent ? `${parent.name}/${name}` : name
+  if (to === org.name)
+    return to
+  if (parent && (parent.id === org.id || parent.name.startsWith(`${org.name}/`)))
+    throw createError({ statusCode: 400, statusMessage: 'An organization can\'t go inside itself' })
+  if (parent)
+    assertGroupName(parent, name, org.id)
+  else if (to.toLowerCase() !== org.name.toLowerCase())
+    assertFreeName(to)
+  const from = join(root, 'repos', org.name)
+  const target = join(root, 'repos', to)
+  const moves = await stat(from).then(s => s.isDirectory(), () => false)
+  if (moves) {
+    await mkdir(dirname(target), { recursive: true })
+    await rename(from, target)
+  }
+  try {
+    transaction(() => {
+      run('UPDATE users SET name = ? || substr(name, ?) WHERE id IN (SELECT org_id FROM org_tree WHERE ancestor_id = ?)', to, org.name.length + 1, org.id)
+      run('UPDATE users SET parent_id = ? WHERE id = ?', parent?.id ?? null, org.id)
+    })
+  }
+  catch (error) {
+    if (moves)
+      await rename(target, from)
+    throw error
+  }
+  return to
+}
+
+/** Deletes an organization with nothing in it: no repos, no subgroups. Its members and teams go with it. */
+export async function deleteGroup(root: string, org: OwnerRow) {
+  if (one('SELECT 1 FROM repos WHERE owner_id = ? UNION ALL SELECT 1 FROM users WHERE parent_id = ?', org.id, org.id))
+    throw createError({ statusCode: 400, statusMessage: 'Move or delete its repositories and subgroups first' })
+  run('DELETE FROM users WHERE id = ?', org.id)
+  // Its folder, if a repo was ever in it; empty by now.
+  await rmdir(join(root, 'repos', org.name)).catch(() => {})
 }

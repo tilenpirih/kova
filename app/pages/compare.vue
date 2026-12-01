@@ -80,7 +80,8 @@ const SECTIONS: { title: string, rows: Row[] }[] = [
     rows: [
       { feature: 'Two-factor sign-in (TOTP)', ours: 'yes', gitea: 'yes', forgejo: 'yes', gitlab: 'yes', github: 'yes' },
       { feature: 'Sessions you can sign out remotely', ours: 'yes', gitea: 'check', forgejo: 'check', gitlab: 'yes', github: 'yes' },
-      { feature: 'Organizations; teams', ours: ['partial', 'Organizations; teams later'], gitea: 'yes', forgejo: 'yes', gitlab: 'yes', github: 'yes' },
+      { feature: 'Organizations; teams', ours: 'yes', gitea: 'yes', forgejo: 'yes', gitlab: 'yes', github: 'yes' },
+      { feature: 'Subgroups (nested organizations)', ours: ['yes', 'Roles and teams reach down; rename and move with their repos'], gitea: 'no', forgejo: 'no', gitlab: 'yes', github: ['partial', 'Nested teams only'] },
       { feature: 'Sign in with GitHub, Google, LDAP', ours: 'planned', gitea: 'yes', forgejo: 'yes', gitlab: 'yes', github: 'no' },
       { feature: 'Branding: logo, theme from one colour, every colour', ours: 'yes', gitea: ['partial', 'Custom CSS files'], forgejo: ['partial', 'Custom CSS files'], gitlab: ['partial', 'Logo and messages'], github: 'no' },
     ],

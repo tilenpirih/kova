@@ -146,10 +146,12 @@ export async function commitFirstFile(dir: string, path: string, content: string
 
 // GitHub's rule: letters, digits, '-', '_' and '.', not starting with a dot (no '..', no hidden folders).
 const NAME = /^[\w-][\w.-]*$/
+// An owner may be a subgroup: its whole path (acme/platform), each part a name.
+const OWNER = /^[\w-][\w.-]*(?:\/[\w-][\w.-]*)*$/
 
 /** The repo's folder, or undefined for a name that isn't one (`..`, `a/b`). Doesn't check that it exists. */
 export function repoDir(root: string, owner: string, name: string) {
-  return NAME.test(owner) && NAME.test(name) ? join(root, 'repos', owner, `${name}.git`) : undefined
+  return OWNER.test(owner) && NAME.test(name) ? join(root, 'repos', owner, `${name}.git`) : undefined
 }
 
 export async function isRepo(dir: string) {
@@ -339,7 +341,7 @@ export function parseBlame(out: string): Blame {
  * (git@host:owner/repo). The service and the repo, or undefined for anything else: no shell, no other command.
  */
 export function parseSshCommand(command: string) {
-  const match = /^(git-upload-pack|git-receive-pack) '\/?([\w-][\w.-]*)\/([\w-][\w.-]*?)(?:\.git)?\/?'$/.exec(command.trim())
+  const match = /^(git-upload-pack|git-receive-pack) '\/?([\w-][\w.-]*(?:\/[\w-][\w.-]*)*)\/([\w-][\w.-]*?)(?:\.git)?\/?'$/.exec(command.trim())
   return match ? { service: match[1] as 'git-upload-pack' | 'git-receive-pack', owner: match[2]!, name: match[3]! } : undefined
 }
 
@@ -348,7 +350,7 @@ export function parseSshCommand(command: string) {
  * (the path quoted or not). The repo and whether it wants to upload, or undefined for anything else.
  */
 export function parseLfsCommand(command: string) {
-  const match = /^git-lfs-authenticate ('?)\/?([\w-][\w.-]*)\/([\w-][\w.-]*?)(?:\.git)?\/?\1 (download|upload)$/.exec(command.trim())
+  const match = /^git-lfs-authenticate ('?)\/?([\w-][\w.-]*(?:\/[\w-][\w.-]*)*)\/([\w-][\w.-]*?)(?:\.git)?\/?\1 (download|upload)$/.exec(command.trim())
   return match ? { owner: match[2]!, name: match[3]!, upload: match[4] === 'upload' } : undefined
 }
 

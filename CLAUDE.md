@@ -39,6 +39,11 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 - CI: server/utils/actions.ts (runs, jobs, statuses), workflows.ts (triggers, matrix, plans; plain node, tested),
   protobuf.ts + runnerProtocol.ts (the runners' wire format), server/api/actions/[...rpc].post.ts (their endpoint).
   A local variable named `run` hides db.ts's `run` from Nitro's auto-import in the whole file: call it `wfRun`.
+- Subgroups (shared/utils/groups.ts): an owner's name may be a path (`acme/platform`), so split `owner/repo` at the
+  last `/`, never the first. Org membership checks go through `orgRole` (inherited) and SQL through `org_tree`, not
+  `org_members` alone. A new page or route under `[owner]/[repo]` starts with a word in `REPO_WORDS` (test/groups
+  fails otherwise); one under `server/api/owners/[owner]` with one in `OWNER_WORDS`. Owners in API URLs the client
+  builds by hand: `encodeURIComponent` them.
 - Wiki: server/utils/wiki.ts; git URLs go through `findGitRepo` (a repo or its `.wiki`).
 - Something that happens in a repo goes through server/utils/events.ts (`issueEvent`, `commentEvent`,
   `assignedEvent`, `pushEvent`, `releaseEvent`): it feeds the activity table, notifications (and their emails) and

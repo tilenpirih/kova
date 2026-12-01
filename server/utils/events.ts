@@ -101,7 +101,7 @@ export function commitCommentEvent(repo: RepoRow, commit: { sha: string, subject
         user.email,
         `[${repo.owner}/${repo.name}] ${commit.subject} (${commit.sha.slice(0, 7)})`,
         `${actor ?? 'Someone'} commented on ${commit.sha.slice(0, 7)}.\n\n${text}\n\n${site}/${repo.owner}/${repo.name}/commit/${commit.sha}\n\n--\nYou're getting this because ${reason === 'author' ? 'it\'s your commit' : WHY[reason] ?? reason}. Emails off: ${site}/settings`,
-        { 'List-ID': `${repo.owner}/${repo.name} <${repo.name}.${repo.owner}.${new URL(site).hostname}>` },
+        { 'List-ID': `${repo.owner}/${repo.name} <${repo.name}.${repo.owner.replaceAll('/', '.')}.${new URL(site).hostname}>` },
       )
     }
     run(
@@ -195,6 +195,6 @@ function email(repo: RepoRow, to: string, issueId: number, reason: string, activ
     to,
     `[${repo.owner}/${repo.name}] ${issue.title} (#${issue.number})`,
     `${a.actor ?? 'Someone'} ${did}.${text ? `\n\n${text}` : ''}\n\n${url}\n\n--\nYou're getting this because ${WHY[reason] ?? reason}. Emails off: ${site}/settings`,
-    { 'List-ID': `${repo.owner}/${repo.name} <${repo.name}.${repo.owner}.${new URL(site).hostname}>` },
+    { 'List-ID': `${repo.owner}/${repo.name} <${repo.name}.${repo.owner.replaceAll('/', '.')}.${new URL(site).hostname}>` },
   )
 }

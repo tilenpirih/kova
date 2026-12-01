@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, mdiClose, mdiCogOutline, mdiFolderOutline, mdiPlus, mdiPulse, mdiSourceRepository, mdiViewColumnOutline } from '@mdi/js'
+
+// A user's or organization's page: their repos; an organization's subgroups and members, which its owners manage
+// here. A subgroup (acme/platform) is an organization too: /acme/platform shows it (app/pages/[owner]/[repo].vue).
+const props = defineProps<{ name: string }>()
+const route = useRoute()
+const api = computed(() => `/api/owners/${encodeURIComponent(props.name)}`)
+const { data: owner, error, refresh } = await useFetch(() => `/api/owners/${encodeURIComponent(props.name)}`)
+if (error.value)
+  throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true })
+const { data: repos } = await useFetch('/api/repos', { query: { owner: props.name } })
+const own = computed(() => props.name.split('/').at(-1)!)
+useHead({ title: () => owner.value?.fullName || props.name })
+
+// The tab is in the URL (?tab=board), so it can be linked to.
+const tab = computed({
+  get: () => String(route.query.tab ?? 'repos'),
+  set: t => navigateTo({ path: route.path, query: { ...route.query, tab: t === 'repos' ? undefined : t } }, { replace: true }),
+})
+const member = reactive({ name: '', role: 'member' as 'member' | 'owner' })
+const memberError = ref('')
+const search = ref('')
+// Only for those who add members: the user search is for signed-in people.
+const { data: found } = useFetch('/api/users', { query: { q: refDebounced(search, 250) }, server: false, immediate: !!owner.value?.canManage })
+
+async function addMember() {
+  memberError.value = ''
+  try {
+    await $fetch(`${api.value}/members`, { method: 'POST', body: member })
+    member.name = ''
+    await refresh()
+  }
+  catch (e) {
+    memberError.value = errorMessage(e)
+  }
+}
+async function setRole(user: string, role: 'owner' | 'member') {
+  await $fetch(`${api.value}/members`, { method: 'POST', body: { name: user, role } }).catch(e => memberError.value = errorMessage(e))
+  await refresh()
+}
+async function removeMember(user: string) {
+  await $fetch(`${api.value}/members/${user}`, { method: 'DELETE' }).catch(e => memberError.value = errorMessage(e))
+  await refresh()
+}
+</script>
+
+<template>
+  <div v-if="owner" class="page-container py-8 flex flex-col gap-4">
+    <div class="flex flex-wrap items-center gap-4">
+      <user-avatar v-if="owner.kind === 'user'" :name="owner.name" :size="64" :tooltip="false" />
+      <v-avatar v-else color="tertiary" size="64" class="text-headline-small" rounded="lg">
+        {{ own[0]!.toUpperCase() }}
+      </v-avatar>
+      <div class="flex-1 min-w-48">
+        <h1 class="text-headline-small">
+          {{ owner.fullName || own }}
+        </h1>
+        <p class="text-body-medium text-medium-emphasis flex flex-wrap items-center gap-1">
+          <v-icon :icon="owner.kind === 'org' ? mdiAccountGroupOutline : mdiAccountOutline" size="16" />
+          <template v-if="owner.parents.length">
+            Subgroup of
+            <template v-for="(p, i) in owner.parents" :key="p.name">
+              <span v-if="i">/</span>
+              <nuxt-link :to="`/${p.name}`" class="text-primary no-underline hover:underline">{{ p.name.split('/').at(-1) }}</nuxt-link>
+            </template>
+          </template>
+          <template v-else>
+            {{ owner.kind === 'org' ? 'Organization' : owner.name }}
+          </template>
+          <template v-if="owner.description">
+            · {{ owner.description }}
+          </template>
+        </p>
+      </div>
+      <v-btn v-if="owner.canManage" :to="{ path: '/orgs/new', query: { parent: owner.name } }" :prepend-icon="mdiFolderOutline" variant="outlined" text="New subgroup" />
+      <v-btn v-if="owner.canCreate" :to="{ path: '/new', query: { owner: owner.name } }" :prepend-icon="mdiPlus" color="primary" text="New repository" />
+    </div>
+
+    <v-tabs v-model="tab" density="compact" color="primary" class="hairline-b">
+      <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`Repositories ${repos?.length ?? ''}`" />
+      <v-tab v-if="owner.kind === 'org'" value="board" :prepend-icon="mdiViewColumnOutline" text="Board" />
+      <v-tab v-if="owner.kind === 'org'" value="members" :prepend-icon="mdiAccountGroupOutline" :text="`Members ${owner.members.length + owner.inherited.length}`" />
+      <v-tab v-if="owner.kind === 'org' && owner.canCreate" value="teams" :prepend-icon="mdiAccountMultipleOutline" text="Teams" />
+      <v-tab v-else value="activity" :prepend-icon="mdiPulse" text="Activity" />
+      <v-tab v-if="owner.canManage" value="settings" :prepend-icon="mdiCogOutline" text="Settings" />
+    </v-tabs>
+
+    <template v-if="tab === 'repos'">
+      <v-card v-if="owner.subgroups.length" variant="outlined" class="border-outline-variant">
+        <v-list class="py-0">
+          <v-list-item
+            v-for="g in owner.subgroups" :key="g.name" :to="`/${g.name}`" :prepend-icon="mdiFolderOutline" class="hairline-b py-2"
+            :title="g.fullName || g.name.split('/').at(-1)" :subtitle="g.description || undefined"
+          >
+            <template #append>
+              <span class="text-body-small text-medium-emphasis whitespace-nowrap">
+                {{ g.repos }} {{ g.repos === 1 ? 'repository' : 'repositories' }}<template v-if="g.subgroups"> · {{ g.subgroups }} {{ g.subgroups === 1 ? 'subgroup' : 'subgroups' }}</template>
+              </span>
+            </template>
+          </v-list-item>
+        </v-list>
+      </v-card>
+      <repo-list v-if="repos?.length" :repos="repos" hide-owner />
+      <v-empty-state v-else-if="!owner.subgroups.length" :icon="mdiSourceRepository" headline="No repositories here yet" />
+    </template>
+
+    <activity-feed v-else-if="tab === 'activity'" :user="owner.name" />
+
+    <org-board v-else-if="tab === 'board' && owner.kind === 'org'" :org="owner.name" />
+
+    <org-teams
+      v-else-if="tab === 'teams' && owner.kind === 'org'" :org="owner.name" :members="[...owner.members, ...owner.inherited].map(m => m.name)"
+      :can-manage="owner.canManage"
+    />
+
+    <org-settings
+      v-else-if="tab === 'settings' && owner.canManage" :org="owner.name" :inside="owner.parents.at(-1)?.name ?? null"
+      :empty="!repos?.length && !owner.subgroups.length"
+    />
+
+    <template v-else>
+      <v-alert v-if="memberError" type="error" variant="tonal" density="compact" :text="memberError" />
+      <v-card variant="outlined" class="border-outline-variant">
+        <v-list class="py-0">
+          <!-- No :to on the row: it holds a select and a button (no controls inside a link). -->
+          <v-list-item v-for="m in owner.members" :key="m.name" :subtitle="m.name" class="hairline-b">
+            <template #prepend>
+              <user-avatar :name="m.name" :size="32" class="mr-3" />
+            </template>
+            <v-list-item-title>
+              <nuxt-link :to="`/${m.name}`" class="text-on-surface no-underline hover:underline">
+                {{ m.fullName || m.name }}
+              </nuxt-link>
+            </v-list-item-title>
+            <template #append>
+              <v-select
+                v-if="owner.canManage" :model-value="m.role" :items="['owner', 'member']" density="compact" hide-details class="w-36"
+                @update:model-value="(role: 'owner' | 'member') => setRole(m.name, role)"
+              />
+              <v-chip v-else size="small" :text="m.role" />
+              <v-btn v-if="owner.canManage" :icon="mdiClose" variant="text" size="small" :aria-label="`Remove ${m.name}`" @click="removeMember(m.name)" />
+            </template>
+          </v-list-item>
+          <!-- From the organizations it's in: managed there. -->
+          <v-list-item v-for="m in owner.inherited" :key="m.name" :subtitle="m.name" class="hairline-b">
+            <template #prepend>
+              <user-avatar :name="m.name" :size="32" class="mr-3" />
+            </template>
+            <v-list-item-title>
+              <nuxt-link :to="`/${m.name}`" class="text-on-surface no-underline hover:underline">
+                {{ m.fullName || m.name }}
+              </nuxt-link>
+            </v-list-item-title>
+            <template #append>
+              <nuxt-link :to="{ path: `/${m.from}`, query: { tab: 'members' } }" class="text-body-small text-medium-emphasis mr-2 no-underline hover:underline">
+                via {{ m.from }}
+              </nuxt-link>
+              <v-chip size="small" :text="m.role" />
+            </template>
+          </v-list-item>
+        </v-list>
+      </v-card>
+      <v-form v-if="owner.canManage" class="flex flex-wrap gap-2 items-start" @submit.prevent="addMember">
+        <v-autocomplete
+          v-model="member.name" v-model:search="search" :items="(found ?? []).map(u => u.name)" label="Add a member" class="min-w-64"
+          hide-no-data hide-details
+        />
+        <v-select v-model="member.role" :items="['member', 'owner']" label="Role" class="w-36" hide-details />
+        <v-btn type="submit" color="primary" size="large" :disabled="!member.name" text="Add" />
+      </v-form>
+    </template>
+  </div>
+</template>

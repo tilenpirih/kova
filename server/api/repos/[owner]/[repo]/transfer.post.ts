@@ -22,6 +22,7 @@ export default defineEventHandler(async event => {
   const existing = findRepo(owner.name, input.name)
   if (existing && existing.id !== repo.id)
     throw createError({ statusCode: 409, statusMessage: `${owner.name}/${input.name} exists` })
+  assertRepoName(owner, input.name)
 
   const target = repoDir(useRuntimeConfig(event).dataDir, owner.name, input.name)!
   // The wiki, if it has one, moves along.
@@ -36,9 +37,9 @@ export default defineEventHandler(async event => {
   try {
     transaction(() => {
       run('UPDATE repos SET owner_id = ?, name = ? WHERE id = ?', owner.id, input.name, repo.id)
-      // The old organization's teams don't follow it.
+      // The old organization's teams don't follow it, unless it stays below theirs (into a subgroup of it).
       if (owner.id !== repo.ownerId)
-        run('DELETE FROM team_repos WHERE repo_id = ?', repo.id)
+        run('DELETE FROM team_repos WHERE repo_id = ? AND team_id NOT IN (SELECT t.id FROM teams t JOIN org_tree g ON g.ancestor_id = t.org_id WHERE g.org_id = ?)', repo.id, owner.id)
     })
   }
   catch (error) {

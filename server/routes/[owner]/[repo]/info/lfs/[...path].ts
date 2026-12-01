@@ -25,7 +25,7 @@ function fail(event: H3Event, statusCode: number, message: string): never {
 }
 
 export default defineEventHandler(async event => {
-  const repo = findRepo(getRouterParam(event, 'owner') ?? '', (getRouterParam(event, 'repo') ?? '').replace(/\.git$/, ''))
+  const repo = findRepo(getRouterParam(event, 'owner', { decode: true }) ?? '', (getRouterParam(event, 'repo') ?? '').replace(/\.git$/, ''))
   const path = getRouterParam(event, 'path') ?? ''
   const header = getHeader(event, 'authorization')
   const tokenUser = repo && lfsTokenUserId(header, repo.id)

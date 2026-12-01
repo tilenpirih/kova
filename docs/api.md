@@ -23,7 +23,7 @@ repository you can't see is a 404, as if it didn't exist.
 
 | What | Call |
 | --- | --- |
-| Your repositories, or someone's | `GET /api/repos?owner=acme` |
+| Your repositories, or someone's | `GET /api/repos?owner=acme` (`&subgroups` for its subgroups' too) |
 | Create one | `POST /api/repos` `{ "owner": "acme", "name": "site", "private": true }` |
 | Import one | `POST /api/repos` `{ "owner": "acme", "name": "site", "importUrl": "https://github.com/acme/site.git" }` |
 | Issues | `GET /api/repos/acme/site/issues?state=open&label=3&page=2` |
@@ -36,8 +36,14 @@ repository you can't see is a 404, as if it didn't exist.
 | Commit status (outside CI) | `POST /api/repos/acme/site/statuses/<sha>` `{ "state": "success", "context": "ci/build" }` |
 | Run a workflow | `POST /api/repos/acme/site/actions/dispatch` `{ "workflow": ".github/workflows/deploy.yml", "branch": "main" }` |
 | Workflow runs | `GET /api/repos/acme/site/actions/runs` |
+| Make a subgroup | `POST /api/orgs` `{ "name": "platform", "parent": "acme" }` |
+| Rename or move one | `POST /api/owners/acme/platform/transfer` `{ "name": "infra", "parent": "acme" }` |
 
 Lists come 50 to a page (`?page=`), with `pages` or `more` saying whether there are others.
+
+A repo in a subgroup has the subgroup's whole path as its owner: `GET /api/repos/acme/platform/api/issues`, or with
+the owner as one encoded segment, `acme%2Fplatform`; both work. Clone URLs are the same path:
+`https://kova.example/acme/platform/api.git`.
 
 ## Other ways in
 

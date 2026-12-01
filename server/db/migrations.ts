@@ -663,4 +663,38 @@ export const MIGRATIONS = [
     PRIMARY KEY (repo_id, secret, name)
   );
   `,
+
+  // 28: subgroups (shared/utils/groups.ts): an organization inside another, named by its whole path (acme/platform).
+  // org_tree pairs every organization with itself and each one above it. Through it, an organization's members and
+  // owners have their roles in the repos of every subgroup below it too, each with the base role of the one they're
+  // in, and a team with all repos has the subgroups' as well.
+  `
+  ALTER TABLE users ADD COLUMN parent_id INTEGER REFERENCES users;
+  CREATE INDEX users_parent ON users (parent_id);
+
+  CREATE VIEW org_tree (org_id, ancestor_id) AS
+    WITH RECURSIVE up (org_id, ancestor_id) AS (
+      SELECT id, id FROM users WHERE kind = 'org'
+      UNION ALL
+      SELECT up.org_id, u.parent_id FROM up JOIN users u ON u.id = up.ancestor_id WHERE u.parent_id IS NOT NULL
+    )
+    SELECT org_id, ancestor_id FROM up;
+
+  DROP VIEW repo_access;
+  CREATE VIEW repo_access (repo_id, user_id, role) AS
+    SELECT id, owner_id, 'admin' FROM repos
+    UNION ALL
+    SELECT r.id, m.user_id, CASE m.role WHEN 'owner' THEN 'admin' ELSE o.base_role END
+      FROM repos r JOIN org_tree t ON t.org_id = r.owner_id JOIN users o ON o.id = t.ancestor_id JOIN org_members m ON m.org_id = o.id
+      WHERE m.role = 'owner' OR o.base_role != 'none'
+    UNION ALL
+    SELECT repo_id, user_id, role FROM collaborators
+    UNION ALL
+    SELECT tr.repo_id, tm.user_id, t.role FROM teams t JOIN team_members tm ON tm.team_id = t.id JOIN team_repos tr ON tr.team_id = t.id
+      WHERE t.all_repos = 0
+    UNION ALL
+    SELECT r.id, tm.user_id, t.role FROM teams t JOIN team_members tm ON tm.team_id = t.id JOIN org_tree g ON g.ancestor_id = t.org_id
+      JOIN repos r ON r.owner_id = g.org_id
+      WHERE t.all_repos = 1;
+  `,
 ]

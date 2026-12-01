@@ -5,11 +5,13 @@ import { mdiAccountMultipleOutline, mdiDeleteOutline, mdiPencilOutline, mdiPlus,
 // An organization's teams (Gitea's way): people, a role, and all its repos or the ones chosen. Above them, the base
 // role every member has in every repo. Its owners change both; members see them.
 const props = defineProps<{ org: string, members: string[], canManage: boolean }>()
-const api = `/api/owners/${props.org}`
+const api = `/api/owners/${encodeURIComponent(props.org)}`
 
 interface Team { id?: number, name: string, description: string, role: Access, allRepos: boolean, members: string[], repos: string[] }
 const { data, refresh } = await useFetch<{ baseRole: 'none' | 'read' | 'write', teams: Team[] }>(`${api}/teams`)
-const { data: repos } = await useFetch('/api/repos', { query: { owner: props.org } })
+// Its repos and its subgroups', by their path in it (platform/api).
+const { data: repos } = await useFetch('/api/repos', { query: { owner: props.org, subgroups: 1 } })
+const repoPaths = computed(() => (repos.value ?? []).map(r => `${r.owner}/${r.name}`.slice(props.org.length + 1)).sort())
 
 const BASE_ROLES = [
   { title: 'Write', value: 'write', subtitle: 'Every member pushes to every repository' },
@@ -100,9 +102,9 @@ async function remove(team: Team) {
           <v-text-field v-model="editing.description" label="Description" />
           <v-select v-model="editing.role" :items="ROLES" label="Role" :item-props="(r: typeof ROLES[number]) => ({ title: r.title, subtitle: r.subtitle })" />
           <v-autocomplete v-model="editing.members" :items="members" label="People" multiple chips closable-chips hint="People in the organization" persistent-hint />
-          <v-switch v-model="editing.allRepos" label="Every repository of the organization, new ones too" hide-details />
+          <v-switch v-model="editing.allRepos" label="Every repository of the organization and its subgroups, new ones too" hide-details />
           <v-autocomplete
-            v-if="!editing.allRepos" v-model="editing.repos" :items="(repos ?? []).map(r => r.name)" label="Repositories" multiple chips
+            v-if="!editing.allRepos" v-model="editing.repos" :items="repoPaths" label="Repositories" multiple chips
             closable-chips
           />
           <button type="submit" hidden />

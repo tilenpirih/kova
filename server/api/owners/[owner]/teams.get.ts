@@ -1,6 +1,9 @@
 import type { Access } from '#shared/types/git'
 
-/** An organization's teams, with their people and repos, and the base role every member has; for its members. */
+/**
+ * An organization's teams, with their people and repos (a subgroup's by their path in it: platform/api), and the base
+ * role every member has; for its members, and those of the organizations it's in.
+ */
 export default defineEventHandler(event => {
   const org = openOwner(event)
   const user = requireUser(event)
@@ -14,8 +17,8 @@ export default defineEventHandler(event => {
     'SELECT tm.team_id AS teamId, u.name FROM team_members tm JOIN users u ON u.id = tm.user_id JOIN teams t ON t.id = tm.team_id WHERE t.org_id = ? ORDER BY u.name',
     org.id,
   )
-  const repos = all<{ teamId: number, name: string }>(
-    'SELECT tr.team_id AS teamId, r.name FROM team_repos tr JOIN repos r ON r.id = tr.repo_id JOIN teams t ON t.id = tr.team_id WHERE t.org_id = ? ORDER BY r.name',
+  const repos = all<{ teamId: number, owner: string, name: string }>(
+    'SELECT tr.team_id AS teamId, o.name AS owner, r.name FROM team_repos tr JOIN repos r ON r.id = tr.repo_id JOIN users o ON o.id = r.owner_id JOIN teams t ON t.id = tr.team_id WHERE t.org_id = ? ORDER BY o.name, r.name',
     org.id,
   )
   return {
@@ -24,7 +27,7 @@ export default defineEventHandler(event => {
       ...t,
       allRepos: !!t.allRepos,
       members: members.filter(m => m.teamId === t.id).map(m => m.name),
-      repos: repos.filter(r => r.teamId === t.id).map(r => r.name),
+      repos: repos.filter(r => r.teamId === t.id).map(r => `${r.owner}/${r.name}`.slice(org.name.length + 1)),
     })),
   }
 })

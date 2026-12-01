@@ -7,12 +7,10 @@ const props = defineProps<{ repo: Repo }>()
 
 // The code: /owner/repo (the default branch), /owner/repo/tree/<ref>/<path> and /blob/<ref>/<path>. Either prefix
 // opens files and directories alike; the path decides. /blame/<ref>/<path> shows a file's lines with their commits.
-// One page for the whole repo, so the file tree keeps its state.
+// One page for the whole repo, so the file tree keeps its state. Its routes (:kind and :spec, and the repo's home)
+// are in app/router.options.ts.
 definePageMeta({
-  // /owner/repo itself: without the alias the parent page matches it alone (it outranks an optional catch-all).
-  alias: '/:owner()/:repo()',
   key: route => `${route.params.owner}/${route.params.repo}`,
-  validate: route => ['', 'tree', 'blob', 'blame'].includes([route.params.slug].flat()[0] ?? ''),
 })
 
 const route = useRoute()
@@ -20,8 +18,8 @@ const router = useRouter()
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}`
 
-const spec = computed(() => [route.params.slug].flat().slice(1).join('/') || props.repo.defaultBranch || '')
-const blaming = computed(() => [route.params.slug].flat()[0] === 'blame')
+const spec = computed(() => [route.params.spec ?? []].flat().join('/') || props.repo.defaultBranch || '')
+const blaming = computed(() => route.params.kind === 'blame')
 const { data: view, error, status } = await useFetch<RepoView>(`${api}/view`, { query: { spec }, immediate: Boolean(spec.value) })
 // The tree's paths load in the browser only (it's client-side), once per commit.
 const { data: files } = useFetch<string[]>(`${api}/files`, { query: { commit: computed(() => view.value?.commit) }, server: false, immediate: Boolean(view.value) })

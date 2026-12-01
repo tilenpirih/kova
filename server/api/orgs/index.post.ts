@@ -4,16 +4,26 @@ const body = z.object({
   name: z.string().trim().regex(/^[\w-][\w.-]*$/, 'Letters, digits, - _ and . only').max(39),
   fullName: z.string().trim().max(100).default(''),
   description: z.string().trim().max(500).default(''),
+  /** A subgroup of this organization (its whole name), for its owners. */
+  parent: z.string().optional(),
 })
 
-/** A new organization, with its creator as owner. */
+/** A new organization, with its creator as owner; or a subgroup, whose owners are its parent's. */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
   const input = await readValidatedBody(event, body.parse)
-  assertFreeName(input.name)
+  const parent = input.parent ? findOwner(input.parent) : undefined
+  if (input.parent && (parent?.kind !== 'org' || (!user.isAdmin && orgRole(parent.id, user.id) !== 'owner')))
+    throw createError({ statusCode: 403, statusMessage: `Only the owners of ${input.parent} make subgroups in it` })
+  if (parent)
+    assertGroupName(parent, input.name)
+  else
+    assertFreeName(input.name)
+  const name = parent ? `${parent.name}/${input.name}` : input.name
   transaction(() => {
-    const id = insert(`INSERT INTO users (kind, name, full_name, description) VALUES ('org', ?, ?, ?)`, input.name, input.fullName, input.description)
-    run(`INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, 'owner')`, id, user.id)
+    const id = insert(`INSERT INTO users (kind, name, full_name, description, parent_id) VALUES ('org', ?, ?, ?, ?)`, name, input.fullName, input.description, parent?.id ?? null)
+    if (!parent)
+      run(`INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, 'owner')`, id, user.id)
   })
-  return { name: input.name }
+  return { name }
 })

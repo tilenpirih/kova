@@ -6,14 +6,19 @@ const route = useRoute()
 const owner = computed(() => String(route.params.owner))
 const name = computed(() => String(route.params.repo))
 const { data: repo, error, refresh } = await useFetch(() => `/api/repos/${owner.value}/${name.value}`)
-if (error.value)
+// /acme/platform is the subgroup's page when acme has no repo platform (the two never share a name). Nuxt's dev build
+// warns once (E4016) that the child page isn't rendered then: it isn't meant to be.
+const group = computed(() => error.value?.statusCode === 404 ? `${owner.value}/${name.value}` : undefined)
+if (error.value && !group.value)
   throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true })
 useHead({ title: () => `${owner.value}/${name.value}` })
 
-// The tab from the path's third part: /owner/repo/<part>/…; tree, blob, blame, search, branches, tags and releases are
-// the code's.
+// The tab from the path's part after the repo: /owner/repo/<part>/…; tree, blob, blame, search, branches, tags and
+// releases are the code's.
 const TABS: Record<string, string> = { issues: 'issues', milestones: 'issues', pull: 'pulls', pulls: 'pulls', compare: 'pulls', board: 'board', time: 'time', commits: 'commits', commit: 'commits', actions: 'actions', wiki: 'wiki', settings: 'settings' }
-const tab = computed(() => TABS[route.path.split('/')[3] ?? ''] ?? 'code')
+const tab = computed(() => TABS[route.path.slice(repoPath(owner.value, name.value).length).split('/')[1] ?? ''] ?? 'code')
+// The owner's path, each part a link: acme / platform.
+const ownerCrumbs = computed(() => owner.value.split('/').map((part, i, parts) => ({ part, path: `/${parts.slice(0, i + 1).join('/')}` })))
 
 // Clone from the address the browser used (behind a proxy, the one it forwards). SSH on port 22 gets the short form.
 const url = useRequestURL({ xForwardedHost: true, xForwardedProto: true })
@@ -39,14 +44,17 @@ async function watchRepo() {
 </script>
 
 <template>
-  <div v-if="repo" class="flex flex-col h-[calc(100dvh_-_var(--v-layout-top)_-_var(--v-layout-bottom))]">
+  <owner-profile v-if="group" :key="group" :name="group" />
+  <div v-else-if="repo" class="flex flex-col h-[calc(100dvh_-_var(--v-layout-top)_-_var(--v-layout-bottom))]">
     <!-- Compact on phones: one line for the name and Clone, no description, the tabs scrolling sideways. -->
     <header class="hairline-b px-3 sm:px-4 pt-2 sm:pt-3 flex flex-col gap-1">
       <div class="flex items-center gap-2 text-title-medium sm:text-title-large min-w-0">
         <v-icon :icon="mdiSourceRepository" size="20" class="text-medium-emphasis shrink-0" />
         <span class="flex items-center gap-1 min-w-0">
-          <nuxt-link :to="`/${owner}`" class="text-medium-emphasis no-underline hover:underline truncate">{{ owner }}</nuxt-link>
-          <span class="text-medium-emphasis">/</span>
+          <template v-for="c in ownerCrumbs" :key="c.path">
+            <nuxt-link :to="c.path" class="text-medium-emphasis no-underline hover:underline truncate">{{ c.part }}</nuxt-link>
+            <span class="text-medium-emphasis">/</span>
+          </template>
           <nuxt-link :to="repoPath(owner, name)" class="text-on-surface no-underline truncate">{{ name }}</nuxt-link>
         </span>
         <v-chip v-if="repo.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" class="shrink-0 hidden sm:flex" text="Private" />
@@ -105,7 +113,8 @@ async function watchRepo() {
         />
       </div>
       <v-tabs :model-value="tab" density="compact" color="primary" class="self-start max-w-full -mb-px">
-        <v-tab value="code" :to="repoPath(owner, name)" :prepend-icon="mdiCodeTags" text="Code" />
+        <!-- exact: the repo's home is an empty child path, which vue-router counts as active on every page of the repo. -->
+        <v-tab value="code" :to="repoPath(owner, name)" exact :prepend-icon="mdiCodeTags" text="Code" />
         <v-tab value="issues" :to="repoPath(owner, name, 'issues')" :prepend-icon="mdiAlertCircleOutline" text="Issues" />
         <v-tab value="pulls" :to="repoPath(owner, name, 'pulls')" :prepend-icon="mdiSourcePull" text="Pull requests" />
         <v-tab value="board" :to="repoPath(owner, name, 'board')" :prepend-icon="mdiViewColumnOutline" text="Board" />

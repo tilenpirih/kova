@@ -1,19 +1,48 @@
-/** A user's or organization's profile; an organization's members too. */
+/**
+ * A user's or organization's profile. An organization's members too (and, in a subgroup, those it has from the
+ * organizations it's in), the subgroups in it, and the organizations it's in, top first.
+ */
 export default defineEventHandler(event => {
   const owner = openOwner(event)
   const user = event.context.user
-  const members = owner.kind === 'org'
-    ? all<{ name: string, fullName: string, role: 'owner' | 'member' }>(
-        `SELECT u.name, u.full_name AS fullName, m.role FROM org_members m JOIN users u ON u.id = m.user_id WHERE m.org_id = ? ORDER BY m.role DESC, u.name`,
+  const org = owner.kind === 'org'
+  interface Member { name: string, fullName: string, role: 'owner' | 'member', from: string }
+  const everyone = org
+    ? all<Member>(
+        `SELECT u.name, u.full_name AS fullName, m.role, o.name AS "from" FROM org_tree t JOIN org_members m ON m.org_id = t.ancestor_id
+         JOIN users u ON u.id = m.user_id JOIN users o ON o.id = m.org_id WHERE t.org_id = ? ORDER BY m.role DESC, u.name`,
         owner.id,
       )
     : []
-  const myRole = user ? members.find(m => m.name === user.name)?.role : undefined
+  const members = everyone.filter(m => m.from === owner.name)
+  const visible = visibleRepos(user)
+  const subgroups = org
+    ? all<{ name: string, fullName: string, description: string, repos: number, subgroups: number }>(
+        `SELECT s.name, s.full_name AS fullName, s.description,
+           (SELECT count(*) FROM repos r WHERE ${visible.where} AND r.owner_id IN (SELECT org_id FROM org_tree WHERE ancestor_id = s.id)) AS repos,
+           (SELECT count(*) FROM users c WHERE c.parent_id = s.id) AS subgroups
+         FROM users s WHERE s.parent_id = ? ORDER BY s.name`,
+        ...visible.params,
+        owner.id,
+      )
+    : []
+  const parents = org
+    ? all<{ name: string, fullName: string }>(
+        `SELECT a.name, a.full_name AS fullName FROM org_tree t JOIN users a ON a.id = t.ancestor_id WHERE t.org_id = ? AND a.id != ? ORDER BY length(a.name)`,
+        owner.id,
+        owner.id,
+      )
+    : []
+  const role = user && org ? orgRole(owner.id, user.id) : undefined
   return {
     ...owner,
     members,
-    // Can create repos here / manage members.
-    canCreate: !!user && (user.id === owner.id || user.isAdmin || !!myRole),
-    canManage: !!user && owner.kind === 'org' && (user.isAdmin || myRole === 'owner'),
+    // Members of the organizations it's in, who aren't members here themselves; a member's best role shows once.
+    inherited: everyone.filter((m, i) => m.from !== owner.name && !members.some(d => d.name === m.name) && everyone.findIndex(e => e.name === m.name) === i),
+    subgroups,
+    parents,
+    // Can create repos here / manage members, subgroups and settings.
+    canCreate: !!user && (user.id === owner.id || user.isAdmin || !!role),
+    canManage: !!user && org && (user.isAdmin || role === 'owner'),
   }
 })

@@ -3,7 +3,7 @@ import { z } from 'zod'
 /** One API call a tool makes, as the caller (their token). */
 export interface ApiRequest { path: string, method?: 'POST' | 'PATCH', query?: Record<string, unknown>, body?: Record<string, unknown> }
 
-const repoArgs = z.object({ owner: z.string().min(1).describe('User or organization'), repo: z.string().min(1) })
+const repoArgs = z.object({ owner: z.string().min(1).describe('User or organization; a subgroup by its path, acme/platform'), repo: z.string().min(1) })
 const numberArgs = repoArgs.extend({ number: z.number().int().min(1).describe('Issue or pull request number') })
 const page = z.number().int().min(1).optional()
 const base = ({ owner, repo }: z.infer<typeof repoArgs>) => `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`

@@ -3,10 +3,11 @@ import { spawn } from 'node:child_process'
 import { PassThrough } from 'node:stream'
 import { createGunzip } from 'node:zlib'
 
-// git's smart HTTP protocol: clone, fetch and push at /<owner>/<repo>(.git)/…, the same URL as the repo's page.
+// git's smart HTTP protocol: clone, fetch and push at /<owner>/<repo>(.git)/…, the same URL as the repo's page. The
+// owner may be a subgroup (acme/platform): everything before the repo.
 // git upload-pack / receive-pack do the work; this streams the request to them and their answer back, so nothing
 // the size of a repository is ever held in memory.
-const GIT_URL = /^\/([\w-][\w.-]*)\/([\w-][\w.-]*?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack)$/
+const GIT_URL = /^\/([\w-][\w.-]*(?:\/[\w-][\w.-]*)*)\/([\w-][\w.-]*?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack)$/
 
 /** A pkt-line: four hex digits of length, then the line. */
 const pkt = (line: string) => `${(line.length + 4).toString(16).padStart(4, '0')}${line}`

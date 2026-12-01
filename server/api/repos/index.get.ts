@@ -13,20 +13,33 @@ defineRouteMeta({
           type: 'string',
         },
       },
+      {
+        in: 'query',
+        name: 'subgroups',
+        description: 'With owner: its subgroups\' too',
+        schema: {
+          type: 'boolean',
+        },
+      },
     ],
   },
 })
 
-/** The repos the user can see, last pushed first; `?owner=` only one user's or organization's. */
+/**
+ * The repos the user can see, last pushed first; `?owner=` only one user's or organization's (`&subgroups` and those
+ * of the subgroups below it).
+ */
 export default defineEventHandler(event => {
   const visible = visibleRepos(event.context.user)
-  const owner = getQuery(event).owner
+  const query = getQuery(event)
+  const owner = query.owner ? String(query.owner) : undefined
+  const nested = query.subgroups !== undefined && query.subgroups !== 'false'
   const rows = all<RepoRow>(
     `SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id
-     WHERE ${visible.where} ${owner ? 'AND o.name = ?' : ''}
+     WHERE ${visible.where} ${owner ? `AND ${nested ? OWNED_BY : 'o.name = ?'}` : ''}
      ORDER BY coalesce(r.pushed_at, r.created_at) DESC LIMIT 200`,
     ...visible.params,
-    ...(owner ? [String(owner)] : []),
+    ...(owner ? nested ? [owner, owner] : [owner] : []),
   )
   // ponytail: the newest 200; paging when someone has more.
   return rows.map(toSummary)

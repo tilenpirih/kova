@@ -44,7 +44,9 @@ it('paths are literal, not patterns', async () => {
 
 it('repo names stay inside the data folder', () => {
   assert.equal(repoDir('/data', 'tilko', 'tim'), '/data/repos/tilko/tim.git')
-  for (const [owner, name] of [['..', 'x'], ['a', '..'], ['a', '.git'], ['a/b', 'c'], ['a', 'b/../../c'], ['', 'x']])
+  // A subgroup owns its repos by its whole path.
+  assert.equal(repoDir('/data', 'acme/platform', 'api'), '/data/repos/acme/platform/api.git')
+  for (const [owner, name] of [['..', 'x'], ['a', '..'], ['a', '.git'], ['a/../b', 'c'], ['a//b', 'c'], ['a/', 'c'], ['/a', 'c'], ['a/.b', 'c'], ['a', 'b/c'], ['a', 'b/../../c'], ['', 'x']])
     assert.equal(repoDir('/data', owner!, name!), undefined, `${owner}/${name}`)
 })
 
@@ -64,10 +66,12 @@ it('blame: lines grouped by the commit that last changed them, dates in the auth
 it('ssh: git\'s two commands for a repo, nothing else', () => {
   assert.deepEqual(parseSshCommand(`git-upload-pack '/acme/kova.git'`), { service: 'git-upload-pack', owner: 'acme', name: 'kova' })
   assert.deepEqual(parseSshCommand(`git-receive-pack 'acme/my.site'`), { service: 'git-receive-pack', owner: 'acme', name: 'my.site' })
-  for (const bad of [`sh -c 'id'`, `git-upload-pack '/acme/kova.git'; id`, `git-upload-pack '../../etc'`, `git-upload-pack '/acme/../x.git'`, `git-upload-archive '/acme/kova.git'`, `git-upload-pack '/a/b/c.git'`, `git-upload-pack /acme/kova.git`])
+  assert.deepEqual(parseSshCommand(`git-upload-pack '/acme/platform/api.git'`), { service: 'git-upload-pack', owner: 'acme/platform', name: 'api' })
+  for (const bad of [`sh -c 'id'`, `git-upload-pack '/acme/kova.git'; id`, `git-upload-pack '../../etc'`, `git-upload-pack '/acme/../x.git'`, `git-upload-pack '/a/../b/c.git'`, `git-upload-pack '/a//c.git'`, `git-upload-archive '/acme/kova.git'`, `git-upload-pack /acme/kova.git`])
     assert.equal(parseSshCommand(bad), undefined, bad)
   assert.deepEqual(parseLfsCommand('git-lfs-authenticate acme/kova.git upload'), { owner: 'acme', name: 'kova', upload: true })
   assert.deepEqual(parseLfsCommand(`git-lfs-authenticate '/acme/kova.git' download`), { owner: 'acme', name: 'kova', upload: false })
+  assert.deepEqual(parseLfsCommand('git-lfs-authenticate acme/platform/api.git upload'), { owner: 'acme/platform', name: 'api', upload: true })
   for (const bad of [`git-lfs-authenticate 'acme/kova.git download`, 'git-lfs-authenticate acme/kova.git delete', 'git-lfs-authenticate ../x.git download', 'git-lfs-authenticate acme/kova.git download; id'])
     assert.equal(parseLfsCommand(bad), undefined, bad)
 })

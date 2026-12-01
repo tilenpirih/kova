@@ -9,14 +9,15 @@ type Card = IssueSummary & { column: string | null }
 interface Column { name: string, done: boolean, total: number }
 interface OrgBoardData {
   columns: Column[]
-  repos: { owner: string, name: string, canWrite: boolean, columns: { id: number, name: string }[] }[]
+  /** path: in the organization (platform/api for a subgroup's). */
+  repos: { owner: string, name: string, path: string, canWrite: boolean, columns: { id: number, name: string }[] }[]
   issues: Card[]
 }
 const props = defineProps<{ org: string }>()
 const user = useUser()
 const route = useRoute()
 const router = useRouter()
-const api = `/api/owners/${props.org}/board`
+const api = `/api/owners/${encodeURIComponent(props.org)}/board`
 
 // Filters: words (title, number, label, person, repo), yours, and which repos; in the URL.
 const filter = ref(String(route.query.q ?? ''))
@@ -28,7 +29,7 @@ watch(query, q => router.replace({ path: route.path, query: { ...route.query, ..
 
 const { data, refresh } = await useFetch<OrgBoardData>(api, { query, deep: true })
 
-const keyOf = (i: Card) => `${i.repo}#${i.number}`
+const keyOf = (i: Card) => `${i.owner}/${i.repo}#${i.number}`
 const repoOf = (i: Card) => data.value?.repos.find(r => r.owner === i.owner && r.name === i.repo)
 const canMove = (i: Card) => !!repoOf(i)?.canWrite
 // Once per change of the cards, not on every render.
@@ -122,7 +123,7 @@ function moveBy(issue: Card, step: -1 | 1) {
         text="Mine" @click="mine = !mine"
       />
       <v-chip-group v-if="(data?.repos.length ?? 0) > 1" v-model="only" multiple selected-class="text-primary" class="py-0">
-        <v-chip v-for="r in data!.repos" :key="r.name" :value="r.name" :text="r.name" filter variant="outlined" size="small" />
+        <v-chip v-for="r in data!.repos" :key="r.path" :value="r.path" :text="r.path" filter variant="outlined" size="small" />
       </v-chip-group>
     </div>
     <div v-if="data?.columns.length" class="overflow-x-auto snap-x snap-mandatory md:snap-none -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8">

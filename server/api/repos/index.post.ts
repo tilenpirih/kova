@@ -90,6 +90,7 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: 403, statusMessage: `You can't create repositories for ${input.owner}` })
   if (findRepo(owner.name, input.name))
     throw createError({ statusCode: 409, statusMessage: `${owner.name}/${input.name} exists` })
+  assertRepoName(owner, input.name)
 
   const dir = repoDir(useRuntimeConfig(event).dataDir, owner.name, input.name)!
   await mkdir(dirname(dir), { recursive: true })

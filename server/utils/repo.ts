@@ -34,9 +34,14 @@ export function findRepo(owner: string, name: string) {
   return one<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE o.name = ? AND r.name = ?`, owner, name)
 }
 
-/** The role of a user in an organization, if they're in it. */
-export function orgRole(orgId: number, userId: number) {
-  return one<{ role: 'owner' | 'member' }>('SELECT role FROM org_members WHERE org_id = ? AND user_id = ?', orgId, userId)?.role
+/** A user's role in an organization, if they're in it or in one it's a subgroup of: the best of those. */
+export function orgRole(orgId: number, userId: number): 'owner' | 'member' | undefined {
+  const { owner } = one<{ owner: number | null }>(
+    `SELECT max(m.role = 'owner') AS owner FROM org_tree t JOIN org_members m ON m.org_id = t.ancestor_id WHERE t.org_id = ? AND m.user_id = ?`,
+    orgId,
+    userId,
+  )!
+  return owner === null ? undefined : owner ? 'owner' : 'member'
 }
 
 /**
@@ -64,7 +69,7 @@ function roleIn(repo: RepoRow, user?: SessionUser): Access | undefined {
  * open issues and comment, so read access isn't enough to stop that), except its settings and `archived: true` calls.
  */
 export async function openRepo(event: H3Event, need: Access = 'read', { user = event.context.user, archived = false } = {}) {
-  const repo = findRepo(getRouterParam(event, 'owner') ?? '', getRouterParam(event, 'repo') ?? '')
+  const repo = findRepo(getRouterParam(event, 'owner', { decode: true }) ?? '', getRouterParam(event, 'repo', { decode: true }) ?? '')
   const access = repo && accessTo(repo, user, { archive: need !== 'admin' })
   if (!repo || !access)
     throw createError({ statusCode: 404, statusMessage: 'Repository not found' })
