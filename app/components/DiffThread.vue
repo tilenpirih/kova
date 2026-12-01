@@ -13,8 +13,11 @@ const props = defineProps<{
   canResolve: () => boolean
   canApply: () => boolean
   headSha: () => string | null
-  /** The line's (or a new comment's lines') text now, on the new side: what a suggestion starts from. */
-  lineText: () => string | null
+  /**
+   * The text now, on the new side, of the lines from `from` to the thread's line (without it: the new comment's own,
+   * one line or several): what a suggestion starts from, and what it replaces.
+   */
+  lineText: (from?: number) => string | null
   /** A new comment on several lines: which ("10–14"; the thread sits under the last). */
   lines?: () => string | undefined
   /** Saves a new comment, on its own or pending in a review; the text stays if that fails. */
@@ -80,7 +83,9 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
               text="Apply" @click="emit('apply', c.id)"
             />
           </div>
-          <pre v-if="c.side === 'additions' && lineText() !== null && !outdated(c)" class="line removed">{{ lineText() }}</pre>
+          <template v-if="c.side === 'additions' && lineText(c.startLine ?? c.line ?? undefined) !== null && !outdated(c)">
+            <pre v-for="(l, i) in lineText(c.startLine ?? c.line ?? undefined)!.split('\n')" :key="`-${i}`" class="line removed">{{ l }}</pre>
+          </template>
           <pre v-for="(l, i) in suggestionOf(c.source)" :key="i" class="line added">{{ l }}</pre>
           <div v-if="!suggestionOf(c.source)!.length" class="px-3 py-1 text-body-small text-medium-emphasis">
             Delete this line.

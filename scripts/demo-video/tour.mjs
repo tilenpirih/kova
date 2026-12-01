@@ -983,7 +983,7 @@ const scenes = {
       await h.pause(800)
       await h.hover(line('<h1>Blog</h1>'))
       await h.pause(400)
-      await h.drag(page.locator('[data-utility-button]').first(), line('nuxt-link v-for'), { at: { x: 0.5, y: 0.5 }, hold: 150, slow: 3 })
+      await h.drag(page.locator('[data-utility-button]').filter({ visible: true }).first(), line('nuxt-link v-for'), { at: { x: 0.5, y: 0.5 }, hold: 150, slow: 3 })
       await h.pause(800)
       await h.say('A suggestion replaces all of those lines when it\'s applied.')
       await h.click(page.getByRole('textbox', { name: /Comment on lines/ }), { pause: 100 })

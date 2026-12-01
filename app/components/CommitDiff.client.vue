@@ -124,7 +124,10 @@ function renderAnnotation(annotation: DiffLineAnnotation<string>) {
       headSha: () => props.headSha ?? null,
       canResolve: () => !!props.canResolve,
       canApply: () => !!props.canApply,
-      lineText: () => spot.side === 'additions' ? linesText(spot.path, composer.value?.start ?? spot.line, spot.line) : null,
+      // From a comment's first line; without one, the new comment's (its range only when it's this thread's).
+      lineText: (from?: number) => spot.side === 'additions'
+        ? linesText(spot.path, from ?? (composer.value && keyOf(composer.value) === key ? composer.value.start : undefined) ?? spot.line, spot.line)
+        : null,
       lines: () => composer.value?.start && keyOf(composer.value) === key ? `${composer.value.start}–${spot.line}` : undefined,
       submit: (body: string, pending: boolean) => props.onComment?.({ ...spot, startLine: composer.value?.start, body, pending }),
       review: !!props.review,
