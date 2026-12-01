@@ -421,7 +421,9 @@ used actions stay out of the way: an issue's "⋯" menu, a repo's or an organiza
 - [x] Organization and repo access tokens (Gitea #25900, Forgejo #14026): repo settings and organization settings →
       Access tokens (folded); each a bot (server/utils/bots.ts, migration 36) with a role through repo_access, no
       password or email, kept out of people lists; revoked, it's turned off but stays the author of what it wrote
-- [ ] Browser push notifications (GitLab #17232)
+- [x] Browser push notifications (GitLab #17232): Settings → Profile, per device; every notification also as a push
+      (server/utils/push.ts), shown by public/sw.js. Web Push by hand with node:crypto (webpush.ts: RFC 8291 and VAPID,
+      checked against the RFC's example), no library; push services on the internet only (admins excepted)
 - [ ] Wiki folders, uploads and search (Gitea #823, #574, #3670)
 - [ ] Snippets (Gitea #16670, GitLab #15958)
 

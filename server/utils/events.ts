@@ -97,6 +97,7 @@ export function commitCommentEvent(repo: RepoRow, commit: { sha: string, subject
     const user = userById(id)
     if (!user || !accessTo(repo, user))
       continue
+    pushTo(id, { title: `${repo.owner}/${repo.name} ${commit.sha.slice(0, 7)}`, body: `${actor ?? 'Someone'} commented: ${text.slice(0, 140)}`, url: `/${repo.owner}/${repo.name}/commit/${commit.sha}` })
     if (user.emailNotifications) {
       sendMail(
         user.email,
@@ -168,6 +169,7 @@ function upsert(repo: RepoRow, userId: number, issueId: number, reason: string, 
     return
   if (user.emailNotifications)
     email(repo, user.email, issueId, reason, activityId)
+  push(repo, userId, issueId, activityId)
   run(
     `INSERT INTO notifications (user_id, issue_id, reason, activity_id, read_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?)
      ON CONFLICT (user_id, issue_id) DO UPDATE SET reason = excluded.reason, activity_id = excluded.activity_id, read_at = NULL, updated_at = excluded.updated_at`,
@@ -177,6 +179,23 @@ function upsert(repo: RepoRow, userId: number, issueId: number, reason: string, 
     activityId,
     now(),
   )
+}
+
+/** The notification as a push to their browsers (push.ts), if they turned that on: who did what, and the link. */
+function push(repo: RepoRow, userId: number, issueId: number, activityId: number) {
+  const issue = one<{ number: number, title: string, isPull: number }>('SELECT i.number, i.title, p.issue_id IS NOT NULL AS isPull FROM issues i LEFT JOIN pull_requests p ON p.issue_id = i.id WHERE i.id = ?', issueId)
+  const a = one<{ kind: string, actor: string | null, review: string | null }>(
+    `SELECT a.kind, u.name AS actor, json_extract(a.data, '$.review') AS review FROM activity a LEFT JOIN users u ON u.id = a.actor_id WHERE a.id = ?`,
+    activityId,
+  )
+  if (!issue || !a)
+    return
+  const did = a.kind === 'review' ? (a.review === 'approved' ? 'approved it' : 'asked for changes') : DID[a.kind] ?? a.kind
+  pushTo(userId, {
+    title: `${issue.title} (#${issue.number})`,
+    body: `${repo.owner}/${repo.name}: ${a.actor ?? 'Someone'} ${did}`,
+    url: `/${repo.owner}/${repo.name}/${issue.isPull ? 'pull' : 'issues'}/${issue.number}`,
+  })
 }
 
 /** The notification by email (mail.ts: only with SMTP): what happened, the text, a link, and why it came. */

@@ -1,0 +1,40 @@
+import type { Vapid } from './webpush'
+
+// Notifications pushed to browsers that asked (Settings → Profile): webpush.ts encrypts, this keeps the keys and
+// sends. A subscription the push service says is gone (404, 410) is dropped.
+
+let keys: Vapid | undefined
+
+/** The server's key pair, made the first time it's needed and kept in settings. */
+export function vapid() {
+  if (!keys) {
+    const saved = one<{ value: string }>('SELECT value FROM settings WHERE key = \'vapid\'')?.value
+    keys = saved ? JSON.parse(saved) as Vapid : vapidKeys()
+    if (!saved)
+      run('INSERT INTO settings (key, value) VALUES (\'vapid\', ?)', JSON.stringify(keys))
+  }
+  return keys
+}
+
+/** Sends one notification to each of the user's browsers; never throws, never waits for the answer. */
+export function pushTo(userId: number, message: { title: string, body: string, url: string }) {
+  const subs = all<{ id: number, endpoint: string, p256dh: string, auth: string }>('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?', userId)
+  if (!subs.length)
+    return
+  const payload = JSON.stringify(message)
+  const subject = siteUrl()
+  for (const sub of subs) {
+    fetch(sub.endpoint, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+      headers: { 'Authorization': vapidAuth(sub.endpoint, vapid(), subject), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', 'TTL': '86400', 'Urgency': 'normal' },
+      body: encryptPush(payload, sub),
+    }).then(res => {
+      if (res.status === 404 || res.status === 410)
+        run('DELETE FROM push_subscriptions WHERE id = ?', sub.id)
+      else if (!res.ok)
+        console.warn(`[push] ${new URL(sub.endpoint).host}: ${res.status}`)
+    }, (error: Error) => console.warn(`[push] ${new URL(sub.endpoint).host}: ${error.message}`))
+  }
+}

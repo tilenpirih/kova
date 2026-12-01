@@ -787,4 +787,18 @@ export const MIGRATIONS = [
     UNION ALL
     SELECT r.id, b.user_id, b.role FROM bots b JOIN org_tree g ON g.ancestor_id = b.org_id JOIN repos r ON r.owner_id = g.org_id;
   `,
+
+  // 37: browsers that get notifications as pushes (server/utils/push.ts): where to send them and the keys to encrypt
+  // with. The server's own key pair is in settings (vapid).
+  `
+  CREATE TABLE push_subscriptions (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX push_subscriptions_user ON push_subscriptions (user_id);
+  `,
 ]

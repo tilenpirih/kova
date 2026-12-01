@@ -217,15 +217,14 @@ async function disableTotp() {
           <p class="text-body-medium text-medium-emphasis">
             Now: <b>{{ preview }}</b>
           </p>
-          <template v-if="site.mail">
-            <h3 class="text-title-small mt-2">
-              Notifications
-            </h3>
-            <v-switch
-              v-model="profile.emailNotifications" color="primary" hide-details
-              label="Email them to me too: mentions, assignments, and news in what I opened, commented on or watch"
-            />
-          </template>
+          <h3 class="text-title-small mt-2">
+            Notifications
+          </h3>
+          <v-switch
+            v-if="site.mail" v-model="profile.emailNotifications" color="primary" hide-details
+            label="Email them to me too: mentions, assignments, and news in what I opened, commented on or watch"
+          />
+          <push-switch />
           <v-btn type="submit" color="primary" class="self-start" text="Save" />
         </v-form>
       </v-card>
