@@ -5,6 +5,7 @@
 //   node scripts/demo-video/pretty.mjs snapshot --at 9,40  → any other hyperframes command, on the same project
 //   UPTO=4 node scripts/demo-video/pretty.mjs …            → only the first 4 clips, to try a change quickly
 //   ZOOM=0                                                  → no zooming in on clicks (ZOOM=1.25: more of it)
+//   GPU=0                                                   → encode with x264 on the CPU instead of the GPU
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -371,9 +372,12 @@ if (shell)
 
 const [command = 'render', ...args] = process.argv.slice(2)
 // 4K: Chrome renders the composition at device scale 2, so the 2880 px recordings keep their detail; PNG frames from
-// the clips (JPEG blurred small text); a master quality to compress from (CRF 14).
+// the clips (JPEG blurred small text). Encoded on the GPU (VAAPI, NVENC … whichever ffmpeg can use; Chrome draws on it
+// already): x264 at 4K kept every core busy. Its constant QP 18 keeps small text crisp at a sane size for a master;
+// GPU=0 encodes with x264 at CRF 14 instead.
+const GPU = process.env.GPU !== '0'
 if (command === 'render' && args.length === 0)
-  args.push('--output', VIDEO, '--resolution', '4k', '--video-frame-format', 'png', '--crf', '14')
+  args.push('--output', VIDEO, '--resolution', '4k', '--video-frame-format', 'png', ...(GPU ? ['--gpu', '--crf', '18'] : ['--crf', '14']))
 run(`${CLI}node_modules/.bin/hyperframes`, [command, HF, ...args], { env })
 
 function run(cmd, args, options) {
