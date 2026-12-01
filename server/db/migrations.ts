@@ -801,4 +801,21 @@ export const MIGRATIONS = [
   );
   CREATE INDEX push_subscriptions_user ON push_subscriptions (user_id);
   `,
+
+  // 38: snippets (Gitea #16670, GitLab's): a few files of their own in a small git repo (DATA_DIR/snippets/<id>.git),
+  // a user's or an organization's, public or private. `files`: their names, for lists.
+  `
+  CREATE TABLE snippets (
+    id INTEGER PRIMARY KEY,
+    owner_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    author_id INTEGER REFERENCES users ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    private INTEGER NOT NULL DEFAULT 0,
+    files TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX snippets_owner ON snippets (owner_id);
+  `,
 ]

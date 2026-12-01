@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, mdiClose, mdiCogOutline, mdiFolderOutline, mdiLockOutline, mdiPinOutline, mdiPlus, mdiPulse, mdiSourceRepository, mdiStarOutline, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, mdiClose, mdiCodeBraces, mdiCogOutline, mdiFolderOutline, mdiLockOutline, mdiPinOutline, mdiPlus, mdiPulse, mdiSourceRepository, mdiStarOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // A user's or organization's page: their repos; an organization's subgroups and members, which its owners manage
 // here. A subgroup (acme/platform) is an organization too: /acme/platform shows it (app/pages/[owner]/[repo].vue).
@@ -39,6 +39,7 @@ async function setRole(user: string, role: 'owner' | 'member') {
   await $fetch(`${api.value}/members`, { method: 'POST', body: { name: user, role } }).catch(e => memberError.value = errorMessage(e))
   await refresh()
 }
+const { data: ownerSnippets } = useFetch('/api/snippets', { query: { owner: props.name }, immediate: route.query.tab === 'snippets', watch: [() => route.query.tab], default: () => [] })
 // Pins: up to six repos on top, chosen from theirs (an organization's, its subgroups' too) or any they can see.
 const pinning = ref(false)
 const pinned = ref<string[]>([])
@@ -106,6 +107,7 @@ async function removeMember(user: string) {
       <v-tab v-if="owner.kind === 'org'" value="members" :prepend-icon="mdiAccountGroupOutline" :text="`Members ${owner.members.length + owner.inherited.length}`" />
       <v-tab v-if="owner.kind === 'org' && owner.canCreate" value="teams" :prepend-icon="mdiAccountMultipleOutline" text="Teams" />
       <v-tab v-else value="activity" :prepend-icon="mdiPulse" text="Activity" />
+      <v-tab v-if="owner.snippets" value="snippets" :prepend-icon="mdiCodeBraces" :text="`Snippets ${owner.snippets}`" />
       <v-tab v-if="owner.canManage" value="settings" :prepend-icon="mdiCogOutline" text="Settings" />
     </v-tabs>
 
@@ -166,6 +168,15 @@ async function removeMember(user: string) {
     </template>
 
     <activity-feed v-else-if="tab === 'activity'" :user="owner.name" />
+
+    <v-card v-else-if="tab === 'snippets'" variant="outlined" class="border-outline-variant">
+      <v-list class="py-0">
+        <v-list-item
+          v-for="s in ownerSnippets" :key="s.id" :to="`/snippets/${s.id}`" :prepend-icon="mdiCodeBraces" class="hairline-b py-2"
+          :title="s.title" :subtitle="`${s.private ? 'Private · ' : ''}${s.files.join(', ')}`"
+        />
+      </v-list>
+    </v-card>
 
     <org-board v-else-if="tab === 'board' && owner.kind === 'org'" :org="owner.name" />
 

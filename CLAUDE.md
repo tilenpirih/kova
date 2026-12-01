@@ -44,6 +44,9 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   `org_members` alone. A new page or route under `[owner]/[repo]` starts with a word in `REPO_WORDS` (test/groups
   fails otherwise); one under `server/api/owners/[owner]` with one in `OWNER_WORDS`. Owners in API URLs the client
   builds by hand: `encodeURIComponent` them.
+- Issues: a new list of issues adds `seeConfidential(user)` to its SQL (confidential ones; openIssue already 404s
+  them), and people lists add `NOT_BOT` (access-token bots, server/utils/bots.ts). An issue's rarely used actions go in
+  its "⋯" menu (IssueMenu.vue), not as new buttons; a feature most won't use shows only once it's set or opened.
 - Wiki: server/utils/wiki.ts; git URLs go through `findGitRepo` (a repo or its `.wiki`).
 - Something that happens in a repo goes through server/utils/events.ts (`issueEvent`, `commentEvent`,
   `assignedEvent`, `pushEvent`, `releaseEvent`): it feeds the activity table, notifications (and their emails) and

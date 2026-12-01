@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCompassOutline, mdiDownloadOutline, mdiHomeOutline, mdiMagnify, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCodeBraces, mdiCompassOutline, mdiDownloadOutline, mdiHomeOutline, mdiMagnify, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
 import { brandColor } from '#shared/themes'
 // Imported, not auto-imported: the template's v-model can't assign to an auto-import.
 import { toasts } from '~/utils/toast'
@@ -53,6 +53,7 @@ const unread = computed(() => notificationCount.value.unread)
             <v-list-item to="/new" :prepend-icon="mdiSourceRepository" rounded="lg" title="New repository" />
             <v-list-item to="/new?import" :prepend-icon="mdiDownloadOutline" rounded="lg" title="Import repository" />
             <v-list-item to="/orgs/new" :prepend-icon="mdiAccountGroupOutline" rounded="lg" title="New organization" />
+            <v-list-item to="/snippets/new" :prepend-icon="mdiCodeBraces" rounded="lg" title="New snippet" />
           </v-list>
         </v-menu>
         <v-btn to="/time" :icon="mdiTimerOutline" aria-label="Time tracking" class="hidden sm:flex" />

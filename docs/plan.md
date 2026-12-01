@@ -427,7 +427,10 @@ used actions stay out of the way: an issue's "⋯" menu, a repo's or an organiza
 - [x] Wiki folders, uploads and search (Gitea #823, #574, #3670): `Guides/Setup` as a title makes a folder (the
       sidebar groups them; a rename keeps the folder); any file up to 10 MB attached in the editor is committed to the
       wiki's uploads/; `?q=` searches titles and text (git grep). An edit is refused only if that page changed
-- [ ] Snippets (Gitea #16670, GitLab #15958)
+- [x] Snippets (Gitea #16670, GitLab #15958): `/snippets`, a few files in a small git repo each
+      (DATA_DIR/snippets/<id>.git; server/utils/snippets.ts), a user's or an organization's, public or private; edited
+      in the browser (CodeEditor), cloned read-only at /snippets/<id>.git, raw files. In "+" and the account menu; a
+      profile's Snippets tab only when it has some
 
 ### Ops (with Phase 2, or when you ask)
 

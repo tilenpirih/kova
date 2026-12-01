@@ -34,6 +34,8 @@ export default defineEventHandler(event => {
       )
     : []
   const role = user && org ? orgRole(owner.id, user.id) : undefined
+  const seeSnippets = visibleSnippets(user)
+  const snippets = one<{ n: number }>(`SELECT count(*) AS n FROM snippets s WHERE s.owner_id = ? AND ${seeSnippets.where}`, owner.id, ...seeSnippets.params)!.n
   // Pinned repos, those the viewer can see.
   const pins = all<RepoRow>(
     `SELECT ${REPO_COLUMNS} FROM pins p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id
@@ -49,6 +51,7 @@ export default defineEventHandler(event => {
     subgroups,
     parents,
     pins,
+    snippets,
     // Can pin repos to it: themselves, or the organization's owners.
     canPin: !!user && (user.id === owner.id || user.isAdmin || role === 'owner'),
     // Can create repos here / manage members, subgroups and settings.
