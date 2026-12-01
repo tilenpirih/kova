@@ -282,6 +282,7 @@ const scenes = {
     await card(b, {
       kicker: 'Kova · a tour, 1 December 2026',
       title: 'A lightweight self-hosted git forge, with a UI people enjoy using',
+      say: 'This is Kova: a lightweight self-hosted git forge, with a UI people enjoy using.',
       subtitle: 'Code, pull requests with review, issues on boards and time tracking; and new, the most voted requests\nfrom Gitea, GitLab and Forgejo: subgroups, confidential issues, snippets and more. Recorded on demo data.',
       ms: 7000,
     })

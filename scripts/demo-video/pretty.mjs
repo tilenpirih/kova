@@ -1,24 +1,26 @@
 // The tour composed with HyperFrames (HTML + GSAP, rendered frame by frame in headless Chrome) from the clips tour.mjs
 // recorded (after ~/Work/TIM's): each chapter's clips in a browser window on Kova's background, captions under it, a
 // card for every chapter, the intro and outro animated from the title cards' text, a progress bar of the chapters.
+// The camera travels sideways like pages turned; a narrator reads the captions over a quiet bed of music, clicks and
+// keys click (sound.mjs).
 //   node scripts/demo-video/pretty.mjs                     → .work/out/kova-tour-hf.mp4 (4K, 60 fps)
 //   node scripts/demo-video/pretty.mjs snapshot --at 9,40  → any other hyperframes command, on the same project
 //   UPTO=4 node scripts/demo-video/pretty.mjs …            → only the first 4 clips, to try a change quickly
 //   ZOOM=0                                                  → no zooming in on clicks (ZOOM=1.25: more of it)
 //   GPU=0                                                   → encode with x264 on the CPU instead of the GPU
+//   MUSIC=track.mp3, MUSIC=0                                → another bed of music, or none
+//   NARRATE=0, VOICE=af_heart                               → no narrator, another voice
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { basename } from 'node:path'
+import { copyFileSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, extname } from 'node:path'
+import { CLI, hyperframes, installCli, NARRATE, prepareVoice, speak, track, VOICE_AT } from './sound.mjs'
 
 const DIR = new URL('.', import.meta.url).pathname
 const OUT = `${DIR}.work/out/`
 const HF = `${DIR}.work/hf/`
-// The CLI lives apart from the app's dependencies: its puppeteer needs a pin (see below).
-const CLI = `${DIR}.work/hf-cli/`
-const VERSION = '0.8.193'
 const FPS = 60
-const BUMP = 2.6 // the chapter card between two chapters, s
+const BUMP = 2.6 // the chapter card between two chapters, at least (s): longer if its name takes longer to say
+const BUMP_SAY = 0.5 // its name said from
 const XF = 0.4 // crossfade between two clips of one chapter, s
 // Who is on screen: lighter than lib.mjs's band colours, these sit on the dark background.
 const ROLES = {
@@ -36,13 +38,22 @@ const ROLES = {
 const VIDEO = process.env.VIDEO ?? `${OUT}kova-tour-hf.mp4`
 const timeline = JSON.parse(readFileSync(process.env.TIMELINE ?? `${OUT}timeline.json`, 'utf8'))
 const clips = timeline.clips.slice(0, Number(process.env.UPTO ?? Infinity))
+installCli()
+if (NARRATE)
+  await prepareVoice()
+// One at a time: each Kokoro takes every core.
+const say = async text => NARRATE && text ? speak(text) : null
+const chapterName = c => c.title.match(/^\d+ · (.*)$/)?.[1] ?? c.title
+const bumps = new Map()
+for (const c of timeline.chapters)
+  bumps.set(c, Math.max(BUMP, BUMP_SAY + ((await say(chapterName(c)))?.duration ?? 0) + 0.7))
 let at = 0
 for (const [i, clip] of clips.entries()) {
   clip.at = at
   at += clip.duration
   clip.chapter = timeline.chapters.findLast(c => c.t <= clip.at + 0.01)
   const prev = clips[i - 1]
-  clip.start = !prev ? 0 : clip.card ? prev.end + 0.3 : clip.chapter !== prev.chapter ? prev.end + BUMP : prev.end - XF
+  clip.start = !prev ? 0 : clip.card ? prev.end + 0.3 : clip.chapter !== prev.chapter ? prev.end + bumps.get(clip.chapter) : prev.end - XF
   clip.end = clip.start + clip.duration
 }
 const total = clips.at(-1).end
@@ -59,7 +70,9 @@ for (const clip of clips.filter(c => !c.card)) {
 for (const w of windows) {
   w.start = w.clips[0].start
   w.end = w.clips.at(-1).end
-  ;[, w.num = '', w.name = w.chapter.title] = w.chapter.title.match(/^(\d+) · (.*)$/) ?? []
+  w.bump = bumps.get(w.chapter)
+  w.num = w.chapter.title.match(/^(\d+) · /)?.[1] ?? ''
+  w.name = chapterName(w.chapter)
 }
 
 // Captions in the new time, each until the next one (a crossfade must not show two).
@@ -72,6 +85,88 @@ timeline.captions.forEach((c, i) => {
   captions.push({ text: c.text, role: c.role, start: clip.start + c.t - clip.at, end: clip.start + until - clip.at })
 })
 captions.forEach((c, i) => c.end = Math.min(c.end, captions[i + 1]?.start ?? Infinity))
+
+// ─── the sound ───
+
+// The narrator: a card's line from 1 s in, a chapter's name on its card, a caption's line as it comes up; never over
+// the line before (a recording made before the recorder waited for the voice can be short of time).
+const lines = [
+  ...clips.filter(c => c.card).map(c => ({ at: c.start + 1, text: c.card.say ?? c.card.title })),
+  ...windows.map(w => ({ at: w.start - w.bump + BUMP_SAY, text: w.name })),
+  ...captions.map(c => ({ at: c.start + VOICE_AT, text: c.text })),
+].sort((a, b) => a.at - b.at)
+const voices = []
+let voiceFree = 0
+for (const line of lines) {
+  const voice = await say(line.text)
+  if (!voice)
+    continue
+  voices.push({ ...voice, at: Math.max(line.at, voiceFree) })
+  voiceFree = voices.at(-1).at + voice.duration + 0.15
+}
+
+// Effects from HyperFrames' bundled library (Pixabay's: free to use, no credit needed), under the voice.
+const SFX = `${CLI}node_modules/hyperframes/dist/skills/media-use/audio/assets/sfx/`
+const sfx = []
+const sfxLength = JSON.parse(readFileSync(`${SFX}manifest.json`, 'utf8'))
+const fx = (name, at, volume, duration = sfxLength[name].duration) => at >= 0 && at < total && sfx.push({ name, at, volume, duration })
+for (const clip of clips) {
+  if (clip.card) {
+    fx('impact-bass-1', clip.start + 0.35, 0.5) // the logo lands
+    ;(clip.card.subtitle ?? '').split('\n').filter(l => /^\d+ · /.test(l)).forEach((_, i) => fx('pop', clip.start + 1.5 + i * 0.18, 0.15))
+    continue
+  }
+  const inClip = t => t >= 0 && t <= clip.duration
+  // lib.mjs logs a click 120 ms before it happens, a key 150 ms before.
+  for (const c of clip.clicks.filter(c => inClip(c.t)))
+    fx('click-soft', clip.start + c.t + 0.12, 0.5)
+  for (const k of (clip.keys ?? []).filter(k => inClip(k.t))) {
+    if (!k.d)
+      fx('key-press', clip.start + k.t + 0.15, 0.3)
+    // typing.mp3 is 1.5 s of keys: as many as the text takes, the last one cut short.
+    for (let t = 0.1; t < k.d; t += 1.5)
+      fx('typing', clip.start + k.t + t, 0.25, Math.min(1.5, k.d - t))
+  }
+}
+for (const w of windows) {
+  fx('whoosh', w.start - w.bump - 0.6, 0.35) // the page before turns away
+  fx('whoosh-short', w.start, 0.25) // this one turns in
+}
+
+// The bed (sound.mjs's, MUSIC=track.mp3 for another, MUSIC=0 for none), from the top, again if it ends first: BED under
+// the voice, up to BED_UP where nobody speaks for a while (page turns, cards), as a volume lane on each of its clips.
+const BED = 0.12
+const BED_UP = 0.3
+const bed = process.env.MUSIC === '0' ? null : process.env.MUSIC ? { file: process.env.MUSIC } : track('bed')
+const music = []
+if (bed) {
+  const length = Number(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', bed.file]).stdout)
+  const rests = []
+  let quiet = 0
+  for (const v of [...voices, { at: total }]) {
+    if (v.at - quiet >= 2.5)
+      rests.push([quiet, v.at])
+    quiet = v.at + (v.duration ?? 0)
+  }
+  for (let at = 0; at < total; at += length) {
+    const duration = Math.min(length, total - at)
+    const points = [{ t: 0, v: BED }, ...rests.flatMap(([a, b]) => [[a + 0.2, BED], [a + 1, BED_UP], [b - 0.7, BED_UP], [b - 0.1, BED]])
+      .map(([t, v]) => ({ t: +(t - at).toFixed(3), v }))
+      .filter(p => p.t > 0 && p.t < duration)]
+    music.push({ at, duration, automation: { version: 1, lanes: [{ target: 'volume', points }] } })
+  }
+}
+
+function audioHtml(id, src, at, { volume = 1, duration, track, fadeIn, fadeOut, automation }) {
+  return `<audio id="${id}" class="clip" src="${src}" data-start="${at.toFixed(3)}"${
+    duration ? ` data-duration="${duration.toFixed(3)}"` : ''} data-volume="${volume}" data-track-index="${track}"${fadeIn ? ` data-fade-in="${fadeIn}"` : ''}${fadeOut ? ` data-fade-out="${fadeOut}"` : ''}${
+    automation ? ` data-automation="${JSON.stringify(automation).replaceAll('"', '&quot;')}"` : ''}></audio>`
+}
+const soundHtml = [
+  ...voices.map((v, i) => audioHtml(`vo-${i}`, `voice/${basename(v.file)}`, v.at, { duration: v.duration, track: 10 })),
+  ...sfx.map((s, i) => audioHtml(`sfx-${i}`, `sfx/${s.name}.mp3`, s.at, { volume: s.volume, duration: s.duration, track: s.name.startsWith('click') ? 11 : 12 })),
+  ...music.map((m, i) => audioHtml(`music-${i}`, `music${extname(bed.file)}`, m.at, { duration: m.duration, track: 13, automation: m.automation, fadeIn: i ? 0 : 2, fadeOut: i === music.length - 1 ? 4 : 0 })),
+].join('\n')
 
 // Zoom on clicks, now and then: zooming on every click (and panning after the next) made the tour restless. A gentle
 // zoom (the page's 1440 × 750 px shown at 1600 × 833) on a click the page then stays on a while, never within
@@ -96,7 +191,7 @@ function zoomKeys(clip) {
   }
   const clicks = clip.clicks.filter(c => c.t >= 0 && c.t <= clip.duration)
   let zoomed = null // the click zoomed in on
-  const out = (t) => {
+  const out = t => {
     move(at(t), at(t + 0.8), view(0, 0, 1))
     zoomFree = clip.start + t + 0.8 + COOLDOWN
     zoomed = null
@@ -161,7 +256,7 @@ function windowHtml(w, i) {
 
 // Gone before the chapter's window is half there.
 function bumpHtml(w, i) {
-  return `<div id="bump-${i}" class="clip bump" ${time(w.start - BUMP - 0.1, w.start + 0.1)}><div class="inner">
+  return `<div id="bump-${i}" class="clip bump" ${time(w.start - w.bump - 0.1, w.start + 0.1)}><div class="inner">
   <div class="num">${pad(w.num)}</div><div class="rule"></div><h2>${words(w.name)}</h2>${chip(w.role)}
 </div></div>`
 }
@@ -169,17 +264,32 @@ function bumpHtml(w, i) {
 const outro = clips.at(-1).card ? clips.at(-1) : null
 const progressHtml = windows.length === 0
   ? ''
-  : `<div id="progress" class="clip progress" ${time(windows[0].start - BUMP - 0.1, outro?.start ?? total)}>${windows.map(w => {
-    const from = w.start - BUMP
+  : `<div id="progress" class="clip progress" ${time(windows[0].start - windows[0].bump - 0.1, outro?.start ?? total)}>${windows.map(w => {
+    const from = w.start - w.bump
     return `<div class="seg" style="flex:${(w.end - from).toFixed(3)} 1 0"><div class="fill" data-at="${from.toFixed(3)}" data-len="${(w.end - from).toFixed(3)}"></div></div>`
   }).join('')}</div>`
+
+// The camera's sideways travel, as the dots behind everything show it (the near ones move further): a long pan at
+// every page turn, still while a chapter plays (a constant drift read as the page sliding off). Absolute positions:
+// any frame renders alone.
+const PAN = 420 // px at every turn, a multiple of both grids'
+const pan = []
+let panX = 0
+function panTo(t0, t1, by, ease) {
+  pan.push([+t0.toFixed(3), +t1.toFixed(3), panX, panX + by, ease])
+  panX += by
+}
+for (const w of windows) {
+  panTo(w.start - w.bump - 0.6, w.start + 1, -PAN, 'power2.inOut')
+}
 
 // Every reveal states its end (opacity 1) and every exit its start: a render worker seeks straight to any frame.
 const SCRIPT = `
 const tl = gsap.timeline({ paused: true })
 const span = el => [+el.dataset.start, +el.dataset.start + +el.dataset.duration]
 const $ = (el, s) => [...el.querySelectorAll(s)]
-const shown = { autoAlpha: 1, x: 0, y: 0, scale: 1, rotation: 0 }
+const shown = { autoAlpha: 1, x: 0, y: 0, scale: 1, rotation: 0, rotationY: 0 }
+gsap.set('.win, .frame', { transformPerspective: 2400 })
 const enter = (targets, from, at, vars = {}) => targets.length && tl.fromTo(targets, { autoAlpha: 0, ...from }, { ...shown, duration: 0.6, ease: 'power3.out', ...vars }, at)
 const leave = (targets, to, at, duration = 0.45) => targets.length && tl.fromTo(targets, shown, { autoAlpha: 0, ...to, duration, ease: 'power2.in', immediateRender: false }, at - duration)
 
@@ -190,15 +300,17 @@ for (const el of $(document, '.card')) {
   enter($(el, 'h1 .word'), { y: 50 }, a + 0.8, { stagger: 0.06 })
   enter($(el, '.item'), { x: 90 }, a + 1.5, { stagger: 0.18 })
   enter($(el, '.note'), { y: 16 }, a + 2.2, { stagger: 0.3 })
-  leave($(el, '.inner'), { y: -40 }, b, 0.5)
+  leave($(el, '.inner'), { x: -300 }, b, 0.5)
 }
-// A window and its clips aren't timed elements: only the <video>s are, GSAP shows and hides the rest.
+// A window and its clips aren't timed elements: only the <video>s are, GSAP shows and hides the rest. Each window a
+// page turned: in from the right, out to the left, swung in 3D.
 for (const el of $(document, '.win')) {
   const [a, b] = [+el.dataset.in, +el.dataset.out]
-  enter($(el, '.frame'), { y: 70, scale: 0.94 }, a, { duration: 0.8 })
+  enter($(el, '.frame'), { x: 760, rotationY: -38, scale: 0.86 }, a, { duration: 1.1 })
   enter($(el, '.glow'), {}, a, { duration: 1.2, ease: 'power1.out' })
-  enter($(el, '.chap'), { y: 12 }, a + 0.3)
-  leave($(el, '.frame, .glow, .chap'), { y: -30, scale: 0.97 }, b)
+  enter($(el, '.chap'), { x: 120 }, a + 0.3)
+  leave($(el, '.frame'), { x: -760, rotationY: 38, scale: 0.86 }, b, 0.6)
+  leave($(el, '.glow, .chap'), { x: -200 }, b)
 }
 // Who's on screen, per clip (one chapter can change people).
 for (const el of $(document, '.who')) {
@@ -219,11 +331,11 @@ for (const el of $(document, '.cap')) {
 }
 for (const el of $(document, '.bump')) {
   const [a, b] = span(el)
-  enter($(el, '.num'), { y: 60 }, a + 0.1, { duration: 0.7 })
+  enter($(el, '.num'), { x: 160 }, a + 0.1, { duration: 0.8 })
   tl.fromTo($(el, '.rule'), { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: 'power2.inOut' }, a + 0.25)
-  enter($(el, '.word'), { y: 30 }, a + 0.3, { stagger: 0.025, duration: 0.5 })
+  enter($(el, '.word'), { x: 60 }, a + 0.3, { stagger: 0.03, duration: 0.6 })
   enter($(el, '.chip'), { scale: 0.8 }, a + 0.6, { duration: 0.5, ease: 'back.out(2)' })
-  leave($(el, '.inner'), { y: -40 }, b)
+  leave($(el, '.inner'), { x: -260 }, b)
 }
 for (const el of $(document, '.progress')) {
   const [a, b] = span(el)
@@ -232,6 +344,8 @@ for (const el of $(document, '.progress')) {
 }
 for (const el of $(document, '.fill'))
   tl.fromTo(el, { scaleX: 0 }, { scaleX: 1, duration: +el.dataset.len, ease: 'none' }, +el.dataset.at)
+for (const [t0, t1, x0, x1, ease] of ${JSON.stringify(pan)})
+  tl.fromTo('#dots', { backgroundPosition: x0 / 2 + 'px 0px, ' + x0 + 'px 0px' }, { backgroundPosition: x1 / 2 + 'px 0px, ' + x1 + 'px 0px', duration: t1 - t0, ease, immediateRender: false }, t0)
 // The background drifts, slowly.
 $(document, '.blob').forEach((el, i) => {
   const period = 23 + i * 7
@@ -250,7 +364,8 @@ body { margin: 0; background: var(--ink); }
 .clip { position: absolute; inset: 0; }
 
 #bg { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 0%, #132447 0%, var(--ink) 65%); }
-#bg::after { content: ''; position: absolute; inset: 0; background: radial-gradient(rgba(255,255,255,.05) 1px, transparent 1.5px) 0 0 / 28px 28px; }
+#dots { position: absolute; inset: 0; background: radial-gradient(rgba(255,255,255,.05) 1px, transparent 1.5px) 0 0 / 28px 28px,
+  radial-gradient(rgba(255,255,255,.07) 1.5px, transparent 2.2px) 0 0 / 84px 84px; }
 .blob { position: absolute; border-radius: 50%; }
 .b1 { width: 1200px; height: 1200px; left: -380px; top: -520px; background: radial-gradient(closest-side, rgba(47,107,219,.55), transparent); }
 .b2 { width: 1300px; height: 1300px; right: -460px; bottom: -620px; background: radial-gradient(closest-side, rgba(47,107,219,.45), transparent); }
@@ -312,12 +427,13 @@ const html = `<!doctype html>
 </head>
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${total.toFixed(3)}" data-fps="${FPS}" data-width="1920" data-height="1080">
-<div id="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+<div id="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div id="dots"></div></div>
 ${clips.filter(c => c.card).map((c, i) => cardHtml(c, `card-${i}`)).join('\n')}
 ${windows.map(bumpHtml).join('\n')}
 ${windows.map(windowHtml).join('\n')}
 ${captions.map((c, i) => `<div id="cap-${i}" class="clip cap" ${time(c.start, c.end)}>${esc(c.text)}</div>`).join('\n')}
 ${progressHtml}
+${soundHtml}
 </div>
 <script>${SCRIPT}</script>
 </body>
@@ -334,54 +450,18 @@ for (const clip of clips.filter(c => !c.card))
 for (const font of ['Inter-Regular.ttf', 'Inter-Bold.ttf'])
   copyFileSync(new URL(`./fonts/${font}`, import.meta.url), `${HF}fonts/${font}`)
 copyFileSync(new URL('../../docs/kova.svg', import.meta.url), `${HF}favicon.svg`)
-console.log(`${HF}index.html: ${clips.length} clips, ${windows.length} chapters, ${captions.length} captions, ${total.toFixed(1)} s`)
+mkdirSync(`${HF}voice`)
+for (const v of new Set(voices.map(v => v.file)))
+  linkSync(v, `${HF}voice/${basename(v)}`)
+mkdirSync(`${HF}sfx`)
+for (const name of new Set(sfx.map(s => s.name)))
+  copyFileSync(`${SFX}${name}.mp3`, `${HF}sfx/${name}.mp3`)
+if (bed)
+  copyFileSync(bed.file, `${HF}music${extname(bed.file)}`)
+console.log(`${HF}index.html: ${clips.length} clips, ${windows.length} chapters, ${captions.length} captions, ${voices.length} lines said, ${sfx.length} sounds, ${total.toFixed(1)} s`)
 // The chapter cards moved every chapter: its own list (YouTube takes it as the description's chapters).
 const stamp = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-const toc = [...clips.filter(c => c.card).map(c => [c.start, c.chapter.title]), ...windows.map(w => [w.start - BUMP, w.chapter.title])]
-writeFileSync(VIDEO.replace(/\.mp4$/, '-chapters.txt'), `${toc.sort((a, b) => a[0] - b[0]).map(([t, title]) => `${stamp(Math.max(0, t))} ${title}`).join('\n')}\n`)
+const toc = [...clips.filter(c => c.card).map(c => [c.start, c.chapter.title]), ...windows.map(w => [w.start - w.bump, w.chapter.title])]
+writeFileSync(VIDEO.replace(/\.mp4$/, '-chapters.txt'), `${toc.sort((a, b) => a[0] - b[0]).map(([t, title]) => `${stamp(Math.max(0, t))} ${title}`).join('\n')}\n${bed?.credit ? `\n${bed.credit}\n` : ''}`)
 
-// ─── the CLI ───
-
-const installed = existsSync(`${CLI}node_modules/hyperframes/package.json`) && JSON.parse(readFileSync(`${CLI}node_modules/hyperframes/package.json`, 'utf8')).version
-if (installed !== VERSION) {
-  mkdirSync(CLI, { recursive: true })
-  writeFileSync(`${CLI}package.json`, JSON.stringify({ private: true, devDependencies: { hyperframes: VERSION } }))
-  writeFileSync(`${CLI}pnpm-workspace.yaml`, `trustPolicy: no-downgrade
-overrides:
-  # puppeteer-core 25.13+ needs chromium-bidi 157.x, published without the provenance 13–17.x had: pnpm calls it a takeover risk
-  puppeteer-core: 25.12.0
-allowBuilds:
-  esbuild: true
-`)
-  run('pnpm', ['install'], { cwd: CLI })
-}
-
-const env = {
-  ...process.env,
-  HYPERFRAMES_NO_TELEMETRY: '1',
-  HYPERFRAMES_NO_UPDATE_CHECK: '1',
-  HYPERFRAMES_SKIP_SKILLS: '1',
-  // Every frame of every clip is extracted: GBs, so on disk, not in /tmp (tmpfs).
-  HYPERFRAMES_EXTRACT_CACHE_DIR: `${DIR}.work/hf-cache`,
-}
-// Playwright's chrome-headless-shell: system Chrome can't do the fast BeginFrame capture.
-const pw = `${homedir()}/.cache/ms-playwright/`
-const shell = existsSync(pw) && readdirSync(pw).filter(d => d.startsWith('chromium_headless_shell-')).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1)
-if (shell)
-  env.HYPERFRAMES_BROWSER_PATH = `${pw}${shell}/chrome-headless-shell-linux64/chrome-headless-shell`
-
-const [command = 'render', ...args] = process.argv.slice(2)
-// 4K: Chrome renders the composition at device scale 2, so the 2880 px recordings keep their detail; PNG frames from
-// the clips (JPEG blurred small text). Encoded on the GPU (VAAPI, NVENC … whichever ffmpeg can use; Chrome draws on it
-// already): x264 at 4K kept every core busy. Its constant QP 18 keeps small text crisp at a sane size for a master;
-// GPU=0 encodes with x264 at CRF 14 instead.
-const GPU = process.env.GPU !== '0'
-if (command === 'render' && args.length === 0)
-  args.push('--output', VIDEO, '--resolution', '4k', '--video-frame-format', 'png', ...(GPU ? ['--gpu', '--crf', '18'] : ['--crf', '14']))
-run(`${CLI}node_modules/.bin/hyperframes`, [command, HF, ...args], { env })
-
-function run(cmd, args, options) {
-  const { status } = spawnSync(cmd, args, { stdio: 'inherit', ...options })
-  if (status)
-    process.exit(status)
-}
+hyperframes(HF, VIDEO, process.argv.slice(2))

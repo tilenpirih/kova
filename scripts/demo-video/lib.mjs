@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
+import { NARRATE, prepareVoice, speak, VOICE_AT } from './sound.mjs'
 
 export const BASE = process.env.DEMO_BASE ?? 'http://localhost:3003'
 export const OUT = process.env.DEMO_OUT ?? new URL('./.work/out/', import.meta.url).pathname
@@ -25,7 +26,9 @@ export const FONTS = new URL('./fonts', import.meta.url).pathname
 mkdirSync(OUT, { recursive: true })
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
 
-export function launch() {
+export async function launch() {
+  if (NARRATE)
+    await prepareVoice()
   // Playwright's Chromium if installed (`pnpm exec playwright-core install chromium`), else DEMO_CHROMIUM or the system's.
   const own = chromium.executablePath()
   const system = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome-stable'].find(p => existsSync(p))
@@ -259,8 +262,9 @@ export async function scene(browser, { name, role, state, start, setup, context 
     const duration = await rec.stop()
     for (const c of h.captions)
       captions.push({ ...c, t: begin + c.t })
-    // Where the clicks landed (CSS px of VIEWPORT, s into the clip): pretty.mjs zooms in on them.
-    clips.push({ file, duration, name, role, scene: currentScene, clicks: h.clicks })
+    // Where the clicks landed (CSS px of VIEWPORT, s into the clip): pretty.mjs zooms in on them. Clicks and keys
+    // (typing for d s, or one key) are its sound effects.
+    clips.push({ file, duration, name, role, scene: currentScene, clicks: h.clicks, keys: h.keys })
     offset += duration
     console.log(`  ${name}: ${duration.toFixed(1)} s`)
     if (done)
@@ -285,6 +289,7 @@ export function helpers(page, role) {
     page,
     captions: [],
     clicks: [],
+    keys: [],
     rec: null,
     pause: (ms = 800) => sleep(ms),
     /** Leaves a slow wait out of the video: the clip jumps from before it to after it. */
@@ -302,12 +307,16 @@ export function helpers(page, role) {
       await h.settle()
       const t = h.rec?.now() ?? 0
       h.captions.push({ t, text, role })
-      reading = text ? { t, s: READ.base + text.split(/\s+/).length / READ.wordsPerSecond } : null
+      reading = text ? { t, s: READ.base + text.split(/\s+/).length / READ.wordsPerSecond, voice: NARRATE && speak(text) } : null
       return sleep(ms)
     },
-    /** Waits until the caption on screen has been readable for long enough (the page holds still meanwhile). */
+    /** Waits until the caption on screen has been readable, and said, for long enough (the page holds still meanwhile). */
     async settle() {
-      const left = reading && h.rec ? reading.t + reading.s - h.rec.now() : 0
+      const r = reading
+      if (!r || !h.rec)
+        return
+      const voice = await r.voice
+      const left = r.t + Math.max(r.s, voice ? VOICE_AT + voice.duration + 0.35 : 0) - h.rec.now()
       if (left > 0)
         await sleep(left * 1000)
     },
@@ -384,6 +393,7 @@ export function helpers(page, role) {
     },
     /** Presses a key combination and shows it as keycaps. */
     async key(combo, { show = true, pause = 300 } = {}) {
+      h.keys.push({ t: h.rec?.now() ?? 0, d: 0 })
       if (show)
         await page.evaluate(keys => window.__demoKeys?.(keys), combo.split('+').map(k => ({ Control: 'Ctrl', Enter: '⏎', Escape: 'Esc' })[k] ?? k))
       await sleep(150)
@@ -397,10 +407,13 @@ export function helpers(page, role) {
         await page.keyboard.press('Control+A')
         await page.keyboard.press('Backspace')
       }
-      if (delay)
+      if (delay) {
+        h.keys.push({ t: h.rec?.now() ?? 0, d: text.length * delay / 1000 })
         await page.keyboard.type(text, { delay })
-      else
+      }
+      else {
         await page.keyboard.insertText(text)
+      }
       await sleep(200)
     },
     /** A Vuetify text field by its label. */
@@ -454,12 +467,16 @@ function fontB64(name) {
   return fontCache[name] ??= readFileSync(join(FONTS, name)).toString('base64')
 }
 
-export async function card(browser, { title, subtitle, kicker, ms = 4500, name = 'card' }) {
+/** A title card; `say` is what the narrator says over it (else its title), from 1 s in. */
+export async function card(browser, { title, subtitle, kicker, say = title, ms = 4500, name = 'card' }) {
+  const voice = NARRATE && await speak(say)
+  if (voice)
+    ms = Math.max(ms, (1 + voice.duration + 1.5) * 1000)
   await scene(browser, { name, role: 'KOVA', setup: page => page.setContent(cardHtml(title, subtitle, kicker)) }, async (page, h) => {
     await h.say('', ms)
   })
   // pretty.mjs draws its own card from the text.
-  clips.at(-1).card = { title, subtitle, kicker }
+  clips.at(-1).card = { title, subtitle, kicker, say }
   saveProgress()
 }
 
