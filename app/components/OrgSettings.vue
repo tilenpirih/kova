@@ -41,6 +41,7 @@ async function remove() {
 
 <template>
   <div class="flex flex-col gap-4">
+    <scoped-tokens :api="api" subtitle="For a script or a CI elsewhere: a role in every repository here and in its subgroups, no one's account." />
     <v-card variant="outlined" class="border-outline-variant" title="Rename or move" subtitle="Its subgroups and repositories come along. URLs and clone URLs change with it; the old ones stop working.">
       <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
         <v-select v-model="move.parent" :items="parents" label="Inside" density="compact" hide-details class="min-w-48 flex-1" />

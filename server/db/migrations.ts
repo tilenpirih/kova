@@ -750,4 +750,41 @@ export const MIGRATIONS = [
   `
   ALTER TABLE action_runners ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
   `,
+
+  // 36: access tokens of an organization or a repo (Gitea #25900), as bots: an account of its own with one token, no
+  // password or email, a role in the repo (or every repo of the organization and its subgroups), through repo_access.
+  // Revoked, the account stays (turned off) so what it wrote keeps its author.
+  `
+  CREATE TABLE bots (
+    user_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    org_id INTEGER REFERENCES users ON DELETE CASCADE,
+    repo_id INTEGER REFERENCES repos ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('read', 'write', 'maintain', 'admin')),
+    created_by INTEGER REFERENCES users ON DELETE SET NULL,
+    CHECK ((org_id IS NULL) != (repo_id IS NULL))
+  );
+  CREATE INDEX bots_org ON bots (org_id);
+  CREATE INDEX bots_repo ON bots (repo_id);
+
+  DROP VIEW repo_access;
+  CREATE VIEW repo_access (repo_id, user_id, role) AS
+    SELECT id, owner_id, 'admin' FROM repos
+    UNION ALL
+    SELECT r.id, m.user_id, CASE m.role WHEN 'owner' THEN 'admin' ELSE o.base_role END
+      FROM repos r JOIN org_tree t ON t.org_id = r.owner_id JOIN users o ON o.id = t.ancestor_id JOIN org_members m ON m.org_id = o.id
+      WHERE m.role = 'owner' OR o.base_role != 'none'
+    UNION ALL
+    SELECT repo_id, user_id, role FROM collaborators
+    UNION ALL
+    SELECT tr.repo_id, tm.user_id, t.role FROM teams t JOIN team_members tm ON tm.team_id = t.id JOIN team_repos tr ON tr.team_id = t.id
+      WHERE t.all_repos = 0
+    UNION ALL
+    SELECT r.id, tm.user_id, t.role FROM teams t JOIN team_members tm ON tm.team_id = t.id JOIN org_tree g ON g.ancestor_id = t.org_id
+      JOIN repos r ON r.owner_id = g.org_id
+      WHERE t.all_repos = 1
+    UNION ALL
+    SELECT repo_id, user_id, role FROM bots WHERE repo_id IS NOT NULL
+    UNION ALL
+    SELECT r.id, b.user_id, b.role FROM bots b JOIN org_tree g ON g.ancestor_id = b.org_id JOIN repos r ON r.owner_id = g.org_id;
+  `,
 ]

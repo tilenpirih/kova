@@ -12,7 +12,7 @@ export default defineEventHandler(event => {
        (SELECT count(*) FROM org_members m WHERE m.org_id = u.id) AS members,
        (SELECT count(*) FROM repos r WHERE (r.owner_id = u.id OR r.owner_id IN (SELECT org_id FROM org_tree WHERE ancestor_id = u.id)) AND ${visible.where}) AS repos,
        EXISTS (SELECT 1 FROM org_members m WHERE m.org_id = u.id AND m.user_id = ?) AS mine
-     FROM users u WHERE u.kind = ? AND (u.name LIKE ? ESCAPE '\\' OR u.full_name LIKE ? ESCAPE '\\') AND (u.parent_id IS NULL OR ? != '')
+     FROM users u WHERE u.kind = ? AND ${NOT_BOT} AND (u.name LIKE ? ESCAPE '\\' OR u.full_name LIKE ? ESCAPE '\\') AND (u.parent_id IS NULL OR ? != '')
      ORDER BY mine DESC, u.name LIMIT 200`,
     ...visible.params,
     event.context.user?.id ?? 0,

@@ -418,7 +418,9 @@ used actions stay out of the way: an issue's "⋯" menu, a repo's or an organiza
 - [x] Review comments on several lines (Gitea #12640): drag the gutter's "+"; a suggestion replaces them all
 - [x] Runner priority (GitLab #14976, Gitea #27042): preferred, normal or fallback in Site administration → Runners;
       a job waits half a minute for an idle runner ranked higher (`pickJob`, tested)
-- [ ] Organization and repo access tokens (Gitea #25900, Forgejo #14026)
+- [x] Organization and repo access tokens (Gitea #25900, Forgejo #14026): repo settings and organization settings →
+      Access tokens (folded); each a bot (server/utils/bots.ts, migration 36) with a role through repo_access, no
+      password or email, kept out of people lists; revoked, it's turned off but stays the author of what it wrote
 - [ ] Browser push notifications (GitLab #17232)
 - [ ] Wiki folders, uploads and search (Gitea #823, #574, #3670)
 - [ ] Snippets (Gitea #16670, GitLab #15958)

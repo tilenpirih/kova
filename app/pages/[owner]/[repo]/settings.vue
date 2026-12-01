@@ -276,6 +276,7 @@ async function remove() {
       </v-card>
       <repo-webhooks :api="api" />
       <repo-secrets :api="api" />
+      <scoped-tokens v-if="isAdmin" :api="api" subtitle="For a script, a deploy or a CI elsewhere: a role in this repository alone, no one's account." />
       <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" title="Rename or transfer" subtitle="Clone URLs and links change with it; the old ones stop working.">
         <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
           <v-select v-model="move.owner" :items="owners" label="Owner" density="compact" hide-details class="min-w-40 flex-1" />
