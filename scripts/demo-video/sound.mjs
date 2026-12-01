@@ -96,22 +96,22 @@ export function speak(text) {
   return lines.get(file)
 }
 
-// Under CC BY 3.0: credit is the line the film's description needs. Picked by measuring, not by ear (hyperframes audio
-// --only bpm,beats,downbeats,sections): the bed is quiet and longer than the tour, so it never loops; the trailer's
-// track holds a steady 124 BPM with a drop at 16.5 s and a breakdown, which trailer.mjs is cut to.
+// Under CC BY: credit is the line the film's description needs. Picked by measuring, not by ear (hyperframes audio,
+// beat_this for the trailer's beats): the bed is quiet and longer than the tour, so it never loops; the trailer's track
+// holds a steady 125 BPM, starts thin, explodes, stops dead and explodes again, which trailer.mjs is cut to.
 const TRACKS = {
-  bed: { id: 1304452, title: 'Teacher Chillout', creator: 'Jaros' },
-  trailer: { id: 1237336, title: 'Red Moonlight (Extended Mix)', creator: 'Pokki DJ' },
+  bed: { file: 'bed-1304452.mp3', url: 'https://prod-1.storage.jamendo.com/?trackid=1304452&format=mp32', credit: 'Music: "Teacher Chillout" by Jaros, https://www.jamendo.com/track/1304452 (CC BY 3.0)' },
+  trailer: { file: 'furious-freak.mp3', url: 'https://incompetech.com/music/royalty-free/mp3-royaltyfree/Furious%20Freak.mp3', credit: 'Music: "Furious Freak" by Kevin MacLeod (incompetech.com), licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/' },
 }
 export function track(name) {
-  const { id, title, creator } = TRACKS[name]
-  const file = `${WORK}music/${name}-${id}.mp3`
-  if (!existsSync(file)) {
+  const { file, url, credit } = TRACKS[name]
+  const path = `${WORK}music/${file}`
+  if (!existsSync(path)) {
     mkdirSync(`${WORK}music`, { recursive: true })
-    sh('curl', ['-sfL', '--max-time', '300', '-o', `${file}.part`, `https://prod-1.storage.jamendo.com/?trackid=${id}&format=mp32`])
-    renameSync(`${file}.part`, file)
+    sh('curl', ['-sfL', '--max-time', '300', '-o', `${path}.part`, url])
+    renameSync(`${path}.part`, path)
   }
-  return { file, credit: `Music: "${title}" by ${creator}, https://www.jamendo.com/track/${id} (CC BY 3.0)` }
+  return { file: path, credit }
 }
 
 /**
