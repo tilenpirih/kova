@@ -78,7 +78,7 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-// Pictures: a placeholder at the cursor while it uploads, then its link.
+// Pictures (in a wiki, any file, kept in the wiki itself): a placeholder at the cursor while it uploads, then its link.
 const fileInput = ref<HTMLInputElement>()
 async function upload(files: File[]) {
   for (const file of files) {
@@ -91,8 +91,8 @@ async function upload(files: File[]) {
     try {
       const form = new FormData()
       form.append('file', file)
-      const { url } = await $fetch<{ url: string }>(`/api/repos/${props.owner}/${props.repo}/uploads`, { method: 'POST', body: form })
-      text.value = text.value.replace(mark, `![${name}](${url})`)
+      const { url, image = true } = await $fetch<{ url: string, image?: boolean }>(`/api/repos/${props.owner}/${props.repo}/${props.wiki ? 'wiki/files' : 'uploads'}`, { method: 'POST', body: form })
+      text.value = text.value.replace(mark, image ? `![${name}](${url})` : `[${file.name}](${url})`)
     }
     catch (e) {
       text.value = text.value.replace(`${mark}\n`, '')
@@ -100,7 +100,7 @@ async function upload(files: File[]) {
     }
   }
 }
-const pictures = (list?: FileList | null) => [...list ?? []].filter(f => f.type.startsWith('image/'))
+const pictures = (list?: FileList | null) => [...list ?? []].filter(f => props.wiki || f.type.startsWith('image/'))
 function onPaste(event: ClipboardEvent) {
   const files = pictures(event.clipboardData?.files)
   if (files.length) {
@@ -135,8 +135,11 @@ function onPick(event: Event) {
           v-for="t in TOOLS" :key="t.label" v-tooltip="t.key ? `${t.label} (${mod}${t.key.toUpperCase()})` : t.label"
           :icon="t.icon" :aria-label="t.label" variant="text" size="small" density="comfortable" @click="t.run"
         />
-        <v-btn v-tooltip="'Picture: or paste or drop one'" :icon="mdiImageOutline" aria-label="Attach a picture" variant="text" size="small" density="comfortable" @click="fileInput?.click()" />
-        <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden @change="onPick">
+        <v-btn
+          v-tooltip="wiki ? 'A picture or file: or paste or drop one' : 'Picture: or paste or drop one'" :icon="mdiImageOutline"
+          :aria-label="wiki ? 'Attach a file' : 'Attach a picture'" variant="text" size="small" density="comfortable" @click="fileInput?.click()"
+        />
+        <input ref="fileInput" type="file" :accept="wiki ? undefined : 'image/png,image/jpeg,image/gif,image/webp'" multiple hidden @change="onPick">
       </div>
     </div>
     <v-textarea

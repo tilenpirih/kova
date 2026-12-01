@@ -1,0 +1,26 @@
+import { randomBytes } from 'node:crypto'
+
+const MAX_BYTES = 10 * 1024 * 1024
+
+/**
+ * A file for the wiki's pages (multipart field `file`), any kind up to 10 MB: committed into the wiki itself, under
+ * uploads/, so it clones and backs up with it. Its URL (wiki-files) and whether it's a picture.
+ */
+export default defineEventHandler(async event => {
+  const { repo } = await openRepo(event, 'write')
+  if (Number(getHeader(event, 'content-length')) > MAX_BYTES + 65_536)
+    throw createError({ statusCode: 413, statusMessage: 'A file can be 10 MB at most' })
+  const file = (await readMultipartFormData(event))?.find(part => part.name === 'file')
+  if (!file?.data.length)
+    throw createError({ statusCode: 400, statusMessage: 'No file' })
+  if (file.data.length > MAX_BYTES)
+    throw createError({ statusCode: 413, statusMessage: 'A file can be 10 MB at most' })
+  const dir = wikiDir(repo)
+  if (!await isRepo(dir))
+    await gitInit(dir)
+  // A few random letters first, so two files of the same name don't collide.
+  const clean = (file.filename ?? 'file').replace(/[^\w.-]+/g, '-').replace(/^[.-]+/, '').slice(-80) || 'file'
+  const path = `uploads/${randomBytes(4).toString('hex')}-${clean}`
+  await saveWiki(event, dir, await wikiHead(dir), [{ path, content: file.data }], `Upload ${clean}`)
+  return { url: `/${repo.owner}/${repo.name}/wiki-files/${path}`, image: !!file.type?.startsWith('image/') }
+})

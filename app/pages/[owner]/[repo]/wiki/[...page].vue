@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Commit, Repo } from '#shared/types/git'
-import { mdiBookOpenPageVariantOutline, mdiCheck, mdiContentCopy, mdiDeleteOutline, mdiFileDocumentOutline, mdiHistory, mdiPencilOutline, mdiPlus } from '@mdi/js'
+import { mdiBookOpenPageVariantOutline, mdiCheck, mdiContentCopy, mdiDeleteOutline, mdiFileDocumentOutline, mdiHistory, mdiMagnify, mdiPencilOutline, mdiPlus } from '@mdi/js'
 
 // /owner/repo/wiki/<Page>: the repo's wiki (server/utils/wiki.ts), Home when no page is named. What's shown is in the
 // URL: ?edit, ?new (a new page, ?title= to name it), ?history, ?at=<sha> (the page as it was then).
@@ -15,7 +15,14 @@ const slug = computed(() => [route.params.page ?? []].flat().join('/') || 'Home'
 const mode = computed(() => route.query.new !== undefined ? 'new' : route.query.edit !== undefined ? 'edit' : route.query.history !== undefined ? 'history' : 'view')
 const go = (query: Record<string, string | undefined>, page = slug.value) => navigateTo({ path: `/${owner}/${name}/wiki/${page === 'Home' ? '' : page}`, query })
 
-const { data: wiki, refresh: refreshList } = await useFetch<{ head: string | null, pages: { slug: string, title: string }[] }>(api)
+// ?q= searches the pages' titles and text (in the URL, to link to).
+const q = computed(() => String(route.query.q ?? ''))
+const typed = ref(q.value)
+watch(refDebounced(typed, 300), t => t.trim() !== q.value && navigateTo({ path: route.path, query: t.trim() ? { q: t.trim() } : {} }, { replace: true }))
+interface Found { slug: string, title: string, folder: string, matches: { line: number, text: string }[] }
+const { data: wiki, refresh: refreshList } = await useFetch<{ head: string | null, pages: { slug: string, title: string, folder: string }[], results: Found[] | null }>(api, { query: computed(() => (q.value ? { q: q.value } : {})) })
+// The sidebar: pages at the top, then each folder's under its name.
+const folders = computed(() => Map.groupBy(wiki.value?.pages ?? [], p => p.folder))
 interface Page { slug: string, title: string, markdown: string, html: string, head: string | null, at: string | null, last: Commit | null }
 // A page that isn't there yet (error) is an empty state that offers to write it, not an error page.
 const { data: page, error, refresh: refreshPage } = await useFetch<Page>(() => `${api}/${slug.value}`, { query: computed(() => ({ at: route.query.at })) })
@@ -64,7 +71,10 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
     <div class="page-container py-6 flex flex-col gap-4 max-w-[72rem]">
       <!-- Writing a page -->
       <v-form v-if="mode === 'new' || mode === 'edit'" class="flex flex-col gap-3" @submit.prevent="save">
-        <v-text-field v-model="draft.title" label="Title" hint="Also its address: spaces become hyphens" persistent-hint :autofocus="mode === 'new'" />
+        <v-text-field
+          v-model="draft.title" label="Title" hint="Also its address: spaces become hyphens; Guides/Setup puts it in a folder" persistent-hint
+          :autofocus="mode === 'new'"
+        />
         <markdown-editor v-model="draft.content" :owner="owner" :repo="name" wiki :rows="18" placeholder="Write in markdown. [[Another page]] links to it." @submit="save" />
         <v-text-field v-model="draft.message" label="What changed" :placeholder="mode === 'new' ? `Create ${draft.title}` : `Update ${draft.title}`" hide-details />
         <div class="flex flex-wrap gap-2">
@@ -87,9 +97,25 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
 
       <div v-else class="grid gap-6 md:grid-cols-[1fr_16rem]">
         <div class="flex flex-col gap-3 min-w-0">
+          <!-- Search results -->
+          <template v-if="wiki.results">
+            <h1 class="text-headline-small">
+              {{ wiki.results.length }} {{ wiki.results.length === 1 ? 'page has' : 'pages have' }} “{{ q }}”
+            </h1>
+            <v-list class="py-0 rounded-lg hairline">
+              <v-list-item
+                v-for="r in wiki.results" :key="r.slug" :to="`/${owner}/${name}/wiki/${r.slug === 'Home' ? '' : r.slug}`" class="hairline-b"
+                :title="r.folder ? `${r.folder.replace(/-/g, ' ')} / ${r.title}` : r.title"
+              >
+                <v-list-item-subtitle v-for="m in r.matches" :key="m.line" class="font-code text-body-small">
+                  {{ m.line }}: {{ m.text.trim() }}
+                </v-list-item-subtitle>
+              </v-list-item>
+            </v-list>
+          </template>
           <!-- A page that doesn't exist (a [[link]] to one not written yet) -->
           <v-empty-state
-            v-if="error || !page" :icon="mdiFileDocumentOutline" :headline="`No page ${slug.replace(/-/g, ' ')} yet`"
+            v-else-if="error || !page" :icon="mdiFileDocumentOutline" :headline="`No page ${slug.replace(/-/g, ' ')} yet`"
             :text="canWrite ? 'Links can point at a page before it exists.' : undefined"
           >
             <template v-if="canWrite" #actions>
@@ -135,11 +161,19 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
             <v-card-title class="text-title-small">
               Pages
             </v-card-title>
+            <div class="px-3 pb-2">
+              <v-text-field v-model="typed" :prepend-inner-icon="mdiMagnify" placeholder="Search the wiki" density="compact" hide-details clearable />
+            </div>
             <v-list density="compact" class="py-0" nav>
-              <v-list-item
-                v-for="p in wiki.pages" :key="p.slug" :title="p.title" :active="p.slug === slug"
-                :to="`/${owner}/${name}/wiki/${p.slug === 'Home' ? '' : p.slug}`"
-              />
+              <template v-for="[folder, list] in folders" :key="folder">
+                <v-list-subheader v-if="folder" class="min-h-7">
+                  {{ folder.replace(/-/g, ' ') }}
+                </v-list-subheader>
+                <v-list-item
+                  v-for="p in list" :key="p.slug" :title="p.title" :active="p.slug === slug" :class="{ 'pl-6': folder }"
+                  :to="`/${owner}/${name}/wiki/${p.slug === 'Home' ? '' : p.slug}`"
+                />
+              </template>
             </v-list>
           </v-card>
           <v-text-field

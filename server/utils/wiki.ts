@@ -10,8 +10,8 @@ export const WIKI_REF = 'refs/heads/main'
 
 export const wikiDir = (repo: Pick<RepoRow, 'owner' | 'name'>) => repoDir(useRuntimeConfig().dataDir, repo.owner, `${repo.name}.wiki`)!
 
-/** "Getting Started" → "Getting-Started", the page's file name without .md; no folders. */
-export const pageSlug = (title: string) => title.trim().replace(/[\s/\\]+/g, '-')
+/** "Guides/Getting Started" → "Guides/Getting-Started", the page's file (without .md) in its folder. */
+export const pageSlug = (title: string) => title.split('/').map(part => part.trim().replace(/[\s\\]+/g, '-')).filter(Boolean).join('/')
 /** "docs/Getting-Started.md" → "Getting Started". */
 export const pageTitle = (path: string) => path.split('/').pop()!.replace(/\.md$/i, '').replace(/-/g, ' ')
 
@@ -25,8 +25,20 @@ export async function wikiPages(dir: string, head: string) {
   return (await git(dir, ['ls-tree', '-r', '-z', '--name-only', head]))
     .split('\0')
     .filter(p => /\.md$/i.test(p) && !p.split('/').pop()!.startsWith('_'))
-    .map(path => ({ path, slug: path.replace(/\.md$/i, ''), title: pageTitle(path) }))
-    .sort((a, b) => Number(b.slug === 'Home') - Number(a.slug === 'Home') || a.title.localeCompare(b.title))
+    .map(path => ({ path, slug: path.replace(/\.md$/i, ''), title: pageTitle(path), folder: path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '' }))
+    // Home, the pages at the top, then each folder's.
+    .sort((a, b) => Number(b.slug === 'Home') - Number(a.slug === 'Home') || Number(!!a.folder) - Number(!!b.folder) || a.folder.localeCompare(b.folder) || a.title.localeCompare(b.title))
+}
+
+/** Pages whose title or text has these words (git grep, case aside), with a few matching lines each. */
+export async function searchWiki(dir: string, head: string, query: string) {
+  const words = query.toLowerCase()
+  const pages = await wikiPages(dir, head)
+  const { files } = await grep(dir, head, query, { perFile: 3 })
+  const lines = new Map(files.map(f => [f.path, f.matches]))
+  return pages
+    .filter(p => lines.has(p.path) || p.title.toLowerCase().includes(words))
+    .map(p => ({ slug: p.slug, title: p.title, folder: p.folder, matches: lines.get(p.path) ?? [] }))
 }
 
 /**

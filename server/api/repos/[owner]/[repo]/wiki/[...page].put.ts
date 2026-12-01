@@ -17,10 +17,16 @@ export default defineEventHandler(async event => {
   const from = `${getRouterParam(event, 'page', { decode: true })}.md`
   if (!head || !await treeEntry(dir, head, from))
     throw createError({ statusCode: 404, statusMessage: 'No such page' })
-  if (input.base !== head)
-    throw createError({ statusCode: 409, statusMessage: 'The wiki changed since you opened this page: copy your text, reload and try again' })
-  // The same title keeps the file as it is (a pushed one may be named otherwise, or sit in a folder).
-  const path = input.title === pageTitle(from) ? from : `${pageSlug(input.title)}.md`
+  // Refused only if this page changed since the editor opened (a picture uploaded meanwhile moves the wiki too).
+  if (input.base !== head) {
+    const was = input.base && /^[0-9a-f]{40,64}$/.test(input.base) ? await treeEntry(dir, input.base, from).catch(() => undefined) : undefined
+    if (was?.sha !== (await treeEntry(dir, head, from))?.sha)
+      throw createError({ statusCode: 409, statusMessage: 'Someone changed this page since you opened it: copy your text, reload and try again' })
+  }
+  // The same title keeps the file as it is (a pushed one may be named otherwise); a title without a folder stays in
+  // the page's folder, one with a folder (Guides/Setup) moves it there.
+  const folder = from.includes('/') ? from.slice(0, from.lastIndexOf('/') + 1) : ''
+  const path = input.title === pageTitle(from) ? from : `${input.title.includes('/') ? '' : folder}${pageSlug(input.title)}.md`
   if (path !== from && await treeEntry(dir, head, path))
     throw createError({ statusCode: 409, statusMessage: `There is a page ${pageTitle(path)} already` })
   const changes = path === from ? [{ path, content: input.content }] : [{ path, content: input.content }, { path: from, content: null }]

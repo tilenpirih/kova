@@ -424,7 +424,9 @@ used actions stay out of the way: an issue's "⋯" menu, a repo's or an organiza
 - [x] Browser push notifications (GitLab #17232): Settings → Profile, per device; every notification also as a push
       (server/utils/push.ts), shown by public/sw.js. Web Push by hand with node:crypto (webpush.ts: RFC 8291 and VAPID,
       checked against the RFC's example), no library; push services on the internet only (admins excepted)
-- [ ] Wiki folders, uploads and search (Gitea #823, #574, #3670)
+- [x] Wiki folders, uploads and search (Gitea #823, #574, #3670): `Guides/Setup` as a title makes a folder (the
+      sidebar groups them; a rename keeps the folder); any file up to 10 MB attached in the editor is committed to the
+      wiki's uploads/; `?q=` searches titles and text (git grep). An edit is refused only if that page changed
 - [ ] Snippets (Gitea #16670, GitLab #15958)
 
 ### Ops (with Phase 2, or when you ask)
