@@ -131,7 +131,8 @@ async function removeMember(user: string) {
           </v-card-text>
         </v-card>
       </div>
-      <div v-if="owner.canPin" class="flex justify-end -my-2">
+      <!-- Only where there's something to pin. -->
+      <div v-if="owner.canPin && (owner.pins.length || repos?.length || owner.subgroups.length)" class="flex justify-end -my-2">
         <v-btn :prepend-icon="mdiPinOutline" variant="text" size="small" :text="owner.pins.length ? 'Change pins' : 'Pin repositories'" @click="choosePins" />
       </div>
       <v-dialog v-model="pinning" max-width="560">

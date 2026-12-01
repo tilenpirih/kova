@@ -44,7 +44,7 @@ async function makeBranch() {
 // Moving it: to a repo they can write to (the server checks).
 const moving = ref(false)
 const target = ref<string>()
-const { data: repos, execute: loadRepos } = useFetch('/api/repos', { immediate: false, default: () => [] })
+const { data: repos, execute: loadRepos } = useFetch('/api/repos', { query: { writable: '' }, immediate: false, default: () => [] })
 async function move() {
   const at = target.value!.lastIndexOf('/')
   const moved = await call('/move', 'POST', { owner: target.value!.slice(0, at), repo: target.value!.slice(at + 1) }) as { owner: string, repo: string, number: number } | undefined

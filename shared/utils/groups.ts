@@ -3,8 +3,12 @@
 // right: everything before the repo is its owner, and the first of the repo's own words (`issues`, `tree` …) ends it.
 // So below the top level, no subgroup and no repo may be named after one of these words.
 
-/** The first part of a repo's pages and routes (app/pages/[owner]/[repo], server/routes/[owner]/[repo]). */
-export const REPO_WORDS = ['actions', 'archive', 'blame', 'blob', 'board', 'branches', 'commit', 'commits', 'compare', 'edit', 'info', 'issues', 'milestones', 'pull', 'pulls', 'raw', 'releases', 'search', 'settings', 'tags', 'time', 'tree', 'uploads', 'wiki', 'wiki-files']
+/**
+ * The first part of a repo's pages (app/pages/[owner]/[repo]). Server routes (raw, archive, uploads …) aren't here:
+ * the server finds the subgroup in such a path by its name (groupRoute), and the pages' router never sees them, so a
+ * subgroup may be called "archive".
+ */
+export const REPO_WORDS = ['actions', 'blame', 'blob', 'board', 'branches', 'commit', 'commits', 'compare', 'edit', 'issues', 'milestones', 'pull', 'pulls', 'releases', 'search', 'settings', 'tags', 'time', 'tree', 'wiki']
 /** An organization's API routes after its name (server/api/owners/[owner]). */
 export const OWNER_WORDS = ['board', 'members', 'pins', 'teams', 'tokens', 'transfer']
 

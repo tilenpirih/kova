@@ -9,16 +9,18 @@ import options from '../app/router.options.ts'
 import { openDb } from '../server/utils/db.ts'
 import { groupRoute, OWNER_WORDS, REPO_WORDS, reservedInGroup } from '../shared/utils/groups.ts'
 
-it('reserves every word a repo\'s pages and routes, and an owner\'s API, start with', () => {
+it('reserves every word a repo\'s pages, and an owner\'s API, start with', () => {
   const words = (dir: string) => readdirSync(dir).map(f => f.split('.')[0]!).filter(w => !w.startsWith('[') && w !== 'index')
-  for (const w of [...words('app/pages/[owner]/[repo]'), ...words('server/routes/[owner]/[repo]')])
+  for (const w of words('app/pages/[owner]/[repo]'))
     assert.ok(REPO_WORDS.includes(w), `${w} isn't in REPO_WORDS`)
   for (const w of words('server/api/owners/[owner]'))
     assert.ok(OWNER_WORDS.includes(w), `${w} isn't in OWNER_WORDS`)
   // The code page's and the aliases' (/pull/12, /tags), any case.
   for (const w of ['tree', 'blob', 'blame', 'Pull', 'tags'])
     assert.ok(reservedInGroup(w), w)
-  assert.ok(!reservedInGroup('platform'))
+  // Server routes are found by name, not reserved: a subgroup may be called archive.
+  for (const w of ['platform', 'archive', 'raw', 'uploads'])
+    assert.ok(!reservedInGroup(w), w)
 })
 
 it('gives a subgroup\'s name one segment in API and server-route paths, and leaves pages and the rest alone', () => {
@@ -82,6 +84,8 @@ it('reads the owner, a subgroup\'s whole path, out of a page\'s URL', () => {
     ['/acme/platform', ['owner-repo-home', 'acme', 'platform', '']],
     ['/acme/platform/api', ['owner-repo-home', 'acme/platform', 'api', '']],
     ['/acme/platform/backend/svc', ['owner-repo-home', 'acme/platform/backend', 'svc', '']],
+    // Named like a server route (archive downloads): a subgroup like any other.
+    ['/acme/clients/archive/old-site/issues', ['owner-repo-issues', 'acme/clients/archive', 'old-site', '']],
     ['/acme/platform/api/issues', ['owner-repo-issues', 'acme/platform', 'api', '']],
     ['/acme/platform/api/pull/3', ['owner-repo-issues-number', 'acme/platform', 'api', '3']],
     ['/acme/platform/api/tags', ['owner-repo-branches', 'acme/platform', 'api', '']],
@@ -133,4 +137,13 @@ it('gives an organization\'s members, owners and all-repo teams their roles in i
   assert.deepEqual((db.prepare('SELECT ancestor_id AS a FROM org_tree WHERE org_id = ? ORDER BY a').all(backend) as { a: number }[]).map(r => r.a), [acme, platform, backend])
   assert.deepEqual((db.prepare('SELECT ancestor_id AS a FROM org_tree WHERE org_id = ?').all(acme) as { a: number }[]).map(r => r.a), [acme])
   db.close()
+})
+
+it('finds a subgroup named like a server route in that route\'s path', () => {
+  const groups = new Set(['acme/clients', 'acme/clients/archive', 'acme/raw'])
+  const isGroup = (names: string[]) => names.filter(n => groups.has(n)).sort((a, b) => b.length - a.length)[0]
+  assert.equal(groupRoute('/acme/clients/archive/proj/raw/main/a.txt', isGroup), '/acme%2Fclients%2Farchive/proj/raw/main/a.txt')
+  assert.equal(groupRoute('/acme/clients/raw/raw/main/a.txt', isGroup), '/acme%2Fclients/raw/raw/main/a.txt')
+  assert.equal(groupRoute('/acme/raw/site/archive/main.zip', isGroup), '/acme%2Fraw/site/archive/main.zip')
+  assert.equal(groupRoute('/acme/site/raw/main/a.txt', isGroup), undefined)
 })

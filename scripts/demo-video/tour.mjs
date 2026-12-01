@@ -2,6 +2,7 @@
 // editing in the browser, git from a terminal, time tracking, notifications, settings, site administration, phones.
 // Recorded on the seed's demo data (scripts/seed.ts). Run a part with FROM=<scene> TO=<scene> (RESUME=1 keeps the
 // clips before FROM), against a server in the state that scene expects (env.sh save / load).
+import { Buffer } from 'node:buffer'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -279,9 +280,9 @@ const scenes = {
   async intro(b) {
     chapter('Intro')
     await card(b, {
-      kicker: 'Kova · a tour, 30 November 2026',
+      kicker: 'Kova · a tour, 1 December 2026',
       title: 'A lightweight self-hosted git forge, with a UI people enjoy using',
-      subtitle: 'Code, pull requests with review, issues on boards and time tracking.\nOne Node process, the git binary and one SQLite file. Recorded on demo data.',
+      subtitle: 'Code, pull requests with review, issues on boards and time tracking; and new, the most voted requests\nfrom Gitea, GitLab and Forgejo: subgroups, confidential issues, snippets and more. Recorded on demo data.',
       ms: 7000,
     })
   },
@@ -866,8 +867,241 @@ const scenes = {
     })
   },
 
+  // ─── what's new: the most voted requests on Gitea's, GitLab's and Forgejo's trackers ───
+
+  async subgroups(b) {
+    chapter('16 · Subgroups')
+    await scene(b, { name: 'subgroups', role: 'ALICE', setup: async (page, h) => {
+      await signIn('alice')(page)
+      await h.go('/acme')
+    } }, async (page, h) => {
+      await h.say('New: subgroups, organizations inside organizations, as on GitLab. Gitea\'s most voted request.', 2500)
+      await h.say('Acme keeps its client sites in one of their own.')
+      await h.click(page.getByRole('link', { name: /Client sites/ }).first())
+      await page.waitForURL(/\/acme\/clients$/)
+      await h.hydrated()
+      await h.pause(1500)
+      await h.say('Acme\'s members keep their roles here, marked "via acme". Frank, a freelancer, is in this subgroup only.')
+      await h.click(tab(page, 'Members'))
+      await h.pause(3000)
+      await h.click(tab(page, 'Repositories'))
+      await h.say('Its repositories live at acme/clients/…: in URLs, clone addresses and on disk.')
+      await h.click(page.getByRole('link', { name: /^bistro-lipa/ }))
+      await page.waitForURL(/\/acme\/clients\/bistro-lipa$/)
+      await h.hydrated()
+      await h.pause(1500)
+      await h.click(page.getByRole('button', { name: 'Clone' }))
+      await h.pause(2500)
+      await page.keyboard.press('Escape')
+      await h.say('They nest as deep as needed. Renaming or moving one takes its repositories along.')
+      await h.click(page.getByRole('link', { name: 'clients', exact: true }).first())
+      await page.waitForURL(/\/acme\/clients$/)
+      await h.hydrated()
+      await h.click(page.getByRole('link', { name: 'New subgroup' }))
+      await page.waitForURL(/\/orgs\/new/)
+      await h.hydrated()
+      await h.type(h.field('Name'), 'archive', { delay: 80 })
+      await h.type(h.field('Display name (optional)'), 'Finished projects', { delay: 40 })
+      await h.click(page.getByRole('button', { name: 'Create subgroup' }))
+      await page.waitForURL(/\/acme\/clients\/archive$/)
+      await h.hydrated()
+      await h.pause(2500)
+    })
+  },
+
+  async issueTools(b) {
+    chapter('17 · Issues: branches, confidential, repeating, moving')
+    const open = async (page, title, extra = {}) => (await (await page.request.post(`${BASE}/api/repos/acme/website/issues`, { data: { title, ...extra } })).json()).number
+    await scene(b, { name: 'issue-menu', role: 'ALICE', setup: async (page, h) => {
+      await signIn('alice')(page)
+      facts.issue ??= await open(page, 'Contact form: send the visitor a copy of their message')
+      facts.deps = await open(page, 'Update dependencies and read the audit', { body: '`pnpm update`, then `pnpm audit`; fix or note what it finds.' })
+      saveFacts()
+      await h.go(`/acme/website/issues/${facts.issue}`)
+    } }, async (page, h) => {
+      await h.say('Less common actions wait in an issue\'s ⋯ menu, out of the way until someone needs them.', 1500)
+      await h.click(page.getByRole('button', { name: 'More' }))
+      await h.pause(2000)
+      await h.say('A branch for the issue, named after it and listed on it.')
+      await h.click(h.option('Create a branch'))
+      await h.pause(1200)
+      await h.click(h.dialog().getByRole('button', { name: 'Create' }))
+      await h.pause(2500)
+      await h.say('Repeating issues: a copy opens every day, week or month.')
+      await h.go(`/acme/website/issues/${facts.deps}`)
+      await h.click(page.getByRole('button', { name: 'More' }))
+      await h.click(h.option('Repeat…'))
+      await h.pause(800)
+      await h.choose('How often', 'Every month')
+      await h.pause(600)
+      await h.click(h.dialog().getByRole('button', { name: 'Save' }))
+      await h.pause(2500)
+    })
+    await scene(b, { name: 'confidential', role: 'ALICE', setup: async (page, h) => {
+      await signIn('alice')(page)
+      facts.misfiled = await open(page, 'Booking screen: show the price before confirming')
+      saveFacts()
+      await h.go('/acme/website/issues/new')
+    } }, async (page, h) => {
+      await h.say('A security report on a public repository? Confidential: only its author, the people on it and those who can write see it.', 300)
+      await h.type(h.field('Title'), 'Contact form lets anyone add mail headers', { delay: 30 })
+      await h.type(page.getByRole('textbox', { name: /^Markdown:/ }), 'A newline in the name field ends up in the email\'s headers.', { delay: 15 })
+      await h.click(page.getByRole('checkbox', { name: 'Confidential' }))
+      await h.pause(800)
+      await h.click(page.getByRole('button', { name: 'Open issue' }))
+      await page.waitForURL(/\/issues\/\d+$/)
+      await h.hydrated()
+      await h.pause(2500)
+      await h.say('Filed in the wrong repository? Move it: a copy with its comments and time opens there, this one links to it.')
+      await h.go(`/acme/website/issues/${facts.misfiled}`)
+      await h.click(page.getByRole('button', { name: 'More' }))
+      await h.click(h.option('Move to another repository'))
+      await h.pause(800)
+      // The list opens by itself (the field has the focus).
+      await h.click(h.option('acme/mobile-app'))
+      await h.click(h.dialog().getByRole('button', { name: 'Move' }))
+      await page.waitForURL(/\/acme\/mobile-app\/issues\/\d+$/)
+      await h.hydrated()
+      await h.pause(3000)
+    })
+  },
+
+  async reviewMore(b) {
+    chapter('18 · Reviews on several lines, and reverts')
+    await scene(b, { name: 'multi-line', role: 'ALICE', setup: async (page, h) => {
+      await signIn('alice')(page)
+      await h.go('/acme/website/pulls')
+      const href = await page.getByRole('link', { name: /^Blog: list and post pages/ }).first().getAttribute('href')
+      facts.blog = Number(href.match(/(\d+)$/)[1])
+      saveFacts()
+      await h.go(`/acme/website/pull/${facts.blog}?tab=files`)
+    } }, async (page, h) => {
+      await h.say('Drag the gutter\'s + over several lines: one comment on all of them.', 1500)
+      // The list page's heading and links (pages/blog/index.vue), found by their text.
+      const line = text => page.locator('[data-line-index]').filter({ hasText: text }).last()
+      await h.click(page.getByRole('treeitem', { name: 'index.vue' }).first())
+      await h.pause(800)
+      await h.hover(line('<h1>Blog</h1>'))
+      await h.pause(400)
+      await h.drag(page.locator('[data-utility-button]').first(), line('nuxt-link v-for'), { at: { x: 0.5, y: 0.5 }, hold: 150, slow: 3 })
+      await h.pause(800)
+      await h.say('A suggestion replaces all of those lines when it\'s applied.')
+      await h.click(page.getByRole('textbox', { name: /Comment on lines/ }), { pause: 100 })
+      await page.keyboard.type('Shorter, with a heading for each post:\n```suggestion\n    <h1>Blog</h1>\n    <nuxt-link v-for="p in posts" :key="p.path" :to="p.path"><h2>{{ p.title }}</h2></nuxt-link>\n```', { delay: 15 })
+      await h.pause(600)
+      await h.click(page.getByRole('button', { name: 'Add single comment' }))
+      await h.pause(2500)
+    })
+    await scene(b, { name: 'revert', role: 'ALICE', setup: async (page, h) => {
+      await signIn('alice')(page)
+      await h.go('/acme/website/pulls?state=closed')
+    } }, async (page, h) => {
+      await h.say('Changed your mind about a merged pull request? Revert opens a new one that undoes it.', 1500)
+      await h.click(page.getByRole('link', { name: /^Case studies page/ }).first())
+      await page.waitForURL(/\/pull\/\d+$/)
+      await h.hydrated()
+      await h.show(page.getByRole('button', { name: 'Revert' }))
+      await h.pause(1200)
+      await h.click(page.getByRole('button', { name: 'Revert' }))
+      await page.waitForURL(u => /\/pull\/\d+$/.test(u.pathname) && !u.pathname.endsWith('/pull/1'))
+      await h.hydrated()
+      await h.pause(1500)
+      await h.click(tab(page, 'Files changed'))
+      await h.pause(3000)
+    })
+  },
+
+  async pinsSnippets(b) {
+    chapter('19 · Pinned repositories and snippets')
+    await scene(b, { name: 'pins', role: 'ALICE', setup: async (page, h) => {
+      await signIn('alice')(page)
+      await h.go('/alice')
+    } }, async (page, h) => {
+      await h.say('Pin the repositories that matter to the top of a profile or an organization.', 1000)
+      await h.click(page.getByRole('button', { name: 'Pin repositories' }))
+      await h.pause(600)
+      await h.click(h.box('Repositories', h.dialog()))
+      for (const r of ['acme/kova', 'acme/website', 'alice/dotfiles'])
+        await h.click(h.option(r))
+      await page.keyboard.press('Escape')
+      await h.click(h.dialog().getByRole('button', { name: 'Save' }))
+      await h.pause(3000)
+    })
+    await scene(b, { name: 'snippets', role: 'ALICE', setup: async (page, h) => {
+      await signIn('alice')(page)
+      await h.go('/alice')
+    } }, async (page, h) => {
+      await h.say('Snippets: a few files that don\'t need a repository, with their own history, cloned like one.', 1000)
+      await h.click(page.getByRole('button', { name: 'Create' }))
+      await h.click(page.locator('.v-overlay--active').getByRole('link', { name: 'New snippet' }))
+      await page.waitForURL(/\/snippets\/new/)
+      await h.hydrated()
+      await h.type(h.field('Title'), 'Backup the Kova volume', { delay: 40 })
+      await h.type(page.getByRole('textbox', { name: 'File name' }), 'backup.sh', { delay: 60, clear: true })
+      await h.pause(600)
+      await h.click(page.locator('[data-line]').first(), { pause: 100 })
+      await page.keyboard.type('#!/bin/sh\nset -e\ndocker compose exec kova sqlite3 /data/app.db ".backup /data/app.db.bak"\ntar czf "kova-$(date +%F).tgz" -C /srv kova-data', { delay: 18 })
+      await h.pause(800)
+      await h.click(page.getByRole('button', { name: 'Create snippet' }))
+      await page.waitForURL(/\/snippets\/\d+$/)
+      await h.hydrated()
+      await h.pause(3000)
+    })
+  },
+
+  async wiki(b) {
+    chapter('20 · The wiki: folders, search, files')
+    await scene(b, { name: 'wiki', role: 'ALICE', setup: async (page, h) => {
+      await signIn('alice')(page)
+      await h.go('/acme/website/wiki')
+    } }, async (page, h) => {
+      await h.say('The wiki: pages in folders, a search across them, files kept in the wiki\'s own git repository.', 2000)
+      await h.click(page.getByRole('link', { name: 'Deploy', exact: true }))
+      await page.waitForURL(/\/wiki\/Guides\/Deploy/)
+      await h.hydrated()
+      await h.pause(1500)
+      await h.type(page.getByRole('textbox', { name: 'Search the wiki' }), 'safari', { delay: 110 })
+      await page.waitForURL(/q=safari/)
+      await h.pause(2500)
+      await h.click(page.getByRole('link', { name: /Browser support/ }).first())
+      await page.waitForURL(/\/wiki\/Guides\/Browser-support/)
+      await h.hydrated()
+      await h.say('Drop or attach any file while editing: it\'s committed into the wiki and linked from the page.')
+      await h.click(page.getByRole('button', { name: 'Edit' }))
+      await h.pause(800)
+      await h.click(page.getByRole('textbox', { name: /^Write in markdown/ }), { pause: 100 })
+      await page.keyboard.press('Control+End')
+      await page.keyboard.type('\n\nThe test matrix: ', { delay: 30 })
+      await page.locator('input[type=file]').setInputFiles({ name: 'browser-matrix.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 demo') })
+      await h.pause(2000)
+      await h.click(page.getByRole('button', { name: 'Save page' }))
+      await h.pause(3000)
+    })
+  },
+
+  async following(b) {
+    chapter('21 · Following, push notifications, access tokens')
+    await scene(b, { name: 'following', role: 'ALICE', setup: async (page, h) => {
+      await signIn('alice')(page)
+      await h.go('/notifications?view=subscriptions')
+    } }, async (page, h) => {
+      await h.say('Following: the repositories you watch and the issues you hear of. Unsubscribe from any; mentions still reach you.', 3500)
+      await h.say('Notifications can also pop up on each device that asks, as browser pushes.')
+      await h.go('/settings')
+      await h.show(page.getByText('Show them on this device'))
+      await h.pause(3000)
+      await h.say('Access tokens for an organization or a repository: for a script or a CI, not anyone\'s account.')
+      await h.go('/acme?tab=settings')
+      await h.click(page.getByRole('button', { name: 'Show' }))
+      await h.type(page.getByRole('textbox', { name: 'What it\'s for' }), 'deploy', { delay: 70 })
+      await h.choose('Role', 'Write')
+      await h.click(page.getByRole('button', { name: 'Make token' }))
+      await h.pause(3500)
+    })
+  },
+
   async phone(b) {
-    chapter('16 · On a phone')
+    chapter('22 · On a phone')
     await scene(b, { name: 'phone', role: 'ALICE', state: state('alice'), setup: page => phonePage(page) }, async (page, h) => {
       const left = page.frameLocator('#left')
       const right = page.frameLocator('#right')
@@ -890,7 +1124,7 @@ const scenes = {
     await card(b, {
       kicker: 'Kova · self-hosted · AGPL-3.0',
       title: 'Thanks for watching',
-      subtitle: '1 · Code, history, search and blame on plain git repositories\n2 · Pull requests with review, suggestions, checks and protected branches\n3 · Issues, kanban boards and time tracking with reports\n4 · One Node process, one SQLite file, one container to run',
+      subtitle: '1 · Code, history, search and blame on plain git repositories\n2 · Pull requests with review, suggestions, checks and protected branches\n3 · Issues, kanban boards and time tracking with reports\n4 · New: subgroups, confidential and repeating issues, snippets, access tokens, push\n5 · One Node process, one SQLite file, one container to run',
       ms: 9000,
     })
   },

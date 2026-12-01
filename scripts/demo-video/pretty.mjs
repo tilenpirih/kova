@@ -4,7 +4,7 @@
 //   node scripts/demo-video/pretty.mjs                     → .work/out/kova-tour-hf.mp4 (4K, 60 fps)
 //   node scripts/demo-video/pretty.mjs snapshot --at 9,40  → any other hyperframes command, on the same project
 //   UPTO=4 node scripts/demo-video/pretty.mjs …            → only the first 4 clips, to try a change quickly
-//   ZOOM=0                                                  → no zooming in on clicks
+//   ZOOM=0                                                  → no zooming in on clicks (ZOOM=1.25: more of it)
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -72,10 +72,12 @@ timeline.captions.forEach((c, i) => {
 })
 captions.forEach((c, i) => c.end = Math.min(c.end, captions[i + 1]?.start ?? Infinity))
 
-// Zoom on clicks, as screen recorders do: in on a click (the page's 1440 × 750 px shown at 1600 × 833), along to the
-// next one close in time, out again after a pause. Keyframes in composition time, each move a tween from the state
-// before it to the one after it (cold seeks render any frame alone).
-const Z = Number(process.env.ZOOM ?? 1.25)
+// Zoom on clicks, now and then: zooming on every click (and panning after the next) made the tour restless. A gentle
+// zoom (the page's 1440 × 750 px shown at 1600 × 833) on a click the page then stays on a while, never within
+// COOLDOWN of the last one, never panning: a click outside the zoomed view zooms out first. Keyframes in composition
+// time, each move a tween from the state before it to the one after it (cold seeks render any frame alone).
+const Z = Number(process.env.ZOOM ?? 1.15)
+const COOLDOWN = 10 // s between one zoom ending and the next starting
 const SW = 1600
 const SH = 833
 const K = SW / 1440
@@ -90,20 +92,28 @@ function zoomKeys(clip) {
       keys.push({ t0: from, t: to, ...state })
   }
   const clicks = clip.clicks.filter(c => c.t >= 0 && c.t <= clip.duration)
-  let last = null
-  for (const c of clicks) {
-    if (!last || c.t - last.t > 4) {
-      if (last)
-        move(at(last.t + 1.8), at(last.t + 2.6), view(0, 0, 1))
-      move(at(c.t - 0.8), at(c.t - 0.1), view(c.x, c.y, Z))
-    }
-    else if (Math.hypot(c.x - last.x, c.y - last.y) > 160) {
-      move(at(Math.max(last.t + 0.2, c.t - 0.6)), at(c.t - 0.05), view(c.x, c.y, Z))
-    }
-    last = c
+  let zoomed = null // the click zoomed in on
+  let free = -Infinity // when the next zoom may start
+  const out = t => {
+    move(at(t), at(t + 0.8), view(0, 0, 1))
+    free = t + 0.8 + COOLDOWN
+    zoomed = null
   }
-  if (last)
-    move(at(last.t + 1.8), at(last.t + 2.6), view(0, 0, 1))
+  clicks.forEach((c, i) => {
+    const next = clicks[i + 1]
+    // In the zoomed view, if it's near the one zoomed on: stay. Elsewhere: back out, no chasing.
+    if (zoomed && Math.abs(c.x - zoomed.x) < 1440 / Z / 2.4 && Math.abs(c.y - zoomed.y) < 750 / Z / 2.4)
+      return
+    if (zoomed)
+      out(Math.max(zoomed.t + 0.8, c.t - 0.9))
+    // Worth it only where the page then stays a moment.
+    if (c.t - 0.8 >= free && (!next || next.t - c.t > 2.5)) {
+      move(at(c.t - 0.8), at(c.t - 0.1), view(c.x, c.y, Z))
+      zoomed = c
+    }
+  })
+  if (zoomed)
+    out(Math.min(zoomed.t + 2.4, clip.duration - 0.8))
   if (keys.at(-1).s !== 1)
     move(clip.end - 0.7, clip.end - 0.05, view(0, 0, 1))
   return keys.slice(1).map((k, i) => ({ ...k, from: keys[i] }))

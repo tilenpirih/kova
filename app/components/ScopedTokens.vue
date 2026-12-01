@@ -59,7 +59,7 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
       </v-list>
       <v-form class="flex flex-wrap gap-2" @submit.prevent="create">
         <v-text-field v-model="form.name" label="What it's for" placeholder="deploy, nightly backup" density="compact" hide-details class="min-w-48 flex-1" />
-        <v-select v-model="form.role" :items="ROLES" density="compact" hide-details class="w-40" />
+        <v-select v-model="form.role" :items="ROLES" label="Role" density="compact" hide-details class="w-40" />
         <v-btn type="submit" color="primary" :disabled="!form.name.trim()" text="Make token" />
       </v-form>
     </div>

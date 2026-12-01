@@ -84,6 +84,9 @@ for (const org of ORGS) {
   for (const [user, role] of Object.entries(org.members))
     run('INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, ?)', userIds[org.name]!, userIds[user]!, role)
 }
+// A subgroup: Acme's client sites (acme/clients), with a freelancer who's in it but not in Acme itself.
+userIds['acme/clients'] = insert(`INSERT INTO users (kind, name, full_name, description, parent_id, created_at) VALUES ('org', 'acme/clients', 'Client sites', 'Sites we build and look after for our clients', ?, ?)`, userIds.acme!, iso(daysAgo(40)))
+run('INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, \'member\')', userIds['acme/clients']!, userIds.frank!)
 run(`INSERT INTO settings (key, value) VALUES ('name', 'Kova'), ('version', ?)`, String(Date.now()))
 
 // Repositories, built commit by commit in a scratch work tree and cloned bare into place.
@@ -202,6 +205,25 @@ const REPOS: RepoSpec[] = [
     ],
   },
   {
+    owner: 'acme/clients',
+    name: 'bistro-lipa',
+    description: 'Bistro Lipa: menu, opening hours, table bookings',
+    private: false,
+    commits: [
+      { author: 'frank', days: 26, message: 'Menu and opening hours', files: { 'README.md': md('Bistro Lipa', 'The bistro\'s site: today\'s menu, opening hours, bookings.'), 'pages/index.vue': '<template>\n  <main>\n    <h1>Bistro Lipa</h1>\n    <p>Open Tue–Sun, 11:00–22:00</p>\n  </main>\n</template>\n' } },
+      { author: 'gregor', days: 8, message: 'Table bookings form', files: { 'pages/book.vue': '<template>\n  <form>\n    <input type="date" required>\n    <input type="number" min="1" max="12" value="2">\n    <button>Book a table</button>\n  </form>\n</template>\n' } },
+    ],
+  },
+  {
+    owner: 'acme/clients',
+    name: 'dental-care',
+    description: 'Dental Care Novak: appointments and the price list',
+    private: true,
+    commits: [
+      { author: 'frank', days: 15, message: 'Price list page', files: { 'README.md': md('Dental Care Novak', 'Appointments online and the price list.'), 'pages/prices.vue': '<template>\n  <table>\n    <tr><td>Check-up</td><td>35 €</td></tr>\n    <tr><td>Cleaning</td><td>60 €</td></tr>\n  </table>\n</template>\n' } },
+    ],
+  },
+  {
     owner: 'alice',
     name: 'dotfiles',
     description: 'My shell and editor setup',
@@ -228,6 +250,21 @@ if (existsSync('.git')) {
   mkdirSync(dirname(dest), { recursive: true })
   execFileSync('git', ['clone', '-q', '--bare', '.', dest], { env: gitEnv })
   repoIds['acme/kova'] = insert('INSERT INTO repos (owner_id, name, description, private, created_at, pushed_at) VALUES (?, ?, ?, 0, ?, ?)', userIds.acme!, 'kova', 'Kova itself: browse real code and history', iso(daysAgo(10)), iso(daysAgo(0, 8)))
+}
+
+// acme/website's wiki: guides and decisions in folders, a markdown file a page (server/utils/wiki.ts).
+{
+  const work = mkdtempSync(join(tmpdir(), 'seed-wiki-'))
+  git(work, ['init', '-q', '-b', 'main'])
+  commitAll(work, { author: 'alice', days: 20, message: 'Start the wiki', files: {
+    'Home.md': '# Acme website\n\nHow we build and run the client\'s site. Start with [[Guides/Local setup]], then [[Guides/Deploy]].\n\nDecisions we made and why: [[Decisions/Hosting]].\n',
+    'Guides/Local-setup.md': '# Local setup\n\n```sh\npnpm install\npnpm dev\n```\n\nThe contact form needs `SMTP_URL` in `.env`; ask Alice for the staging one.\n',
+    'Guides/Deploy.md': '# Deploy\n\nA push to `main` deploys to staging; a `v*` tag deploys to production.\n\nRoll back by tagging the previous release again.\n',
+    'Decisions/Hosting.md': '# Hosting\n\nWe host on one small VM with Docker: the site, its API and Kova itself. Cheap, and backups are one folder.\n',
+  } })
+  commitAll(work, { author: 'carol', days: 6, message: 'Safari notes', files: { 'Guides/Browser-support.md': '# Browser support\n\nThe last two versions of each, and Safari 16 (no `:has()`: see the form fallback in `assets/form.css`).\n' } })
+  git(work, ['clone', '-q', '--bare', work, join(dataDir, 'repos', 'acme', 'website.wiki.git')])
+  rmSync(work, { recursive: true, force: true })
 }
 
 // erin may push to acme/website without being in acme.
