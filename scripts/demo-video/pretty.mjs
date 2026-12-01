@@ -77,10 +77,12 @@ captions.forEach((c, i) => c.end = Math.min(c.end, captions[i + 1]?.start ?? Inf
 // COOLDOWN of the last one, never panning: a click outside the zoomed view zooms out first. Keyframes in composition
 // time, each move a tween from the state before it to the one after it (cold seeks render any frame alone).
 const Z = Number(process.env.ZOOM ?? 1.15)
-const COOLDOWN = 10 // s between one zoom ending and the next starting
+const COOLDOWN = 18 // s between one zoom ending and the next starting
 const SW = 1600
 const SH = 833
 const K = SW / 1440
+// When the next zoom may start, in composition time: across clips, which are composed in order.
+let zoomFree = -Infinity
 function zoomKeys(clip) {
   if (!Z || Z <= 1 || !clip.clicks?.length)
     return []
@@ -93,10 +95,9 @@ function zoomKeys(clip) {
   }
   const clicks = clip.clicks.filter(c => c.t >= 0 && c.t <= clip.duration)
   let zoomed = null // the click zoomed in on
-  let free = -Infinity // when the next zoom may start
-  const out = t => {
+  const out = (t) => {
     move(at(t), at(t + 0.8), view(0, 0, 1))
-    free = t + 0.8 + COOLDOWN
+    zoomFree = clip.start + t + 0.8 + COOLDOWN
     zoomed = null
   }
   clicks.forEach((c, i) => {
@@ -107,7 +108,7 @@ function zoomKeys(clip) {
     if (zoomed)
       out(Math.max(zoomed.t + 0.8, c.t - 0.9))
     // Worth it only where the page then stays a moment.
-    if (c.t - 0.8 >= free && (!next || next.t - c.t > 2.5)) {
+    if (clip.start + c.t - 0.8 >= zoomFree && (!next || next.t - c.t > 3)) {
       move(at(c.t - 0.8), at(c.t - 0.1), view(c.x, c.y, Z))
       zoomed = c
     }
