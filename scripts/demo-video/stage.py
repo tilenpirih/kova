@@ -1,12 +1,13 @@
 # The trailer's 3D shots, rendered by Blender (EEVEE) from the clips tour.mjs recorded: a dark studio, devices whose
 # screens play a clip, a camera moving between keyframes. trailer.mjs writes the shots as JSON and runs
-#   blender -b -P stage.py -- shots.json OUT_DIR [--scale 0.5] [--only NAME]
+#   blender -b -P stage.py -- shots.json OUT_DIR [--scale 0.5] [--only NAME] [--hdri studio.exr]
 # and composes the MP4s it gets back.
 #
 # A shot: {name, duration (s), devices: [{kind, clip, at (s into it), rate, pos, rot (deg), power: [[t, 0..1]…]}],
 #          camera: [{t, pos, aim, lens, focus?}…], fstop}
-# kind: monitor (on a stand), panel (a bare screen), phone, or logo (Kova's mark, its strokes drawn by draw: [[t, 0..1]…],
-# no clip). Rotations key like the camera: rot may be [[t, [x, y, z]]…]. lights: {key, rim, top, glow} multipliers;
+# kind: monitor (on a stand), panel (a bare screen), laptop, phone, or logo (Kova's mark, its strokes drawn by draw: [[t, 0..1]…],
+# no clip). Rotations key like the camera: rot may be [[t, [x, y, z]]…]. lights: {key, rim, top, glow, hdri}
+# multipliers, turn (the studio's rotation, degrees);
 # floor: false for screens in a void.
 import json
 import math
@@ -22,10 +23,13 @@ SHOTS, OUT = json.load(open(args[0])), args[1]
 SCALE = float(args[args.index('--scale') + 1]) if '--scale' in args else 1.0
 ONLY = args[args.index('--only') + 1] if '--only' in args else None
 FRAME = args[args.index('--frame') + 1] if '--frame' in args else None  # one still per shot, at this fraction
+# A studio's light for reflections: softboxes in the glass and on the metal; the camera itself sees the dark.
+HDRI = args[args.index('--hdri') + 1] if '--hdri' in args else None
 
 # The page as recorded: 1440 × 750 CSS px.
 SCREEN_W, SCREEN_H = 1.92, 1.0
 FLOOR = -1.04
+CORNER = 0.049  # a phone screen's corner radius: the tour's phone frames, 70 px of a 1423 px screen
 WORLD = (0.004, 0.006, 0.012)
 
 
@@ -39,27 +43,19 @@ def material(name, color, metallic=0.0, roughness=0.5, coat=0.0):
     return m
 
 
+def glass_black(name):
+    """The black glass over a display's bezel and a phone's face: a mirror for the studio's softboxes."""
+    m = material(name, (0.004, 0.004, 0.005), roughness=0.05, coat=1.0)
+    m.node_tree.nodes['Principled BSDF'].inputs['Coat Roughness'].default_value = 0.02
+    return m
+
+
 def emissive(name, color, strength):
     m = material(name, color, roughness=0.3)
     p = m.node_tree.nodes['Principled BSDF']
     p.inputs['Emission Color'].default_value = (*color, 1)
     p.inputs['Emission Strength'].default_value = strength
     return m
-
-
-def rounded_box(name, size, bevel, mat, segments=8):
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    o = bpy.context.object
-    o.name = name
-    o.scale = size
-    bpy.ops.object.transform_apply(scale=True)
-    b = o.modifiers.new('bevel', 'BEVEL')
-    b.width = bevel
-    b.segments = segments
-    b.limit_method = 'NONE'
-    o.data.materials.append(mat)
-    bpy.ops.object.shade_smooth()
-    return o
 
 
 def screen_material(name, clip, at, rate, frames):
@@ -165,27 +161,43 @@ def solid(name, outline, depth, bevel, mat):
     return o
 
 
+def rounded_plane(name, w, h, r):
+    """A w × h rectangle facing -Y with corners of radius r (its UVs still 0..1 across it)."""
+    bpy.ops.mesh.primitive_plane_add(size=1)
+    o = bpy.context.object
+    o.name = name
+    o.scale = (w, h, 1)
+    bpy.ops.object.transform_apply(scale=True)
+    if r > 0:
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.bevel(offset=r, segments=16, affect='VERTICES')
+        bpy.ops.object.mode_set(mode='OBJECT')
+    o.rotation_euler = (math.radians(90), 0, 0)
+    bpy.ops.object.transform_apply(rotation=True)
+    return o
+
+
+def rounded_slab(name, w, h, r, thick, soft, mat):
+    """A flat body with rounded corners and softened edges (an app icon, a phone), centred on its middle plane."""
+    o = rounded_plane(name, w, h, r)
+    t = o.modifiers.new('solid', 'SOLIDIFY')
+    t.thickness = thick
+    t.offset = 0
+    b = o.modifiers.new('soft', 'BEVEL')
+    b.width = soft
+    b.segments = 5
+    b.limit_method = 'ANGLE'
+    o.data.materials.append(mat)
+    bpy.ops.object.shade_auto_smooth()
+    return o
+
+
 def logo(root, spec):
     """docs/kova.svg in 3D: the blue tile; the K's strokes, outlined as the SVG strokes them, raised on it (rising out of
     it as draw goes 0 → 1); the orange dot in its blue ring on top of them (popped by dot)."""
     # An app icon's corners (15/64 of its side), extruded, its edges softened.
-    bpy.ops.mesh.primitive_plane_add(size=1, rotation=(math.radians(90), 0, 0))
-    tile = bpy.context.object
-    bpy.ops.object.transform_apply(rotation=True)
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.mesh.bevel(offset=15 / 64, segments=16, affect='VERTICES')
-    bpy.ops.object.mode_set(mode='OBJECT')
-    thick = tile.modifiers.new('solid', 'SOLIDIFY')
-    thick.thickness = 0.16
-    thick.offset = 0
-    soft = tile.modifiers.new('soft', 'BEVEL')
-    soft.width = 0.03
-    soft.segments = 5
-    soft.limit_method = 'ANGLE'
-    tile.data.materials.append(MATS['blue'])
-    bpy.ops.object.shade_auto_smooth()
-    parts = [tile]
+    parts = [rounded_slab('tile', 1, 1, 15 / 64, 0.16, 0.03, MATS['blue'])]
     FRONT, DEPTH = -0.08, 0.05
     draw = spec.get('draw', 1.0)
     for i, pts in enumerate([[(21, 14), (21, 50)], [(44, 15), (28, 32), (44, 49)]]):
@@ -213,8 +225,41 @@ def logo(root, spec):
         c.parent = dot
     keyed(dot, 'scale', spec.get('dot', 1), lambda v: (v, v, v) if isinstance(v, (int, float)) else v)
     parts.append(dot)
+    if spec.get('back'):  # the mark on the back too, turned to read from behind: a spin shows it all the way round
+        back = bpy.data.objects.new('back', None)
+        bpy.context.collection.objects.link(back)
+        back.rotation_euler = (0, 0, math.pi)
+        for o in parts[1:]:
+            copy = o.copy()
+            copy.data = o.data.copy() if o.data else None
+            if copy.animation_data:
+                copy.animation_data_clear()
+            bpy.context.collection.objects.link(copy)
+            copy.parent = back
+            for child in o.children:
+                c = child.copy()
+                bpy.context.collection.objects.link(c)
+                c.parent = copy
+        parts.append(back)
     for o in parts:
         o.parent = root
+
+
+def display(name, w, h, bezel, r, thick, scr, crop=None, r_screen=0):
+    """An aluminium body behind a black glass front, the picture set in it; the picture's middle at the origin, facing -Y."""
+    body = rounded_slab(f'{name}-body', w + 2 * bezel, h + 2 * bezel, r, thick, min(0.006, thick / 4), MATS['alu'])
+    body.location = (0, thick / 2 + 0.0008, 0)
+    front = rounded_plane(f'{name}-front', w + 2 * bezel - 0.004, h + 2 * bezel - 0.004, max(0, r - 0.002))
+    front.location = (0, 0.0004, 0)
+    front.data.materials.append(MATS['glass'])
+    pic = rounded_plane(f'{name}-pic', w, h, r_screen)
+    pic.data.materials.append(scr)
+    if crop:  # [u0, v0, u1, v1] of the clip, 0..1 from its bottom left
+        u0, v0, u1, v1 = crop
+        for loop in pic.data.uv_layers.active.data:
+            loop.uv.x = u0 + loop.uv.x * (u1 - u0)
+            loop.uv.y = v0 + loop.uv.y * (v1 - v0)
+    return [body, front, pic]
 
 
 def device(spec, i, frames):
@@ -228,40 +273,58 @@ def device(spec, i, frames):
     if kind == 'logo':
         logo(root, spec)
         return root
-    clip = spec['clip']
-    body = MATS['alu'] if kind != 'panel' else MATS['black']
-    scr, power = screen_material(f'screen{i}', clip, spec.get('at', 0), spec.get('rate', 1), frames)
+    scr, power = screen_material(f'screen{i}', spec['clip'], spec.get('at', 0), spec.get('rate', 1), frames)
     w, h = SCREEN_W, SCREEN_H
-    if kind in ('monitor', 'panel'):
-        b = 0.035 if kind == 'monitor' else 0.012
-        frame = rounded_box(f'frame{i}', (w + 2 * b, 0.05, h + 2 * b), 0.02, body)
-        frame.location = (0, 0.03, 0)
-        parts = [frame]
-        if kind == 'monitor':
-            neck = rounded_box(f'neck{i}', (0.16, 0.05, 0.62), 0.015, body)
-            neck.location = (0, 0.1, -h / 2 - 0.22)
-            base = rounded_box(f'base{i}', (0.62, 0.36, 0.025), 0.012, body)
-            base.location = (0, 0.06, -h / 2 - 0.52)
-            parts += [neck, base]
-    else:  # phone: a portrait slab; crop picks the phone's screen out of the clip
-        w, h = 0.47, 1.0
-        frame = rounded_box(f'frame{i}', (w + 0.04, 0.05, h + 0.06), 0.06, MATS['black'], 12)
-        frame.location = (0, 0.03, 0)
-        parts = [frame]
-    bpy.ops.mesh.primitive_plane_add(size=1)
-    glass = bpy.context.object
-    glass.name = f'glass{i}'
-    glass.scale = (w, h, 1)
-    glass.rotation_euler = (math.radians(90), 0, 0)
-    bpy.ops.object.transform_apply(scale=True, rotation=True)
-    glass.location = (0, -0.0005, 0)
-    glass.data.materials.append(scr)
-    if spec.get('crop'):  # [u0, v0, u1, v1] of the clip, 0..1 from its bottom left
-        u0, v0, u1, v1 = spec['crop']
-        for loop in glass.data.uv_layers.active.data:
-            loop.uv.x = u0 + loop.uv.x * (u1 - u0)
-            loop.uv.y = v0 + loop.uv.y * (v1 - v0)
-    for o in parts + [glass]:
+    if kind == 'monitor':
+        # A studio display: thin bezels, a leaning arm of one aluminium sheet, a flat foot on the floor.
+        parts = display(f'mon{i}', w, h, 0.05, 0.035, 0.04, scr)
+        arm = rounded_slab(f'arm{i}', 0.44, 0.98, 0.03, 0.026, 0.006, MATS['alu'])
+        arm.rotation_euler = (math.radians(-14), 0, 0)
+        arm.location = (0, 0.21, -0.55)
+        foot = rounded_slab(f'foot{i}', 0.44, 0.62, 0.05, 0.022, 0.006, MATS['alu'])
+        foot.rotation_euler = (math.radians(90), 0, 0)
+        foot.location = (0, 0.18, FLOOR + 0.011)
+        parts += [arm, foot]
+    elif kind == 'panel':
+        parts = display(f'pan{i}', w, h, 0.022, 0.026, 0.018, scr)
+    elif kind == 'laptop':
+        # The lid leans back 14° on a hinge at its foot; the base, with its keys and trackpad, runs forward from there.
+        lid = bpy.data.objects.new(f'lid{i}', None)
+        bpy.context.collection.objects.link(lid)
+        lid_parts = display(f'lap{i}', w, h, 0.07, 0.05, 0.022, scr)
+        for o in lid_parts:
+            o.parent = lid
+        hinge_z = -h / 2 - 0.07
+        lid.location = (0, 0, hinge_z)
+        for o in lid_parts:
+            o.location.z -= hinge_z
+        lid.rotation_euler = (math.radians(-14), 0, 0)
+        depth = 1.36
+        base = rounded_slab(f'base{i}', w + 0.14, depth, 0.06, 0.034, 0.008, MATS['alu'])
+        base.rotation_euler = (math.radians(90), 0, 0)
+        base.location = (0, -depth / 2 + 0.02, hinge_z - 0.017)
+        deck = hinge_z
+        well = rounded_plane(f'well{i}', 1.78, 0.6, 0.02)
+        well.rotation_euler = (math.radians(-90), 0, 0)  # facing up
+        well.location = (0, -0.42, deck + 0.0006)
+        well.data.materials.append(MATS['black'])
+        keys = rounded_slab(f'key{i}', 0.1, 0.1, 0.012, 0.012, 0.003, MATS['key'])
+        keys.rotation_euler = (math.radians(-90), 0, 0)
+        keys.location = (-1.78 / 2 + 0.07, -0.42 - 0.6 / 2 + 0.075, deck + 0.006)
+        for axis, n, step in [((1, 0, 0), 14, 0.126), ((0, 0, 1), 5, 0.113)]:
+            a = keys.modifiers.new('row', 'ARRAY')
+            a.count = n
+            a.use_relative_offset = False
+            a.use_constant_offset = True
+            a.constant_offset_displace = [step * c for c in axis]
+        pad = rounded_plane(f'pad{i}', 0.78, 0.46, 0.035)
+        pad.rotation_euler = (math.radians(-90), 0, 0)
+        pad.location = (0, -1.06, deck + 0.0006)
+        pad.data.materials.append(MATS['pad'])
+        parts = [lid, base, well, keys, pad]
+    else:  # phone: crop picks its screen out of the clip, whose own corners (4.9% of its height) the glass's match
+        parts = display(f'ph{i}', 0.472, 1.0, 0.018, CORNER + 0.018, 0.042, scr, spec.get('crop'), CORNER)
+    for o in parts:
         o.parent = root
     for t, v in spec.get('power', []):
         power.outputs[0].default_value = v
@@ -276,16 +339,26 @@ def look_at(obj, target):
 
 def floor_material():
     """Dark, a little glossy, fading into the world's colour with distance: no horizon line."""
-    m = material('floor', (0.008, 0.01, 0.016), roughness=0.38)
+    m = material('floor', (0.004, 0.005, 0.008), roughness=0.3)
     nt = m.node_tree
     bsdf = nt.nodes['Principled BSDF']
+    bsdf.inputs['Specular IOR Level'].default_value = 0.15  # the studio's light shouldn't turn it grey
     out = nt.nodes['Material Output']
+    # Gloss that isn't perfectly even: a polished concrete, not a mirror.
+    noise = nt.nodes.new('ShaderNodeTexNoise')
+    noise.inputs['Scale'].default_value = 3
+    rough = nt.nodes.new('ShaderNodeMapRange')
+    rough.inputs['To Min'].default_value = 0.25
+    rough.inputs['To Max'].default_value = 0.45
+    nt.links.new(noise.outputs['Fac'], rough.inputs['Value'])
+    nt.links.new(rough.outputs['Result'], bsdf.inputs['Roughness'])
     coords = nt.nodes.new('ShaderNodeTexCoord')
     dist = nt.nodes.new('ShaderNodeVectorMath')
     dist.operation = 'LENGTH'
     fade = nt.nodes.new('ShaderNodeMapRange')
-    fade.inputs['From Min'].default_value = 5
-    fade.inputs['From Max'].default_value = 16
+    # Into the dark from 2.5 m out: further away it only mirrors the studio, at a grazing angle, grey.
+    fade.inputs['From Min'].default_value = 2.5
+    fade.inputs['From Max'].default_value = 8
     bg = nt.nodes.new('ShaderNodeEmission')
     bg.inputs['Color'].default_value = (*WORLD, 1)
     mix = nt.nodes.new('ShaderNodeMixShader')
@@ -317,8 +390,26 @@ def studio(lights, floor=True):
     world = bpy.data.worlds.new('dark')
     world.color = WORLD
     world.use_nodes = True
-    world.node_tree.nodes['Background'].inputs['Color'].default_value = (*WORLD, 1)
-    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 1
+    nt = world.node_tree
+    dark = nt.nodes['Background']
+    dark.inputs['Color'].default_value = (*WORLD, 1)
+    if HDRI:  # the studio lights and is reflected; the camera looks past it into the dark
+        env = nt.nodes.new('ShaderNodeTexEnvironment')
+        env.image = bpy.data.images.load(HDRI, check_existing=True)
+        turn = nt.nodes.new('ShaderNodeMapping')
+        turn.inputs['Rotation'].default_value = (0, 0, math.radians(lights.get('turn', 30)))
+        coords = nt.nodes.new('ShaderNodeTexCoord')
+        nt.links.new(coords.outputs['Generated'], turn.inputs['Vector'])
+        nt.links.new(turn.outputs['Vector'], env.inputs['Vector'])
+        studio_bg = nt.nodes.new('ShaderNodeBackground')
+        studio_bg.inputs['Strength'].default_value = 0.35 * lights.get('hdri', 1)
+        nt.links.new(env.outputs['Color'], studio_bg.inputs['Color'])
+        path = nt.nodes.new('ShaderNodeLightPath')
+        mix = nt.nodes.new('ShaderNodeMixShader')
+        nt.links.new(path.outputs['Is Camera Ray'], mix.inputs['Fac'])
+        nt.links.new(studio_bg.outputs['Background'], mix.inputs[1])
+        nt.links.new(dark.outputs['Background'], mix.inputs[2])
+        nt.links.new(mix.outputs['Shader'], nt.nodes['World Output'].inputs['Surface'])
     scene.world = world
     if floor:
         bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, FLOOR))
@@ -334,7 +425,23 @@ def studio(lights, floor=True):
     glare.inputs['Size'].default_value = 0.7
     out = ng.nodes.new('NodeGroupOutput')
     ng.links.new(rl.outputs['Image'], glare.inputs['Image'])
-    ng.links.new(glare.outputs['Image'], out.inputs['Image'])
+    # A soft vignette: the edges a little darker, the eye kept in the middle.
+    mask = ng.nodes.new('CompositorNodeEllipseMask')
+    mask.inputs['Size'].default_value = (1.15, 1.15)
+    soften = ng.nodes.new('CompositorNodeBlur')
+    soften.inputs['Size'].default_value = (round(260 * SCALE), round(260 * SCALE))
+    darker = ng.nodes.new('ShaderNodeMix')
+    darker.data_type = 'RGBA'
+    darker.inputs['Factor'].default_value = 0.4
+    darker.inputs[7].default_value = (0, 0, 0, 1)
+    vignette = ng.nodes.new('ShaderNodeMix')
+    vignette.data_type = 'RGBA'
+    ng.links.new(mask.outputs['Mask'], soften.inputs['Image'])
+    ng.links.new(glare.outputs['Image'], darker.inputs[6])
+    ng.links.new(soften.outputs['Image'], vignette.inputs['Factor'])
+    ng.links.new(darker.outputs[2], vignette.inputs[6])
+    ng.links.new(glare.outputs['Image'], vignette.inputs[7])
+    ng.links.new(vignette.outputs[2], out.inputs['Image'])
     scene.compositing_node_group = ng
 
     def area(name, loc, color, energy, size, aim=(0, 0, 0)):
@@ -348,9 +455,9 @@ def studio(lights, floor=True):
         look_at(o, aim)
         return o
 
-    area('key', (-4, -3.5, 4.5), (1.0, 0.86, 0.72), 450, 2.5)
-    area('rim', (3.6, 2.6, 2.0), (0.5, 0.69, 1.0), 1200, 2.5)
-    area('top', (0, 0, 6), (0.8, 0.85, 1.0), 60, 6)
+    area('key', (-4, -3.5, 4.5), (1.0, 0.86, 0.72), 380, 3)
+    area('rim', (3.6, 2.6, 2.4), (0.5, 0.69, 1.0), 1000, 2)
+    area('top', (0, 0, 6), (0.8, 0.85, 1.0), 25, 6)
     # The accent: an orange pool on the floor behind everything.
     area('glow', (0, 3.2, FLOOR + 2.5), (1.0, 0.5, 0.2), 260, 3, aim=(0, 2.2, FLOOR))
 
@@ -381,8 +488,11 @@ for shot in SHOTS:
         continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     MATS = {
-        'alu': material('alu', (0.11, 0.12, 0.14), metallic=0.85, roughness=0.32),
+        'alu': material('alu', (0.16, 0.165, 0.175), metallic=1.0, roughness=0.3),  # space grey, anodised
         'black': material('black', (0.012, 0.013, 0.016), metallic=0.3, roughness=0.25, coat=0.5),
+        'glass': glass_black('glass'),
+        'key': material('key', (0.02, 0.021, 0.024), roughness=0.5),
+        'pad': material('pad', (0.2, 0.205, 0.215), metallic=1.0, roughness=0.18),
         'blue': emissive('blue', (0.028, 0.15, 0.7), 0.25),
         'white': emissive('white', (1.0, 1.0, 1.0), 0.55),
         'orange': emissive('orange', (1.0, 0.42, 0.13), 0.7),

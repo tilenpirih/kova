@@ -3,7 +3,7 @@
 // card for every chapter, the intro and outro animated from the title cards' text, a progress bar of the chapters.
 // The camera travels sideways like pages turned; a narrator reads the captions over a quiet bed of music, clicks and
 // keys click (sound.mjs).
-//   node scripts/demo-video/pretty.mjs                     → .work/out/kova-tour-hf.mp4 (4K, 60 fps)
+//   node scripts/demo-video/pretty.mjs                     → .work/out/kova-tour-hf.mp4 (1080p, RES=4k for 4K; 60 fps)
 //   node scripts/demo-video/pretty.mjs snapshot --at 9,40  → any other hyperframes command, on the same project
 //   UPTO=4 node scripts/demo-video/pretty.mjs …            → only the first 4 clips, to try a change quickly
 //   ZOOM=0                                                  → no zooming in on clicks (ZOOM=1.25: more of it)
@@ -101,9 +101,12 @@ for (const line of lines) {
   const voice = await say(line.text)
   if (!voice)
     continue
-  voices.push({ ...voice, at: Math.max(line.at, voiceFree) })
+  voices.push({ ...voice, at: Math.max(line.at, voiceFree), late: Math.max(0, voiceFree - line.at) })
   voiceFree = voices.at(-1).at + voice.duration + 0.15
 }
+// A line pushed back past its caption means the recording didn't wait for the voice (or a card is too short for its line).
+const late = voices.filter(v => v.late > 0.3)
+console.log(`voice: ${voices.length} lines, ${late.length} later than their caption by > 0.3 s${late.length ? ` (at most ${Math.max(...late.map(v => v.late)).toFixed(1)} s)` : ''}`)
 
 // Effects from HyperFrames' bundled library (Pixabay's: free to use, no credit needed), under the voice.
 const SFX = `${CLI}node_modules/hyperframes/dist/skills/media-use/audio/assets/sfx/`
@@ -129,14 +132,16 @@ for (const clip of clips) {
   }
 }
 for (const w of windows) {
-  fx('whoosh', w.start - w.bump - 0.6, 0.35) // the page before turns away
-  fx('whoosh-short', w.start, 0.25) // this one turns in
+  // Under the voice's level by more than the music swells: they landed about 5 dB under it, loud for a page turning.
+  fx('whoosh', w.start - w.bump - 0.6, 0.2) // the page before turns away
+  fx('whoosh-short', w.start, 0.14) // this one turns in
 }
 
 // The bed (sound.mjs's, MUSIC=track.mp3 for another, MUSIC=0 for none), from the top, again if it ends first: BED under
 // the voice, up to BED_UP where nobody speaks for a while (page turns, cards), as a volume lane on each of its clips.
-const BED = 0.12
-const BED_UP = 0.3
+// Measured: the voice reads about -22.5 LUFS, the bed -15: so 18 dB under the voice, 10 dB under it in the pauses.
+const BED = 0.055
+const BED_UP = 0.13
 const bed = process.env.MUSIC === '0' ? null : process.env.MUSIC ? { file: process.env.MUSIC } : track('bed')
 const music = []
 if (bed) {
@@ -157,6 +162,17 @@ if (bed) {
   }
 }
 
+// Effects that overlap (a click under typing, the outro's pops over its hit) each on a track of its own, from 11: the
+// first one free by then.
+const trackEnds = []
+function freeTrack(at, duration) {
+  let t = trackEnds.findIndex(end => end <= at)
+  if (t === -1)
+    t = trackEnds.push(0) - 1
+  trackEnds[t] = at + duration
+  return 11 + t
+}
+
 function audioHtml(id, src, at, { volume = 1, duration, track, fadeIn, fadeOut, automation }) {
   return `<audio id="${id}" class="clip" src="${src}" data-start="${at.toFixed(3)}"${
     duration ? ` data-duration="${duration.toFixed(3)}"` : ''} data-volume="${volume}" data-track-index="${track}"${fadeIn ? ` data-fade-in="${fadeIn}"` : ''}${fadeOut ? ` data-fade-out="${fadeOut}"` : ''}${
@@ -164,8 +180,8 @@ function audioHtml(id, src, at, { volume = 1, duration, track, fadeIn, fadeOut, 
 }
 const soundHtml = [
   ...voices.map((v, i) => audioHtml(`vo-${i}`, `voice/${basename(v.file)}`, v.at, { duration: v.duration, track: 10 })),
-  ...sfx.map((s, i) => audioHtml(`sfx-${i}`, `sfx/${s.name}.mp3`, s.at, { volume: s.volume, duration: s.duration, track: s.name.startsWith('click') ? 11 : 12 })),
-  ...music.map((m, i) => audioHtml(`music-${i}`, `music${extname(bed.file)}`, m.at, { duration: m.duration, track: 13, automation: m.automation, fadeIn: i ? 0 : 2, fadeOut: i === music.length - 1 ? 4 : 0 })),
+  ...sfx.toSorted((a, b) => a.at - b.at).map((s, i) => audioHtml(`sfx-${i}`, `sfx/${s.name}.mp3`, s.at, { volume: s.volume, duration: s.duration, track: freeTrack(s.at, s.duration) })),
+  ...music.map((m, i) => audioHtml(`music-${i}`, `music${extname(bed.file)}`, m.at, { duration: m.duration, track: 20, automation: m.automation, fadeIn: i ? 0 : 2, fadeOut: i === music.length - 1 ? 4 : 0 })),
 ].join('\n')
 
 // Zoom on clicks, now and then: zooming on every click (and panning after the next) made the tour restless. A gentle
@@ -231,7 +247,7 @@ function cardHtml(clip, id) {
   ${LOGO}
   <div class="kicker">${esc(clip.card.kicker ?? '')}</div>
   <h1>${words(clip.card.title)}</h1>
-  ${(clip.card.subtitle ?? '').split('\n').map(line => {
+  ${(clip.card.subtitle ?? '').replace(/\n(?!\d+ · )/g, ' ').split('\n').map(line => {
     const item = line.match(/^(\d+) · (.*)$/)
     return item ? `<div class="item"><b>${item[1]}</b><span>${esc(item[2])}</span></div>` : `<p class="note">${esc(line)}</p>`
   }).join('\n')}
@@ -254,9 +270,9 @@ function windowHtml(w, i) {
 </div>`
 }
 
-// Gone before the chapter's window is half there.
+// Gone as the chapter's window starts to swing in: the two crossing showed both, ghosted, at once.
 function bumpHtml(w, i) {
-  return `<div id="bump-${i}" class="clip bump" ${time(w.start - w.bump - 0.1, w.start + 0.1)}><div class="inner">
+  return `<div id="bump-${i}" class="clip bump" ${time(w.start - w.bump - 0.1, w.start)}><div class="inner">
   <div class="num">${pad(w.num)}</div><div class="rule"></div><h2>${words(w.name)}</h2>${chip(w.role)}
 </div></div>`
 }

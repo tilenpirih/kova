@@ -402,10 +402,10 @@ server would sign you out of the other.
 
 A video tour of all of it, on the same data: `scripts/demo-video/env.sh record` builds the current code, seeds a folder
 of its own, runs it on :3003 and records every chapter with Playwright (`scripts/demo-video/.work/out/kova-tour.mp4`,
-captions in a band under it); `env.sh pretty` composes the 4K film with HyperFrames (`kova-tour-hf.mp4`, and its
-chapters for a YouTube description): pages turned sideways, a narrator reading the captions (Kokoro, offline; `VOICE=`
-picks another) over a quiet bed of music, clicks and keys you hear. `env.sh trailer` cuts a one-minute trailer to a
-track's beat from the same clips (`kova-trailer.mp4`), with 3D shots of them on lit devices that Blender renders
+captions in a band under it); `env.sh pretty` composes the film with HyperFrames (`kova-tour-hf.mp4`, 1080p or `RES=4k`,
+and its chapters for a YouTube description): pages turned sideways, a narrator reading the captions (Kokoro, offline;
+`VOICE=` picks another) over a quiet bed of music, clicks and keys you hear. `env.sh trailer` cuts a one-minute trailer
+to a track's beat from the same clips (`kova-trailer.mp4`), with 3D shots of them on lit devices that Blender renders
 (`stage.py`). The music is CC BY (Jamendo, incompetech.com): the credit lines are written beside each film. It needs
 ffmpeg, Chromium, Blender and uv (for the voice's Python); `data-demo/` and the dev servers stay untouched.
 

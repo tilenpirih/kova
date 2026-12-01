@@ -3,7 +3,7 @@
 // thin opening, the build, half of each drop, the dead stop between them, its own ending. Over it: a dark monitor, the
 // screen coming on, an arc of screens stepped a beat at a time, a dive into one, the mark drawn on the drop, a feature
 // every two beats, the new ones in the silence, a wall of screens on the second drop, the end card on its last bar.
-//   node scripts/demo-video/trailer.mjs                   → .work/out/kova-trailer.mp4 (4K, 60 fps)
+//   node scripts/demo-video/trailer.mjs                   → .work/out/kova-trailer.mp4 (1080p, RES=4k for 4K; 60 fps)
 //   STAGE=0.5 node scripts/demo-video/trailer.mjs render --output x.mp4   → 3D at half size, for a quick look
 //   node scripts/demo-video/trailer.mjs snapshot --at 17  → any other hyperframes command, on the same project
 //   node scripts/demo-video/trailer.mjs check             → contrast, layout and reading time, as each line is fully in
@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { CLI, hyperframes, installCli, track } from './sound.mjs'
+import { CLI, hyperframes, installCli, RES, track } from './sound.mjs'
 
 installCli()
 const DIR = new URL('.', import.meta.url).pathname
@@ -21,8 +21,11 @@ const OUT = `${WORK}out/`
 const HF = `${WORK}trailer/`
 const STAGE = `${WORK}stage/`
 const VIDEO = `${OUT}kova-trailer.mp4`
-const SCALE = Number(process.env.STAGE ?? 1)
+// The 3D at the film's size: half of 4K for 1080p.
+const SCALE = Number(process.env.STAGE ?? (RES === '4k' ? 1 : 0.5))
 const SFX = `${CLI}node_modules/hyperframes/dist/skills/media-use/audio/assets/sfx/`
+// The studio stage.py lights its shots with and reflects in the glass: Poly Haven's studio_small_09 (CC0).
+const HDRI = `${WORK}hdri/studio_small_09_2k.exr`
 const sfxLength = JSON.parse(readFileSync(`${SFX}manifest.json`, 'utf8'))
 
 // ─── the music: the track's bars, edited ───
@@ -39,7 +42,8 @@ const srcBar = k => 45.38 + (k - 23) * BAR + (k < 23 ? -0.04 : k >= 55 && k < 63
 const EDIT = [[13, 14], [15, 22], [23, 29], [54, 54], [55, 55], [59, 62], [63, 69], [94, 94], [95, null]]
 /** Seconds into the trailer of beat q (four a bar), on the edit's grid. */
 const T = q => +(q * BEAT).toFixed(3)
-const END = T(124) + 4.6
+// The end card holds a moment after the track's last note (it rings out ~2.6 s past the downbeat), then fades out.
+const END = T(124) + 3.8
 
 function editMusic() {
   const src = track('trailer')
@@ -173,8 +177,9 @@ function rail(a, name, items, { axis = 'x', flash = 0.45 } = {}) {
 /** A feature's name: words blurring in on its beat, on a dark ground of its own so it reads over anything. */
 function label(a, b, text, sub = '', where = '') {
   const id = `l${n++}`
-  html.push(`<div id="${id}" class="label ${where}"><div class="t">${words(text)}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>`)
-  js.push(`on('#${id}', ${T(a)}, ${T(b)})`, `words('#${id} .w', ${T(a) + 0.04})`)
+  html.push(`<div id="${id}" class="label ${where}"><i class="bar"></i><div class="t">${words(text)}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>`)
+  // The bar sweeps in with the words: shown before them, it flashed alone for a frame or two.
+  js.push(`on('#${id}', ${T(a)}, ${T(b)})`, `tl.fromTo('#${id} .bar', { scaleX: 0 }, { scaleX: 1, duration: 0.25, ease: 'power3.out' }, ${T(a)})`, `words('#${id} .w', ${T(a) + 0.04})`)
   readAt.push(Math.min(T(a) + 0.7, (T(a) + T(b)) / 2 + 0.15))
   if (sub)
     js.push(`tl.fromTo('#${id} .sub', { opacity: 0 }, { opacity: 1, duration: 0.2 }, ${T(a) + 0.15})`)
@@ -250,7 +255,8 @@ stage(36, 44, {
   devices: [{ kind: 'logo', scale: 0.82, pos: [0, 0, 0.33], rot: [[0, [0, 0, -82]], [3.5, [0, 0, -14]], [4, [0, 0, 0]]].map(([q, r]) => [T(q), r]), draw: [[T(4), 0], [T(4) + 0.55, 1]], dot: [[T(4) + 0.4, 0.01], [T(4) + 0.75, 1]] }],
   camera: cam([[0, [0.9, -6.6, 0.25], [0, 0, 0.05], 70], [4, [0.25, -6.0, 0.15], [0, 0, 0.05], 70], [8, [-0.2, -5.6, 0.1], [0, 0, 0.05], 70]]),
 })
-type(37.5, 40, [[38, `<span class="w">Meet</span>`]], 'top')
+// Where the name will land, so the two read as one: "Meet … Kova".
+type(37.5, 40, [[38, `<span class="w">Meet</span>`]], 'under')
 html.push(`<div id="name" class="wordmark"><div class="name">${[...'Kova'].map(c => `<span class="c">${c}</span>`).join('')}</div><div class="what">${words('self-hosted git forge')}</div></div>`)
 js.push(`on('#name', ${T(40)}, ${T(44)})`, `tl.fromTo('#name .c', { opacity: 0, y: 40, filter: 'blur(8px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.3, ease: 'expo.out', stagger: 0.06 }, ${T(40) + 0.2})`, `words('#name .what .w', ${T(41)})`, `flash(0.95, 0.45, ${T(40)})`, `shake(${T(40)}, 14)`)
 fx('riser', T(40) - 10.03, 0.3)
@@ -265,10 +271,12 @@ const MOVES = {
   dolly: scr => ({ fstop: 2, devices: [{ kind: 'monitor', ...scr }], camera: cam([[0, [-2.2, -2.6, -0.45], [0, 0, 0], 35], [2, [1.4, -2.8, -0.2], [0, 0, 0], 40]]) }),
   push: scr => ({ fstop: 2.4, devices: [{ kind: 'panel', ...scr, rot: [0, 6, -12] }], camera: cam([[0, [-0.4, -5.2, 0.6], [0, 0, 0], 50], [2, [0.2, -3.4, 0.25], [0, 0, 0], 50]]) }),
   crane: scr => ({ fstop: 2.2, devices: [{ kind: 'monitor', ...scr }], camera: cam([[0, [0.5, -3.0, 1.7], [0, 0, -0.1], 40], [2, [-0.2, -2.95, 0.1], [0, 0, 0], 40]]) }),
+  // A laptop on the floor (its screen's middle 0.45 m down), the camera coming round to face it.
+  laptop: scr => ({ fstop: 2.2, devices: [{ kind: 'laptop', ...scr, pos: [0, 0, -0.43] }], camera: cam([[0, [2.5, -2.9, 0.4], [0, 0.05, -0.5], 38], [2, [0.5, -3.3, 0.05], [0, 0.1, -0.45], 42]]) }),
   // Its two screens side by side, each phone showing one.
   phones: scr => ({ fstop: 2.8, devices: [
-    { kind: 'phone', ...scr, crop: [0.227, 0.024, 0.46, 0.98], pos: [-0.36, 0, 0], rot: [[0, [0, 0, 40]], [T(2), [0, 0, 14]]] },
-    { kind: 'phone', ...scr, crop: [0.54, 0.024, 0.773, 0.98], pos: [0.36, 0.25, 0], rot: [[0, [0, 0, -40]], [T(2), [0, 0, -14]]] },
+    { kind: 'phone', ...scr, crop: [0.2271, 0.026, 0.4601, 0.9747], pos: [-0.36, 0, 0], rot: [[0, [0, 0, 40]], [T(2), [0, 0, 14]]] },
+    { kind: 'phone', ...scr, crop: [0.5396, 0.026, 0.7726, 0.9747], pos: [0.36, 0.25, 0], rot: [[0, [0, 0, -40]], [T(2), [0, 0, -14]]] },
   ], camera: cam([[0, [0, -3.6, 0.2], [0, 0, 0], 55], [2, [0, -3.1, 0.1], [0, 0, 0], 55]]) }),
 }
 const MONTAGE = [
@@ -282,7 +290,7 @@ const MONTAGE = [
   ['Clean merges', 'swingR', 'review', 'Merge, squash', 0.5],
   ['Eleven themes', 'push', 'settings', 'Eleven themes', 1],
   ['Time tracking', 'crane', 'time', 'Bob, a developer', 0.8],
-  ['Plain git', 'dolly', 'terminal', '…and commits', 0.3],
+  ['Plain git', 'laptop', 'terminal', '…and commits', 0.3],
   ['On phones', 'phones', 'phone', '', 2.5],
 ]
 // Names only, of two words: two beats are too short to read a second line (hyperframes check's reading floor).
@@ -299,15 +307,18 @@ fx('glitch-3', T(68), 0.25)
 
 // q72–88, the silence: one monitor in the dark, the camera drifting round it; what's new, one a bar.
 const BREAK = [[-2.7, -3.6, 0.45], [2.7, -3.6, 0.2]]
-function breakCam(q0, q1) {
-  const at = q => BREAK[0].map((p, i) => +(p + (BREAK[1][i] - p) * q / 16).toFixed(3))
-  return cam([[0, at(q0), [0, 0, -0.05], 50], [q1 - q0, at(q1), [0, 0, -0.05], 50]])
+function breakCam(q0, q1, down = 0) {
+  const at = q => BREAK[0].map((p, i) => +(p + (BREAK[1][i] - p) * q / 16 - (i === 2 ? down : 0)).toFixed(3))
+  return cam([[0, at(q0), [0, 0, -0.05 - down], 50], [q1 - q0, at(q1), [0, 0, -0.05 - down], 50]])
 }
 const MOOD = { key: 0.45, rim: 1.3, top: 0.2, glow: 0.9 }
 const NEW = [['subgroups', 'Acme\'s members', 0.5, 'Subgroups', 'organizations within organizations'], ['confidential', '', 1, 'Confidential issues', 'on public repositories'], ['snippets', '', 1, 'Snippets', 'gists, with history']]
 NEW.forEach(([clip, cap, after, name, sub], i) => {
   const a = 72 + 4 * i
-  stage(a, a + 4, { name: `break-${i}`, lights: MOOD, devices: [{ kind: 'monitor', ...screen(clip, cap, after, { rate: 1.2 }) }], camera: breakCam(4 * i, 4 * i + 4) }, { into: i ? 'blur' : 'none' })
+  // The last on a laptop on the floor, its screen 0.43 m lower: the camera drifts on, lower.
+  const laptop = i === 2
+  const device = { kind: laptop ? 'laptop' : 'monitor', ...screen(clip, cap, after, { rate: 1.2 }), ...(laptop && { pos: [0, 0, -0.43] }) }
+  stage(a, a + 4, { name: `break-${i}`, lights: MOOD, devices: [device], camera: breakCam(4 * i, 4 * i + 4, laptop ? 0.4 : 0) }, { into: i ? 'blur' : 'none' })
   label(a, a + 4, name, sub, 'right')
 })
 type(72, 76, [[72, `<span class="kicker">${words('New in Kova')}</span>`]], 'top')
@@ -355,18 +366,20 @@ stage(120, END / BEAT, {
   name: 'end',
   fstop: 3.2,
   lights: { key: 0.6, top: 0.5 },
-  devices: [{ kind: 'logo', scale: 0.82, pos: [[0, [0, 6, 0.33]], [T(4), [0, 0, 0.33]]], rot: [[0, [0, 0, -540]], [T(4), [0, 0, 0]], [tail, [0, 0, 6]]], draw: 1, dot: 1 }],
+  devices: [{ kind: 'logo', scale: 0.82, back: true, pos: [[0, [0, 6, 0.33]], [T(4), [0, 0, 0.33]]], rot: [[0, [0, 0, -540]], [T(4), [0, 0, 0]], [tail, [0, 0, 6]]], draw: 1, dot: 1 }],
   camera: cam([[0, [0, -6.2, 0.1], [0, 0, 0.05], 70], [tail / BEAT, [0, -5.7, 0.08], [0, 0, 0.05], 70]]),
 })
 html.push(`<div id="end" class="wordmark end"><div class="name">${[...'Kova'].map(c => `<span class="c">${c}</span>`).join('')}</div><div class="what">${words('A lightweight self-hosted git forge, with a UI people enjoy using.')}</div><div class="chips"><span>One container</span><span>One SQLite file</span><span>AGPL-3.0</span></div></div>`)
 js.push(`on('#end', ${T(124)}, ${END})`, `tl.fromTo('#end .c', { opacity: 0, y: 30, filter: 'blur(8px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.3, ease: 'expo.out', stagger: 0.06 }, ${T(124)})`, `words('#end .what .w', ${T(124) + 0.6})`, `tl.fromTo('#end .chips span', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: 'expo.out', stagger: 0.08 }, ${T(124) + 1.5})`, `flash(0.85, 0.5, ${T(124)})`)
 fx('impact-bass-2', T(124) - 0.12, 0.6)
+// Up from black at the start, down to it at the end.
+js.push(`tl.fromTo('#fade', { opacity: 1 }, { opacity: 0, duration: 0.6, ease: 'power1.out' }, 0)`, `tl.fromTo('#fade', { opacity: 0 }, { opacity: 1, duration: 0.7, ease: 'power1.in', immediateRender: false }, ${(END - 0.7).toFixed(3)})`)
 
 // ─── 3D: whatever stage.py hasn't rendered yet ───
 
 mkdirSync(STAGE, { recursive: true })
 const music = editMusic()
-// All of them too, for stills: blender -b -P stage.py -- .work/stage/all.json OUT --scale 0.5 --frame 0.5
+// All of them too, for stills: blender -b -P stage.py -- .work/stage/all.json OUT --scale 0.5 --frame 0.5 --hdri …
 writeFileSync(`${STAGE}all.json`, JSON.stringify(shots, null, 1))
 if (process.env.PLAN) // only the plan: shots.json for stills
   process.exit(0)
@@ -374,7 +387,11 @@ const missing = shots.filter(s => !existsSync(`${STAGE}${s.file}`))
 if (missing.length) {
   console.log(`stage.py: ${missing.map(s => s.name).join(', ')}`)
   writeFileSync(`${STAGE}shots.json`, JSON.stringify(missing, null, 1))
-  run('blender', ['-b', '-P', `${DIR}stage.py`, '--', `${STAGE}shots.json`, STAGE, '--scale', String(SCALE)])
+  if (!existsSync(HDRI)) {
+    mkdirSync(`${WORK}hdri`, { recursive: true })
+    run('curl', ['-sfL', '--max-time', '300', '-o', HDRI, 'https://dl.polyhaven.org/file/ph-assets/HDRIs/exr/2k/studio_small_09_2k.exr'])
+  }
+  run('blender', ['-b', '-P', `${DIR}stage.py`, '--', `${STAGE}shots.json`, STAGE, '--scale', String(SCALE), '--hdri', HDRI])
   // Blender exits 0 when its Python fails.
   const failed = missing.filter(s => !existsSync(`${STAGE}${s.file}`)).map(s => s.name)
   if (failed.length)
@@ -423,6 +440,9 @@ body { margin: 0; background: var(--ink); }
 .type.top .box { align-self: flex-start; }
 .type.low .box { align-self: flex-end; margin-bottom: 120px; }
 .type.mid { justify-content: center; text-align: center; }
+.type.under { justify-content: center; text-align: center; }
+.type.under .box { align-self: flex-end; margin-bottom: 150px; }
+.type.under .line { font-size: 140px; }
 .type.word { padding: 90px 130px; }
 .type.word .box { align-self: flex-start; }
 .type.word .line { font-size: 150px; }
@@ -432,8 +452,8 @@ body { margin: 0; background: var(--ink); }
 .label { z-index: 5; inset: auto; left: 130px; bottom: 110px; }
 .label.right { left: auto; right: 130px; text-align: right; }
 .label::after { content: ''; position: absolute; inset: -110px -180px -90px; z-index: -1; background: radial-gradient(farthest-side, rgba(4,6,12,.9), rgba(4,6,12,.72) 55%, transparent); }
-.label::before { content: ''; display: block; width: 72px; height: 8px; border-radius: 4px; margin-bottom: 26px; background: var(--spark); }
-.label.right::before { margin-left: auto; }
+.label .bar { display: block; width: 72px; height: 8px; border-radius: 4px; margin-bottom: 26px; background: var(--spark); transform-origin: 0 50%; }
+.label.right .bar { margin-left: auto; transform-origin: 100% 50%; }
 .label .t { font-size: 100px; font-weight: 900; letter-spacing: -.04em; line-height: 1; text-shadow: 0 8px 50px rgba(0,0,0,.55); }
 .label .sub { margin-top: 18px; font-size: 34px; font-weight: 700; color: #fff; text-shadow: 0 2px 18px rgba(0,0,0,.9); }
 
@@ -445,10 +465,11 @@ body { margin: 0; background: var(--ink); }
 .chips { display: flex; gap: 16px; margin-top: 36px; }
 .chips span { padding: 12px 28px; border-radius: 999px; font-size: 28px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; border: 2px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06); }
 #flash { position: absolute; inset: 0; z-index: 9; background: #fff; opacity: 0; pointer-events: none; }
+#fade { position: absolute; inset: 0; z-index: 10; background: #000; opacity: 0; pointer-events: none; }
 `
 
 const audio = [
-  `<audio id="music" class="clip" src="music.wav" data-start="0" data-duration="${END.toFixed(3)}" data-volume="1" data-fade-out="1.5" data-track-index="10"></audio>`,
+  `<audio id="music" class="clip" src="music.wav" data-start="0" data-duration="${END.toFixed(3)}" data-volume="1" data-fade-out="0.7" data-track-index="10"></audio>`,
   ...sfx.map((s, i) => `<audio id="fx${i}" class="clip" src="sfx/${s.name}.mp3" data-start="${s.at.toFixed(3)}" data-duration="${Math.min(sfxLength[s.name].duration, END - s.at).toFixed(3)}" data-volume="${s.volume}" data-track-index="${11 + i % 3}"></audio>`),
 ]
 
@@ -465,6 +486,7 @@ const page = `<!doctype html>
 <div id="stage">
 ${html.join('\n')}
 <div id="flash"></div>
+<div id="fade"></div>
 </div>
 ${audio.join('\n')}
 </div>

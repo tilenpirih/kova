@@ -18,6 +18,8 @@ const VENV = `${WORK}tts-venv/`
 const DIR = `${WORK}voice/`
 const VOICE = process.env.VOICE ?? 'am_michael'
 export const NARRATE = process.env.NARRATE !== '0'
+/** The films' size: 1080p, or RES=4k. */
+export const RES = process.env.RES === '4k' ? '4k' : '1080p'
 /** A line starts this long after its caption: the caption is in before the voice. */
 export const VOICE_AT = 0.15
 
@@ -115,8 +117,8 @@ export function track(name) {
 }
 
 /**
- * A hyperframes command on a project folder. With none, the master: 4K, 60 fps, into `video`, then as loud as YouTube
- * plays it (-14 LUFS: it turns louder films down, never quieter ones up).
+ * A hyperframes command on a project folder. With none, the master: 1080p (RES=4k for 4K), 60 fps, into `video`, then
+ * as loud as YouTube plays it (-14 LUFS: it turns louder films down, never quieter ones up).
  *   GPU=0   encode with x264 on the CPU instead of the GPU
  */
 export function hyperframes(project, video, [command = 'render', ...args]) {
@@ -126,13 +128,13 @@ export function hyperframes(project, video, [command = 'render', ...args]) {
   const shell = existsSync(pw) && readdirSync(pw).filter(d => d.startsWith('chromium_headless_shell-')).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1)
   if (shell)
     env.HYPERFRAMES_BROWSER_PATH = `${pw}${shell}/chrome-headless-shell-linux64/chrome-headless-shell`
-  // 4K: Chrome renders the composition at device scale 2, so the 2880 px recordings keep their detail; PNG frames from
-  // the clips (JPEG blurred small text). Encoded on the GPU (VAAPI, NVENC … whichever ffmpeg can use; Chrome draws on
+  // At 4K Chrome renders the composition at device scale 2, so the 2880 px recordings keep their detail; PNG frames
+  // from the clips (JPEG blurred small text). Encoded on the GPU (VAAPI, NVENC … whichever ffmpeg can use; Chrome draws on
   // it already): x264 at 4K kept every core busy. Its constant QP 18 keeps small text crisp at a sane size for a
   // master; GPU=0 encodes with x264 at CRF 14 instead.
   const master = command === 'render' && args.length === 0
   if (master)
-    args.push('--output', video, '--resolution', '4k', '--video-frame-format', 'png', ...(process.env.GPU !== '0' ? ['--gpu', '--crf', '18'] : ['--crf', '14']))
+    args.push('--output', video, '--resolution', RES, '--video-frame-format', 'png', ...(process.env.GPU !== '0' ? ['--gpu', '--crf', '18'] : ['--crf', '14']))
   sh(`${CLI}node_modules/.bin/hyperframes`, [command, project, ...args], { env })
   if (master) {
     const loud = video.replace(/\.mp4$/, '-loud.mp4')
