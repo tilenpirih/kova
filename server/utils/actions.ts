@@ -191,7 +191,7 @@ function settle(runId: number) {
         if (needed.some(j => !DONE.includes(j.status)))
           continue
         const next = afterNeeds(job.condition, needed.map(j => j.status))
-        run('UPDATE action_jobs SET status = ?, stopped_at = ? WHERE id = ?', next, next === 'skipped' ? now() : null, job.id)
+        run('UPDATE action_jobs SET status = ?, stopped_at = ?, updated_at = ? WHERE id = ?', next, next === 'skipped' ? now() : null, now(), job.id)
         changed = true
       }
     }
@@ -207,10 +207,19 @@ function settle(runId: number) {
 
 /** A waiting job for this runner (its labels cover the job's runs-on), now running with a token of its own. */
 export function claimJob(runner: RunnerRow) {
-  const labels = new Set((JSON.parse(runner.labels) as string[]).map(l => l.split(':')[0]))
+  const labelsOf = (json: string) => new Set((JSON.parse(json) as string[]).map(l => l.split(':')[0]!))
   const picked = transaction(() => {
-    const job = all<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE status = 'waiting' ORDER BY id LIMIT 100`)
-      .find(j => (JSON.parse(j.runsOn) as string[]).every(l => labels.has(l)))
+    // Idle runners online (seen in the last minute and a half) ranked above this one: their head start.
+    const ahead = all<{ labels: string }>(
+      `SELECT labels FROM action_runners a WHERE a.priority > (SELECT priority FROM action_runners WHERE id = ?) AND a.seen_at > ?
+         AND NOT EXISTS (SELECT 1 FROM action_jobs j WHERE j.runner_id = a.id AND j.status = 'running')`,
+      runner.id,
+      new Date(Date.now() - 90_000).toISOString().replace(/\.\d+Z$/, 'Z'),
+    ).map(a => labelsOf(a.labels))
+    const job = pickJob(all<JobRow & { waitingSince: string | null }>(
+      `SELECT ${JOB_COLUMNS}, coalesce(updated_at, (SELECT created_at FROM action_runs r WHERE r.id = run_id)) AS waitingSince
+       FROM action_jobs WHERE status = 'waiting' ORDER BY id LIMIT 100`,
+    ), labelsOf(runner.labels), ahead)
     if (!job)
       return
     const token = randomBytes(20).toString('hex')

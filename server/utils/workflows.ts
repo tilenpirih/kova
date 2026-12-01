@@ -198,3 +198,17 @@ export function afterNeeds(condition: string, results: string[]) {
     return 'waiting'
   return /\b(?:always|failure|cancelled)\(\)/.test(condition) ? 'waiting' : 'skipped'
 }
+
+/** How long a waiting job is left to an idle runner of higher priority (runner priority, GitLab #14976). */
+export const HEAD_START_MS = 30_000
+
+/**
+ * The job a runner should take: the oldest whose runs-on its labels cover, except one that an idle runner of higher
+ * priority could take too, while it's younger than the head start (after that, anyone's, so nothing starves).
+ * `ahead`: the labels of each idle, online runner ranked above this one.
+ */
+export function pickJob<J extends { runsOn: string, waitingSince: string | null }>(jobs: J[], labels: Set<string>, ahead: Set<string>[], now = Date.now()) {
+  const fits = (have: Set<string>, j: J) => (JSON.parse(j.runsOn) as string[]).every(l => have.has(l))
+  const fresh = (j: J) => !!j.waitingSince && now - Date.parse(j.waitingSince) < HEAD_START_MS
+  return jobs.find(j => fits(labels, j) && !(fresh(j) && ahead.some(a => fits(a, j))))
+}

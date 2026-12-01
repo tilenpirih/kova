@@ -2,7 +2,7 @@ import type { Workflow } from '../server/utils/workflows.ts'
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { parse } from 'yaml'
-import { afterNeeds, globToRegExp, matrixCombinations, parseWorkflow, planJobs, runsOn } from '../server/utils/workflows.ts'
+import { afterNeeds, globToRegExp, HEAD_START_MS, matrixCombinations, parseWorkflow, pickJob, planJobs, runsOn } from '../server/utils/workflows.ts'
 
 const wf = (text: string) => parseWorkflow(text, '.github/workflows/ci.yml') as Workflow
 
@@ -70,4 +70,20 @@ jobs:
   assert.equal(afterNeeds('', ['success', 'success']), 'waiting')
   assert.equal(afterNeeds('', ['success', 'failure']), 'skipped')
   assert.equal(afterNeeds(jobs[2]!.condition, ['failure']), 'waiting')
+})
+
+it('runner priority: an idle runner ranked higher gets a head start on the jobs it could take, then anyone may', () => {
+  const now = Date.parse('2026-12-01T10:00:00Z')
+  const job = (id: number, runsOn: string[], waited: number) => ({ id, runsOn: JSON.stringify(runsOn), waitingSince: new Date(now - waited).toISOString() })
+  const jobs = [job(1, ['ubuntu-latest'], 1000), job(2, ['gpu'], 1000), job(3, ['ubuntu-latest'], 1000)]
+  const mine = new Set(['ubuntu-latest', 'gpu'])
+  // No one ranked higher: the oldest it can take.
+  assert.equal(pickJob(jobs, mine, [])?.id, 1)
+  // A fast idle ubuntu runner ranked higher: this one leaves it the ubuntu jobs, takes what only it can.
+  assert.equal(pickJob(jobs, mine, [new Set(['ubuntu-latest'])], now)?.id, 2)
+  assert.equal(pickJob([jobs[0]!, jobs[2]!], mine, [new Set(['ubuntu-latest'])], now), undefined)
+  // Past the head start, it's anyone's.
+  assert.equal(pickJob([job(4, ['ubuntu-latest'], HEAD_START_MS + 1)], mine, [new Set(['ubuntu-latest'])], now)?.id, 4)
+  // Labels still decide first.
+  assert.equal(pickJob([job(5, ['windows'], 0)], mine, [], now), undefined)
 })

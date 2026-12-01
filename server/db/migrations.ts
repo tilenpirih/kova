@@ -744,4 +744,10 @@ export const MIGRATIONS = [
   `
   ALTER TABLE comments ADD COLUMN start_line INTEGER;
   `,
+
+  // 35: runner priority (GitLab #14976): a job waits a moment for an idle runner ranked higher before a lower one
+  // takes it.
+  `
+  ALTER TABLE action_runners ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
+  `,
 ]

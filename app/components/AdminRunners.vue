@@ -22,6 +22,12 @@ async function remove(id: number) {
   await $fetch(`/api/admin/runners/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refresh()
 }
+// Which runners jobs go to first: a fast machine preferred, a shared one as the fallback.
+const PRIORITIES = [{ title: 'Preferred', value: 1 }, { title: 'Normal', value: 0 }, { title: 'Fallback', value: -1 }]
+async function setPriority(id: number, priority: number) {
+  await $fetch(`/api/admin/runners/${id}`, { method: 'PATCH', body: { priority } }).then(() => toast.success('Saved'), toast.error)
+  await refresh()
+}
 // A runner asks for work every few seconds and is marked seen at most every half minute.
 const online = (seenAt: string | null) => !!seenAt && Date.now() - Date.parse(seenAt) < 90_000
 </script>
@@ -60,6 +66,11 @@ const online = (seenAt: string | null) => !!seenAt && Date.now() - Date.parse(se
             <span class="ml-1">· {{ r.seenAt ? `seen ${dates.ago(r.seenAt)}` : 'never seen' }}</span>
           </v-list-item-subtitle>
           <template #append>
+            <v-select
+              :model-value="r.priority" :items="PRIORITIES" density="compact" variant="plain" hide-details class="w-32 mr-1" aria-label="Priority"
+              title="A job waits half a minute for an idle runner ranked higher before a lower one takes it"
+              @update:model-value="(priority: number) => setPriority(r.id, priority)"
+            />
             <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Remove ${r.name}`" @click="remove(r.id)" />
           </template>
         </v-list-item>
