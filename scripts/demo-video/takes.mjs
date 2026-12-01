@@ -163,6 +163,64 @@ const TAKES = {
     await h.pause(1800)
   }),
 
+  // The blog's multi-line suggestion (left unapplied by the tour), applied in one click: the diff takes it in.
+  'suggest': b => scene(b, { name: 'suggest', role: 'ALICE', context: alice, start: '/acme/website/pulls', setup: async (page, h) => {
+    const href = await page.getByRole('link', { name: /^Blog: list and post pages/ }).first().getAttribute('href')
+    await h.go(`${href}?tab=files`)
+    await page.getByRole('treeitem', { name: 'index.vue' }).first().click()
+    await page.getByRole('button', { name: 'Apply', exact: true }).first().evaluate(e => e.scrollIntoView({ block: 'center' }))
+    await sleep(500)
+  } }, async (page, h) => {
+    await h.pause(400)
+    const apply = page.getByRole('button', { name: 'Apply', exact: true }).first()
+    await look(h, apply, -120, -300)
+    await h.click(apply)
+    await h.toast('Applied').waitFor()
+    await look(h, h.toast('Applied'), -60, -120)
+    await h.pause(1600)
+  }),
+
+  // A new issue on a public repository, ticked Confidential, opened: its page says so.
+  'confidential-take': b => scene(b, { name: 'confidential-take', role: 'ALICE', context: alice, start: '/acme/website/issues/new' }, async (page, h) => {
+    await h.pause(300)
+    await h.type(h.field('Title'), 'Contact form lets anyone add mail headers', { delay: 28 })
+    await h.click(page.getByRole('checkbox', { name: 'Confidential' }))
+    await h.pause(500)
+    await h.click(page.getByRole('button', { name: 'Open issue' }))
+    await page.waitForURL(/\/issues\/\d+$/)
+    await h.hydrated()
+    await look(h, page.getByText('Confidential', { exact: true }).first(), 40)
+    await h.pause(1800)
+  }),
+
+  // A subgroup made inside a subgroup: acme/clients gets one of its own.
+  'subgroup': b => scene(b, { name: 'subgroup', role: 'ALICE', context: alice, start: '/acme/clients' }, async (page, h) => {
+    await h.pause(500)
+    await h.click(page.getByRole('link', { name: 'New subgroup' }))
+    await page.waitForURL(/\/orgs\/new/)
+    await h.hydrated()
+    await h.type(h.field('Name'), 'retainers', { delay: 60 })
+    await h.click(page.getByRole('button', { name: 'Create subgroup' }))
+    await page.waitForURL(/\/acme\/clients\/retainers$/)
+    await h.hydrated()
+    await h.pause(1800)
+  }),
+
+  // A snippet: a title, a file, two lines, created.
+  'snippet': b => scene(b, { name: 'snippet', role: 'ALICE', context: alice, start: '/snippets/new' }, async (page, h) => {
+    await h.pause(300)
+    await h.type(h.field('Title'), 'Deploy hook', { delay: 45 })
+    await h.type(page.getByRole('textbox', { name: 'File name' }), 'deploy.sh', { delay: 50, clear: true })
+    await h.click(page.locator('[data-line]').first(), { pause: 100 })
+    h.keys.push({ t: h.rec.now(), d: 1.4 })
+    await page.keyboard.type('#!/bin/sh\ndocker compose pull && docker compose up -d', { delay: 22 })
+    await h.pause(300)
+    await h.click(page.getByRole('button', { name: 'Create snippet' }))
+    await page.waitForURL(/\/snippets\/\d+$/)
+    await h.hydrated()
+    await h.pause(1800)
+  }),
+
   // Running it: the deploy guide's one command (docs/deploy.md); its output as docker prints it.
   'docker': b => scene(b, { name: 'docker', role: 'TERMINAL', setup: page => terminalPage(page) }, async (page, h) => {
     h.cursor.push([0, 460, 150])

@@ -46,12 +46,15 @@ export function parts({ T, video, frame, devices, esc, on, id, html, js, css }) 
     }).join('')
   }
 
-  /** The mark in a layer from beat a to b: its tile grows in, the K draws itself at beat `draw`, the dot lands. */
+  /**
+   * The mark in a layer from beat a to b: its tile grows in, the K draws itself at beat `draw`, the dot lands. The
+   * strokes start at once (an ease-in left an empty tile on screen long enough to read as a broken image).
+   */
   function drawnMark(a, b, draw, cls = '') {
     const lid = layer(a, b, `<div class="mark ${cls}">${MARK}</div>`)
     js.push(
-      `tl.fromTo('#${lid} .mark', { scale: 0.7, opacity: 0 }, { scale: 1, opacity: 1, duration: ${(T(draw) - T(a) - 0.1).toFixed(3)}, ease: 'power2.out' }, ${T(a)})`,
-      `tl.fromTo('#${lid} path', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.5, ease: 'power3.inOut', stagger: 0.12 }, ${T(draw)})`,
+      `tl.fromTo('#${lid} .mark', { scale: 0.7, opacity: 0 }, { scale: 1, opacity: 1, duration: ${Math.max(0.25, T(draw) - T(a) - 0.1).toFixed(3)}, ease: 'power2.out' }, ${T(a)})`,
+      `tl.fromTo('#${lid} path', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.5, ease: 'power2.out', stagger: 0.12 }, ${T(draw)})`,
       `tl.fromTo('#${lid} circle', { scale: 0, transformOrigin: '50% 50%' }, { scale: 1, duration: 0.45, ease: 'back.out(2.5)' }, ${T(draw) + 0.4})`,
     )
     return lid

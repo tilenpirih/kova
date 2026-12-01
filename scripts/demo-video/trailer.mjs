@@ -3,6 +3,8 @@
 // shares: the track edited to fit (two bars of its thin opening, the build, half of each drop, the dead stop between
 // them, its own ending), the clips, the ways to put them on screen, the composition and its render. A cut (cuts/*.mjs)
 // is the film itself, beat by beat, each with its own look:
+//   blue    one window on follow's night blue throughout, a line under it; the themes wiped in light to dark
+//   blue-side  blue with flat's features: the name big beside a smaller window
 //   mix     flat's look with punch's verbs and theme flicker; the camera on the cursor only in the build
 //   flat    no 3D: browser windows on a dark ground, the feature beside them, details pulled out; a light interlude
 //   punch   loud and flat: words slammed in on the beats, a feature every two beats, flashes
