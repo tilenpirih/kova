@@ -1,3 +1,4 @@
+import * as mdi from '@mdi/js'
 import presetWind4 from '@unocss/preset-wind4'
 import { defineConfig } from 'unocss'
 import { createThemeVariants, elevationPresets } from 'unocss-preset-vuetify'
@@ -29,6 +30,15 @@ export default defineConfig({
   rules: [
     ...Object.entries(elevationPresets.md3)
       .map(([level, css]) => [`elevation-${level}`, css] as [string, Record<string, string>]),
+    // i-mdiFolder: an @mdi/js icon as a CSS mask in the text's colour (size it: size-6). For long lists, where a
+    // v-icon a row costs the server's render and an SVG a row the page's weight; the path is in the CSS once.
+    [/^i-(mdi[A-Z]\w*)$/, ([, name]) => {
+      const path = (mdi as Record<string, string>)[name!]
+      if (!path)
+        return
+      const svg = encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='${path}'/></svg>`)
+      return { 'display': 'inline-block', 'background-color': 'currentColor', 'mask': `url("data:image/svg+xml,${svg}") center / contain no-repeat` }
+    }],
   ],
   // Classes Vuetify components add from props (elevation="2", rounded="lg", color="success"), which UnoCSS can't
   // see in the templates.

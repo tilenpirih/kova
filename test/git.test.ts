@@ -6,7 +6,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { cloneBare, commitFiles, commitTree, defaultBranch, deleteRef, git, grep, isInternalAddress, isPublicHost, isRefName, listRefs, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
+import { cloneBare, commitFiles, commitTree, defaultBranch, deleteRef, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, listRefs, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
 after(() => rmSync(work, { recursive: true, force: true }))
@@ -288,4 +288,18 @@ it('memo: one computation for callers at once, a failure not kept, the oldest dr
   assert.equal(await kept('x', slow), 1, 'kept')
   await kept('y', slow)
   assert.equal(await kept('bad', slow), 3, 'the least recently used was dropped')
+})
+
+it('housekeep: a gc (and a bitmap) for a repo with packs and none, git\'s own thresholds after that', async () => {
+  const repo = join(work, 'housekeep.git')
+  execFileSync('git', ['clone', '-q', '--bare', '--no-local', dir, repo])
+  const packs = () => readdirSync(join(repo, 'objects/pack')).map(f => f.replace(/^pack-[0-9a-f]+/, '')).sort()
+  assert.deepEqual(packs().filter(f => f.endsWith('.bitmap')), [], 'a clone comes without one')
+  await housekeep(repo)
+  assert.deepEqual(packs().filter(f => f.endsWith('.bitmap')), ['.bitmap'])
+  await housekeep(repo)
+  assert.equal(packs().filter(f => f.endsWith('.pack')).length, 1, 'then --auto, which leaves a single pack alone')
+  const empty = join(work, 'housekeep-empty.git')
+  execFileSync('git', ['init', '-q', '--bare', empty])
+  await housekeep(empty)
 })

@@ -118,6 +118,7 @@ export default defineEventHandler(async event => {
     run('INSERT INTO collaborators (repo_id, user_id, role) VALUES (?, ?, \'admin\')', id, user.id)
   if (input.importUrl) {
     run('UPDATE repos SET pushed_at = ?, mirror_url = ?, mirror_synced_at = ? WHERE id = ?', now(), input.mirror ? input.importUrl : null, input.mirror ? now() : null, id)
+    housekeepSoon(dir)
   }
   else if (input.readme) {
     const readme = `# ${input.name}\n${input.description ? `\n${input.description}\n` : ''}`

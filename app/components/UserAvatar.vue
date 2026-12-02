@@ -12,29 +12,11 @@ const look = computed(() => {
 </script>
 
 <template>
-  <span class="user-avatar" :style="look" :title="tooltip === false ? undefined : name">
-    <img v-if="version" :src="`/avatars/${name}?v=${version}`" alt="" :width="size" :height="size" loading="lazy">
+  <span
+    class="user-avatar inline-flex flex-none items-center justify-center overflow-hidden rounded-full text-white font-500 leading-none align-middle select-none"
+    :style="look" :title="tooltip === false ? undefined : name"
+  >
+    <img v-if="version" :src="`/avatars/${name}?v=${version}`" alt="" :width="size" :height="size" loading="lazy" class="size-full object-cover">
     <template v-else>{{ initials(name) }}</template>
   </span>
 </template>
-
-<style>
-.user-avatar {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 50%;
-  color: #fff;
-  font-weight: 500;
-  line-height: 1;
-  vertical-align: middle;
-  user-select: none;
-}
-.user-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-</style>

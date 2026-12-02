@@ -16,13 +16,18 @@ COPY . ./
 ARG KOVA_VERSION
 RUN pnpm build
 
-FROM node:26-alpine
+# Only node's own binary from the official image: its npm, corepack and headers (23 MB) aren't in this one at all (a
+# later `rm` would still ship them in the base's layer). Alpine of the same release, so musl and libstdc++ match.
+FROM node:26-alpine AS node
+
+FROM alpine:3.24
 # tini as PID 1: it reaps what git leaves behind (a timed-out fetch's pack-objects), which Node doesn't, and passes
-# signals on. sqlite: a copy of the live database for backups (docs/deploy.md). npm never runs here: out, with the
-# advisories its bundled packages bring; the base's packages to their latest fixes.
-RUN apk upgrade --no-cache && apk add --no-cache git tini sqlite \
-  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+# signals on. sqlite: a copy of the live database for backups (docs/deploy.md). libstdc++ and libatomic: what node
+# links to. The `node` user (uid 1000) as in the official image, so existing volumes keep their owner.
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++ libatomic git tini sqlite \
+  && addgroup -g 1000 node && adduser -u 1000 -G node -s /bin/sh -D node \
   && mkdir /data && chown node:node /data
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 # Nitro traced the server's dependencies into .output: no install here.
 COPY --from=build /app/.output ./

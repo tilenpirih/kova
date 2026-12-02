@@ -20,6 +20,7 @@ export default defineEventHandler(async event => {
   const dir = uploadsDir(event, repo.id)
   await mkdir(dir, { recursive: true })
   const name = `${randomBytes(12).toString('base64url')}.${ext}`
-  await writeFile(join(dir, name), file.data)
+  // Without what the camera wrote (where a photo was taken): server/utils/metadata.ts.
+  await writeFile(join(dir, name), stripMetadata(file.data, file.type!))
   return { url: `/${repo.owner}/${repo.name}/uploads/${name}` }
 })

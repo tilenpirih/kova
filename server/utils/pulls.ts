@@ -83,6 +83,7 @@ export async function afterPush(dir: string, repo: RepoRow, userId: number | nul
     await rm(pushed, { force: true })
     for (const ref of refs)
       await refMoved(dir, repo, userId, ref, options)
+    housekeepSoon(dir)
   }
   catch (error) {
     console.warn(`[push] ${dir}: ${(error as Error).message}`)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Commit, Repo } from '#shared/types/git'
-import { mdiChevronLeft, mdiChevronRight, mdiFileTreeOutline } from '@mdi/js'
+import { mdiChevronLeft, mdiChevronRight } from '@mdi/js'
 
 // /owner/repo/commits/<ref>/<path>: the history of a branch, or of one file or directory on it.
 const props = defineProps<{ repo: Repo }>()
@@ -41,19 +41,22 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
              slowest after blame. One click handler takes the links (followLink); links stay side by side, never nested. -->
         <v-card variant="outlined" class="border-outline-variant">
           <div @click="followLink">
-            <div v-for="c in g.commits" :key="c.sha" class="commit hairline-b">
+            <div v-for="c in g.commits" :key="c.sha" class="flex items-center min-h-12 px-4 py-1 hairline-b text-[rgba(var(--v-theme-on-surface),var(--v-high-emphasis-opacity))]">
               <div class="min-w-0 flex-1">
                 <div class="text-title-small">
                   <a :href="repoPath(owner, name, 'commit', c.sha)" class="text-on-surface no-underline hover:underline">{{ c.subject }}</a>
                   <check-icon :state="data?.checks[c.sha]" class="ml-1 align-text-bottom" />
                 </div>
-                <div class="text-body-medium text-medium-emphasis">
+                <div class="text-[.875rem] leading-4 tracking-[.0178571em] opacity-[var(--v-medium-emphasis-opacity)]">
                   {{ c.author }} committed <span :title="fullDate(c.date)">{{ timeAgo(c.date) }}</span>
                 </div>
               </div>
-              <a :href="repoPath(owner, name, 'commit', c.sha)" class="font-code text-body-small text-medium-emphasis no-underline hover:underline">{{ c.sha.slice(0, 7) }}</a>
-              <a :href="repoPath(owner, name, 'tree', c.sha)" class="browse" aria-label="Browse files at this commit" title="Browse files at this commit">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiFileTreeOutline" /></svg>
+              <a :href="repoPath(owner, name, 'commit', c.sha)" class="font-code text-body-small text-medium-emphasis mr-2 no-underline hover:underline">{{ c.sha.slice(0, 7) }}</a>
+              <a
+                :href="repoPath(owner, name, 'tree', c.sha)" aria-label="Browse files at this commit" title="Browse files at this commit"
+                class="inline-flex flex-none items-center justify-center size-10 rounded-full text-inherit hover:bg-on-surface/4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary"
+              >
+                <i class="i-mdiFileTreeOutline size-[18px]" />
               </a>
             </div>
           </div>
@@ -66,38 +69,3 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
     </div>
   </div>
 </template>
-
-<style scoped>
-.commit {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 64px;
-  padding: 0.5rem 0.5rem 0.5rem 1rem;
-}
-.commit:last-child {
-  border-bottom: none;
-}
-/* A small text v-btn's look: a round hover, the icon in medium emphasis. */
-.browse {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-}
-.browse:hover {
-  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
-}
-.browse:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-}
-.browse svg {
-  width: 20px;
-  height: 20px;
-  fill: currentColor;
-}
-</style>

@@ -273,136 +273,136 @@
     "kova": {
       "name": "Kova",
       "image": "kova:bench",
-      "imageMB": 226,
-      "firstStartS": 0.82,
+      "imageMB": 204.9,
+      "firstStartS": 0.79,
       "version": "main",
       "idleEmpty": {
-        "memMB": 50.6,
+        "memMB": 50.5,
         "cpuPct": 0.2
       },
-      "pushS": 20.01,
-      "pushPeakMB": 246.8,
-      "afterPushS": 30.03,
+      "pushS": 19.93,
+      "pushPeakMB": 260.7,
+      "afterPushS": 100.04,
       "pages": {
         "home": {
           "html": {
-            "ms": 25.7,
-            "kb": 192.3
+            "ms": 27.9,
+            "kb": 388.7
           },
           "browser": {
-            "coldMs": 109,
-            "warmMs": 119,
-            "kb": 662,
+            "coldMs": 120,
+            "warmMs": 116,
+            "kb": 663,
             "jsKb": 476,
-            "requests": 81
+            "requests": 83
           }
         },
         "tree": {
           "html": {
-            "ms": 17,
-            "kb": 142.3
+            "ms": 17.7,
+            "kb": 244.3
           },
           "browser": {
-            "coldMs": 102,
-            "warmMs": 95,
-            "kb": 616,
+            "coldMs": 96,
+            "warmMs": 93,
+            "kb": 617,
             "jsKb": 476,
-            "requests": 78
+            "requests": 80
           }
         },
         "file": {
           "html": {
-            "ms": 26.4,
+            "ms": 27,
             "kb": 296.7
           },
           "browser": {
-            "coldMs": 325,
-            "warmMs": 1143,
+            "coldMs": 336,
+            "warmMs": 1112,
             "kb": 769,
             "jsKb": 550,
-            "requests": 88
+            "requests": 90
           }
         },
         "commits": {
           "html": {
-            "ms": 16.9,
-            "kb": 112.6
+            "ms": 17.2,
+            "kb": 113
           },
           "browser": {
-            "coldMs": 92,
-            "warmMs": 74,
-            "kb": 608,
+            "coldMs": 88,
+            "warmMs": 72,
+            "kb": 607,
             "jsKb": 463,
-            "requests": 77
+            "requests": 78
           }
         },
         "commit": {
           "html": {
-            "ms": 23.7,
+            "ms": 22.4,
             "kb": 71.9
           },
           "browser": {
-            "coldMs": 104,
+            "coldMs": 102,
             "warmMs": 82,
             "kb": 690,
             "jsKb": 549,
-            "requests": 88
+            "requests": 90
           }
         },
         "blame": {
           "html": {
-            "ms": 37.5,
-            "kb": 487.3
+            "ms": 37.9,
+            "kb": 517.4
           },
           "browser": {
-            "coldMs": 219,
-            "warmMs": 200,
-            "kb": 677,
+            "coldMs": 221,
+            "warmMs": 185,
+            "kb": 678,
             "jsKb": 476,
-            "requests": 79
+            "requests": 81
           }
         },
         "raw": {
           "html": {
-            "ms": 2.9,
+            "ms": 2.8,
             "kb": 196.1
           }
         }
       },
-      "browsePeakMB": 258.1,
+      "browsePeakMB": 263.9,
       "load": {
         "home": {
           "rps": 64,
-          "p50": 246.9,
-          "p99": 341.7,
+          "p50": 253,
+          "p99": 314.4,
           "errors": 0
         },
         "raw": {
-          "rps": 571,
-          "p50": 27.3,
-          "p99": 40.4,
+          "rps": 603,
+          "p50": 25.6,
+          "p99": 38.8,
           "errors": 0
         },
         "file": {
           "rps": 51,
-          "p50": 312.4,
-          "p99": 401.3,
+          "p50": 312.6,
+          "p99": 378.4,
           "errors": 0
         }
       },
-      "loadPeakMB": 269.9,
+      "loadPeakMB": 263,
       "clone": {
-        "fullS": 9.76,
+        "fullS": 5.47,
         "shallowS": 1.26
       },
-      "clonePeakMB": 525.2,
+      "clonePeakMB": 287.6,
       "idleAfter": {
-        "memMB": 76.1,
+        "memMB": 77.9,
         "cpuPct": 0.1
       },
-      "diskMB": 335.4,
+      "diskMB": 337.9,
       "processes": 2,
-      "restartS": 0.65,
+      "restartS": 0.64,
       "date": "2026-12-02"
     },
     "gitlab": {

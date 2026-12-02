@@ -70,7 +70,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 - Borders: no CSS reset, so UnoCSS's `border` sets only a width. Use `hairline`, `hairline-b`, `hairline-r`
   (layers.css) or a Vuetify component's `border` prop.
 - Pictures from users: `<lazy-image-cropper>` crops square to 256 px WebP in the browser (no image library on the
-  server); issue text uploads through `<markdown-editor>`.
+  server); issue text uploads through `<markdown-editor>`. What people upload loses its metadata (GPS, camera) through
+  `stripMetadata` (server/utils/metadata.ts), the orientation kept; nothing is compressed again.
 - Drag to sort: `useDragSort` (app/composables), pointer events and the model, as the board uses it. Not HTML5 drag
   and drop (no touch, no gap, the browser's ghost).
 - Lists rendered on the server that can reach hundreds of rows (a folder, history, blame): plain `<a :href>` with

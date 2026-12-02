@@ -1,6 +1,7 @@
-// Scheduled git maintenance: every six hours (the first ten minutes after start), `git maintenance run --auto` in each
-// repository, one at a time. It only works when git's thresholds say so (loose objects, many packs), so most runs are
-// a few milliseconds per repo.
+// Scheduled git maintenance: every six hours (the first ten minutes after start), `housekeep` in each repository, one
+// at a time: a gc for one without a bitmap yet, else `git maintenance run --auto`, which only works when git's
+// thresholds say so (loose objects, many packs), so most runs are a few milliseconds per repo. Pushes and imports
+// also ask for it a minute later (housekeepSoon).
 export default defineNitroPlugin(() => {
   const { dataDir } = useRuntimeConfig()
   let running = false
@@ -9,7 +10,7 @@ export default defineNitroPlugin(() => {
       return
     running = true
     for (const { owner, name } of await listRepos(dataDir))
-      await git(repoDir(dataDir, owner, name)!, ['maintenance', 'run', '--auto', '--quiet'], { timeout: 30 * 60_000 }).catch(error => console.warn(`[maintenance] ${owner}/${name}: ${error.message}`))
+      await housekeep(repoDir(dataDir, owner, name)!).catch(error => console.warn(`[maintenance] ${owner}/${name}: ${error.message}`))
     running = false
   }
   setTimeout(() => {

@@ -21,6 +21,7 @@ export default defineEventHandler(async event => {
   // A few random letters first, so two files of the same name don't collide.
   const clean = (file.filename ?? 'file').replace(/[^\w.-]+/g, '-').replace(/^[.-]+/, '').slice(-80) || 'file'
   const path = `uploads/${randomBytes(4).toString('hex')}-${clean}`
-  await saveWiki(event, dir, await wikiHead(dir), [{ path, content: file.data }], `Upload ${clean}`)
+  // A picture without what the camera wrote (server/utils/metadata.ts); any other file as it came.
+  await saveWiki(event, dir, await wikiHead(dir), [{ path, content: stripMetadata(file.data, file.type ?? '') }], `Upload ${clean}`)
   return { url: `/${repo.owner}/${repo.name}/wiki-files/${path}`, image: !!file.type?.startsWith('image/') }
 })

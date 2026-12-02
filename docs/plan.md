@@ -486,13 +486,21 @@ Most worth it first. Performance (the second round, 2026-12-02; benchmark on 4 c
 - [ ] JavaScript on a first visit: ~476 KB brotli'd (Gitea ~230 KB). The palette loads on first ⌘K now and labs
       components are imported where they're used, which saved little: the rest is Vue, Vuetify, Nuxt and the tree.
       Next would be a bundle analysis (rollup-plugin-visualizer) of the entry chunk (165 KB)
-- [ ] Clones: git/git in 9.8 s (Gitea 12, Forgejo 10), GitLab 5.2–5.7: it repacks after a push. A bitmap repack
-      (`git repack -adb`) took a local clone from 7.4 to 6.4 s; find the rest before copying it
-- [ ] Image: 226 MB to Gitea's 178 and Forgejo's 197: the node binary alone is 139 MB (Bun's whole image is 174 MB)
+- [x] Clones: a repo with packs and no bitmap (what a push or an import leaves) gets a `git gc` a minute later and
+      in the six-hourly maintenance (`housekeep`, git.ts), which writes one: a full clone of git/git in the benchmark
+      9.8 → 5.5 s (GitLab 5.2–5.7, Forgejo 10, Gitea 12)
+- [x] Image: 242 → 205 MB (Gitea 178, Forgejo 197): node's binary copied onto alpine:3.24 instead of the whole official
+      image (its npm, corepack and headers, 23 MB, can't be deleted in a later layer), the server bundle 34 → 16 MB. The
+      binary itself is 139 MB of it (Bun's whole image is 158 MB)
 - [ ] The first blame of a file is still git's ~400 ms; kept after that
 
 Features the others have and Kova doesn't (from the table):
 
+- [x] Pictures pasted into issues and wikis lose their metadata, as GitLab does: a phone photo's EXIF says where it
+      was taken, and a public repo serves it to anyone. Segments dropped from the file, nothing decoded or compressed
+      again (server/utils/metadata.ts, tested): JPEG keeps its orientation, all keep their colour profile.
+      Recompressing to save space was left out: pictures are mostly screenshots of text, which lossy encoding
+      blurs, an encoder means an image library on the server, and they're small next to the repos
 - [ ] Passkeys and security keys (WebAuthn): Gitea, Forgejo, GitLab and GitHub all have them
 - [ ] Old URLs redirect after a rename or transfer (Gitea, Forgejo, GitLab)
 - [ ] Blame highlighted (diffs' `File` with line annotations)

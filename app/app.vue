@@ -26,6 +26,8 @@ const palette = ref(false)
 // first download): its hotkey is here, not on the palette.
 const paletteLoaded = ref(false)
 watch(palette, open => paletteLoaded.value ||= open)
+// Its code once the page is idle, so the first ⌘K opens at once: on a slow line the first letter typed after it was lost.
+onNuxtReady(() => import('~/components/CommandPalette.vue'))
 useHotkey('cmd+k', () => palette.value = !palette.value)
 // Unread notifications: the bell's badge, and the bottom navigation's Inbox on phones. The bell keeps it fresh.
 const { data: notificationCount } = await useFetch('/api/notifications/count', { key: 'notifications-count', default: () => ({ unread: 0 }) })

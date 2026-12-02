@@ -293,7 +293,11 @@ async function measure(key, browser) {
   r.pushS = await seconds(() => run('git', ['-C', REPO, 'push', '--mirror', '--quiet', repo.push]))
   await repo.afterPush?.()
   r.pushPeakMB = stop()
-  r.afterPushS = await seconds(() => settle(cg, 600))
+  // What each one does after a push (GitLab's housekeeping, Gitea's actions, Kova's gc a minute on) done first.
+  r.afterPushS = await seconds(async () => {
+    await sleep(70_000)
+    await settle(cg, 600)
+  })
 
   log(key, 'pages')
   mkdirSync(SHOTS, { recursive: true })
