@@ -818,4 +818,29 @@ export const MIGRATIONS = [
   );
   CREATE INDEX snippets_owner ON snippets (owner_id);
   `,
+
+  // 39: migrations from another forge (server/utils/imports.ts): one repo each, from `url` (the server) and `source`
+  // (owner/name there) to `name` under owner_id here; `options` JSON says what comes along. The token is never stored:
+  // it stays in memory until the import has run. `step`: where it is (when done, what it brought); `warnings`: what
+  // it left behind, a line each.
+  `
+  CREATE TABLE imports (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    owner_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    service TEXT NOT NULL CHECK (service IN ('github', 'gitlab', 'gitea')),
+    url TEXT NOT NULL,
+    source TEXT NOT NULL,
+    options TEXT NOT NULL DEFAULT '{}',
+    repo_id INTEGER REFERENCES repos ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'done', 'failed')),
+    step TEXT NOT NULL DEFAULT '',
+    warnings TEXT NOT NULL DEFAULT '',
+    error TEXT,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    finished_at TEXT
+  );
+  CREATE INDEX imports_user ON imports (user_id);
+  `,
 ]

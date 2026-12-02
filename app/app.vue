@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCodeBraces, mdiCompassOutline, mdiDownloadOutline, mdiHomeOutline, mdiMagnify, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCodeBraces, mdiCompassOutline, mdiDownloadOutline, mdiHomeOutline, mdiMagnify, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline, mdiTransferRight } from '@mdi/js'
 import { useHotkey } from 'vuetify'
 import { brandColor } from '#shared/themes'
 // Imported, not auto-imported: the template's v-model can't assign to an auto-import.
@@ -60,6 +60,7 @@ const unread = computed(() => notificationCount.value.unread)
           <v-list nav slim density="compact" color="primary">
             <v-list-item to="/new" :prepend-icon="mdiSourceRepository" rounded="lg" title="New repository" />
             <v-list-item to="/new?import" :prepend-icon="mdiDownloadOutline" rounded="lg" title="Import repository" />
+            <v-list-item to="/new/migrate" :prepend-icon="mdiTransferRight" rounded="lg" title="Migrate repositories" />
             <v-list-item to="/orgs/new" :prepend-icon="mdiAccountGroupOutline" rounded="lg" title="New organization" />
             <v-list-item to="/snippets/new" :prepend-icon="mdiCodeBraces" rounded="lg" title="New snippet" />
           </v-list>

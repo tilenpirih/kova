@@ -1,0 +1,350 @@
+import type { ReadableStream } from 'node:stream/web'
+import type { SessionUser } from '#shared/types/site'
+import type { ForgeUser, IssueKey, RemoteAsset, Source } from './forges'
+import { randomBytes } from 'node:crypto'
+import { createWriteStream } from 'node:fs'
+import { mkdir, rename, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { Readable, Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { z } from 'zod'
+
+// Migrations: repos from GitHub, GitLab or Gitea (Forgejo) with what they had there, each to a repo here, in the
+// background one after another. Nothing in them goes through events.ts: history coming over isn't news, so no feed,
+// notifications or webhooks; nor through refMoved (a clone, as New repository → Import).
+
+/** Where from: the server and a token there, as the migration endpoints take them. */
+export const importSource = z.object({
+  service: z.enum(['github', 'gitlab', 'gitea']),
+  url: z.url({ protocol: /^https?$/ }).transform(u => u.replace(/\/+$/, '')),
+  token: z.string().trim().min(1).max(1000),
+})
+
+export interface ImportOptions {
+  /** Issues and pull requests, with their comments, labels and milestones. */
+  issues: boolean
+  /** Releases with their files. */
+  releases: boolean
+  wiki: boolean
+}
+
+/** Throws unless the user may reach this server: only admins reach this machine or its network. */
+export async function assertReachable(user: Pick<SessionUser, 'isAdmin'>, url: string) {
+  const { hostname } = new URL(url)
+  if (!user.isAdmin && !await isPublicHost(hostname))
+    throw createError({ statusCode: 400, statusMessage: `${hostname} isn't on the internet: only admins import from this network` })
+}
+
+// Each import's server and token while it waits or runs: in memory only, never in the database, so a restart fails
+// the ones it cut off (server/plugins/imports.ts).
+const sources = new Map<number, Source>()
+let draining = false
+
+/** Queues a migration for each repo (owner/name there) to the same name under `owner`, and starts them. Their ids. */
+export function queueImports(user: SessionUser, owner: { id: number }, source: Source, repos: string[], options: ImportOptions) {
+  const ids = transaction(() => repos.map(full => insert(
+    'INSERT INTO imports (user_id, owner_id, name, service, url, source, options) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    user.id,
+    owner.id,
+    full.split('/').at(-1)!,
+    source.service,
+    source.url,
+    full,
+    JSON.stringify(options),
+  )))
+  for (const id of ids)
+    sources.set(id, source)
+  drain().catch(error => console.error(`[imports] ${error.message}`))
+  return ids
+}
+
+interface ImportRow { id: number, userId: number, ownerId: number, name: string, source: string, options: string }
+
+// ponytail: one import at a time for the whole server, so they don't fight over the network, disk and the other
+// forge's rate limit; a small pool if the wait grows long.
+async function drain() {
+  if (draining)
+    return
+  draining = true
+  try {
+    while (true) {
+      const job = one<ImportRow>(`SELECT id, user_id AS userId, owner_id AS ownerId, name, source, options FROM imports WHERE status = 'queued' ORDER BY id LIMIT 1`)
+      if (!job)
+        break
+      run('UPDATE imports SET status = \'running\' WHERE id = ?', job.id)
+      const error = await runImport(job).then(() => null, (e: Error) => e.message || String(e))
+      sources.delete(job.id)
+      run('UPDATE imports SET status = ?, error = ?, finished_at = ? WHERE id = ?', error ? 'failed' : 'done', error, now(), job.id)
+    }
+  }
+  finally {
+    draining = false
+  }
+}
+
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
+
+const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
+
+async function runImport(job: ImportRow) {
+  const source = sources.get(job.id)
+  if (!source)
+    throw new Error('The server restarted: start this one again')
+  const options = JSON.parse(job.options) as ImportOptions
+  const step = (text: string) => run('UPDATE imports SET step = ? WHERE id = ?', text, job.id)
+  const warn = (text: string) => run('UPDATE imports SET warnings = warnings || ? WHERE id = ?', `${text}\n`, job.id)
+  const user = one<{ id: number, isAdmin: number }>('SELECT id, is_admin AS isAdmin FROM users WHERE id = ? AND disabled_at IS NULL', job.userId)
+  if (!user)
+    throw new Error('Your account is gone')
+  const me = { id: user.id, isAdmin: !!user.isAdmin }
+  const allowed = async (url: URL) => me.isAdmin || isPublicHost(url.hostname)
+  await assertReachable(me, source.url)
+
+  step('Reading the repository')
+  const forge = openForge(source)
+  const login = await forge.me()
+  const info = await forge.repo(job.source)
+  const owner = one<{ name: string }>('SELECT name FROM users WHERE id = ?', job.ownerId)
+  const target = creatableOwner(me, owner?.name ?? '')
+  const name = repoName.safeParse(job.name)
+  const dir = name.success ? repoDir(useRuntimeConfig().dataDir, target.name, job.name) : undefined
+  if (!dir)
+    throw new Error(`"${job.name}" can't be a repository's name here`)
+  if (findRepo(target.name, job.name))
+    throw new Error(`${target.name}/${job.name} exists here already`)
+  assertRepoName(target, job.name)
+  const cloneUrl = new URL(info.cloneUrl)
+  if (!/^https?:$/.test(cloneUrl.protocol) || !await allowed(cloneUrl))
+    throw new Error(`${cloneUrl.hostname} isn't on the internet`)
+  const auth = { username: login.login, password: source.token }
+
+  step('Copying the code')
+  await mkdir(dirname(dir), { recursive: true })
+  await cloneBare(info.cloneUrl, dir, auth, 3600_000).catch(async (error: Error) => {
+    await rm(dir, { recursive: true, force: true })
+    throw error
+  })
+  // Pull requests' heads (forks' ones too, and deleted branches'), each to refs/pull/<its number here>/head below.
+  if (options.issues)
+    await fetchRefs(dir, info.cloneUrl, [`+${forge.pullRefs}:refs/import/*`], auth).catch((e: Error) => warn(`Pull requests' commits: ${e.message}`))
+  const repoId = addRepo(me, target, job.name, info.description.slice(0, 500), info.private)
+  run('UPDATE repos SET pushed_at = ?, topics = ? WHERE id = ?', now(), info.topics.join(' '), repoId)
+  run('UPDATE imports SET repo_id = ? WHERE id = ?', repoId, job.id)
+  housekeepSoon(dir)
+  const done = ['the code']
+
+  // Their people as people here: the token's owner is the one importing; others through the account they sign in
+  // with (Settings → Security). Anyone else's words keep their name in a line on top, and no author here.
+  // ponytail: no other matching (same username or email): a name isn't proof it's the same person.
+  // How oauth.ts keys them: 'github' (github.com's), or an OpenID issuer such as a GitLab or Gitea, without its last /.
+  const provider = source.service === 'github' && new URL(source.url).hostname === 'github.com' ? 'github' : source.url
+  const people = new Map<string, number | null>()
+  const local = (p: ForgeUser | null) => {
+    if (!p)
+      return null
+    if (!people.has(p.id))
+      people.set(p.id, p.id === login.id ? me.id : one<{ id: number }>('SELECT user_id AS id FROM user_identities WHERE provider = ? AND subject = ?', provider, p.id)?.id ?? null)
+    return people.get(p.id)!
+  }
+  const by = (p: ForgeUser | null, body: string) => p && !local(p) ? `*Originally by [${p.login}](${p.url}) on ${new URL(source.url).host}*\n\n${body}` : body
+
+  if (options.wiki && info.wiki) {
+    step('Wiki')
+    const wiki = wikiDir({ owner: target.name, name: job.name })
+    // A wiki no one wrote in has no repo there: nothing to say then.
+    if (await cloneBare(info.cloneUrl.replace(/(?:\.git)?$/, '.wiki.git'), wiki, auth).then(() => true, () => false)) {
+      // Wikis here are on main; GitHub's are on master.
+      const head = (await git(wiki, ['symbolic-ref', 'HEAD']).catch(() => '')).trim()
+      if (head && head !== WIKI_REF)
+        await git(wiki, ['branch', '-m', '--end-of-options', head.slice('refs/heads/'.length), 'main']).catch((e: Error) => warn(`Wiki: ${e.message}`))
+      done.push('the wiki')
+    }
+    else {
+      await rm(wiki, { recursive: true, force: true })
+    }
+  }
+
+  if (options.issues) {
+    step('Labels and milestones')
+    for (const l of await forge.labels(job.source))
+      run('INSERT INTO labels (repo_id, name, color, description) VALUES (?, ?, ?, ?) ON CONFLICT (repo_id, name) DO NOTHING', repoId, l.name.slice(0, 50), l.color, l.description.slice(0, 200))
+    const labelIds = new Map(all<{ id: number, name: string }>('SELECT id, name FROM labels WHERE repo_id = ?', repoId).map(l => [l.name.toLowerCase(), l.id]))
+    const milestoneIds = new Map<string, number>()
+    for (const m of await forge.milestones(job.source))
+      milestoneIds.set(m.title, insert('INSERT INTO milestones (repo_id, title, description, due_on, closed_at) VALUES (?, ?, ?, ?, ?)', repoId, m.title, m.description, m.dueOn, m.closedAt))
+
+    const heads = new Map((await git(dir, ['for-each-ref', '--format=%(refname:lstrip=2) %(objectname)', 'refs/import/'])).trim().split('\n').filter(Boolean).map(l => l.split(' ') as [string, string]))
+    const keys: IssueKey[] = []
+    let pulls = 0
+    for await (const page of forge.issues(job.source)) {
+      // git first (a spawn each), then the page's rows in one transaction.
+      const merges = new Map<number, string | null>()
+      const refs: string[] = []
+      for (const i of page) {
+        const head = heads.get(String(i.ref))
+        if (!i.pull || !head)
+          continue
+        refs.push(`update refs/pull/${i.number}/head ${head}\n`)
+        if (i.pull.mergedAt)
+          merges.set(i.number, await mergeBase(dir, head, i.pull.mergeSha, i.pull.base))
+      }
+      if (refs.length)
+        await git(dir, ['update-ref', '--stdin'], { input: refs.join('') })
+      transaction(() => {
+        for (const i of page) {
+          const id = insert(
+            `INSERT INTO issues (repo_id, number, title, body, author_id, milestone_id, position, confidential, closed_at, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            repoId,
+            i.number,
+            i.title.slice(0, 250) || 'Untitled',
+            by(i.author, i.body),
+            local(i.author),
+            i.milestone ? milestoneIds.get(i.milestone) ?? null : null,
+            // Newest at the top of the board, as new ones go.
+            -Date.parse(i.createdAt) / 1000,
+            Number(i.confidential),
+            i.closedAt,
+            i.createdAt,
+            i.updatedAt,
+          )
+          for (const label of new Set(i.labels.map(l => labelIds.get(l.toLowerCase())).filter(l => l !== undefined)))
+            run('INSERT INTO issue_labels (issue_id, label_id) VALUES (?, ?)', id, label)
+          for (const person of new Set(i.assignees.map(local).filter(p => p !== null)))
+            run('INSERT INTO issue_assignees (issue_id, user_id) VALUES (?, ?)', id, person)
+          if (i.pull) {
+            const merged = !!i.pull.mergedAt
+            const mergeSha = merged && i.pull.mergeSha && SHA.test(i.pull.mergeSha) ? i.pull.mergeSha : null
+            run(
+              'INSERT INTO pull_requests (issue_id, head, base, draft, head_sha, merge_base, merge_sha, merged_at, merged_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+              id,
+              i.pull.head,
+              i.pull.base,
+              Number(i.pull.draft),
+              merged ? heads.get(String(i.ref)) ?? null : null,
+              merges.get(i.number) ?? null,
+              mergeSha,
+              i.pull.mergedAt,
+              local(i.pull.mergedBy),
+            )
+            pulls++
+          }
+          keys.push({ number: i.number, ref: i.ref, pull: !!i.pull })
+        }
+      })
+      step(`Issues and pull requests: ${keys.length}`)
+    }
+    if (heads.size)
+      await git(dir, ['update-ref', '--stdin'], { input: [...heads.keys()].map(ref => `delete refs/import/${ref}\n`).join('') })
+    if (keys.length - pulls)
+      done.push(count(keys.length - pulls, 'issue'))
+    if (pulls)
+      done.push(count(pulls, 'pull request'))
+
+    const issueIds = new Map(all<{ id: number, number: number }>('SELECT id, number FROM issues WHERE repo_id = ?', repoId).map(r => [r.number, r.id]))
+    let comments = 0
+    const orphans = new Set<number>()
+    for await (const page of forge.comments(job.source, keys)) {
+      transaction(() => {
+        for (const c of page) {
+          const issueId = issueIds.get(c.number)
+          if (!issueId) {
+            orphans.add(c.number)
+            continue
+          }
+          const line = c.line
+          run(
+            `INSERT INTO comments (issue_id, author_id, body, created_at, updated_at, path, line, side, commit_sha, start_line) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            issueId,
+            local(c.author),
+            by(c.author, c.body),
+            c.createdAt,
+            c.updatedAt,
+            line?.path ?? null,
+            line?.line ?? null,
+            line?.side ?? null,
+            line?.commitSha && SHA.test(line.commitSha) ? line.commitSha : null,
+            line?.startLine && line.startLine < line.line ? line.startLine : null,
+          )
+          comments++
+        }
+      })
+      step(`Comments: ${comments}`)
+    }
+    if (comments)
+      done.push(count(comments, 'comment'))
+    // GitHub hides some issues from its lists (a spam-flagged author's) but not their comments.
+    if (orphans.size)
+      warn(`Comments on ${[...orphans].map(n => `#${n}`).join(', ')}: the source didn't list ${orphans.size === 1 ? 'that issue' : 'those issues'}`)
+  }
+
+  if (options.releases) {
+    step('Releases')
+    const tags = new Set((await listRefs(dir)).filter(r => r.kind === 'tag').map(r => r.name))
+    let releases = 0
+    for (const r of await forge.releases(job.source)) {
+      // A release here is a tag's: a draft there may have none yet.
+      if (!tags.has(r.tag)) {
+        if (!r.draft)
+          warn(`Release ${r.title}: its tag ${r.tag} isn't in the repository`)
+        continue
+      }
+      const id = insert(
+        'INSERT INTO releases (repo_id, tag, title, body, draft, prerelease, author_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        repoId,
+        r.tag,
+        r.title.slice(0, 200),
+        r.body,
+        Number(r.draft),
+        Number(r.prerelease),
+        local(r.author),
+        r.createdAt,
+      )
+      releases++
+      for (const asset of r.assets) {
+        step(`Releases: ${r.tag}/${asset.name}`)
+        await saveAsset(source, repoId, id, asset, allowed).catch((e: Error) => warn(`${r.tag}/${asset.name}: ${e.message}`))
+      }
+    }
+    if (releases)
+      done.push(count(releases, 'release'))
+  }
+  step(`Brought ${done.length > 1 ? `${done.slice(0, -1).join(', ')} and ${done.at(-1)}` : done[0]}`)
+}
+
+/** Where a merged pull request's branch left its base: from the base before the merge, or the base now. */
+async function mergeBase(dir: string, head: string, mergeSha: string | null, base: string) {
+  for (const from of [mergeSha && SHA.test(mergeSha) ? `${mergeSha}^1` : null, `refs/heads/${base}`]) {
+    const found = from && (await git(dir, ['merge-base', '--end-of-options', from, head]).catch(() => '')).trim()
+    if (found)
+      return found
+  }
+  return null
+}
+
+/** A release's file from there, streamed to disk as an upload is (assets.put.ts). */
+async function saveAsset(source: Source, repoId: number, releaseId: number, asset: RemoteAsset, allowed: (url: URL) => Promise<boolean>) {
+  if (!ASSET_NAME.test(asset.name))
+    throw new Error('Not a name a file can have here')
+  if (asset.size > MAX_ASSET_BYTES)
+    throw new Error('A file can be 2 GB at most')
+  const res = await downloadAsset(source, asset, allowed)
+  const temp = join(uploadsDir(undefined, repoId), 'releases', `0.${randomBytes(8).toString('hex')}`)
+  await mkdir(dirname(temp), { recursive: true })
+  let size = 0
+  const limit = new Transform({
+    transform(chunk: Uint8Array, _, next) {
+      size += chunk.length
+      next(size > MAX_ASSET_BYTES ? new Error('A file can be 2 GB at most') : null, chunk)
+    },
+  })
+  try {
+    await pipeline(Readable.fromWeb(res.body as ReadableStream), limit, createWriteStream(temp))
+    const id = insert('INSERT INTO release_assets (release_id, name, size) VALUES (?, ?, ?)', releaseId, asset.name, size)
+    await rename(temp, assetPath(undefined, repoId, id))
+  }
+  catch (error) {
+    await rm(temp, { force: true })
+    throw error
+  }
+}

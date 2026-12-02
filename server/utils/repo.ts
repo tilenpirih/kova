@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import type { Access, RepoSummary } from '#shared/types/git'
 import type { SessionUser } from '#shared/types/site'
 import { createReadStream } from 'node:fs'
+import { z } from 'zod'
 
 export interface RepoRow {
   id: number
@@ -32,6 +33,27 @@ export const hasAccess = (access: Access | undefined, need: Access) => !!access 
 
 export function findRepo(owner: string, name: string) {
   return one<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE o.name = ? AND r.name = ?`, owner, name)
+}
+
+/** A repo's name, as New repository and migrations take it. */
+export const repoName = z.string().trim().regex(/^[\w-][\w.-]*$/, 'Letters, digits, - _ and . only').max(100).refine(n => !n.toLowerCase().endsWith('.git'), 'Leave out .git').refine(n => !n.toLowerCase().endsWith('.wiki'), 'Names ending in .wiki are the wikis\' own')
+
+/** The owner by this name if the user may make repos there: themselves, an organization they're in, any for admins. */
+export function creatableOwner(user: Pick<SessionUser, 'id' | 'isAdmin'>, name: string) {
+  const owner = one<{ id: number, name: string, kind: 'user' | 'org' }>('SELECT id, name, kind FROM users WHERE name = ?', name)
+  if (!owner || !(owner.id === user.id || user.isAdmin || (owner.kind === 'org' && orgRole(owner.id, user.id))))
+    throw createError({ statusCode: 403, statusMessage: `You can't create repositories for ${name}` })
+  return owner
+}
+
+/** A new repo's row (its folder made already), which its maker watches. Its id. */
+export function addRepo(user: Pick<SessionUser, 'id' | 'isAdmin'>, owner: { id: number, kind: 'user' | 'org' }, name: string, description: string, isPrivate: boolean) {
+  const id = insert('INSERT INTO repos (owner_id, name, description, private) VALUES (?, ?, ?, ?)', owner.id, name, description, isPrivate ? 1 : 0)
+  run('INSERT INTO watches (user_id, repo_id) VALUES (?, ?)', user.id, id)
+  // In an organization whose members don't all write (its base role), the one who made it still runs it, as on GitHub.
+  if (owner.kind === 'org' && !user.isAdmin && orgRole(owner.id, user.id) !== 'owner')
+    run('INSERT INTO collaborators (repo_id, user_id, role) VALUES (?, ?, \'admin\')', id, user.id)
+  return id
 }
 
 /** A user's role in an organization, if they're in it or in one it's a subgroup of: the best of those. */

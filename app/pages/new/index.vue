@@ -64,7 +64,11 @@ async function submit() {
     <v-form class="flex flex-col gap-3" @submit.prevent="submit">
       <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
       <div v-if="importing" class="flex flex-col gap-3">
-        <v-text-field v-model="cloneUrl" label="Clone URL" placeholder="github.com/owner/name" hint="Its branches and tags are copied; issues and pull requests stay behind" persistent-hint autofocus />
+        <v-text-field v-model="cloneUrl" label="Clone URL" placeholder="github.com/owner/name" hint="Branches and tags" persistent-hint autofocus>
+          <template #message>
+            <span>Its branches and tags are copied. With issues, pull requests, releases and wiki, or many at once: <nuxt-link to="/new/migrate" class="text-primary">migrate from GitHub, GitLab or Gitea</nuxt-link></span>
+          </template>
+        </v-text-field>
         <div class="flex flex-wrap gap-2">
           <v-text-field v-model="importUser" label="Username (private ones)" autocomplete="off" class="min-w-48" />
           <v-text-field v-model="importToken" label="Password or access token" type="password" autocomplete="new-password" hint="Used once, not kept" class="min-w-48" />

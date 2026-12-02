@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Repo, RepoSummary } from '#shared/types/git'
-import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCodeBraces, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiDownloadOutline, mdiFileOutline, mdiFileSearchOutline, mdiFlagOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiPackageVariantClosed, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCodeBraces, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiDownloadOutline, mdiFileOutline, mdiFileSearchOutline, mdiFlagOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiPackageVariantClosed, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiTransferRight, mdiViewColumnOutline } from '@mdi/js'
 import { VCommandPalette } from 'vuetify/labs/VCommandPalette'
 
 // ⌘K / Ctrl+K: go to a page, a repository, and inside one its files, branches and tabs, or search its code.
@@ -88,6 +88,7 @@ const items = computed(() => {
             { title: 'Time tracking', prependIcon: mdiTimerOutline, to: '/time' },
             { title: 'New repository', prependIcon: mdiPlus, to: '/new' },
             { title: 'Import repository', prependIcon: mdiDownloadOutline, to: '/new?import' },
+            { title: 'Migrate from GitHub, GitLab or Gitea', prependIcon: mdiTransferRight, to: '/new/migrate' },
             { title: 'New organization', prependIcon: mdiAccountGroupOutline, to: '/orgs/new' },
             { title: 'New snippet', prependIcon: mdiCodeBraces, to: '/snippets/new' },
             { title: 'Your snippets', prependIcon: mdiCodeBraces, to: '/snippets' },

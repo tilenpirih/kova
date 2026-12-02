@@ -82,13 +82,20 @@ function complaint(error: unknown, fallback: string) {
  * A bare copy of a remote repository's branches and tags: an import (remoteEnv's rules). The remote isn't kept.
  * Throws git's own complaint.
  */
-export async function cloneBare(url: string, dir: string, auth?: { username: string, password: string }) {
-  // ponytail: in the request, so 10 minutes at most (and Node's 5-minute request timeout); a background job if
-  // bigger imports matter.
-  await run('git', ['clone', '--bare', '--quiet', '--', url, dir], { env: remoteEnv(auth), timeout: 600_000 }).catch(error => {
+export async function cloneBare(url: string, dir: string, auth?: { username: string, password: string }, timeout = 600_000) {
+  // New repository → Import clones in the request, so 10 minutes at most; migrations (imports.ts) run in the
+  // background and give it longer.
+  await run('git', ['clone', '--bare', '--quiet', '--', url, dir], { env: remoteEnv(auth), timeout }).catch(error => {
     throw complaint(error, 'The clone failed')
   })
   await run('git', ['--git-dir', dir, 'remote', 'remove', 'origin'], { env: gitEnv })
+}
+
+/** Refs from another server (remoteEnv's rules), no tags: an import's pull request heads. Throws git's complaint. */
+export async function fetchRefs(dir: string, url: string, refspecs: string[], auth?: { username: string, password: string }) {
+  await run('git', ['--git-dir', dir, 'fetch', '--quiet', '--no-tags', '--', url, ...refspecs], { env: remoteEnv(auth), timeout: 600_000 }).catch(error => {
+    throw complaint(error, 'The fetch failed')
+  })
 }
 
 /** A pull mirror catches up: its branches and tags become the source's, deleted ones go too (remoteEnv's rules). */

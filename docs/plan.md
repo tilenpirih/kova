@@ -211,6 +211,16 @@ Gotchas found on the way (also in CLAUDE.md):
       and tags (`cloneBare`): http(s) only, no redirects, a username and token for private ones passed in the
       environment and not kept, no remote left behind. Only admins reach this machine or its network
       (`isPublicHost`). In the request: 10 minutes at most
+- [x] Migrate from GitHub (and Enterprise), GitLab, Gitea or Forgejo (`/new/migrate`, "+" → Migrate repositories;
+      server/utils/forges.ts for their APIs, imports.ts for the job, migration 39): a token lists the repos it sees, the
+      chosen ones come over in the background one at a time, the token only in memory (a restart fails what it cut
+      off). With them: issues and pull requests at their numbers (GitLab's merge requests after its last issue), heads
+      in refs/pull/<n>/head (a fork's branch named owner:branch), comments and line comments (GitHub, GitLab), labels,
+      milestones, releases with their files (GitLab's as links), wiki (on main), topics, visibility. The token's owner
+      is the importer, others match through their sign-in identity, anyone else's name goes on top of what they wrote.
+      Nothing goes through events.ts. Tried against Forgejo 11; GitHub's and GitLab's shapes in test/forges.test.ts.
+      Not yet: review verdicts, Gitea's review comments, who merged on GitHub and Gitea, LFS objects, attachments in
+      issue text (their links stay)
 - [x] Sign in with GitHub, Google or any OpenID Connect provider (server/utils/oauth.ts; `NUXT_OAUTH_*`, an app per
       site as Gitea/Forgejo do it): state and PKCE in a cookie; a known identity signs in (its two-factor code still
       asked), a new one gets an account while registration is open, an email that has an account is refused (sign in

@@ -65,7 +65,7 @@ defineRouteMeta({
 
 const body = z.object({
   owner: z.string().min(1),
-  name: z.string().trim().regex(/^[\w-][\w.-]*$/, 'Letters, digits, - _ and . only').max(100).refine(n => !n.toLowerCase().endsWith('.git'), 'Leave out .git').refine(n => !n.toLowerCase().endsWith('.wiki'), 'Names ending in .wiki are the wikis\' own'),
+  name: repoName,
   description: z.string().trim().max(500).default(''),
   private: z.boolean().default(false),
   readme: z.boolean().default(true),
@@ -84,10 +84,7 @@ const body = z.object({
 export default defineEventHandler(async event => {
   const user = requireUser(event)
   const input = await readValidatedBody(event, body.parse)
-  const owner = one<{ id: number, name: string, kind: 'user' | 'org' }>('SELECT id, name, kind FROM users WHERE name = ?', input.owner)
-  const allowed = owner && (owner.id === user.id || user.isAdmin || (owner.kind === 'org' && orgRole(owner.id, user.id)))
-  if (!allowed)
-    throw createError({ statusCode: 403, statusMessage: `You can't create repositories for ${input.owner}` })
+  const owner = creatableOwner(user, input.owner)
   if (findRepo(owner.name, input.name))
     throw createError({ statusCode: 409, statusMessage: `${owner.name}/${input.name} exists` })
   assertRepoName(owner, input.name)
@@ -111,11 +108,7 @@ export default defineEventHandler(async event => {
   else {
     await gitInit(dir)
   }
-  const id = insert('INSERT INTO repos (owner_id, name, description, private) VALUES (?, ?, ?, ?)', owner.id, input.name, input.description, input.private ? 1 : 0)
-  run('INSERT INTO watches (user_id, repo_id) VALUES (?, ?)', user.id, id)
-  // In an organization whose members don't all write (its base role), the one who made it still runs it, as on GitHub.
-  if (owner.kind === 'org' && !user.isAdmin && orgRole(owner.id, user.id) !== 'owner')
-    run('INSERT INTO collaborators (repo_id, user_id, role) VALUES (?, ?, \'admin\')', id, user.id)
+  const id = addRepo(user, owner, input.name, input.description, input.private)
   if (input.importUrl) {
     run('UPDATE repos SET pushed_at = ?, mirror_url = ?, mirror_synced_at = ? WHERE id = ?', now(), input.mirror ? input.importUrl : null, input.mirror ? now() : null, id)
     housekeepSoon(dir)
