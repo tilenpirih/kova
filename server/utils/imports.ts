@@ -1,6 +1,6 @@
 import type { ReadableStream } from 'node:stream/web'
 import type { SessionUser } from '#shared/types/site'
-import type { ForgeUser, IssueKey, RemoteAsset, Source } from './forges'
+import type { ForgeUser, IssueKey, RemoteAsset, RemotePull, Source } from './forges'
 import { randomBytes } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { mkdir, rename, rm } from 'node:fs/promises'
@@ -146,7 +146,8 @@ async function runImport(job: ImportRow) {
       people.set(p.id, p.id === login.id ? me.id : one<{ id: number }>('SELECT user_id AS id FROM user_identities WHERE provider = ? AND subject = ?', provider, p.id)?.id ?? null)
     return people.get(p.id)!
   }
-  const by = (p: ForgeUser | null, body: string) => p && !local(p) ? `*Originally by [${p.login}](${p.url}) on ${new URL(source.url).host}*\n\n${body}` : body
+  const mentions = (body: string) => linkMentions(body, source.url)
+  const by = (p: ForgeUser | null, body: string) => p && !local(p) ? `*Originally by [${p.login}](${p.url}) on ${new URL(source.url).host}*\n\n${mentions(body)}` : mentions(body)
 
   if (options.wiki && info.wiki) {
     step('Wiki')
@@ -186,7 +187,7 @@ async function runImport(job: ImportRow) {
           continue
         refs.push(`update refs/pull/${i.number}/head ${head}\n`)
         if (i.pull.mergedAt)
-          merges.set(i.number, await mergeBase(dir, head, i.pull.mergeSha, i.pull.base))
+          merges.set(i.number, await mergeBase(dir, head, i.pull))
       }
       if (refs.length)
         await git(dir, ['update-ref', '--stdin'], { input: refs.join('') })
@@ -294,7 +295,7 @@ async function runImport(job: ImportRow) {
         repoId,
         r.tag,
         r.title.slice(0, 200),
-        r.body,
+        mentions(r.body),
         Number(r.draft),
         Number(r.prerelease),
         local(r.author),
@@ -312,11 +313,15 @@ async function runImport(job: ImportRow) {
   step(`Brought ${done.length > 1 ? `${done.slice(0, -1).join(', ')} and ${done.at(-1)}` : done[0]}`)
 }
 
-/** Where a merged pull request's branch left its base: from the base before the merge, or the base now. */
-async function mergeBase(dir: string, head: string, mergeSha: string | null, base: string) {
-  for (const from of [mergeSha && SHA.test(mergeSha) ? `${mergeSha}^1` : null, `refs/heads/${base}`]) {
-    const found = from && (await git(dir, ['merge-base', '--end-of-options', from, head]).catch(() => '')).trim()
-    if (found)
+/**
+ * Where a merged pull request's branch left its base, worked out from the base it was compared against there, the
+ * base before its merge, or the base now. One that holds the head already (a fast-forward merge) says nothing.
+ */
+async function mergeBase(dir: string, head: string, pull: RemotePull) {
+  const from = [pull.baseSha && SHA.test(pull.baseSha) && pull.baseSha, pull.mergeSha && SHA.test(pull.mergeSha) && `${pull.mergeSha}^1`, `refs/heads/${pull.base}`]
+  for (const commit of from.filter((c): c is string => !!c)) {
+    const found = (await git(dir, ['merge-base', '--end-of-options', commit, head]).catch(() => '')).trim()
+    if (found && found !== head)
       return found
   }
   return null

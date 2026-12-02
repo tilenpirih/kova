@@ -35,7 +35,7 @@ const user = (login: string, id: number) => ({ login, id, html_url: `https://git
 it('reads GitHub issues and pull requests across pages, forks as owner:branch', async () => {
   const asked = serve({
     [`${gh}/pulls?state=all&per_page=100`]: [[
-      { number: 2, head: { ref: 'fix', label: 'me:fix', repo: { full_name: 'me/app' } }, base: { ref: 'main', repo: { full_name: 'me/app' } }, merged_at: '2024-01-03T00:00:00Z', merge_commit_sha: 'abc' },
+      { number: 2, head: { ref: 'fix', label: 'me:fix', repo: { full_name: 'me/app' } }, base: { ref: 'main', sha: 'b45e', repo: { full_name: 'me/app' } }, merged_at: '2024-01-03T00:00:00Z', merge_commit_sha: 'abc' },
       { number: 3, head: { ref: 'main', label: 'bob:main', repo: { full_name: 'bob/app' } }, base: { ref: 'main', repo: { full_name: 'me/app' } }, merged_at: null, merge_commit_sha: 'test-merge', draft: true },
     ]],
     [`${gh}/issues?state=all&per_page=100&sort=created&direction=asc`]: [[
@@ -60,9 +60,9 @@ it('reads GitHub issues and pull requests across pages, forks as owner:branch', 
   assert.equal(issues[0]!.milestone, 'v1')
   assert.deepEqual(issues[0]!.author, { login: 'bob', id: '7', url: 'https://github.com/bob' })
   assert.equal(issues[0]!.pull, null)
-  assert.deepEqual(issues[1]!.pull, { head: 'fix', base: 'main', mergeSha: 'abc', mergedAt: '2024-01-03T00:00:00Z', mergedBy: null, draft: false })
+  assert.deepEqual(issues[1]!.pull, { head: 'fix', base: 'main', baseSha: 'b45e', mergeSha: 'abc', mergedAt: '2024-01-03T00:00:00Z', mergedBy: null, draft: false })
   // A fork's branch isn't one here, and an open one's merge commit is GitHub's test merge, not a merge.
-  assert.deepEqual(issues[2]!.pull, { head: 'bob:main', base: 'main', mergeSha: null, mergedAt: null, mergedBy: null, draft: true })
+  assert.deepEqual(issues[2]!.pull, { head: 'bob:main', base: 'main', baseSha: null, mergeSha: null, mergedAt: null, mergedBy: null, draft: true })
 })
 
 it('reads GitHub comments, line comments where they were written', async () => {

@@ -218,7 +218,9 @@ Gotchas found on the way (also in CLAUDE.md):
       in refs/pull/<n>/head (a fork's branch named owner:branch), comments and line comments (GitHub, GitLab), labels,
       milestones, releases with their files (GitLab's as links), wiki (on main), topics, visibility. The token's owner
       is the importer, others match through their sign-in identity, anyone else's name goes on top of what they wrote.
-      Nothing goes through events.ts. Tried against Forgejo 11; GitHub's and GitLab's shapes in test/forges.test.ts.
+      Nothing goes through events.ts; @names link to the people there. Tried against Forgejo 11 and GitHub
+      (junegunn/vim-plug: 1,320 issues and pull requests, 5,653 comments, its wiki and release files, in 92 s);
+      GitLab's shape in test/forges.test.ts. Wiki pages are found case aside, as GitHub's (home.md is Home).
       Not yet: review verdicts, Gitea's review comments, who merged on GitHub and Gitea, LFS objects, attachments in
       issue text (their links stay)
 - [x] Sign in with GitHub, Google or any OpenID Connect provider (server/utils/oauth.ts; `NUXT_OAUTH_*`, an app per

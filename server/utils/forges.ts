@@ -12,7 +12,16 @@ export interface ForgeUser { login: string, id: string, url: string }
 export interface RemoteRepo { fullName: string, name: string, description: string, private: boolean, cloneUrl: string, wiki: boolean, topics: string[] }
 export interface RemoteLabel { name: string, color: string, description: string }
 export interface RemoteMilestone { title: string, description: string, dueOn: string | null, closedAt: string | null }
-export interface RemotePull { head: string, base: string, mergeSha: string | null, mergedAt: string | null, mergedBy: ForgeUser | null, draft: boolean }
+export interface RemotePull {
+  head: string
+  base: string
+  /** The base's commit it was opened (or last compared) against: where its diff starts from, as GitHub shows it. */
+  baseSha: string | null
+  mergeSha: string | null
+  mergedAt: string | null
+  mergedBy: ForgeUser | null
+  draft: boolean
+}
 export interface RemoteIssue {
   /** Its number here. */
   number: number
@@ -192,7 +201,7 @@ interface GhIssue {
   assignees?: GhUser[] | null
   pull_request?: unknown
 }
-interface GhPull { number: number, head: { ref: string, label?: string, repo?: { full_name: string } | null }, base: { ref: string, repo?: { full_name: string } | null }, merged_at: string | null, merge_commit_sha?: string | null, merged_by?: GhUser | null, draft?: boolean }
+interface GhPull { number: number, head: { ref: string, label?: string, repo?: { full_name: string } | null }, base: { ref: string, sha?: string, repo?: { full_name: string } | null }, merge_base?: string, merged_at: string | null, merge_commit_sha?: string | null, merged_by?: GhUser | null, draft?: boolean }
 interface GhComment { issue_url?: string, pull_request_url?: string, user: GhUser | null, body: string | null, created_at: string, updated_at: string }
 interface GhReviewComment extends GhComment { path: string, line?: number | null, original_line?: number | null, start_line?: number | null, original_start_line?: number | null, side?: string, commit_id?: string, original_commit_id?: string }
 interface GhRelease { tag_name: string, name: string | null, body: string | null, draft: boolean, prerelease: boolean, created_at: string, published_at: string | null, author: GhUser | null, assets?: { name: string, size: number, url: string, browser_download_url: string }[] }
@@ -227,6 +236,8 @@ function githubLike(source: Source): Forge {
             // A fork's branch isn't one here: "owner:branch", as GitHub shows it ("unknown" once the fork is gone).
             head: fork ? p.head.label || `unknown:${p.head.ref}` : p.head.ref,
             base: p.base.ref,
+            // Gitea works its merge base out itself.
+            baseSha: p.merge_base || p.base.sha || null,
             mergeSha: p.merged_at ? p.merge_commit_sha ?? null : null,
             mergedAt: forgeTime(p.merged_at),
             // ponytail: GitHub's and Gitea's lists leave it empty (only a pull request's own page says): a call each if it matters.
@@ -370,6 +381,7 @@ function gitlab(source: Source): Forge {
         yield page.map(m => toIssue(m, last + m.iid, {
           head: m.source_project_id === m.target_project_id ? m.source_branch : `${m.author?.username ?? 'fork'}:${m.source_branch}`,
           base: m.target_branch,
+          baseSha: null,
           mergeSha: m.merged_at ? m.merge_commit_sha ?? m.squash_commit_sha ?? null : null,
           mergedAt: forgeTime(m.merged_at),
           mergedBy: person(m.merge_user ?? m.merged_by),

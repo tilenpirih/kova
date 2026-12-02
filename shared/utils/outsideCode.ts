@@ -6,3 +6,11 @@
 export function outsideCode(text: string, fn: (prose: string) => string) {
   return text.split(/(^(?:```|~~~)[^\n]*\n[\s\S]*?^(?:```|~~~)[ \t]*$|`[^`\n]+`)/m).map((part, i) => i % 2 ? part : fn(part)).join('')
 }
+
+/**
+ * @names outside code as links to those people on another server (`base`, its address): text migrated from there,
+ * whose names aren't the people here who may share them. A link isn't a mention here, so no one is notified either.
+ */
+export function linkMentions(text: string, base: string) {
+  return outsideCode(text, prose => prose.replace(/(^|[\s(])@([\w-](?:[\w.-]*[\w-])?)/g, `$1[@$2](${base}/$2)`))
+}

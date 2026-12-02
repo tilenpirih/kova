@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
-import { outsideCode } from '../shared/utils/outsideCode.ts'
+import { linkMentions, outsideCode } from '../shared/utils/outsideCode.ts'
 
 it('outsideCode: prose changed, fences and inline code kept', () => {
   const up = (text: string) => outsideCode(text, t => t.toUpperCase())
@@ -9,4 +9,11 @@ it('outsideCode: prose changed, fences and inline code kept', () => {
   assert.equal(up('a\n```suggestion\n<b @click="x">\n```\nb'), 'A\n```suggestion\n<b @click="x">\n```\nB')
   assert.equal(up('~~~\n@x\n~~~\n@y'), '~~~\n@x\n~~~\n@Y')
   assert.equal(up('```\nnot closed @x'), '```\nNOT CLOSED @X')
+})
+
+it('linkMentions: names to their profiles there, not emails, code or a sentence\'s full stop', () => {
+  const link = (text: string) => linkMentions(text, 'https://github.com')
+  assert.equal(link('to your liking @junegunn . Ask @vheon.'), 'to your liking [@junegunn](https://github.com/junegunn) . Ask [@vheon](https://github.com/vheon).')
+  assert.equal(link('@a-b first, me@example.com, (@c), `@click`'), '[@a-b](https://github.com/a-b) first, me@example.com, ([@c](https://github.com/c)), `@click`')
+  assert.equal(link('```\n@decorator\n```'), '```\n@decorator\n```')
 })

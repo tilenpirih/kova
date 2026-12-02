@@ -27,7 +27,7 @@ export async function wikiPages(dir: string, head: string) {
     .filter(p => /\.md$/i.test(p) && !p.split('/').pop()!.startsWith('_'))
     .map(path => ({ path, slug: path.replace(/\.md$/i, ''), title: pageTitle(path), folder: path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '' }))
     // Home, the pages at the top, then each folder's.
-    .sort((a, b) => Number(b.slug === 'Home') - Number(a.slug === 'Home') || Number(!!a.folder) - Number(!!b.folder) || a.folder.localeCompare(b.folder) || a.title.localeCompare(b.title))
+    .sort((a, b) => Number(/^home$/i.test(b.slug)) - Number(/^home$/i.test(a.slug)) || Number(!!a.folder) - Number(!!b.folder) || a.folder.localeCompare(b.folder) || a.title.localeCompare(b.title))
 }
 
 /** Pages whose title or text has these words (git grep, case aside), with a few matching lines each. */

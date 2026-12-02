@@ -6,10 +6,16 @@ export default defineEventHandler(async event => {
   const { repo } = await openRepo(event)
   const dir = wikiDir(repo)
   const head = await wikiHead(dir)
-  const path = `${getRouterParam(event, 'page', { decode: true })}.md`
+  let path = `${getRouterParam(event, 'page', { decode: true })}.md`
   const query = getQuery(event)
   const at = query.at ? await openCommit(dir, String(query.at)) : head
-  const entry = at ? await treeEntry(dir, at, path) : undefined
+  let entry = at ? await treeEntry(dir, at, path) : undefined
+  // Names case aside, as GitHub's wikis go: a migrated one's home.md is its Home, and [[FAQ]] its faq.md.
+  const named = at && entry?.type !== 'blob' && (await wikiPages(dir, at)).find(p => p.path.toLowerCase() === path.toLowerCase())
+  if (named) {
+    path = named.path
+    entry = await treeEntry(dir, at, path)
+  }
   if (entry?.type !== 'blob')
     throw createError({ statusCode: 404, statusMessage: 'No such page' })
   if (query.history !== undefined)
