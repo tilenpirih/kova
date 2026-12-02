@@ -1,0 +1,380 @@
+// Kova next to Gitea, Forgejo and GitLab on one machine: the same repository pushed into each, then the same pages,
+// clones and load. One forge runs at a time, from an empty volume. Results go into results.json (merged, so one forge
+// can be measured again on its own), which app/pages/compare.vue shows; screenshots of every page into .work/shots.
+//
+//   git clone --bare https://github.com/git/git.git /some/where/git.git
+//   docker build -t kova:bench .
+//   REPO=/some/where/git.git node scripts/bench/bench.mjs [kova gitea forgejo gitlab gitlab-lite]
+//
+// Needs Docker (cgroup v2, systemd driver: memory and CPU are read from the container's cgroup, as docker stats does),
+// git and Chromium (/usr/bin/chromium or Playwright's).
+import { Buffer } from 'node:buffer'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpus, tmpdir, totalmem } from 'node:os'
+import { join } from 'node:path'
+import process from 'node:process'
+import { chromium } from 'playwright-core'
+
+const HERE = new URL('.', import.meta.url).pathname
+const OUT = join(HERE, 'results.json')
+const SHOTS = join(HERE, '.work/shots')
+const REPO = process.env.REPO
+const PASS = 'Bench-pass-2026-x'
+// A commit with a middling diff (7 files, +73 −18) and a file with a long history for blame.
+const COMMIT = '1f8ddba9df4236540ac2ec35bf47f17f028f1f16'
+// Our own git config (credential helpers, URL rewrites) stays out of it.
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' }
+
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+const sh = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', env: GIT_ENV, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+function median(xs) {
+  const s = xs.toSorted((a, b) => a - b)
+  const m = s.length >> 1
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
+}
+const pct = (xs, p) => xs.toSorted((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * p))]
+const round = (x, d = 0) => Math.round(x * 10 ** d) / 10 ** d
+const mb = bytes => round(bytes / 2 ** 20, 1)
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a)
+
+/** A child process that leaves the event loop free, so the memory sampler keeps running meanwhile. */
+function run(cmd, args) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(cmd, args, { env: GIT_ENV, stdio: ['ignore', 'ignore', 'pipe'] })
+    let err = ''
+    p.stderr.on('data', d => err += d)
+    p.on('close', code => code ? reject(new Error(`${cmd} ${args[0]}: ${err.trim()}`)) : resolve())
+  })
+}
+async function seconds(fn) {
+  const t = performance.now()
+  await fn()
+  return round((performance.now() - t) / 1000, 2)
+}
+
+async function api(url, body, headers = {}, method = body ? 'POST' : 'GET') {
+  const r = await fetch(url, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) })
+  if (!r.ok)
+    throw new Error(`${method} ${url}: ${r.status} ${await r.text()}`)
+  return r.headers.get('content-type')?.includes('json') ? r.json() : r.text()
+}
+
+const GITEA_URLS = { home: '', tree: '/src/branch/master/Documentation', file: '/src/branch/master/sequencer.c', commits: '/commits/branch/master', commit: `/commit/${COMMIT}`, blame: '/blame/branch/master/wrapper.c', raw: '/raw/branch/master/sequencer.c' }
+const GITLAB_URLS = { home: '', tree: '/-/tree/master/Documentation', file: '/-/blob/master/sequencer.c', commits: '/-/commits/master', commit: `/-/commit/${COMMIT}`, blame: '/-/blame/master/wrapper.c', raw: '/-/raw/master/sequencer.c' }
+
+async function giteaSetup(f) {
+  sh('docker', ['exec', '-u', 'git', f.container, f.cli, 'admin', 'user', 'create', '--admin', '--username', 'bench', '--password', PASS, '--email', 'bench@example.com', '--must-change-password=false'])
+  const authorization = `Basic ${Buffer.from(`bench:${PASS}`).toString('base64')}`
+  await api(`${f.base}/api/v1/user/repos`, { name: 'git', private: false, default_branch: 'master' }, { authorization })
+  return { push: `http://bench:${PASS}@localhost:${f.port}/bench/git.git` }
+}
+
+async function gitlabSetup(f) {
+  const out = sh('docker', ['exec', f.container, 'gitlab-rails', 'runner', `t = User.find_by_username('root').personal_access_tokens.create!(scopes: ['api', 'write_repository'], name: 'bench', expires_at: 30.days.from_now); puts t.token`])
+  const headers = { 'private-token': out.split('\n').at(-1) }
+  // The raw endpoint's own limit (300 a minute per file) would turn the load test into 429s.
+  await api(`${f.base}/api/v4/application/settings?raw_blob_request_limit=0`, undefined, headers, 'PUT')
+  const project = await api(`${f.base}/api/v4/projects`, { name: 'git', path: 'git', visibility: 'public' }, headers)
+  return {
+    push: `http://root:${headers['private-token']}@localhost:${f.port}/root/git.git`,
+    afterPush: () => api(`${f.base}/api/v4/projects/${project.id}`, { default_branch: 'master' }, headers, 'PUT'),
+    version: async () => (await api(`${f.base}/api/v4/version`, undefined, headers)).version,
+  }
+}
+
+const FORGES = {
+  'kova': {
+    name: 'Kova',
+    port: 3100,
+    ready: '/login',
+    data: '/data',
+    owner: 'bench',
+    urls: { home: '', tree: '/tree/master/Documentation', file: '/blob/master/sequencer.c', commits: '/commits/master', commit: `/commit/${COMMIT}`, blame: '/blame/master/wrapper.c', raw: '/raw/master/sequencer.c' },
+    async setup(f) {
+      const r = await fetch(`${f.base}/api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'bench', email: 'bench@example.com', password: PASS }) })
+      if (!r.ok)
+        throw new Error(`register: ${r.status} ${await r.text()}`)
+      const cookie = r.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
+      const { token } = await api(`${f.base}/api/me/tokens`, { name: 'bench' }, { cookie })
+      await api(`${f.base}/api/repos`, { owner: 'bench', name: 'git', private: false, readme: false }, { authorization: `Bearer ${token}` })
+      return {
+        push: `http://bench:${token}@localhost:${f.port}/bench/git.git`,
+        // An empty repo's HEAD is main; the pushed default is master.
+        afterPush: () => sh('docker', ['exec', f.container, 'git', '-C', '/data/repos/bench/git.git', 'symbolic-ref', 'HEAD', 'refs/heads/master']),
+        version: async () => (await api(`${f.base}/api/health`)).version,
+      }
+    },
+  },
+  'gitea': { name: 'Gitea', port: 3101, ready: '/user/login', data: '/data', owner: 'bench', cli: 'gitea', urls: GITEA_URLS, setup: giteaSetup },
+  'forgejo': { name: 'Forgejo', port: 3102, ready: '/user/login', data: '/data', owner: 'bench', cli: 'forgejo', urls: GITEA_URLS, setup: giteaSetup },
+  'gitlab': { name: 'GitLab CE', port: 3103, ready: '/users/sign_in', data: '/var/opt/gitlab', owner: 'root', urls: GITLAB_URLS, setup: gitlabSetup, slow: true },
+  'gitlab-lite': { name: 'GitLab CE, tuned down', port: 3103, ready: '/users/sign_in', data: '/var/opt/gitlab', owner: 'root', urls: GITLAB_URLS, setup: gitlabSetup, slow: true },
+}
+
+const compose = (...args) => sh('docker', ['compose', '-f', join(HERE, 'compose.yaml'), ...args])
+
+/** The container's cgroup, read as docker stats does: memory without the page cache the kernel can drop at once. */
+function cgroup(container) {
+  const dir = `/sys/fs/cgroup/system.slice/docker-${sh('docker', ['inspect', '-f', '{{.Id}}', container])}.scope`
+  const read = file => readFileSync(join(dir, file), 'utf8')
+  const running = () => existsSync(dir)
+  return {
+    running,
+    mem: () => Number(read('memory.current')) - Number(/^inactive_file (\d+)/m.exec(read('memory.stat'))[1]),
+    cpu: () => Number(/^usage_usec (\d+)/m.exec(read('cpu.stat'))[1]),
+  }
+}
+
+/** Highest memory until the returned function is called. */
+function peak(cg) {
+  let max = cg.mem()
+  // A container that died meanwhile (out of memory) has no cgroup left to read.
+  const timer = setInterval(() => cg.running() && (max = Math.max(max, cg.mem())), 200)
+  return () => {
+    clearInterval(timer)
+    return mb(cg.running() ? Math.max(max, cg.mem()) : max)
+  }
+}
+
+/** Memory (median of a sample a second) and CPU (% of one core) while nothing is asked of it. */
+async function idle(cg, secs = 60) {
+  const cpu0 = cg.cpu()
+  const t0 = performance.now()
+  const mem = []
+  for (let i = 0; i < secs; i++) {
+    mem.push(cg.mem())
+    await sleep(1000)
+  }
+  return { memMB: mb(median(mem)), cpuPct: round((cg.cpu() - cpu0) / 1000 / (performance.now() - t0) * 100, 1) }
+}
+
+/** Waits until background work after a push or start (GitLab's Sidekiq) is done: under 5% of a core for 10 s. */
+async function settle(cg, maxSecs) {
+  const end = performance.now() + maxSecs * 1000
+  while (performance.now() < end) {
+    const c = cg.cpu()
+    await sleep(10_000)
+    if ((cg.cpu() - c) / 1e4 / 10 < 5)
+      return
+  }
+}
+
+async function waitReady(url, maxSecs) {
+  const end = performance.now() + maxSecs * 1000
+  while (performance.now() < end) {
+    const ok = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) }).then(r => r.status === 200, () => false)
+    if (ok)
+      return
+    await sleep(200)
+  }
+  throw new Error(`${url} not ready after ${maxSecs} s`)
+}
+
+/** One request after another: the median time for the whole answer, and its size. */
+async function latency(url, n = 10) {
+  const times = []
+  let bytes = 0
+  for (let i = 0; i <= n; i++) {
+    const t = performance.now()
+    const r = await fetch(url)
+    bytes = (await r.arrayBuffer()).byteLength
+    if (!r.ok)
+      throw new Error(`${url}: ${r.status}`)
+    if (i)
+      times.push(performance.now() - t)
+  }
+  return { ms: round(median(times), 1), kb: round(bytes / 1024, 1) }
+}
+
+/** Requests from `concurrency` clients at once for `secs`. */
+async function load(url, secs = 15, concurrency = 16) {
+  const times = []
+  let errors = 0
+  const end = performance.now() + secs * 1000
+  await Promise.all(Array.from({ length: concurrency }, async () => {
+    while (performance.now() < end) {
+      const t = performance.now()
+      try {
+        const r = await fetch(url)
+        await r.arrayBuffer()
+        r.ok ? times.push(performance.now() - t) : errors++
+      }
+      catch {
+        errors++
+      }
+    }
+  }))
+  return { rps: round(times.length / secs), p50: round(median(times), 1), p99: round(pct(times, 0.99), 1), errors }
+}
+
+/**
+ * A page as someone sees it: from navigating until the marker's text is visible, with an empty cache (a first visit)
+ * and then with a warm one (coming back). Bytes and requests are the empty-cache visit's, counted until the network
+ * is quiet; a first visit warms the server and is left out.
+ */
+async function browse(browser, url, marker, shot) {
+  const cold = []
+  const warm = []
+  let traffic
+  for (let i = 0; i < 6; i++) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    const t = { kb: 0, jsKb: 0, requests: 0 }
+    const pending = []
+    page.on('requestfinished', req => pending.push(req.sizes().then(s => {
+      const kb = (s.responseBodySize + s.responseHeadersSize) / 1024
+      t.kb += kb
+      t.requests++
+      if (req.resourceType() === 'script')
+        t.jsKb += kb
+    }, () => {})))
+    const visit = async () => {
+      const start = performance.now()
+      await page.goto(url, { waitUntil: 'commit' })
+      await page.getByText(marker).filter({ visible: true }).first().waitFor({ timeout: 60_000 })
+      return performance.now() - start
+    }
+    const first = await visit()
+    await page.waitForLoadState('networkidle').catch(() => {})
+    await Promise.all(pending)
+    // The first visit's traffic only: the second one (from the cache) would add its requests and its page again.
+    page.removeAllListeners('requestfinished')
+    if (i) {
+      cold.push(first)
+      traffic = { ...t }
+    }
+    else if (shot) {
+      await page.screenshot({ path: shot })
+    }
+    const again = await visit()
+    if (i)
+      warm.push(again)
+    await context.close()
+  }
+  return { coldMs: round(median(cold)), warmMs: round(median(warm)), kb: round(traffic.kb), jsKb: round(traffic.jsKb), requests: traffic.requests }
+}
+
+async function clone(url, depth) {
+  const dir = mkdtempSync(join(process.env.CLONE_TMP ?? tmpdir(), 'kova-bench-'))
+  try {
+    return await seconds(() => run('git', ['clone', '--bare', '--quiet', ...depth ? ['--depth', '1'] : [], url, join(dir, 'r.git')]))
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+async function measure(key, browser) {
+  const f = { ...FORGES[key], container: `bench-${key}`, base: `http://localhost:${FORGES[key].port}` }
+  const repoUrl = `${f.base}/${f.owner}/git`
+  const r = { name: f.name, image: compose('config', '--images', key), imageMB: 0 }
+  r.imageMB = mb(Number(sh('docker', ['image', 'inspect', '-f', '{{.Size}}', r.image])))
+
+  log(key, 'starting from an empty volume')
+  compose('rm', '-fsv', key)
+  sh('docker', ['volume', 'rm', '-f', ...JSON.parse(compose('config', '--format', 'json')).services[key].volumes.map(v => `kova-bench_${v.source}`)])
+  r.firstStartS = await seconds(async () => {
+    compose('up', '-d', key)
+    await waitReady(f.base + f.ready, f.slow ? 1200 : 120)
+  })
+  let cg = cgroup(f.container)
+  const repo = await f.setup(f)
+  r.version = repo.version ? await repo.version() : (await api(`${f.base}/api/v1/version`)).version
+
+  log(key, 'idle, no repositories')
+  await settle(cg, f.slow ? 600 : 60)
+  r.idleEmpty = await idle(cg)
+
+  log(key, 'push')
+  let stop = peak(cg)
+  r.pushS = await seconds(() => run('git', ['-C', REPO, 'push', '--mirror', '--quiet', repo.push]))
+  await repo.afterPush?.()
+  r.pushPeakMB = stop()
+  r.afterPushS = await seconds(() => settle(cg, 600))
+
+  log(key, 'pages')
+  mkdirSync(SHOTS, { recursive: true })
+  const subject = sh('git', ['-C', REPO, 'log', '-1', '--format=%s', 'master'])
+  const markers = { home: 'Git - fast, scalable, distributed revision control system', tree: 'BreakingChanges.adoc', file: 'USE_THE_REPOSITORY_VARIABLE', commits: subject, commit: 'follows the path separately', blame: 'memory_limit_check' }
+  stop = peak(cg)
+  r.pages = {}
+  for (const [page, marker] of Object.entries(markers)) {
+    const url = repoUrl + f.urls[page]
+    r.pages[page] = { html: await latency(url), browser: await browse(browser, url, marker, join(SHOTS, `${key}-${page}.png`)) }
+    log(key, page, JSON.stringify(r.pages[page]))
+  }
+  r.pages.raw = { html: await latency(repoUrl + f.urls.raw) }
+  r.browsePeakMB = stop()
+
+  log(key, 'load')
+  stop = peak(cg)
+  r.load = {}
+  for (const page of ['home', 'raw', 'file']) {
+    r.load[page] = await load(repoUrl + f.urls[page])
+    if (cg.running())
+      continue
+    // Died (out of memory): noted, started again for the rest.
+    const logs = sh('sh', ['-c', `docker logs --tail 40 ${f.container} 2>&1`])
+    r.load[page].crashed = logs.split('\n').find(l => /FATAL|panic|Killed|out of memory/i.test(l)) ?? 'exited'
+    log(key, 'crashed under load:', r.load[page].crashed)
+    compose('start', key)
+    await waitReady(f.base + f.ready, f.slow ? 1200 : 120)
+    cg = cgroup(f.container)
+  }
+  r.loadPeakMB = stop()
+  log(key, JSON.stringify(r.load))
+
+  log(key, 'clones')
+  stop = peak(cg)
+  const full = []
+  const shallow = []
+  for (let i = 0; i < 3; i++) {
+    full.push(await clone(`${repoUrl}.git`))
+    shallow.push(await clone(`${repoUrl}.git`, 1))
+  }
+  r.clone = { fullS: median(full), shallowS: median(shallow) }
+  r.clonePeakMB = stop()
+
+  log(key, 'idle after use')
+  await sleep(60_000)
+  r.idleAfter = await idle(cg)
+  r.diskMB = mb(Number(sh('docker', ['exec', f.container, 'du', '-sk', f.data]).split(/\s/)[0]) * 1024)
+  r.processes = sh('docker', ['top', f.container]).split('\n').length - 1
+
+  log(key, 'restart')
+  r.restartS = await seconds(async () => {
+    sh('docker', ['restart', f.container])
+    await waitReady(f.base + f.ready, f.slow ? 1200 : 120)
+  })
+  compose('rm', '-fsv', key)
+  log(key, 'done', JSON.stringify(r))
+  return r
+}
+
+if (!REPO || !existsSync(join(REPO, 'HEAD')))
+  throw new Error('REPO=<a bare clone of https://github.com/git/git>')
+const keys = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(FORGES)
+const own = chromium.executablePath()
+const browser = await chromium.launch({ executablePath: existsSync(own) ? undefined : '/usr/bin/chromium' })
+const results = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : { forges: {} }
+results.machine = {
+  cpu: cpus()[0].model.trim(),
+  cores: cpus().length,
+  ramGB: Math.round(totalmem() / 2 ** 30),
+  docker: sh('docker', ['version', '-f', '{{.Server.Version}}']),
+  browser: `Chromium ${browser.version()}`,
+  cpuset: JSON.parse(compose('config', '--format', 'json')).services.kova.cpuset,
+}
+results.repo = {
+  name: 'git/git',
+  commit: sh('git', ['-C', REPO, 'rev-parse', 'master']),
+  commits: Number(sh('git', ['-C', REPO, 'rev-list', '--count', 'master'])),
+  files: sh('git', ['-C', REPO, 'ls-tree', '-r', '--name-only', 'master']).split('\n').length,
+  refs: sh('git', ['-C', REPO, 'for-each-ref']).split('\n').length,
+}
+for (const key of keys) {
+  results.forges[key] = { ...await measure(key, browser), date: new Date().toISOString().slice(0, 10) }
+  writeFileSync(OUT, `${JSON.stringify(results, null, 2)}\n`)
+}
+await browser.close()

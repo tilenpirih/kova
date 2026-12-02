@@ -31,8 +31,10 @@ ENV NODE_ENV=production \
   PORT=3000 \
   NUXT_DATA_DIR=/data \
   NUXT_PUBLIC_SSH_PORT=2222 \
-  # V8 grows the heap because it may, not because it keeps anything (docs/plan.md, Phase 1): same work, less RAM.
-  NODE_OPTIONS=--max-old-space-size=96
+  # V8 grows the heap because it may, not because it keeps anything (docs/plan.md, Phase 1): a cap is the same work in
+  # less RAM. 96 MB ran out (and the process died) with 16 people opening a big repo's pages at once (scripts/bench);
+  # 192 held with the peak at ~470 MB, against ~750 MB with no cap.
+  NODE_OPTIONS=--max-old-space-size=192
 USER node
 VOLUME /data
 EXPOSE 3000 2222

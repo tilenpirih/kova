@@ -190,7 +190,7 @@ After=network.target
 User=kova
 WorkingDirectory=/opt/kova
 Environment=NODE_ENV=production PORT=3000 NUXT_DATA_DIR=/var/lib/kova NUXT_BASE_URL=https://git.example.com
-Environment=NODE_OPTIONS=--max-old-space-size=96
+Environment=NODE_OPTIONS=--max-old-space-size=192
 ExecStart=/usr/bin/node .output/server/index.mjs
 Restart=on-failure
 

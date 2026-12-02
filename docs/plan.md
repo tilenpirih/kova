@@ -123,8 +123,8 @@ as GitHub does; full SHAs work too. Usernames can't take a route's name (`api`, 
 - [x] Light/dark theme, rendered on the server from a cookie (no flash)
 - [x] Baseline: lint, typecheck and build pass; production server idle at 114 MB RSS
 - [x] Dockerfile + compose.yaml: two-stage `node:26-alpine` build plus `apk add git`, volume `/data`, runs as `node`,
-      `NODE_OPTIONS=--max-old-space-size=96`, health check on `/api/health`. 220 MB image; 37 MB RSS idle, 65 MB
-      after a clone and a push
+      `NODE_OPTIONS=--max-old-space-size=96` (192 since the comparison: 96 ran out under load), health check on
+      `/api/health`. 220 MB image; 37 MB RSS idle, 65 MB after a clone and a push
 - [x] Published image (docs/deploy.md): CI (.github/workflows/ci.yml) runs lint, types and tests, then builds
       `ghcr.io/tilenpirih/kova` for amd64 and arm64 (`:edge` from main; `:1.2.3`, `:1.2`, `:latest` from a `v*` tag).
       The build stage runs once on the builder's platform; tini as PID 1 (reaps git's orphans, `docker stop` in
@@ -447,9 +447,56 @@ used actions stay out of the way: an issue's "⋯" menu, a repo's or an organiza
 
 ## Comparison page
 
-`/compare` (not linked, noindex): this forge next to Gitea, Forgejo, GitLab CE and GitHub, feature by feature, for the
-landing page later. The data is in app/pages/compare.vue; "check" cells are to verify against their docs, and their
-memory is to measure on the same machine before anything goes public.
+`/compare` (not linked, noindex): Kova next to Gitea, Forgejo and GitLab CE (and GitHub, for features), for the landing
+page later. The numbers are `scripts/bench/bench.mjs`'s: each forge's official image, one at a time on the same machine
+from an empty volume; git/git (83k commits, 1,028 branches and tags) pushed over HTTP; six pages timed in Chromium until
+their content shows, with an empty cache and a warm one; 16 clients of load; clones; memory and CPU from the
+container's cgroup. It writes `scripts/bench/results.json`, which the page reads at build time, so a new run updates
+it. The features were checked against each one's docs, release notes and English UI strings at the version measured
+(Gitea 28.4.0, Forgejo 17.0.2, GitLab CE 19.6.2; December 2026).
+
+What the first run found, and what changed for it (2026-12-02):
+
+- 16 people opening a big repo's pages at once killed the process: V8 ran out of its 96 MB heap (exit 134). The image
+  caps it at 192 MB now; the same load peaks at ~470 MB RSS that way (~750 MB with no cap) and nothing dies.
+- Nothing was compressed. Pages and JSON go out brotli or gzip now (server/plugins/compress.ts; Nuxt hands its pages
+  over as bytes, so text bodies of either kind), the built JS and CSS precompressed (`compressPublicAssets`).
+  git/git's home page went from 638 KB to 26 KB on the wire, its file list from 147 KB to 28 KB.
+- A folder's listing was a v-list-item (1 KB with its own icon SVG) and a NuxtLink per entry; git/git's top folder has
+  563. Plain links now, the two icons in CSS, one click handler (`followLink`, blame's hunks too). The home page's
+  render went from 204 to ~60 ms.
+
+### Phase 11: From the comparison
+
+Most worth it first. Performance:
+
+- [ ] Server render: ~30 ms of CPU per repo page on one thread, so 31 repo homes a second on the benchmark's 4 cores
+      where Gitea and Forgejo serve 51–57 (but 29 a second of a 7,000-line file to their 10–11: they highlight it).
+      Lighter markup on the long lists, as the listing got: commit rows, blame's hunks (an avatar component each),
+      issue rows. Profile with `node --cpu-prof` against a production build
+- [ ] git spawns: each costs ~3 ms of the event loop (Node forks itself to start one), and a repo page starts 4–6:
+      `for-each-ref` twice (the repo and the view), `symbolic-ref`, the last commit, the tree, the README. A raw file
+      takes three, which is why it serves 174 a second to Gitea's 316. Keep the refs until `refMoved` (and read HEAD's
+      file), and one `cat-file --batch` lookup of `<commit>:<path>` instead of `ls-tree` and then `cat-file`
+- [ ] JavaScript on a first visit: ~480 KB brotli'd in ~70 requests (Gitea ~230 KB in ~15). The entry chunk (207 KB)
+      carries the command palette and the signed-in header for everyone: load the palette on first ⌘K (the hotkey
+      moves into app.vue), split what only signed-in people use
+- [ ] Blame: ~630 ms on the server for a 1,000-line file with a long history (`git blame` itself ~370 ms) and 1.4 s
+      until shown, Gitea's 0.7 s; it's most of why the six pages add up to 2.5 s to Gitea's 1.8. Cache it by commit
+      and path (it never changes); highlighted (the features gap below)
+- [ ] Clones: git/git in 9.5 s (Gitea 12, Forgejo 10), GitLab 5.2–5.7: it repacks after a push. A bitmap repack
+      (`git repack -adb`) took a local clone from 7.4 to 6.4 s; find the rest before copying it
+- [ ] Image: 242 MB to Gitea's 178 and Forgejo's 197. node:26-alpine is most of it; look at what Nitro traced into
+      .output/server (34 MB)
+
+Features the others have and Kova doesn't (from the table):
+
+- [ ] Passkeys and security keys (WebAuthn): Gitea, Forgejo, GitLab and GitHub all have them
+- [ ] Old URLs redirect after a rename or transfer (Gitea, Forgejo, GitLab)
+- [ ] Blame highlighted (diffs' `File` with line annotations)
+- [ ] CI artifacts and `schedule:`: what keeps CI at "partly"
+- [ ] LDAP sign-in (Gitea, Forgejo, GitLab); an audit log (Gitea 28, GitLab's paid tiers)
+- [ ] Languages: every other forge has them (@nuxtjs/i18n, as TIM)
 
 ## To decide
 

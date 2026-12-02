@@ -1,0 +1,694 @@
+{
+  "forges": {
+    "gitea": {
+      "name": "Gitea",
+      "image": "gitea/gitea:28.4.0",
+      "imageMB": 178.3,
+      "firstStartS": 3.92,
+      "version": "28.4.0",
+      "idleEmpty": {
+        "memMB": 114.9,
+        "cpuPct": 0
+      },
+      "pushS": 60.89,
+      "pushPeakMB": 323.2,
+      "afterPushS": 160.14,
+      "pages": {
+        "home": {
+          "html": {
+            "ms": 51.8,
+            "kb": 616
+          },
+          "browser": {
+            "coldMs": 360,
+            "warmMs": 389,
+            "kb": 915,
+            "jsKb": 233,
+            "requests": 15
+          }
+        },
+        "tree": {
+          "html": {
+            "ms": 1025.7,
+            "kb": 299.6
+          },
+          "browser": {
+            "coldMs": 93,
+            "warmMs": 176,
+            "kb": 835,
+            "jsKb": 233,
+            "requests": 16
+          }
+        },
+        "file": {
+          "html": {
+            "ms": 265.5,
+            "kb": 2524.1
+          },
+          "browser": {
+            "coldMs": 412,
+            "warmMs": 1167,
+            "kb": 2628,
+            "jsKb": 37,
+            "requests": 6
+          }
+        },
+        "commits": {
+          "html": {
+            "ms": 22.3,
+            "kb": 266.9
+          },
+          "browser": {
+            "coldMs": 93,
+            "warmMs": 110,
+            "kb": 562,
+            "jsKb": 231,
+            "requests": 13
+          }
+        },
+        "commit": {
+          "html": {
+            "ms": 43.8,
+            "kb": 250.2
+          },
+          "browser": {
+            "coldMs": 126,
+            "warmMs": 174,
+            "kb": 546,
+            "jsKb": 231,
+            "requests": 13
+          }
+        },
+        "blame": {
+          "html": {
+            "ms": 614.7,
+            "kb": 1377.5
+          },
+          "browser": {
+            "coldMs": 696,
+            "warmMs": 882,
+            "kb": 1838,
+            "jsKb": 233,
+            "requests": 16
+          }
+        },
+        "raw": {
+          "html": {
+            "ms": 12.1,
+            "kb": 196.1
+          }
+        }
+      },
+      "browsePeakMB": 364.9,
+      "load": {
+        "home": {
+          "rps": 51,
+          "p50": 315.4,
+          "p99": 429.5,
+          "errors": 0
+        },
+        "raw": {
+          "rps": 316,
+          "p50": 50.4,
+          "p99": 79.6,
+          "errors": 0
+        },
+        "file": {
+          "rps": 10,
+          "p50": 1658.3,
+          "p99": 2340,
+          "errors": 0
+        }
+      },
+      "loadPeakMB": 513.9,
+      "clone": {
+        "fullS": 11.81,
+        "shallowS": 1.31
+      },
+      "clonePeakMB": 584.8,
+      "idleAfter": {
+        "memMB": 260.4,
+        "cpuPct": 0.1
+      },
+      "diskMB": 358.5,
+      "processes": 5,
+      "restartS": 0.7,
+      "date": "2026-12-02"
+    },
+    "forgejo": {
+      "name": "Forgejo",
+      "image": "codeberg.org/forgejo/forgejo:17.0.2",
+      "imageMB": 197,
+      "firstStartS": 0.67,
+      "version": "17.0.2+gitea-1.22.0",
+      "idleEmpty": {
+        "memMB": 105,
+        "cpuPct": 0
+      },
+      "pushS": 61.69,
+      "pushPeakMB": 308.9,
+      "afterPushS": 110.09,
+      "pages": {
+        "home": {
+          "html": {
+            "ms": 52,
+            "kb": 770.9
+          },
+          "browser": {
+            "coldMs": 255,
+            "warmMs": 243,
+            "kb": 1159,
+            "jsKb": 304,
+            "requests": 13
+          }
+        },
+        "tree": {
+          "html": {
+            "ms": 1028.6,
+            "kb": 400.8
+          },
+          "browser": {
+            "coldMs": 115,
+            "warmMs": 140,
+            "kb": 780,
+            "jsKb": 304,
+            "requests": 11
+          }
+        },
+        "file": {
+          "html": {
+            "ms": 256.5,
+            "kb": 2687.7
+          },
+          "browser": {
+            "coldMs": 457,
+            "warmMs": 775,
+            "kb": 2795,
+            "jsKb": 27,
+            "requests": 6
+          }
+        },
+        "commits": {
+          "html": {
+            "ms": 29,
+            "kb": 222
+          },
+          "browser": {
+            "coldMs": 118,
+            "warmMs": 96,
+            "kb": 600,
+            "jsKb": 304,
+            "requests": 11
+          }
+        },
+        "commit": {
+          "html": {
+            "ms": 55.1,
+            "kb": 235.8
+          },
+          "browser": {
+            "coldMs": 111,
+            "warmMs": 162,
+            "kb": 613,
+            "jsKb": 303,
+            "requests": 11
+          }
+        },
+        "blame": {
+          "html": {
+            "ms": 572.8,
+            "kb": 1593.1
+          },
+          "browser": {
+            "coldMs": 740,
+            "warmMs": 1028,
+            "kb": 1976,
+            "jsKb": 304,
+            "requests": 11
+          }
+        },
+        "raw": {
+          "html": {
+            "ms": 12.8,
+            "kb": 196.1
+          }
+        }
+      },
+      "browsePeakMB": 323.7,
+      "load": {
+        "home": {
+          "rps": 57,
+          "p50": 286.3,
+          "p99": 337.6,
+          "errors": 0
+        },
+        "raw": {
+          "rps": 279,
+          "p50": 56.6,
+          "p99": 89.7,
+          "errors": 0
+        },
+        "file": {
+          "rps": 11,
+          "p50": 1558.4,
+          "p99": 1942.7,
+          "errors": 0
+        }
+      },
+      "loadPeakMB": 539.3,
+      "clone": {
+        "fullS": 9.96,
+        "shallowS": 1.28
+      },
+      "clonePeakMB": 583.1,
+      "idleAfter": {
+        "memMB": 237.4,
+        "cpuPct": 0.1
+      },
+      "diskMB": 370.4,
+      "processes": 5,
+      "restartS": 1.73,
+      "date": "2026-12-02"
+    },
+    "kova": {
+      "name": "Kova",
+      "image": "kova:bench",
+      "imageMB": 241.9,
+      "firstStartS": 0.85,
+      "version": "bench-bd65f66+fixes",
+      "idleEmpty": {
+        "memMB": 61.6,
+        "cpuPct": 0.2
+      },
+      "pushS": 19.7,
+      "pushPeakMB": 267.1,
+      "afterPushS": 40.03,
+      "pages": {
+        "home": {
+          "html": {
+            "ms": 62.8,
+            "kb": 191.5
+          },
+          "browser": {
+            "coldMs": 194,
+            "warmMs": 156,
+            "kb": 660,
+            "jsKb": 481,
+            "requests": 70
+          }
+        },
+        "tree": {
+          "html": {
+            "ms": 53.8,
+            "kb": 141.5
+          },
+          "browser": {
+            "coldMs": 170,
+            "warmMs": 128,
+            "kb": 615,
+            "jsKb": 481,
+            "requests": 67
+          }
+        },
+        "file": {
+          "html": {
+            "ms": 65.5,
+            "kb": 295.9
+          },
+          "browser": {
+            "coldMs": 400,
+            "warmMs": 1117,
+            "kb": 768,
+            "jsKb": 555,
+            "requests": 77
+          }
+        },
+        "commits": {
+          "html": {
+            "ms": 78.4,
+            "kb": 130.1
+          },
+          "browser": {
+            "coldMs": 205,
+            "warmMs": 135,
+            "kb": 617,
+            "jsKb": 477,
+            "requests": 71
+          }
+        },
+        "commit": {
+          "html": {
+            "ms": 48.8,
+            "kb": 71.1
+          },
+          "browser": {
+            "coldMs": 152,
+            "warmMs": 107,
+            "kb": 689,
+            "jsKb": 554,
+            "requests": 77
+          }
+        },
+        "blame": {
+          "html": {
+            "ms": 626.8,
+            "kb": 523.7
+          },
+          "browser": {
+            "coldMs": 1418,
+            "warmMs": 810,
+            "kb": 676,
+            "jsKb": 481,
+            "requests": 68
+          }
+        },
+        "raw": {
+          "html": {
+            "ms": 15.6,
+            "kb": 196.1
+          }
+        }
+      },
+      "browsePeakMB": 284.9,
+      "load": {
+        "home": {
+          "rps": 31,
+          "p50": 526.1,
+          "p99": 675.1,
+          "errors": 0
+        },
+        "raw": {
+          "rps": 174,
+          "p50": 91.8,
+          "p99": 121.4,
+          "errors": 0
+        },
+        "file": {
+          "rps": 29,
+          "p50": 563.1,
+          "p99": 662.8,
+          "errors": 0
+        }
+      },
+      "loadPeakMB": 257.4,
+      "clone": {
+        "fullS": 9.46,
+        "shallowS": 1.25
+      },
+      "clonePeakMB": 497.7,
+      "idleAfter": {
+        "memMB": 79.9,
+        "cpuPct": 0.1
+      },
+      "diskMB": 335.4,
+      "processes": 2,
+      "restartS": 0.72,
+      "date": "2026-12-02"
+    },
+    "gitlab": {
+      "name": "GitLab CE",
+      "image": "gitlab/gitlab-ce:19.6.2-ce.0",
+      "imageMB": 3540.2,
+      "firstStartS": 113.11,
+      "version": "19.6.2",
+      "idleEmpty": {
+        "memMB": 4122.8,
+        "cpuPct": 9.6
+      },
+      "pushS": 23.81,
+      "pushPeakMB": 4408.8,
+      "afterPushS": 370.31,
+      "pages": {
+        "home": {
+          "html": {
+            "ms": 51.8,
+            "kb": 39.8
+          },
+          "browser": {
+            "coldMs": 505,
+            "warmMs": 481,
+            "kb": 2209,
+            "jsKb": 816,
+            "requests": 79
+          }
+        },
+        "tree": {
+          "html": {
+            "ms": 44.5,
+            "kb": 33.2
+          },
+          "browser": {
+            "coldMs": 590,
+            "warmMs": 394,
+            "kb": 2171,
+            "jsKb": 784,
+            "requests": 74
+          }
+        },
+        "file": {
+          "html": {
+            "ms": 60.7,
+            "kb": 32.9
+          },
+          "browser": {
+            "coldMs": 410,
+            "warmMs": 298,
+            "kb": 3000,
+            "jsKb": 784,
+            "requests": 79
+          }
+        },
+        "commits": {
+          "html": {
+            "ms": 77.9,
+            "kb": 26.3
+          },
+          "browser": {
+            "coldMs": 482,
+            "warmMs": 374,
+            "kb": 1911,
+            "jsKb": 678,
+            "requests": 54
+          }
+        },
+        "commit": {
+          "html": {
+            "ms": 651.1,
+            "kb": 172.5
+          },
+          "browser": {
+            "coldMs": 960,
+            "warmMs": 873,
+            "kb": 2419,
+            "jsKb": 1084,
+            "requests": 74
+          }
+        },
+        "blame": {
+          "html": {
+            "ms": 48.2,
+            "kb": 25.4
+          },
+          "browser": {
+            "coldMs": 485,
+            "warmMs": 385,
+            "kb": 2887,
+            "jsKb": 789,
+            "requests": 121
+          }
+        },
+        "raw": {
+          "html": {
+            "ms": 27.9,
+            "kb": 196.1
+          }
+        }
+      },
+      "browsePeakMB": 5989.8,
+      "load": {
+        "home": {
+          "rps": 64,
+          "p50": 235.9,
+          "p99": 494,
+          "errors": 0
+        },
+        "raw": {
+          "rps": 53,
+          "p50": 136.7,
+          "p99": 253.6,
+          "errors": 1398
+        },
+        "file": {
+          "rps": 58,
+          "p50": 261.5,
+          "p99": 554.9,
+          "errors": 0
+        }
+      },
+      "loadPeakMB": 6196.3,
+      "clone": {
+        "fullS": 5.71,
+        "shallowS": 0.88
+      },
+      "clonePeakMB": 6251.3,
+      "idleAfter": {
+        "memMB": 6210.5,
+        "cpuPct": 9.4
+      },
+      "diskMB": 861.6,
+      "processes": 157,
+      "restartS": 44.3,
+      "date": "2026-12-02"
+    },
+    "gitlab-lite": {
+      "name": "GitLab CE, tuned down",
+      "image": "gitlab/gitlab-ce:19.6.2-ce.0",
+      "imageMB": 3540.2,
+      "firstStartS": 115.5,
+      "version": "19.6.2",
+      "idleEmpty": {
+        "memMB": 2695.2,
+        "cpuPct": 7.7
+      },
+      "pushS": 23.71,
+      "pushPeakMB": 2917.5,
+      "afterPushS": 20.01,
+      "pages": {
+        "home": {
+          "html": {
+            "ms": 47.8,
+            "kb": 39.8
+          },
+          "browser": {
+            "coldMs": 583,
+            "warmMs": 445,
+            "kb": 2209,
+            "jsKb": 816,
+            "requests": 79
+          }
+        },
+        "tree": {
+          "html": {
+            "ms": 42.8,
+            "kb": 33.2
+          },
+          "browser": {
+            "coldMs": 666,
+            "warmMs": 462,
+            "kb": 2170,
+            "jsKb": 784,
+            "requests": 74
+          }
+        },
+        "file": {
+          "html": {
+            "ms": 53.3,
+            "kb": 32.9
+          },
+          "browser": {
+            "coldMs": 785,
+            "warmMs": 275,
+            "kb": 3001,
+            "jsKb": 784,
+            "requests": 80
+          }
+        },
+        "commits": {
+          "html": {
+            "ms": 75.8,
+            "kb": 26.3
+          },
+          "browser": {
+            "coldMs": 504,
+            "warmMs": 404,
+            "kb": 1911,
+            "jsKb": 678,
+            "requests": 54
+          }
+        },
+        "commit": {
+          "html": {
+            "ms": 656.2,
+            "kb": 172.5
+          },
+          "browser": {
+            "coldMs": 766,
+            "warmMs": 872,
+            "kb": 2419,
+            "jsKb": 1084,
+            "requests": 74
+          }
+        },
+        "blame": {
+          "html": {
+            "ms": 39.8,
+            "kb": 25.4
+          },
+          "browser": {
+            "coldMs": 578,
+            "warmMs": 343,
+            "kb": 2887,
+            "jsKb": 789,
+            "requests": 122
+          }
+        },
+        "raw": {
+          "html": {
+            "ms": 26.2,
+            "kb": 196.1
+          }
+        }
+      },
+      "browsePeakMB": 3068,
+      "load": {
+        "home": {
+          "rps": 21,
+          "p50": 770,
+          "p99": 1245.8,
+          "errors": 0
+        },
+        "raw": {
+          "rps": 51,
+          "p50": 313,
+          "p99": 429.9,
+          "errors": 0
+        },
+        "file": {
+          "rps": 21,
+          "p50": 798,
+          "p99": 917.8,
+          "errors": 0
+        }
+      },
+      "loadPeakMB": 3130.9,
+      "clone": {
+        "fullS": 5.19,
+        "shallowS": 0.89
+      },
+      "clonePeakMB": 3167.3,
+      "idleAfter": {
+        "memMB": 3134.7,
+        "cpuPct": 6.4
+      },
+      "diskMB": 843.7,
+      "processes": 105,
+      "restartS": 55.62,
+      "date": "2026-12-02"
+    }
+  },
+  "machine": {
+    "cpu": "AMD Ryzen 9 7900X3D 12-Core Processor",
+    "cores": 24,
+    "ramGB": 62,
+    "docker": "29.9.2",
+    "browser": "Chromium 158.0.8127.88",
+    "cpuset": "0-3"
+  },
+  "repo": {
+    "name": "git/git",
+    "commit": "566b6997dd4710b625c0882cf10a7443bf52d183",
+    "commits": 83187,
+    "files": 4876,
+    "refs": 1028
+  }
+}

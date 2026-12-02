@@ -1,0 +1,82 @@
+# The forges bench.mjs measures, each as its own docs install it, one at a time on the same machine.
+# Kova is `docker build -t kova:bench .` from the checkout. Ports 3100–3103 on localhost only.
+name: kova-bench
+
+# Each on 4 cores, a small server's: GitLab starts a Puma worker per core it sees (24 on a 24-thread machine, 7 GB) and Go
+# sizes itself the same way. The browser and the load run on the other cores.
+x-server: &server
+  cpuset: 0-3
+
+services:
+  kova:
+    <<: *server
+    image: kova:bench
+    container_name: bench-kova
+    ports: ['127.0.0.1:3100:3000']
+    volumes: [kova-data:/data]
+
+  gitea:
+    <<: *server
+    image: gitea/gitea:28.4.0
+    container_name: bench-gitea
+    ports: ['127.0.0.1:3101:3000']
+    environment:
+      GITEA__security__INSTALL_LOCK: 'true'
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__server__ROOT_URL: http://localhost:3101/
+    volumes: [gitea-data:/data]
+
+  forgejo:
+    <<: *server
+    image: codeberg.org/forgejo/forgejo:17.0.2
+    container_name: bench-forgejo
+    ports: ['127.0.0.1:3102:3000']
+    environment:
+      FORGEJO__security__INSTALL_LOCK: 'true'
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__server__ROOT_URL: http://localhost:3102/
+    volumes: [forgejo-data:/data]
+
+  # Omnibus as installed (docs.gitlab.com/install/docker).
+  gitlab:
+    <<: *server
+    image: gitlab/gitlab-ce:19.6.2-ce.0
+    container_name: bench-gitlab
+    hostname: localhost
+    shm_size: 256m
+    ports: ['127.0.0.1:3103:3103']
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://localhost:3103'
+        gitlab_rails['initial_root_password'] = 'Bench-pass-2026-x'
+    volumes: [gitlab-config:/etc/gitlab, gitlab-logs:/var/log/gitlab, gitlab-data:/var/opt/gitlab]
+
+  # The same, tuned down as docs.gitlab.com/omnibus/settings/memory_constrained_envs says.
+  gitlab-lite:
+    <<: *server
+    image: gitlab/gitlab-ce:19.6.2-ce.0
+    container_name: bench-gitlab-lite
+    hostname: localhost
+    shm_size: 256m
+    ports: ['127.0.0.1:3103:3103']
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://localhost:3103'
+        gitlab_rails['initial_root_password'] = 'Bench-pass-2026-x'
+        puma['worker_processes'] = 0
+        sidekiq['concurrency'] = 10
+        prometheus_monitoring['enable'] = false
+        gitlab_rails['env'] = { 'MALLOC_CONF' => 'dirty_decay_ms:1000,muzzy_decay_ms:1000' }
+        gitaly['env'] = { 'MALLOC_CONF' => 'dirty_decay_ms:1000,muzzy_decay_ms:1000', 'GITALY_COMMAND_SPAWN_MAX_PARALLEL' => '2' }
+    volumes: [gitlab-lite-config:/etc/gitlab, gitlab-lite-logs:/var/log/gitlab, gitlab-lite-data:/var/opt/gitlab]
+
+volumes:
+  kova-data:
+  gitea-data:
+  forgejo-data:
+  gitlab-config:
+  gitlab-logs:
+  gitlab-data:
+  gitlab-lite-config:
+  gitlab-lite-logs:
+  gitlab-lite-data:

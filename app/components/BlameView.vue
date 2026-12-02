@@ -16,14 +16,14 @@ const starts = computed(() => {
   <div class="overflow-auto relative">
     <v-progress-linear v-if="status === 'pending'" indeterminate absolute />
     <v-alert v-if="error" type="warning" variant="tonal" class="m-4" :text="error.statusMessage || 'Not found'" />
-    <div v-else-if="data" class="font-code text-body-small min-w-max">
+    <div v-else-if="data" class="font-code text-body-small min-w-max" @click="followLink">
       <div v-for="(h, i) in data.hunks" :key="i" class="flex hairline-b">
         <div class="sticky left-0 z-1 w-44 sm:w-72 shrink-0 flex gap-2 px-3 py-1 bg-surface hairline-r font-body min-w-0">
           <user-avatar :name="data.commits[h.sha]!.author" :size="18" class="mt-0.5" />
           <div class="min-w-0 flex-1">
-            <nuxt-link :to="repoPath(owner, name, 'commit', h.sha)" class="block truncate text-on-surface no-underline hover:underline" :title="data.commits[h.sha]!.subject">
+            <a :href="repoPath(owner, name, 'commit', h.sha)" class="block truncate text-on-surface no-underline hover:underline" :title="data.commits[h.sha]!.subject">
               {{ data.commits[h.sha]!.subject }}
-            </nuxt-link>
+            </a>
             <span class="text-medium-emphasis" :title="fullDate(data.commits[h.sha]!.date)">{{ data.commits[h.sha]!.author }} · {{ timeAgo(data.commits[h.sha]!.date) }}</span>
           </div>
         </div>

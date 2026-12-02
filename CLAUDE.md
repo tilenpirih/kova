@@ -71,6 +71,9 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   server); issue text uploads through `<markdown-editor>`.
 - Drag to sort: `useDragSort` (app/composables), pointer events and the model, as the board uses it. Not HTML5 drag
   and drop (no touch, no gap, the browser's ghost).
+- Lists rendered on the server that can reach hundreds of rows (a folder, blame): plain `<a :href>` with `followLink`
+  (app/utils/repo.ts) on the list and icons in CSS, not a v-list-item or NuxtLink per row. Each is a component: git/git's
+  top folder made the page 620 KB and the server's heaviest render. `scripts/bench/bench.mjs` measures pages and load.
 - VueUse is installed (`useClipboard`, `refDebounced`, `useNow` …): reach for it before writing a helper.
 - Vuetify: ask the `vuetify-mcp` server (.mcp.json) about components and props before hand-building UI. Vuetify 4 has
   VDateInput, VTimePicker, VEmptyState, VHotkey in core and labs such as VCommandPalette, VPie, VHeatmap (enable labs in

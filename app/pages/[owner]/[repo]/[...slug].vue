@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CodeViewItem, CodeViewLineSelection } from '@pierre/diffs'
 import type { Repo, RepoView } from '#shared/types/git'
-import { mdiAccountDetailsOutline, mdiCodeTags, mdiContentCopy, mdiDeleteOutline, mdiDownload, mdiFileOutline, mdiFilePlusOutline, mdiFolder, mdiHistory, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiRenameOutline, mdiSourceBranch, mdiSourceRepository, mdiTagOutline, mdiUpload } from '@mdi/js'
+import { mdiAccountDetailsOutline, mdiCodeTags, mdiContentCopy, mdiDeleteOutline, mdiDownload, mdiFileOutline, mdiFilePlusOutline, mdiHistory, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiRenameOutline, mdiSourceBranch, mdiSourceRepository, mdiTagOutline, mdiUpload } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -261,12 +261,16 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => `${c.items![0]!.p
         <div v-if="canEdit && isOverDropZone" class="drop-hint absolute inset-2 z-1 flex items-center justify-center rounded-xl text-title-medium text-primary pointer-events-none">
           Drop to upload into {{ view.path || 'the top folder' }}
         </div>
-        <v-list density="compact" class="py-0">
-          <v-list-item
-            v-for="e in view.entries" :key="e.name" :to="link(e.type === 'tree' ? 'tree' : 'blob', view.path ? `${view.path}/${e.name}` : e.name)"
-            :disabled="e.type === 'commit'" :prepend-icon="e.type === 'tree' ? mdiFolder : mdiFileOutline" :title="e.name" class="hairline-b"
-          />
-        </v-list>
+        <!-- Plain links, not v-list-items: a folder can hold hundreds (git/git's top has 563), and each list item was 1 KB
+             of markup with its own copy of the icon, which made the page 620 KB and its render the server's heaviest. -->
+        <nav @click="followLink">
+          <template v-for="e in view.entries" :key="e.name">
+            <span v-if="e.type === 'commit'" class="entry text-disabled"><i class="file" />{{ e.name }}</span>
+            <a v-else :href="link(e.type === 'tree' ? 'tree' : 'blob', view.path ? `${view.path}/${e.name}` : e.name)" class="entry">
+              <i :class="e.type === 'tree' ? 'folder' : 'file'" />{{ e.name }}
+            </a>
+          </template>
+        </nav>
         <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
         <article v-if="view.readme" v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="view.readme.html" />
       </div>
@@ -308,6 +312,41 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => `${c.items![0]!.p
 </template>
 
 <style scoped>
+/* A compact v-list-item's look (40 px, 16 px text, medium-emphasis icon, hover overlay) for a fraction of the markup. */
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 40px;
+  padding: 0 1rem;
+  color: inherit;
+  font-size: 1rem;
+  text-decoration: none;
+  border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  overflow-wrap: anywhere;
+}
+a.entry:hover {
+  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
+}
+a.entry:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
+}
+/* The icons once, in CSS (mdiFolder, mdiFileOutline), instead of an SVG in every row. */
+.entry i {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  background: currentColor;
+  opacity: var(--v-medium-emphasis-opacity);
+  mask: var(--icon) center / contain no-repeat;
+}
+.entry i.folder {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z'/%3E%3C/svg%3E");
+}
+.entry i.file {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z'/%3E%3C/svg%3E");
+}
 .drop-hint {
   outline: 2px dashed rgb(var(--v-theme-primary));
   background: rgba(var(--v-theme-surface), 0.85);

@@ -32,3 +32,6 @@ data-demo
 
 # The tour video's build, data and recordings (scripts/demo-video)
 scripts/demo-video/.work
+
+# The benchmark's screenshots (scripts/bench; its results.json is kept, the comparison page reads it)
+scripts/bench/.work

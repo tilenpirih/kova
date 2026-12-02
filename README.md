@@ -81,7 +81,7 @@ GitLab needs gigabytes of RAM and a fleet of services; Gitea and Forgejo are lig
 to be as light as Gitea, with a UI you don't mind spending the day in.
 
 - **Light.** One Node process spawns `git` for everything git does and keeps the rest in one SQLite file. The goal is
-  under 150 MB of RAM idle, and the image caps the heap at 96 MB.
+  under 150 MB of RAM idle, and the image caps the heap at 192 MB.
 - **Plain git on disk.** Repositories are ordinary bare repos in a folder. Stop Kova and they still clone; copy one in
   and it shows up, ready to adopt.
 - **A modern UI.** Vuetify 4 (Material 3), a virtualized file tree from [trees][trees] and a real diff viewer from
