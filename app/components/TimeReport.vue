@@ -8,6 +8,7 @@ import { mdiDeleteOutline, mdiDownload, mdiPencilOutline, mdiPlus } from '@mdi/j
 const props = defineProps<{ repo?: string }>()
 const user = useUser()
 const dates = useDates()
+const dayjs = useDayjs()
 
 // The filters are in the URL (?from, ?to, ?owner, ?user, ?by), so a report can be linked or bookmarked. Days in the
 // user's time zone; the API gets them as UTC instants (to: the start of the day after). ?from= (empty): no bound.
@@ -60,7 +61,8 @@ const hours = (seconds: number) => (seconds / 3600).toFixed(2)
 const amount = (seconds: number) => rate.value ? money.value.format(seconds / 3600 * rate.value) : ''
 const query = computed(() => ({
   from: filters.value.from ? dates.toUtc(filters.value.from) : undefined,
-  to: filters.value.to ? dates.local(dates.toUtc(filters.value.to)).add(1, 'day').utc().format() : undefined,
+  // Up to the next day's midnight there (a day is 23 or 25 hours when the clocks change).
+  to: filters.value.to ? dates.toUtc(dayjs(filters.value.to).add(1, 'day').format('YYYY-MM-DD')) : undefined,
   repo: props.repo,
   owner: props.repo ? undefined : filters.value.owner ?? undefined,
   user: filters.value.user ?? undefined,

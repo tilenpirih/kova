@@ -103,7 +103,8 @@ const dark: ThemeDefinition = {
 }
 
 export default {
-  labComponents: ['VCommandPalette', 'VTimeInput'],
+  // Labs components are imported where they're used (CommandPalette.vue, TimeField.vue), not listed here: what's listed
+  // is registered for every page and lands in its first download.
   theme: {
     defaultTheme: 'light',
     themes: { light, dark },

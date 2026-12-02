@@ -6,6 +6,9 @@ const THEMES = { light: 'pierre-light', dark: 'pierre-dark' }
  * so light/dark switches without redoing it (layers.css).
  */
 export async function highlightCode(root: HTMLElement) {
+  // Gone from the server's build, and with it @pierre/diffs and every Shiki grammar (14 MB) from its node_modules.
+  if (import.meta.server)
+    return
   const blocks = [...root.querySelectorAll<HTMLElement>('pre > code[class*="language-"]:not([data-highlighted])')]
   if (!blocks.length)
     return

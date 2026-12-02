@@ -37,27 +37,26 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
         <h2 class="text-label-large text-medium-emphasis">
           Commits on {{ g.day }}
         </h2>
+        <!-- Plain rows, not v-list-items with a v-btn each: 50 rows of 8 components made the page's render the server's
+             slowest after blame. One click handler takes the links (followLink); links stay side by side, never nested. -->
         <v-card variant="outlined" class="border-outline-variant">
-          <v-list class="py-0">
-            <!-- Links side by side, not the row as one: a link inside a link is invalid HTML, and the browser splits it. -->
-            <v-list-item v-for="c in g.commits" :key="c.sha" class="hairline-b">
-              <v-list-item-title class="text-title-small">
-                <nuxt-link :to="repoPath(owner, name, 'commit', c.sha)" class="text-on-surface no-underline hover:underline">
-                  {{ c.subject }}
-                </nuxt-link>
-                <check-icon :state="data?.checks[c.sha]" class="ml-1 align-text-bottom" />
-              </v-list-item-title>
-              <v-list-item-subtitle>
-                {{ c.author }} committed <span :title="fullDate(c.date)">{{ timeAgo(c.date) }}</span>
-              </v-list-item-subtitle>
-              <template #append>
-                <nuxt-link :to="repoPath(owner, name, 'commit', c.sha)" class="font-code text-body-small text-medium-emphasis mr-2 no-underline hover:underline">
-                  {{ c.sha.slice(0, 7) }}
-                </nuxt-link>
-                <v-btn :to="repoPath(owner, name, 'tree', c.sha)" :icon="mdiFileTreeOutline" size="small" variant="text" aria-label="Browse files at this commit" />
-              </template>
-            </v-list-item>
-          </v-list>
+          <div @click="followLink">
+            <div v-for="c in g.commits" :key="c.sha" class="commit hairline-b">
+              <div class="min-w-0 flex-1">
+                <div class="text-title-small">
+                  <a :href="repoPath(owner, name, 'commit', c.sha)" class="text-on-surface no-underline hover:underline">{{ c.subject }}</a>
+                  <check-icon :state="data?.checks[c.sha]" class="ml-1 align-text-bottom" />
+                </div>
+                <div class="text-body-medium text-medium-emphasis">
+                  {{ c.author }} committed <span :title="fullDate(c.date)">{{ timeAgo(c.date) }}</span>
+                </div>
+              </div>
+              <a :href="repoPath(owner, name, 'commit', c.sha)" class="font-code text-body-small text-medium-emphasis no-underline hover:underline">{{ c.sha.slice(0, 7) }}</a>
+              <a :href="repoPath(owner, name, 'tree', c.sha)" class="browse" aria-label="Browse files at this commit" title="Browse files at this commit">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiFileTreeOutline" /></svg>
+              </a>
+            </div>
+          </div>
         </v-card>
       </section>
       <div v-if="page > 1 || data?.more" class="flex justify-center gap-2">
@@ -67,3 +66,38 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
     </div>
   </div>
 </template>
+
+<style scoped>
+.commit {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 64px;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+}
+.commit:last-child {
+  border-bottom: none;
+}
+/* A small text v-btn's look: a round hover, the icon in medium emphasis. */
+.browse {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+.browse:hover {
+  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
+}
+.browse:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+}
+.browse svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+</style>

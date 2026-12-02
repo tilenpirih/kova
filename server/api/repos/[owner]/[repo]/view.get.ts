@@ -1,4 +1,4 @@
-import type { RepoView, TreeEntry } from '#shared/types/git'
+import type { Commit, RepoView, TreeEntry } from '#shared/types/git'
 import { readFile } from 'node:fs/promises'
 
 // ponytail: bigger files get a "view raw" link; diffs' VirtualizedFile can show them if that's ever needed.
@@ -7,6 +7,9 @@ const README = /^readme(?:\.(?:md|markdown|mdown|txt|rst))?$/i
 const MARKDOWN = /\.(?:md|markdown|mdown)$/i
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+// A folder at a commit never changes: its entries, README and last commit kept, by the ref it was asked by too (the
+// README's links use it). ~5–300 KB each, a big folder or README the most.
+const folders = memo<RepoView>(48)
 
 /** A path at `?spec=<ref>/<path>`: a directory's entries and README, or a file's contents. */
 export default defineEventHandler(async (event): Promise<RepoView> => {
@@ -29,6 +32,10 @@ export default defineEventHandler(async (event): Promise<RepoView> => {
     return { ref: at.ref, commit, path, last, type: 'blob', blob: { sha: entry.sha, size: lfs?.size ?? entry.size, binary, content: content && !binary ? content.toString() : null } }
   }
 
+  return folders([dir, commit, path, at.ref].join('\0'), () => folder(dir, owner, name, at.ref, commit, path, last))
+})
+
+async function folder(dir: string, owner: string, name: string, ref: string, commit: string, path: string, last: Commit | null): Promise<RepoView> {
   // <mode> SP <type> SP <object> TAB <name> NUL. The commit leads the argument, so it can't be read as an option.
   const entries = (await git(dir, ['ls-tree', '-z', path ? `${commit}:${path}` : commit]))
     .split('\0')
@@ -43,10 +50,10 @@ export default defineEventHandler(async (event): Promise<RepoView> => {
     const text = await git(dir, ['cat-file', 'blob', `${commit}:${file}`], { maxBuffer: MAX_BLOB }).catch(() => null)
     if (text != null) {
       const html = MARKDOWN.test(readmeName)
-        ? renderMarkdown(text, { repo: `${owner}/${name}`, ref: at.ref, dir: path })
+        ? renderMarkdown(text, { repo: `${owner}/${name}`, ref, dir: path })
         : `<pre>${escapeHtml(text)}</pre>`
       readme = { path: file, html }
     }
   }
-  return { ref: at.ref, commit, path, last, type: 'tree', entries, readme }
-})
+  return { ref, commit, path, last, type: 'tree', entries, readme }
+}

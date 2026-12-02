@@ -28,7 +28,9 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   detached until its data arrives): anything that measures waits for `isConnected` (CodeEditor.client.vue).
 - Git: everything through `server/utils/git.ts` (spawned with an argument array, never a shell string, user config
   ignored, literal pathspecs). `--end-of-options` before user-supplied refs, `--` before paths; refs and SHAs from URLs
-  go through `resolveSpec`/`openCommit` first. `pnpm test` covers it.
+  go through `resolveSpec`/`openCommit` first. `pnpm test` covers it. Spawning costs the event loop ~2 ms: what a full
+  SHA gives never changes, so keep it with `memo` (treeEntry, log, a folder's view and blame do); `listRefs` keeps the
+  refs until their folders or packed-refs change, so refs change only through git, never by writing the files.
 - Pull requests: issues with a `pull_requests` row (`queryIssues` gives `pull`; `ONLY_ISSUES`/`ONLY_PULLS` filter).
   Merging and branch protection live in server/utils/pulls.ts; git plumbing (mergeTree, commitTree, rebaseOnto,
   updateRef with the old SHA, preReceiveHook) in git.ts, tested in test/git.test.ts. Every receive-pack goes through
@@ -71,15 +73,18 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   server); issue text uploads through `<markdown-editor>`.
 - Drag to sort: `useDragSort` (app/composables), pointer events and the model, as the board uses it. Not HTML5 drag
   and drop (no touch, no gap, the browser's ghost).
-- Lists rendered on the server that can reach hundreds of rows (a folder, blame): plain `<a :href>` with `followLink`
-  (app/utils/repo.ts) on the list and icons in CSS, not a v-list-item or NuxtLink per row. Each is a component: git/git's
-  top folder made the page 620 KB and the server's heaviest render. `scripts/bench/bench.mjs` measures pages and load.
+- Lists rendered on the server that can reach hundreds of rows (a folder, history, blame): plain `<a :href>` with
+  `followLink` (app/utils/repo.ts) on the list, icons in CSS or an inline SVG, plain avatars (UserAvatar), not a
+  v-list-item, v-btn or NuxtLink per row. Each Vuetify component costs the render: git/git's top folder made the page
+  620 KB and the server's heaviest render. `scripts/bench/bench.mjs` measures pages and load.
 - VueUse is installed (`useClipboard`, `refDebounced`, `useNow` …): reach for it before writing a helper.
 - Vuetify: ask the `vuetify-mcp` server (.mcp.json) about components and props before hand-building UI. Vuetify 4 has
   VDateInput, VTimePicker, VEmptyState, VHotkey in core and labs such as VCommandPalette, VPie, VHeatmap (enable labs in
   vuetify.config.ts `labComponents`). Dates and times in forms: `<date-field>` ('YYYY-MM-DD') and `<time-field>`
   ('HH:mm'), which follow the user's formats.
-- Dates: stores/dates.ts (`useDates()`): stored in UTC, shown in the user's zone and formats.
+- Dates: stores/dates.ts (`useDates()`): stored in UTC, shown in the user's zone and formats. Zones through Intl
+  (shared/utils/zoneOffset.ts), no dayjs timezone plugin: `local()` is the wall clock as a UTC dayjs, for formatting and
+  calendar arithmetic only; back to an instant through `toUtc`.
 - No link inside a link (`v-list-item :to` around a `v-btn :to`): the browser splits it and hydration fails.
 - No `//` in a static template attribute (`placeholder="https://…"`): vue-tsc misreads everything after it and reports
   bogus `.value` errors on later bindings. Leave the URL out or bind it from the script.

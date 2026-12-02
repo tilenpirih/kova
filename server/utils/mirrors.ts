@@ -8,7 +8,7 @@ export async function syncMirror(repo: RepoRow) {
   const dir = repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)
   if (!repo.mirrorUrl || !dir)
     return
-  const refs = (list: { full: string, commit: string }[]) => new Map(list.map(r => [r.full, r.commit]))
+  const refs = (list: readonly { full: string, commit: string }[]) => new Map(list.map(r => [r.full, r.commit]))
   const before = refs(await listRefs(dir))
   try {
     await fetchMirror(dir, repo.mirrorUrl)

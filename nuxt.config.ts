@@ -26,17 +26,17 @@ export default defineNuxtConfig({
     'dayjs-nuxt',
   ],
   // Dates as in DAS-PDR: stored in UTC, shown in the user's (or the browser's) time zone and formats (stores/dates.ts).
+  // No timezone plugin: zones through Intl (shared/utils/zoneOffset.ts), faster and right on the days clocks change.
   dayjs: {
     locales: ['en'],
-    plugins: ['relativeTime', 'utc', 'timezone', 'localizedFormat'],
+    plugins: ['relativeTime', 'utc', 'localizedFormat'],
     defaultLocale: 'en',
-    defaultTimezone: 'UTC',
   },
   vite: {
     // Pre-bundled up front, or dev bundles them the first time a page meets them and loads a second copy of Vue: dayjs
     // and its plugins (CommonJS), and the lazily loaded cropper.
     optimizeDeps: {
-      include: ['dayjs', 'dayjs/plugin/relativeTime', 'dayjs/plugin/utc', 'dayjs/plugin/timezone', 'dayjs/plugin/localizedFormat', 'dayjs/locale/en', 'vue-advanced-cropper'],
+      include: ['dayjs', 'dayjs/plugin/relativeTime', 'dayjs/plugin/utc', 'dayjs/plugin/localizedFormat', 'dayjs/locale/en', 'vue-advanced-cropper'],
     },
   },
   // The families are named in layers.css (--font-ui, --font-code), self-hosted at build time.
@@ -46,6 +46,10 @@ export default defineNuxtConfig({
   css: [
     'assets/styles/layers.css',
   ],
+  // Bundled into the server, not copied whole: @mdi/js is every icon in one 2.9 MB file, and the server uses a few dozen.
+  build: {
+    transpile: ['@mdi/js'],
+  },
   // The JSON API described as OpenAPI from the route files (their defineRouteMeta) at /api/openapi.json, in production
   // too (docs/api.md). No reference UI: Nitro's load unpinned scripts from a CDN onto this origin, where a session lives.
   nitro: {

@@ -1,0 +1,23 @@
+# The same build as kova:bench, run by Bun instead of Node: an experiment for bench.mjs (`kova-bun`), not the image
+# Kova ships. Bun runs Nitro's node-server output as it is (node:sqlite, ssh2, the git hooks under process.execPath).
+#   docker build -t kova:bench . && docker build --network host -t kova:bench-bun -f scripts/bench/Dockerfile.bun .
+FROM kova:bench AS app
+
+FROM oven/bun:1.4.5-alpine
+RUN apk add --no-cache git tini sqlite && mkdir /data && chown bun:bun /data
+WORKDIR /app
+COPY --from=app /app ./
+ENV NODE_ENV=production \
+  HOST=0.0.0.0 \
+  PORT=3000 \
+  NUXT_DATA_DIR=/data \
+  NUXT_PUBLIC_SSH_PORT=2222 \
+  # JavaScriptCore sizes its heap for this much RAM: 16 at once peaked at ~310 MB instead of ~600, ~10% slower. A hint,
+  # not a cap like Node's --max-old-space-size: nothing dies past it. 160 MB gave the same; --smol barely changed it.
+  BUN_JSC_forceRAMSize=268435456
+USER bun
+VOLUME /data
+EXPOSE 3000 2222
+HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["bun", "server/index.mjs"]

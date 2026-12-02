@@ -111,6 +111,8 @@ const FORGES = {
   'gitlab': { name: 'GitLab CE', port: 3103, ready: '/users/sign_in', data: '/var/opt/gitlab', owner: 'root', urls: GITLAB_URLS, setup: gitlabSetup, slow: true },
   'gitlab-lite': { name: 'GitLab CE, tuned down', port: 3103, ready: '/users/sign_in', data: '/var/opt/gitlab', owner: 'root', urls: GITLAB_URLS, setup: gitlabSetup, slow: true },
 }
+// An experiment: the same build run by Bun (Dockerfile.bun); not on the comparison page.
+FORGES['kova-bun'] = { ...FORGES.kova, name: 'Kova on Bun', port: 3104 }
 
 const compose = (...args) => sh('docker', ['compose', '-f', join(HERE, 'compose.yaml'), ...args])
 

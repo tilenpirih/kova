@@ -468,26 +468,28 @@ What the first run found, and what changed for it (2026-12-02):
 
 ### Phase 11: From the comparison
 
-Most worth it first. Performance:
+Most worth it first. Performance (the second round, 2026-12-02; benchmark on 4 cores, Kova on Node):
 
-- [ ] Server render: ~30 ms of CPU per repo page on one thread, so 31 repo homes a second on the benchmark's 4 cores
-      where Gitea and Forgejo serve 51–57 (but 29 a second of a 7,000-line file to their 10–11: they highlight it).
-      Lighter markup on the long lists, as the listing got: commit rows, blame's hunks (an avatar component each),
-      issue rows. Profile with `node --cpu-prof` against a production build
-- [ ] git spawns: each costs ~3 ms of the event loop (Node forks itself to start one), and a repo page starts 4–6:
-      `for-each-ref` twice (the repo and the view), `symbolic-ref`, the last commit, the tree, the README. A raw file
-      takes three, which is why it serves 174 a second to Gitea's 316. Keep the refs until `refMoved` (and read HEAD's
-      file), and one `cat-file --batch` lookup of `<commit>:<path>` instead of `ls-tree` and then `cat-file`
-- [ ] JavaScript on a first visit: ~480 KB brotli'd in ~70 requests (Gitea ~230 KB in ~15). The entry chunk (207 KB)
-      carries the command palette and the signed-in header for everyone: load the palette on first ⌘K (the hotkey
-      moves into app.vue), split what only signed-in people use
-- [ ] Blame: ~630 ms on the server for a 1,000-line file with a long history (`git blame` itself ~370 ms) and 1.4 s
-      until shown, Gitea's 0.7 s; it's most of why the six pages add up to 2.5 s to Gitea's 1.8. Cache it by commit
-      and path (it never changes); highlighted (the features gap below)
-- [ ] Clones: git/git in 9.5 s (Gitea 12, Forgejo 10), GitLab 5.2–5.7: it repacks after a push. A bitmap repack
+- [x] git spawns: ~2–3 ms of the event loop each (Node forks itself), 4–7 a page. `listRefs` keeps the refs until
+      their folders or packed-refs change (stat, not a process), HEAD is read from its file, and what a full SHA gives
+      is kept with `memo` (git.ts): tree entries, logs, a folder's view, a file's blame; the same request at once runs
+      git once. A repeat visit: repo home and history 0 processes (were 6 and 4), a file or raw file 1 (6 and 3).
+      `cat-file --batch` wasn't needed after that
+- [x] Server render: history rows and avatars as plain elements (UserAvatar was a v-avatar with a v-img), the branch
+      switcher's thousand items only once it's focused, and dates through Intl instead of dayjs's tz() (it built a
+      formatter per call: 14 ms of a blame's render; it was also an hour off on days the browser's own zone changes
+      its clocks). Repo home 54 → 20 ms on a production build, history 65 → 16, blame 442 → 36 (kept)
+- [x] Server bundle: Shiki and @pierre left it (highlight.ts was compiled for the server too and its import pulled
+      every grammar in), @mdi/js is bundled instead of copied whole: .output/server 34 → 16 MB, 10 MB less at rest
+- Result: repo homes 31 → 64 a second (Gitea 51, Forgejo 57), raw files 174 → 571 (316, 279), a 7,000-line file
+  29 → 51 (10, 11); the six pages' first visits 2.5 → 0.95 s (1.8, 1.8); 51 MB idle, 76 MB after use, 270 MB at most
+- [ ] JavaScript on a first visit: ~476 KB brotli'd (Gitea ~230 KB). The palette loads on first ⌘K now and labs
+      components are imported where they're used, which saved little: the rest is Vue, Vuetify, Nuxt and the tree.
+      Next would be a bundle analysis (rollup-plugin-visualizer) of the entry chunk (165 KB)
+- [ ] Clones: git/git in 9.8 s (Gitea 12, Forgejo 10), GitLab 5.2–5.7: it repacks after a push. A bitmap repack
       (`git repack -adb`) took a local clone from 7.4 to 6.4 s; find the rest before copying it
-- [ ] Image: 242 MB to Gitea's 178 and Forgejo's 197. node:26-alpine is most of it; look at what Nitro traced into
-      .output/server (34 MB)
+- [ ] Image: 226 MB to Gitea's 178 and Forgejo's 197: the node binary alone is 139 MB (Bun's whole image is 174 MB)
+- [ ] The first blame of a file is still git's ~400 ms; kept after that
 
 Features the others have and Kova doesn't (from the table):
 
@@ -514,6 +516,14 @@ My recommendation first; tell me if you want otherwise.
    ```` ```suggestion ```` blocks for Phase 4). Tiptap if WYSIWYG is wanted: it would round-trip through markdown and
    can lose what it doesn't model.
 7. **Tabs**: underline tabs (as GitHub and GitLab) instead of inset ones.
+8. **Runtime**: Node, one image. After Phase 11's second round Node leads Gitea and Forgejo on every page and load
+   number with a third of their memory. Bun (scripts/bench/Dockerfile.bun, `kova-bun`: the same build unchanged, the
+   test suite passes under `bun test`, push, clone, SSH and the hooks work) is faster still: 90 repo homes a second to
+   Node's 64, raw files 1,470 to 571, a 158 MB image to 226 MB; but 135 MB after use to 76 MB, and 340 MB at most to
+   270 MB even told to size its heap for 256 MB (`BUN_JSC_forceRAMSize`; ~600 MB without). Not both: two images
+   double the testing and the "which one are you on?", for a difference a small team won't feel. If image size or
+   raw throughput ever matter more than RAM, switch wholesale (dev too), after trying email, OAuth sign-in, LFS and a
+   runner on it. `bun:sqlite` is no reason: Kova's queries take the same on both (SQLite is the same C library).
 
 ## How we work
 

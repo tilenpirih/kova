@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCodeBraces, mdiCompassOutline, mdiDownloadOutline, mdiHomeOutline, mdiMagnify, mdiPlus, mdiSourceRepository, mdiThemeLightDark, mdiTimerOutline } from '@mdi/js'
+import { useHotkey } from 'vuetify'
 import { brandColor } from '#shared/themes'
 // Imported, not auto-imported: the template's v-model can't assign to an auto-import.
 import { toasts } from '~/utils/toast'
@@ -21,6 +22,11 @@ const scheme = useColorScheme()
 // Phones and narrow tablets: the places you go most along the bottom, in reach of a thumb.
 const { smAndDown } = useDisplay()
 const palette = ref(false)
+// ⌘K's palette loads the first time it opens, not with every page (its code and VCommandPalette's are in no page's
+// first download): its hotkey is here, not on the palette.
+const paletteLoaded = ref(false)
+watch(palette, open => paletteLoaded.value ||= open)
+useHotkey('cmd+k', () => palette.value = !palette.value)
 // Unread notifications: the bell's badge, and the bottom navigation's Inbox on phones. The bell keeps it fresh.
 const { data: notificationCount } = await useFetch('/api/notifications/count', { key: 'notifications-count', default: () => ({ unread: 0 }) })
 const unread = computed(() => notificationCount.value.unread)
@@ -68,7 +74,7 @@ const unread = computed(() => notificationCount.value.unread)
     <v-main>
       <nuxt-page />
     </v-main>
-    <command-palette v-model="palette" />
+    <lazy-command-palette v-if="paletteLoaded" v-model="palette" />
     <v-bottom-navigation v-if="user" :active="smAndDown" grow color="primary">
       <v-btn to="/" :prepend-icon="mdiHomeOutline" stacked text="Home" />
       <v-btn to="/explore" :prepend-icon="mdiCompassOutline" stacked text="Explore" />

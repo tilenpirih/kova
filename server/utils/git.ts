@@ -186,19 +186,99 @@ export async function readDescription(dir: string) {
 
 export interface Ref { name: string, full: string, commit: string, kind: 'branch' | 'tag' }
 
+/**
+ * Results kept by key, the least recently used dropped past `max`, for what never changes once computed (a commit's
+ * tree, a file's blame at a commit). The promise is what's kept, so requests for the same key at once share one git
+ * process; a failure isn't kept. ponytail: bounded by count, not bytes; the callers keep `max` small for big values.
+ */
+export function memo<V>(max: number) {
+  const kept = new Map<string, Promise<V>>()
+  return (key: string, compute: () => Promise<V>) => {
+    let value = kept.get(key)
+    if (value)
+      kept.delete(key)
+    else
+      value = compute()
+    kept.set(key, value)
+    value.catch(() => kept.delete(key))
+    if (kept.size > max)
+      kept.delete(kept.keys().next().value!)
+    return value
+  }
+}
+
+/** A full SHA, whose tree and history never change (a branch name's do). */
+const FULL_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
+
 /** Branches and tags, each with the commit it points to (an annotated tag's, not the tag object). */
-export async function listRefs(dir: string): Promise<Ref[]> {
+async function readRefs(dir: string): Promise<Ref[]> {
   const out = await git(dir, ['for-each-ref', '--format=%(refname)%00%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)', 'refs/heads', 'refs/tags'])
   return out.split('\n').filter(Boolean).map(line => {
     const [full = '', commit = ''] = line.split('\0')
     const kind = full.startsWith('refs/heads/') ? 'branch' : 'tag'
-    return { name: full.slice(kind === 'branch' ? 11 : 10), full, commit, kind }
+    return Object.freeze({ name: full.slice(kind === 'branch' ? 11 : 10), full, commit, kind })
   })
 }
 
+// Every repo page reads the refs, some twice: kept until they change instead of a for-each-ref each time. git changes a
+// ref by renaming its file into its folder or rewriting packed-refs, so those folders' and packed-refs' times say
+// whether anything moved; a new folder (feature/x) changes its parent's. Times are coarse (a few ms), so refs read
+// within a second of a change aren't kept. A reftable repo keeps its refs elsewhere and is read every time.
+const refsKept = new Map<string, { dirs: string[], stamp: string, refs: readonly Ref[] }>()
+const SETTLED_MS = 1000
+
+/** The folders loose refs live in, refs/heads and refs/tags and every one below them. */
+async function refFolders(dir: string) {
+  const folders: string[] = []
+  const walk = async (path: string): Promise<void> => {
+    const entries = await readdir(path, { withFileTypes: true }).catch(() => null)
+    if (!entries)
+      return
+    folders.push(path)
+    await Promise.all(entries.filter(e => e.isDirectory()).map(e => walk(join(path, e.name))))
+  }
+  await Promise.all([walk(join(dir, 'refs/heads')), walk(join(dir, 'refs/tags'))])
+  return folders
+}
+
+/** What the ref files look like now, or undefined if something changed too recently to tell the next change apart. */
+async function refsStamp(dir: string, folders: string[]) {
+  const now = Date.now()
+  // The two top folders by name too: one that doesn't exist yet ('-') changes the stamp when it appears.
+  const parts = await Promise.all([join(dir, 'packed-refs'), join(dir, 'refs/heads'), join(dir, 'refs/tags'), ...folders].map(async path => {
+    const s = await stat(path).catch(() => null)
+    if (!s)
+      return '-'
+    return now - s.mtimeMs < SETTLED_MS ? null : `${s.ino}:${s.mtimeMs}:${s.size}`
+  }))
+  return parts.includes(null) ? undefined : parts.join('|')
+}
+
+export async function listRefs(dir: string): Promise<readonly Ref[]> {
+  if (await stat(join(dir, 'reftable')).then(() => true, () => false))
+    return readRefs(dir)
+  const kept = refsKept.get(dir)
+  if (kept && await refsStamp(dir, kept.dirs) === kept.stamp)
+    return kept.refs
+  const dirs = await refFolders(dir)
+  const before = await refsStamp(dir, dirs)
+  const refs = await readRefs(dir)
+  // Kept only if nothing moved while they were read.
+  if (before && before === await refsStamp(dir, dirs)) {
+    refsKept.delete(dir)
+    refsKept.set(dir, { dirs, stamp: before, refs })
+    if (refsKept.size > 200)
+      refsKept.delete(refsKept.keys().next().value!)
+  }
+  return refs
+}
+
 /** HEAD's branch, or the first one if HEAD points nowhere. */
-export async function defaultBranch(dir: string, refs: Ref[]) {
-  const head = (await git(dir, ['symbolic-ref', '--quiet', 'HEAD']).catch(() => '')).trim()
+export async function defaultBranch(dir: string, refs: readonly Ref[]) {
+  // HEAD's own file, as git reads it, instead of a process; reftable leaves refs/heads/.invalid there.
+  let head = await readFile(join(dir, 'HEAD'), 'utf8').then(text => text.startsWith('ref: ') ? text.slice(5).trim() : '', () => '')
+  if (head === 'refs/heads/.invalid')
+    head = (await git(dir, ['symbolic-ref', '--quiet', 'HEAD']).catch(() => '')).trim()
   const branches = refs.filter(r => r.kind === 'branch')
   return (branches.find(r => r.full === head) ?? branches[0])?.name ?? null
 }
@@ -207,7 +287,7 @@ export async function defaultBranch(dir: string, refs: Ref[]) {
  * The ref a URL's `<ref>/<path>` starts with. Refs can contain slashes (feature/login/src/app.ts), so the longest ref
  * that the spec is or starts with, as GitHub does.
  */
-export function matchRef(refs: Ref[], spec: string) {
+export function matchRef(refs: readonly Ref[], spec: string) {
   let best: Ref | undefined
   for (const r of refs) {
     if ((spec === r.name || spec.startsWith(`${r.name}/`)) && r.name.length > (best?.name.length ?? -1))
@@ -229,15 +309,21 @@ export async function resolveSpec(dir: string, spec: string) {
   return commit ? { ref: first, commit, path: rest.join('/') } : undefined
 }
 
-/** One entry of a tree by its path: its type, object and size; undefined if there's none. */
+export interface GitEntry { mode: string, type: 'tree' | 'blob' | 'commit', sha: string, size: number }
+const entriesKept = memo<GitEntry | undefined>(2000)
+
+/** One entry of a tree by its path: its type, object and size; undefined if there's none. Kept for a full SHA. */
 export async function treeEntry(dir: string, commit: string, path: string) {
-  // <mode> SP <type> SP <object> SP <size, padded> TAB <path> NUL
-  const out = await git(dir, ['ls-tree', '-l', '-z', '--end-of-options', commit, '--', path])
-  const [meta = '', name] = out.split('\0')[0]!.split('\t')
-  if (name !== path)
-    return
-  const [mode, type, sha, size] = meta.split(/ +/)
-  return { mode: mode!, type: type as 'tree' | 'blob' | 'commit', sha: sha!, size: Number(size) || 0 }
+  const read = async () => {
+    // <mode> SP <type> SP <object> SP <size, padded> TAB <path> NUL
+    const out = await git(dir, ['ls-tree', '-l', '-z', '--end-of-options', commit, '--', path])
+    const [meta = '', name] = out.split('\0')[0]!.split('\t')
+    if (name !== path)
+      return
+    const [mode, type, sha, size] = meta.split(/ +/)
+    return { mode: mode!, type: type as GitEntry['type'], sha: sha!, size: Number(size) || 0 }
+  }
+  return FULL_SHA.test(commit) ? entriesKept(`${dir}\0${commit}\0${path}`, read) : read()
 }
 
 // Fields apart by the unit separator, commits by the record separator: neither appears in names or subjects.
@@ -250,10 +336,17 @@ export function parseLog(out: string): Commit[] {
   })
 }
 
-/** Commits from `commit` back, those that touched `path` if one is given, and only those `range` (a SHA) lacks. */
+// A page of history (51 commits) is ~10 KB; a compare's 250, ~50 KB.
+const logsKept = memo<Commit[]>(128)
+
+/**
+ * Commits from `commit` back, those that touched `path` if one is given, and only those `range` (a SHA) lacks. Kept
+ * when both are full SHAs: a commit's history never changes. Callers get the kept array: copy before changing it.
+ */
 export async function log(dir: string, commit: string, { path = '', skip = 0, count = 30, range = '' } = {}) {
   const args = ['log', LOG_FORMAT, `--skip=${skip}`, `-n${count}`, '--end-of-options', commit, ...(range ? [`^${range}`] : [])]
-  return parseLog(await git(dir, path ? [...args, '--', path] : args))
+  const read = async () => parseLog(await git(dir, path ? [...args, '--', path] : args))
+  return FULL_SHA.test(commit) && (!range || FULL_SHA.test(range)) ? logsKept([dir, commit, path, skip, count, range].join('\0'), read) : read()
 }
 
 export interface GrepFile { path: string, matches: { line: number, text: string }[] }

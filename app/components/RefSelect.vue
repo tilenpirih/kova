@@ -6,16 +6,21 @@ import { mdiSourceBranch, mdiTagOutline } from '@mdi/js'
 const props = defineProps<{ repo: Repo, current?: string }>()
 const emit = defineEmits<{ change: [ref: string] }>()
 
-const items = computed(() => [
-  ...props.repo.branches.map(name => ({ title: name, value: name, icon: mdiSourceBranch })),
-  ...props.repo.tags.map(name => ({ title: name, value: name, icon: mdiTagOutline })),
-])
+// The list only once it's focused: a repo with a thousand tags made each page's render go through all of them for a
+// closed menu. The current one shows as typed until then, as a SHA does.
+const focused = ref(false)
+const items = computed(() => focused.value
+  ? [
+      ...props.repo.branches.map(name => ({ title: name, value: name, icon: mdiSourceBranch })),
+      ...props.repo.tags.map(name => ({ title: name, value: name, icon: mdiTagOutline })),
+    ]
+  : [])
 </script>
 
 <template>
   <v-autocomplete
     :model-value="current" :items="items" :prepend-inner-icon="mdiSourceBranch" density="compact" hide-details
-    aria-label="Branch or tag" @update:model-value="(ref: string | null) => ref && ref !== current && emit('change', ref)"
+    aria-label="Branch or tag" @focus="focused = true" @update:model-value="(ref: string | null) => ref && ref !== current && emit('change', ref)"
   >
     <template #item="{ props: itemProps, item }">
       <v-list-item v-bind="itemProps" :prepend-icon="item.icon" density="compact" />

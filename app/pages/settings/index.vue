@@ -21,7 +21,7 @@ const profile = reactive({
   emailNotifications: user.value!.emailNotifications,
 })
 const site = useSite()
-const preview = computed(() => dates.local().tz(profile.timezone ?? dates.timezone).format(`${profile.dateFormat} ${profile.timeFormat}`))
+const preview = computed(() => dates.local(undefined, profile.timezone ?? dates.timezone).format(`${profile.dateFormat} ${profile.timeFormat}`))
 async function saveProfile() {
   try {
     await $fetch('/api/me', { method: 'PATCH', body: profile })

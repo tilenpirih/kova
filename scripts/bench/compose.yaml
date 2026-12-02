@@ -15,6 +15,14 @@ services:
     ports: ['127.0.0.1:3100:3000']
     volumes: [kova-data:/data]
 
+  # The same build run by Bun (Dockerfile.bun): an experiment, not on the comparison page.
+  kova-bun:
+    <<: *server
+    image: kova:bench-bun
+    container_name: bench-kova-bun
+    ports: ['127.0.0.1:3104:3000']
+    volumes: [kova-bun-data:/data]
+
   gitea:
     <<: *server
     image: gitea/gitea:28.4.0
@@ -72,6 +80,7 @@ services:
 
 volumes:
   kova-data:
+  kova-bun-data:
   gitea-data:
   forgejo-data:
   gitlab-config:

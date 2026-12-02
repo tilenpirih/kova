@@ -1,12 +1,12 @@
 import type { Buffer } from 'node:buffer'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { cloneBare, commitFiles, commitTree, deleteRef, git, grep, isInternalAddress, isPublicHost, isRefName, matchesPattern, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
+import { cloneBare, commitFiles, commitTree, defaultBranch, deleteRef, git, grep, isInternalAddress, isPublicHost, isRefName, listRefs, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
 after(() => rmSync(work, { recursive: true, force: true }))
@@ -227,4 +227,65 @@ it('repoSize: what count-objects says, in bytes; nothing for a folder that is no
   const size = await repoSize(dir)
   assert.ok(size > 0 && size % 1024 === 0, String(size))
   assert.equal(await repoSize(join(work, 'nope')), 0)
+})
+
+it('refs are kept until one moves, and seen at once when one does', async () => {
+  const repo = join(work, 'refs.git')
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', repo])
+  const g = (...args: string[]) => execFileSync('git', ['--git-dir', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8', input: '' }).trim()
+  const empty = g('hash-object', '-t', 'tree', '-w', '--stdin')
+  const [one, two] = [g('commit-tree', empty, '-m', 'one'), g('commit-tree', empty, '-m', 'two')]
+  // As if the refs last changed a minute ago, so listRefs keeps them; a change after that is "now" again.
+  const settle = () => {
+    const then = new Date(Date.now() - 60_000)
+    const folders = ['refs/heads', 'refs/tags'].flatMap(top => [top, ...readdirSync(join(repo, top), { recursive: true, withFileTypes: true })
+      .filter(e => e.isDirectory())
+      .map(e => join(e.parentPath.slice(repo.length + 1), e.name))])
+    for (const path of [...folders, 'packed-refs'])
+      utimesSync(join(repo, path), then, then)
+  }
+  const refs = async () => (await listRefs(repo)).map(r => `${r.full} ${r.commit === one ? 'one' : r.commit === two ? 'two' : r.commit}`)
+
+  g('update-ref', 'refs/heads/main', one)
+  g('pack-refs', '--all')
+  settle()
+  assert.deepEqual(await refs(), ['refs/heads/main one'])
+  assert.deepEqual(await refs(), ['refs/heads/main one'])
+  g('branch', 'feature/x', one)
+  assert.deepEqual(await refs(), ['refs/heads/feature/x one', 'refs/heads/main one'])
+  settle()
+  await refs()
+  // Only refs/heads/feature changes here.
+  g('update-ref', 'refs/heads/feature/x', two)
+  assert.deepEqual(await refs(), ['refs/heads/feature/x two', 'refs/heads/main one'])
+  settle()
+  await refs()
+  g('pack-refs', '--all')
+  settle()
+  assert.deepEqual(await refs(), ['refs/heads/feature/x two', 'refs/heads/main one'])
+  g('update-ref', '-d', 'refs/heads/feature/x')
+  assert.deepEqual(await refs(), ['refs/heads/main one'])
+  settle()
+  await refs()
+  g('tag', '-a', 'v1', '-m', 'v1', two)
+  assert.deepEqual(await refs(), ['refs/heads/main one', 'refs/tags/v1 two'])
+
+  assert.equal(await defaultBranch(repo, await listRefs(repo)), 'main')
+  g('branch', 'dev', two)
+  g('symbolic-ref', 'HEAD', 'refs/heads/dev')
+  assert.equal(await defaultBranch(repo, await listRefs(repo)), 'dev')
+  g('symbolic-ref', 'HEAD', 'refs/heads/gone')
+  assert.equal(await defaultBranch(repo, await listRefs(repo)), 'dev', 'HEAD nowhere: the first branch')
+})
+
+it('memo: one computation for callers at once, a failure not kept, the oldest dropped', async () => {
+  const kept = memo<number>(2)
+  let calls = 0
+  const slow = () => new Promise<number>(resolve => setTimeout(() => resolve(++calls), 5))
+  assert.deepEqual(await Promise.all([kept('x', slow), kept('x', slow)]), [1, 1])
+  await assert.rejects(kept('bad', () => Promise.reject(new Error('no'))))
+  assert.equal(await kept('bad', async () => 7), 7, 'a failure is tried again')
+  assert.equal(await kept('x', slow), 1, 'kept')
+  await kept('y', slow)
+  assert.equal(await kept('bad', slow), 3, 'the least recently used was dropped')
 })

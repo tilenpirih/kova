@@ -26,17 +26,25 @@ export const useDates = defineStore('dates', () => {
 
   /** Once the page has hydrated (plugins/dates.client.ts): the browser's time zone and clock from now on. */
   function hydrated() {
-    const guessed = dayjs.tz.guess()
+    const guessed = new Intl.DateTimeFormat().resolvedOptions().timeZone
     if (guessed && guessed !== browserTimezone.value)
       browserTimezone.value = guessed
     now.value = Date.now()
     setInterval(() => now.value = Date.now(), 60_000)
   }
 
-  /** A UTC instant in the user's zone. */
-  const local = (date?: ConfigType) => dayjs(date).tz(timezone.value)
+  /**
+   * A UTC instant as the wall clock in the user's zone, for formatting and calendar arithmetic (startOf('month'),
+   * add(7, 'day')). Its own offset reads UTC, so never turn it back into an instant: toUtc does that. zoneOffset, not
+   * dayjs's tz(): that builds an Intl formatter per call (14 ms of a blame's render) and shifts in the browser's own
+   * zone, an hour off on days that zone changes its clocks.
+   */
+  const local = (date?: ConfigType, zone = timezone.value) => {
+    const ms = dayjs(date).valueOf()
+    return dayjs.utc(ms + zoneOffset(ms, zone) * 60_000)
+  }
   /** A wall-clock date and time typed in the user's zone (a date field, a time field), as a UTC ISO string. */
-  const toUtc = (date: string, time = '00:00') => dayjs.tz(`${date}T${time}`, timezone.value).utc().format('YYYY-MM-DDTHH:mm:ss[Z]')
+  const toUtc = (date: string, time = '00:00') => dayjs.utc(wallToUtc(date, time, timezone.value)).format('YYYY-MM-DDTHH:mm:ss[Z]')
 
   return {
     timezone,
