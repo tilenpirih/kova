@@ -4,7 +4,7 @@ import type { ProtectionRule, PullDetail } from '#shared/types/issues'
 import type { SessionUser } from '#shared/types/site'
 import type { RepoRow } from './repo'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -49,10 +49,16 @@ export function receivePackHook(dataDir: string, repoId: number, access: Access)
   const dir = resolve(dataDir, 'hooks')
   if (hooksDir !== dir) {
     mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'pre-receive'), preReceiveHook(process.execPath))
-    writeFileSync(join(dir, 'post-receive'), '#!/bin/sh\n# Written by the app on start (server/utils/pulls.ts): what a push changed, for the app to read.\nexec cat >> "$FORGE_PUSHED"\n')
-    chmodSync(join(dir, 'pre-receive'), 0o755)
-    chmodSync(join(dir, 'post-receive'), 0o755)
+    // Each worker (server/cluster.mjs) writes them once, maybe while another's push runs them: a whole file in by a
+    // rename, never a half-written one (git runs an empty pre-receive with sh, which lets everything through).
+    const write = (name: string, content: string) => {
+      const temp = join(dir, `.${name}.${process.pid}`)
+      writeFileSync(temp, content)
+      chmodSync(temp, 0o755)
+      renameSync(temp, join(dir, name))
+    }
+    write('pre-receive', preReceiveHook(process.execPath))
+    write('post-receive', '#!/bin/sh\n# Written by the app on start (server/utils/pulls.ts): what a push changed, for the app to read.\nexec cat >> "$FORGE_PUSHED"\n')
     hooksDir = dir
   }
   const rules = protectionRules(repoId).map(r => ({ pattern: r.pattern, push: reaches(access, r.pushLevel), force: r.allowForcePush, delete: r.allowDeletion }))

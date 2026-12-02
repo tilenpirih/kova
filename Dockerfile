@@ -38,11 +38,12 @@ ENV NODE_ENV=production \
   NUXT_PUBLIC_SSH_PORT=2222 \
   # V8 grows the heap because it may, not because it keeps anything (docs/plan.md, Phase 1): a cap is the same work in
   # less RAM. 96 MB ran out (and the process died) with 16 people opening a big repo's pages at once (scripts/bench);
-  # 192 held with the peak at ~470 MB, against ~750 MB with no cap.
+  # 192 held with the peak at ~470 MB, against ~750 MB with no cap. Per worker, with KOVA_WORKERS.
   NODE_OPTIONS=--max-old-space-size=192
 USER node
 VOLUME /data
 EXPOSE 3000 2222
 HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1
 ENTRYPOINT ["/sbin/tini", "--"]
-CMD ["node", "server/index.mjs"]
+# KOVA_WORKERS=4: a worker per core for more people at once (server/cluster.mjs, docs/deploy.md); one without it.
+CMD ["node", "server/cluster.mjs"]

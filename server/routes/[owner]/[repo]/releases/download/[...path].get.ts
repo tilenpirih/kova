@@ -22,5 +22,5 @@ export default defineEventHandler(async event => {
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': 'sandbox',
   })
-  return sendStream(event, createReadStream(assetPath(event, repo.id, asset.id)))
+  return sendStreamed(event, createReadStream(assetPath(event, repo.id, asset.id)))
 })

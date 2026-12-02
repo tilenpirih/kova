@@ -60,15 +60,19 @@ export function queueImports(user: SessionUser, owner: { id: number }, source: S
 
 interface ImportRow { id: number, userId: number, ownerId: number, name: string, source: string, options: string }
 
-// ponytail: one import at a time for the whole server, so they don't fight over the network, disk and the other
-// forge's rate limit; a small pool if the wait grows long.
+// ponytail: one import at a time per worker (server/cluster.mjs), so they don't fight over the network, disk and the
+// other forge's rate limit; a small pool if the wait grows long. A worker runs only the ones it holds the token for.
 async function drain() {
   if (draining)
     return
   draining = true
   try {
     while (true) {
-      const job = one<ImportRow>(`SELECT id, user_id AS userId, owner_id AS ownerId, name, source, options FROM imports WHERE status = 'queued' ORDER BY id LIMIT 1`)
+      const job = one<ImportRow>(
+        `SELECT id, user_id AS userId, owner_id AS ownerId, name, source, options FROM imports
+         WHERE status = 'queued' AND id IN (SELECT value FROM json_each(?)) ORDER BY id LIMIT 1`,
+        JSON.stringify([...sources.keys()]),
+      )
       if (!job)
         break
       run('UPDATE imports SET status = \'running\' WHERE id = ?', job.id)

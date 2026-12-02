@@ -15,5 +15,5 @@ export default defineEventHandler(async event => {
     'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${folder}.${format}`)}`,
   })
   // The commit is a full SHA, so it can't be read as an option.
-  return sendStream(event, gitStream(dir, ['archive', `--format=${format}`, `--prefix=${folder}/`, at.commit]))
+  return sendStreamed(event, gitStream(dir, ['archive', `--format=${format}`, `--prefix=${folder}/`, at.commit]))
 })

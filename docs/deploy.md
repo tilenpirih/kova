@@ -2,13 +2,16 @@
 
 Kova is one container: the Node server, `git`, and a `/data` volume that holds everything (the SQLite database, the
 repositories as plain bare git repos, uploads and the SSH host key). A small VPS is plenty: `docker stats` shows about
-100 MB of RAM once it has served some clones, pushes and pages.
+100 MB of RAM once it has served some clones, pushes and pages, and one process keeps up with hundreds of people
+clicking around at once ([More people](#more-people-workers) has the numbers, and how to use every core).
 
 - [Install](#install)
 - [HTTPS: a proxy in front](#https-a-proxy-in-front)
 - [git over SSH](#git-over-ssh)
 - [CI runners](#ci-runners)
+- [More people: workers](#more-people-workers)
 - [Backups](#backups)
+- [Losing the server](#losing-the-server)
 - [Upgrades](#upgrades)
 - [Without Docker](#without-docker)
 - [Releasing a version](#releasing-a-version) (for maintainers)
@@ -118,6 +121,40 @@ reporting for ten minutes has its job marked failed.
 To run jobs on the runner's own machine instead of in containers (no Docker; its tools are what the jobs get), register
 it with host labels: `-e GITEA_RUNNER_LABELS=self-hosted:host`, and write `runs-on: self-hosted` in workflows.
 
+## More people: workers
+
+One Kova process renders pages on one core; git runs in processes of its own on the others. `KOVA_WORKERS` starts a
+worker per core instead, behind the same port, with the same data and SSH:
+
+```yaml
+    environment:
+      KOVA_WORKERS: 4   # the server's cores
+```
+
+Measured on 4 cores with the git/git repository (83,000 commits, 4,900 files; `scripts/bench`), 16 clients asking
+at once, as fast as they're answered:
+
+|                                    | 1 process (default) | `KOVA_WORKERS: 4` |
+| ---------------------------------- | ------------------- | ----------------- |
+| Repository home pages a second     | 63 (p99 307 ms)     | 135 (p99 194 ms)  |
+| File pages a second                | 52 (p99 374 ms)     | 110 (p99 228 ms)  |
+| Raw files a second                 | 579                 | 1,121             |
+| Fetches, pushes a second           | 263, 31             | 273, 33           |
+| RAM idle, after use, at the most   | 51, 76, 285 MB      | 173, 297, 788 MB  |
+| People browsing at the same moment | ~500                | ~1,100            |
+| People, by GitLab's sizing         | ~11,000             | ~16,000           |
+
+*At the same moment*: someone reading code opens a page every ten seconds or so, so 52 file pages a second (the
+heaviest of the everyday pages) is about 500 people doing it at once. *By GitLab's sizing*: GitLab plans an install
+by its peak requests a second, 20 API, 2 page, 2 git fetch and 1 push per 1,000 users, CI included
+([reference architectures](https://docs.gitlab.com/administration/reference_architectures/)); each kind measured on
+its own, then added up. Both are ceilings from one repository, warm caches and nobody signed in, so leave room: real
+repositories, big diffs and first visits cost more.
+
+Workers double what pages can take; pushes and fetches barely move, because git already ran on every core. Each
+worker is a whole Kova with its own memory (~40 MB idle, up to ~200 MB under load), so give them RAM: 4 workers fit
+in 1 GB. Nothing else changes for people using the site. Without Docker: `KOVA_WORKERS=4 node .output/server/cluster.mjs`.
+
 ## Backups
 
 Everything is in `/data`. For a consistent copy, either stop Kova for the moment it takes:
@@ -139,6 +176,54 @@ restic backup /var/lib/docker/volumes/kova_kova-data/_data --exclude 'app.db' --
 (`docker volume inspect kova_kova-data` shows where the volume is; the name starts with the folder `compose.yaml` is
 in. A bind mount such as `./data:/data` works too: make the folder `chown 1000:1000` first, the container runs as uid
 1000.) To restore, put the files back into an empty `/data` with the backup copy named `app.db`.
+
+## Losing the server
+
+A nightly backup loses up to a day of issues, reviews and settings if the machine dies. [Litestream](https://litestream.io)
+next to Kova sends every change to the database to S3-compatible storage (AWS, Cloudflare R2, Backblaze B2, MinIO …)
+within a second. In `compose.yaml`, beside `kova`:
+
+```yaml
+  litestream:
+    image: litestream/litestream:0.5.18
+    command: replicate
+    user: '1000:1000'   # Kova's user: what it writes in /data stays Kova's to open
+    volumes:
+      - kova-data:/data
+      - ./litestream.yml:/etc/litestream.yml:ro
+    environment:
+      LITESTREAM_ACCESS_KEY_ID: ...
+      LITESTREAM_SECRET_ACCESS_KEY: ...
+    restart: unless-stopped
+```
+
+and `litestream.yml` beside it:
+
+```yaml
+dbs:
+  - path: /data/app.db
+    replica:
+      url: s3://my-bucket/kova
+      # endpoint: https://<account>.r2.cloudflarestorage.com   (S3-compatible storage other than AWS)
+```
+
+The rest (repositories, uploads, the SSH host key) every hour from the host's cron, leaving the database to
+Litestream. A repository an hour behind is mended by pushing again: whoever pushed still has the commits.
+
+```sh
+restic backup /var/lib/docker/volumes/kova_kova-data/_data --exclude 'app.db*' --exclude '.app.db-litestream'
+```
+
+On a new machine, with the same `compose.yaml` and `litestream.yml`: the files first, then the database, then Kova.
+
+```sh
+docker compose up --no-start                              # the empty volume
+restic restore latest --target /                          # the files, back at the volume's path
+docker compose run --rm litestream restore /data/app.db
+docker compose up -d
+```
+
+One Litestream per database, and the volume on a local disk, not NFS: SQLite's locking needs both.
 
 ## Upgrades
 
@@ -176,7 +261,7 @@ pnpm through corepack:
 git clone https://github.com/tilenpirih/kova && cd kova
 git checkout v0.1.0
 corepack enable && pnpm install --frozen-lockfile && pnpm build
-NUXT_DATA_DIR=/var/lib/kova PORT=3000 node .output/server/index.mjs
+NUXT_DATA_DIR=/var/lib/kova PORT=3000 node .output/server/cluster.mjs
 ```
 
 As a systemd service (`/etc/systemd/system/kova.service`, run by a `kova` user that owns `/var/lib/kova`):
@@ -191,7 +276,8 @@ User=kova
 WorkingDirectory=/opt/kova
 Environment=NODE_ENV=production PORT=3000 NUXT_DATA_DIR=/var/lib/kova NUXT_BASE_URL=https://git.example.com
 Environment=NODE_OPTIONS=--max-old-space-size=192
-ExecStart=/usr/bin/node .output/server/index.mjs
+# Environment=KOVA_WORKERS=4
+ExecStart=/usr/bin/node .output/server/cluster.mjs
 Restart=on-failure
 
 [Install]

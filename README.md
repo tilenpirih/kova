@@ -272,6 +272,7 @@ a version, running without Docker.
 | `NUXT_BASE_URL`        | The address links in emails and webhooks use (else the one an admin last opened it at)      |
 | `NUXT_SMTP_URL`        | `smtp://user:password@host:587` (`smtps://` for TLS from the start): notifications by email |
 | `NUXT_SMTP_FROM`       | The sender, e.g. `Git <git@example.com>`                                                    |
+| `KOVA_WORKERS`         | Processes serving at once, up to one per core (default 1); see docs/deploy.md               |
 
 `/api/health` answers when the database and git do (the image's health check uses it). Every six hours each
 repository gets `git maintenance run --auto`; pull mirrors fetch every hour; push mirrors get each change a few seconds
@@ -445,7 +446,8 @@ push.
 
 **Stack**
 
-- **App:** Nuxt 4 (SSR) and Nitro: the UI, the JSON API and git's HTTP protocol in one process
+- **App:** Nuxt 4 (SSR) and Nitro: the UI, the JSON API and git's HTTP protocol in one process (or one per core,
+  `KOVA_WORKERS`)
 - **UI:** Vuetify 4, UnoCSS, [trees][trees] for the file tree, [diffs][diffs] for code and diffs (Shiki), Pinia
 - **Git:** the `git` CLI, spawned
 - **Database:** SQLite through Node's built-in `node:sqlite`, plain SQL, no ORM
@@ -525,8 +527,13 @@ One file next to the repositories, through Node's built-in `node:sqlite`: no ser
 tune. Running on several nodes is not a goal.
 
 **Will it scale to my company?**
-It's built for a team or a few, on one machine. GitLab-scale features (multi-node, LDAP/SAML, runner fleets,
-federation, package registries) are not goals for now.
+If one machine is enough, very likely, and one machine goes a long way. On 4 cores with the git/git repository, one
+Kova process served 52 of its heaviest pages a second (about 500 people reading code at the same moment) in under
+300 MB of RAM; by GitLab's own sizing that's the traffic of some 11,000 users. `KOVA_WORKERS=4` puts every core to
+work: twice the pages, ~16,000 by that yardstick. Those are a synthetic test's ceilings, so leave room;
+[docs/deploy.md](docs/deploy.md#more-people-workers) has the table and how they were measured. What Kova doesn't do:
+several machines behind a load balancer, LDAP or SAML (OpenID Connect covers Keycloak, Entra and Authentik), runner
+fleets, package registries. That's GitLab's ground.
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
 

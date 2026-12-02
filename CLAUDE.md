@@ -54,6 +54,11 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   `assignedEvent`, `pushEvent`, `releaseEvent`): it feeds the activity table, notifications (and their emails) and
   webhooks at once. Anything that moves a branch (push, merge, web edit, applied suggestion, resolved conflicts,
   mirror fetch) calls `refMoved`, which also closes "Fixes #12" issues.
+- Workers: `KOVA_WORKERS` runs a process per core (server/cluster.mjs), so what a module keeps in memory is per
+  worker. A cache of what a full SHA gives is fine; anything another request must see goes in the database (rate
+  limits; settings re-read on `PRAGMA data_version`) or a signed token (`signToken`, sign.ts). Timers and start-up
+  work run where `isLead` (server/utils/cluster.ts). A read, then a write that depends on it, goes in `transaction()`
+  (BEGIN IMMEDIATE holds the other workers off); one process no longer makes it atomic.
 - Talking to another server: git through `remoteEnv` (http(s) only, no redirects, credentials in the environment);
   a URL someone gives (import, webhook) passes `isPublicHost` unless an admin gives it.
 - Git hooks are extensionless files Node may read as ES modules: `process.getBuiltinModule`, never `require`.
@@ -64,7 +69,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   never an edit of a shipped one.
 - API handlers: `readValidatedBody(event, zodSchema.parse)`; `requireUser`/`requireAdmin`; repos through
   `openRepo(event, 'read' | 'write' | 'admin')`, which hides private repos as 404s. Watch RAM: stream big output
-  (`gitStream`, `sendStream`), don't buffer it.
+  (`gitStream`, `sendStreamed`), don't buffer it. Not h3's `sendStream`: under load it drops an answer on a busy
+  keep-alive connection (server/utils/stream.ts).
 - Notifications: `toast.success('Saved')`, `$fetch(…).catch(toast.error)` (app/utils/toast.ts, Vuetify's snackbar queue
   in app.vue). No per-page `v-snackbar`; an error that belongs to a form stays a `v-alert` beside it.
 - Borders: no CSS reset, so UnoCSS's `border` sets only a width. Use `hairline`, `hairline-b`, `hairline-r`

@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
 
 // Signing in with another account: GitHub (OAuth), Google, or any OpenID Connect provider (GitLab, Microsoft Entra,
 // Keycloak, Authentik …). Each site registers its own app with the provider and gives this server the app's id and
@@ -137,28 +137,18 @@ export function freeName(login: string) {
   throw createError({ statusCode: 409, statusMessage: 'No free username' })
 }
 
-// People who passed the provider but still owe their two-factor code: by a token in a cookie, for 10 minutes.
-// ponytail: in memory, so a restart in between asks them to start again; fine for one process.
-const awaitingCode = new Map<string, { userId: number, expires: number }>()
+// People who passed the provider but still owe their two-factor code: a signed token (sign.ts) in a cookie for 10
+// minutes, which any worker can read. It only stands for "passed the provider": the code is still needed.
 const CODE_COOKIE = 'oauth_code'
 
 export function awaitCode(event: H3Event, userId: number) {
-  const token = randomBytes(24).toString('base64url')
-  for (const [t, w] of awaitingCode) {
-    if (w.expires < Date.now())
-      awaitingCode.delete(t)
-  }
-  awaitingCode.set(token, { userId, expires: Date.now() + 600_000 })
-  setCookie(event, CODE_COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/api/auth', maxAge: 600, secure: isHttps(event) })
+  setCookie(event, CODE_COOKIE, signToken(`code:${userId}`, 600), { httpOnly: true, sameSite: 'lax', path: '/api/auth', maxAge: 600, secure: isHttps(event) })
 }
 
 /** Who is waiting to give their code, if anyone; `done` forgets them. */
 export function awaitingUser(event: H3Event, done = false) {
-  const token = getCookie(event, CODE_COOKIE) ?? ''
-  const waiting = awaitingCode.get(token)
-  if (done) {
-    awaitingCode.delete(token)
+  const what = readToken(getCookie(event, CODE_COOKIE) ?? '')
+  if (done)
     deleteCookie(event, CODE_COOKIE, { path: '/api/auth' })
-  }
-  return waiting && waiting.expires > Date.now() ? waiting.userId : undefined
+  return what?.startsWith('code:') ? Number(what.slice(5)) : undefined
 }

@@ -71,7 +71,7 @@ export default defineEventHandler(async event => {
     const file = lfsObjectPath(dir!, oid)
     const size = await stat(file).then(s => s.size, () => fail(event, 404, 'Object does not exist'))
     setHeaders(event, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(size) })
-    return sendStream(event, createReadStream(file))
+    return sendStreamed(event, createReadStream(file))
   }
 
   if (oid && event.method === 'PUT') {

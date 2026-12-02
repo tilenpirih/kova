@@ -94,8 +94,10 @@ function serveGit(event: H3Event, service: string, advertise: boolean, dir: stri
     body.pipe(child.stdin)
   }
   child.stdout.pipe(out)
+  // The client went away mid-clone (sendStreamed drops `out`): stop git, which would block on output no one reads.
+  out.on('close', () => out.readableEnded || child.kill())
   if (done)
     child.on('close', done)
   setHeaders(event, { 'Content-Type': `application/x-${service}-${advertise ? 'advertisement' : 'result'}`, 'Cache-Control': 'no-cache' })
-  return sendStream(event, out)
+  return sendStreamed(event, out)
 }

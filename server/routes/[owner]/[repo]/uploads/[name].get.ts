@@ -19,5 +19,5 @@ export default defineEventHandler(async event => {
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': 'sandbox',
   })
-  return sendStream(event, createReadStream(path))
+  return sendStreamed(event, createReadStream(path))
 })

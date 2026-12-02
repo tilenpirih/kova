@@ -1,8 +1,10 @@
 // Pull mirrors fetch from their source every hour, one at a time; the first round a minute after start. Push mirrors
-// that failed try again as often.
+// that failed try again as often. One worker runs the rounds (cluster.ts).
 const EVERY = 3600_000
 
 export default defineNitroPlugin(() => {
+  if (!isLead)
+    return
   let running = false
   async function tick() {
     if (running)

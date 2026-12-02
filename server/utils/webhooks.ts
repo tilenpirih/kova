@@ -11,14 +11,12 @@ export type HookEvent = typeof HOOK_EVENTS[number] | 'ping'
 export interface HookRow { id: number, url: string, secret: string, events: string, format: typeof HOOK_FORMATS[number] }
 
 // Without NUXT_BASE_URL, the address an admin last opened the site at, kept across restarts. Only an admin's request
-// counts: anyone can send any Host header, and a password-reset email must not link to their site.
-let origin: string | undefined
-const savedOrigin = () => origin ??= one<{ value: string }>('SELECT value FROM settings WHERE key = \'origin\'')?.value ?? ''
+// counts: anyone can send any Host header, and a password-reset email must not link to their site. Read each time,
+// not kept: another worker (server/cluster.mjs) may have saved a new one.
+const savedOrigin = () => one<{ value: string }>('SELECT value FROM settings WHERE key = \'origin\'')?.value ?? ''
 export function rememberOrigin(o: string) {
-  if (o === savedOrigin())
-    return
-  run('INSERT INTO settings (key, value) VALUES (\'origin\', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', o)
-  origin = o
+  if (o !== savedOrigin())
+    run('INSERT INTO settings (key, value) VALUES (\'origin\', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', o)
 }
 /** The site's address for links that leave the site (webhooks, email): NUXT_BASE_URL, else the one an admin uses. */
 export const siteUrl = () => String(useRuntimeConfig().baseUrl || savedOrigin() || 'http://localhost:3000').replace(/\/$/, '')

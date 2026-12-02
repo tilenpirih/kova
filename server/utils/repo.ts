@@ -189,5 +189,5 @@ export async function sendBlob(event: H3Event, dir: string, commit: string, path
     'X-Content-Type-Options': 'nosniff',
     ...(getQuery(event).download !== undefined && { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}` }),
   })
-  return sendStream(event, lfs ? createReadStream(lfs.file) : gitStream(dir, ['cat-file', 'blob', entry.sha]))
+  return sendStreamed(event, lfs ? createReadStream(lfs.file) : gitStream(dir, ['cat-file', 'blob', entry.sha]))
 }

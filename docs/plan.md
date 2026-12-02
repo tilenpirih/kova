@@ -8,8 +8,8 @@ Built module by module with AI assistance. Each phase below ships something usab
 
 ## Goals
 
-- **Light**: one Node process + the `git` binary + one SQLite file. No Redis, no Postgres, no search cluster.
-  Target idle RSS under 150 MB (Phase 0 baseline: 114 MB for the production server).
+- **Light**: one Node process (or one per core, `KOVA_WORKERS`) + the `git` binary + one SQLite file. No Redis, no
+  Postgres, no search cluster. Target idle RSS under 150 MB (Phase 0 baseline: 114 MB for the production server).
 - **Fast and modern UI**: virtualized trees and diffs, syntax highlighting, keyboard first (⌘K), light/dark.
 - **Plain git on disk**: repos are ordinary bare repositories. Stop the app and they're still clonable; copy an existing
   bare repo in and it shows up.
@@ -456,6 +456,21 @@ used actions stay out of the way: an issue's "⋯" menu, a repo's or an organiza
       couldn't be dodged by sending a new one); the address in emails and webhooks without `NUXT_BASE_URL` is the one
       an admin's browser uses, kept in settings (a `Host:` header could point password-reset links elsewhere)
 - ~~Health endpoint~~ (`/api/health`: the database and git answer, and the version); logs are stdout (`docker compose logs`)
+- [x] More people: `KOVA_WORKERS` (server/cluster.mjs, the image's command), node:cluster workers on one machine. The
+      first leads (server/utils/cluster.ts): it starts alone (schema, SSH host key, imports a restart cut off) and
+      runs the timers; a worker that stops is replaced, one that never got going stops the lot. What lived in one
+      process's memory moved: rate limits to SQLite (migration 40), settings re-read on `PRAGMA data_version`, LFS and
+      OAuth two-factor tokens signed (sign.ts, a key per start), imports run where their token is, hooks written by
+      rename (git takes an empty pre-receive as a yes). Tried: 21st wrong sign-in refused whichever worker answers, a
+      site rename on all of them, LFS and pushes through any, a killed lead replaced as lead. scripts/bench `kova-4`
+      and a capacity step (GitLab's per-1,000-users mix): on 4 cores 1 process ~11,000 users, 4 workers ~16,000;
+      pages ×2, git the same; 51 → 173 MB idle. Multi-node stays a non-goal
+- [x] Found by the capacity step: h3's `sendStream` drops an answer whose keep-alive connection is still sending the
+      last one (a hung request and a stuck `git cat-file` each); `sendStreamed` (server/utils/stream.ts,
+      test/stream.test.ts) for all downloads, and a client that leaves now stops git. The Branches page's ahead-behind
+      list kept until a ref moves (13 → 505 a second on git/git's 1,028 refs)
+- [x] Losing the server: Litestream beside Kova streams app.db to S3 (docs/deploy.md); tried replicating a live Kova
+      and restoring it (integrity ok). Repositories hourly with restic
 
 ## Comparison page
 

@@ -843,4 +843,15 @@ export const MIGRATIONS = [
   );
   CREATE INDEX imports_user ON imports (user_id);
   `,
+
+  // 40: rate limits (server/utils/rateLimit.ts) here instead of in memory, so the workers of server/cluster.mjs count
+  // the same attempts. A fixed window per key; reset_at in milliseconds.
+  `
+  CREATE TABLE rate_limits (
+    key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL,
+    reset_at INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE INDEX rate_limits_reset ON rate_limits (reset_at);
+  `,
 ]

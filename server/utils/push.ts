@@ -5,13 +5,11 @@ import type { Vapid } from './webpush'
 
 let keys: Vapid | undefined
 
-/** The server's key pair, made the first time it's needed and kept in settings. */
+/** The server's key pair, made the first time it's needed and kept in settings; the first worker to save one wins. */
 export function vapid() {
   if (!keys) {
-    const saved = one<{ value: string }>('SELECT value FROM settings WHERE key = \'vapid\'')?.value
-    keys = saved ? JSON.parse(saved) as Vapid : vapidKeys()
-    if (!saved)
-      run('INSERT INTO settings (key, value) VALUES (\'vapid\', ?)', JSON.stringify(keys))
+    run('INSERT INTO settings (key, value) VALUES (\'vapid\', ?) ON CONFLICT (key) DO NOTHING', JSON.stringify(vapidKeys()))
+    keys = JSON.parse(one<{ value: string }>('SELECT value FROM settings WHERE key = \'vapid\'')!.value) as Vapid
   }
   return keys
 }

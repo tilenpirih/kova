@@ -15,6 +15,16 @@ services:
     ports: ['127.0.0.1:3100:3000']
     volumes: [kova-data:/data]
 
+  # The same image with a worker per core it has (server/cluster.mjs): not on the comparison page.
+  kova-4:
+    <<: *server
+    image: kova:bench
+    container_name: bench-kova-4
+    ports: ['127.0.0.1:3105:3000']
+    environment:
+      KOVA_WORKERS: 4
+    volumes: [kova-4-data:/data]
+
   # The same build run by Bun (Dockerfile.bun): an experiment, not on the comparison page.
   kova-bun:
     <<: *server
@@ -81,6 +91,7 @@ services:
 volumes:
   kova-data:
   kova-bun-data:
+  kova-4-data:
   gitea-data:
   forgejo-data:
   gitlab-config:

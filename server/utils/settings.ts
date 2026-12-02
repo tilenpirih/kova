@@ -14,15 +14,19 @@ const DEFAULTS: Site = { name: 'Kova', theme: '', color: '', style: 'tonalSpot',
 // Stored as JSON text; the rest are plain strings.
 const JSON_KEYS = new Set(['colors'])
 
-// Read on every request (middleware), so kept in memory and dropped on save.
+// Read on every request (middleware), so kept in memory: dropped on save, and when another worker (server/cluster.mjs)
+// has written to the database since (data_version counts other connections' commits only; one query, no table read).
 let cache: Site | undefined
+let cachedAt = -1
 
 // Pages load the logo and manifest as ?v=<version>, cached for good: this changes with the built-in logo, so a new one
 // reaches browsers that kept the old. ponytail: bump it by hand when the built-in logo changes.
 const BUILT_IN = 'kova1'
 
 export function getSite(): Site {
-  if (!cache) {
+  const version = one<{ data_version: number }>('PRAGMA data_version')!.data_version
+  if (!cache || version !== cachedAt) {
+    cachedAt = version
     const saved = Object.fromEntries(all<{ key: string, value: string }>('SELECT key, value FROM settings WHERE key NOT IN (\'origin\', \'runner_token\', \'vapid\')').map(r => [r.key, JSON_KEYS.has(r.key) ? JSON.parse(r.value) : r.value]))
     cache = { ...DEFAULTS, ...saved, version: `${saved.version ?? DEFAULTS.version}.${BUILT_IN}` }
   }

@@ -1,22 +1,20 @@
 import type { H3Event } from 'h3'
+import { one, run } from './db.ts'
 
-// Fixed-window counters in memory (from TIM).
-// ponytail: per process; counts reset on restart. Fine for one instance, which this is built to be.
-const windows = new Map<string, { count: number, resetAt: number }>()
+// Fixed-window counters in the database: every worker (server/cluster.mjs) counts the same attempts, and a restart
+// doesn't forgive them. Explicit imports: test/rateLimit.test.ts runs this with plain node.
 
 /** Counts one call; returns the seconds until the window resets once `max` is exceeded, else 0. */
 export function rateLimitHit(key: string, max: number, windowMs: number, now = Date.now()) {
-  // Keep the map small: drop finished windows now and then.
-  if (windows.size > 10_000) {
-    for (const [k, w] of windows) {
-      if (w.resetAt <= now)
-        windows.delete(k)
-    }
-  }
-  let window = windows.get(key)
-  if (!window || window.resetAt <= now)
-    windows.set(key, window = { count: 0, resetAt: now + windowMs })
-  return ++window.count > max ? Math.ceil((window.resetAt - now) / 1000) : 0
+  run('DELETE FROM rate_limits WHERE reset_at <= ?', now)
+  const { count, resetAt } = one<{ count: number, resetAt: number }>(
+    `INSERT INTO rate_limits (key, count, reset_at) VALUES (?, 1, ?)
+     ON CONFLICT (key) DO UPDATE SET count = count + 1
+     RETURNING count, reset_at AS resetAt`,
+    key,
+    now + windowMs,
+  )!
+  return count > max ? Math.ceil((resetAt - now) / 1000) : 0
 }
 
 /** 429 after `max` calls within `minutes` for this key (e.g. `login:1.2.3.4`). */

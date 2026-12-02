@@ -15,5 +15,5 @@ export default defineEventHandler(event => {
     'Cache-Control': getQuery(event).v === version ? 'public, max-age=31536000, immutable' : 'no-cache',
     'X-Content-Type-Options': 'nosniff',
   })
-  return sendStream(event, createReadStream(join(useRuntimeConfig(event).dataDir, 'uploads', 'avatars', `${row.id}.${ext}`)))
+  return sendStreamed(event, createReadStream(join(useRuntimeConfig(event).dataDir, 'uploads', 'avatars', `${row.id}.${ext}`)))
 })

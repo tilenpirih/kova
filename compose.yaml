@@ -28,6 +28,8 @@ services:
     #   NUXT_OAUTH_OIDC_ID: kova
     #   NUXT_OAUTH_OIDC_SECRET: ...
     #   NUXT_OAUTH_OIDC_NAME: Company SSO
+    #   # More people at once: a worker per core (docs/deploy.md, More people: workers).
+    #   KOVA_WORKERS: 4
     restart: unless-stopped
 
 volumes:

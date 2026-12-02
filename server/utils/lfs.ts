@@ -1,7 +1,7 @@
 import type { Buffer } from 'node:buffer'
-import { randomBytes } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { readToken, signToken } from './sign.ts'
 
 // Git LFS: big files live beside the repo instead of in it. A commit holds a small pointer file; the content sits in
 // <repo>.git/lfs/objects/ab/cd/<sha256>, the layout git-lfs itself uses, so a rename, transfer, delete or backup of the
@@ -32,24 +32,14 @@ export async function lfsObjectFor(repoDir: string, content: Buffer) {
 }
 
 // Transfers carry a short-lived token from the batch call (or from git-lfs-authenticate over SSH), so a push of a
-// thousand objects doesn't check a password a thousand times. In memory: a restart costs the client one more batch call.
-const tokens = new Map<string, { userId: number, repoId: number, expires: number }>()
+// thousand objects doesn't check a password a thousand times. Signed (sign.ts): any worker takes it, a restart costs
+// the client one more batch call.
 export const LFS_TOKEN_SECONDS = 3600
 
-export function lfsToken(userId: number, repoId: number, now = Date.now()) {
-  if (tokens.size > 1000) {
-    for (const [token, t] of tokens) {
-      if (t.expires <= now)
-        tokens.delete(token)
-    }
-  }
-  const token = randomBytes(24).toString('base64url')
-  tokens.set(token, { userId, repoId, expires: now + LFS_TOKEN_SECONDS * 1000 })
-  return token
-}
+export const lfsToken = (userId: number, repoId: number, now = Date.now()) => signToken(`lfs:${userId}:${repoId}`, LFS_TOKEN_SECONDS, now)
 
 /** The user an `Authorization: LFS <token>` header stands for, for this repo only. */
 export function lfsTokenUserId(header: string | undefined, repoId: number, now = Date.now()) {
-  const t = tokens.get(/^LFS (\S+)$/.exec(header ?? '')?.[1] ?? '')
-  return t && t.repoId === repoId && t.expires > now ? t.userId : undefined
+  const [kind, userId, repo] = readToken(/^LFS (\S+)$/.exec(header ?? '')?.[1] ?? '', now)?.split(':') ?? []
+  return kind === 'lfs' && Number(repo) === repoId ? Number(userId) : undefined
 }

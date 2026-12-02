@@ -90,6 +90,8 @@ const FORGES = {
     ready: '/login',
     data: '/data',
     owner: 'bench',
+    // JSON the pages ask for as people click around: the repo, a folder, history, branches and tags.
+    api: ['/api/repos/bench/git', '/api/repos/bench/git/view?spec=master/Documentation', '/api/repos/bench/git/commits?spec=master', '/api/repos/bench/git/refs'],
     urls: { home: '', tree: '/tree/master/Documentation', file: '/blob/master/sequencer.c', commits: '/commits/master', commit: `/commit/${COMMIT}`, blame: '/blame/master/wrapper.c', raw: '/raw/master/sequencer.c' },
     async setup(f) {
       const r = await fetch(`${f.base}/api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'bench', email: 'bench@example.com', password: PASS }) })
@@ -113,6 +115,8 @@ const FORGES = {
 }
 // An experiment: the same build run by Bun (Dockerfile.bun); not on the comparison page.
 FORGES['kova-bun'] = { ...FORGES.kova, name: 'Kova on Bun', port: 3104 }
+// The same image with KOVA_WORKERS=4, one per core the container has (server/cluster.mjs).
+FORGES['kova-4'] = { ...FORGES.kova, name: 'Kova, 4 workers', port: 3105 }
 
 const compose = (...args) => sh('docker', ['compose', '-f', join(HERE, 'compose.yaml'), ...args])
 
@@ -189,8 +193,8 @@ async function latency(url, n = 10) {
   return { ms: round(median(times), 1), kb: round(bytes / 1024, 1) }
 }
 
-/** Requests from `concurrency` clients at once for `secs`. */
-async function load(url, secs = 15, concurrency = 16) {
+/** `once` from `concurrency` clients at once for `secs`: how many a second went through, and how long they took. */
+async function loadEach(once, secs = 15, concurrency = 16) {
   const times = []
   let errors = 0
   const end = performance.now() + secs * 1000
@@ -198,16 +202,59 @@ async function load(url, secs = 15, concurrency = 16) {
     while (performance.now() < end) {
       const t = performance.now()
       try {
-        const r = await fetch(url)
-        await r.arrayBuffer()
-        r.ok ? times.push(performance.now() - t) : errors++
+        await once()
+        times.push(performance.now() - t)
       }
       catch {
         errors++
       }
     }
   }))
-  return { rps: round(times.length / secs), p50: round(median(times), 1), p99: round(pct(times, 0.99), 1), errors }
+  return { rps: round(times.length / secs, 1), p50: round(median(times), 1), p99: round(pct(times, 0.99), 1), errors }
+}
+
+/** Requests from `concurrency` clients at once for `secs`. */
+function load(url, secs, concurrency) {
+  return loadEach(async () => {
+    const r = await fetch(url)
+    await r.arrayBuffer()
+    if (!r.ok)
+      throw new Error(String(r.status))
+  }, secs, concurrency)
+}
+
+// GitLab sizes its installs by peak requests a second per 1,000 users, from its customers' traffic, CI included
+// (docs.gitlab.com/administration/reference_architectures).
+const PER_1000_USERS = { api: 20, web: 2, pull: 2, push: 1 }
+
+/**
+ * How many people, by that yardstick: each kind of request alone, as many at once as it takes, gives what one costs
+ * (1 / its requests a second, at 16 clients; pushes at 4); people = 1,000 / what 1,000 people's mix costs a second.
+ * API: Kova's JSON (`f.api`, each as often); web: the home and file pages from the load step; pull: `git ls-remote`, what a fetch with
+ * nothing new asks of the server; push: a commit to a new branch, hooks and events included. On the low side: the
+ * kinds are added up, though pages (Node) and git (its own processes) would share the cores.
+ */
+async function capacity(f, r, repoUrl, repo) {
+  const api = []
+  for (const path of f.api)
+    api.push(await load(f.base + path))
+  const pull = await loadEach(() => run('git', ['ls-remote', `${repoUrl}.git`]))
+  // Pushes from a repo that borrows REPO's objects: one new commit on master each, to a branch of its own.
+  const from = mkdtempSync(join(process.env.CLONE_TMP ?? tmpdir(), 'kova-push-'))
+  sh('git', ['init', '-q', '--bare', from])
+  writeFileSync(join(from, 'objects/info/alternates'), `${join(REPO, 'objects')}\n`)
+  const tree = sh('git', ['-C', REPO, 'rev-parse', 'master^{tree}'])
+  const parent = sh('git', ['-C', REPO, 'rev-parse', 'master'])
+  let n = 0
+  const push = await loadEach(async () => {
+    const i = n++
+    const sha = sh('git', ['-C', from, '-c', 'user.name=bench', '-c', 'user.email=bench@example.com', 'commit-tree', tree, '-p', parent, '-m', `load ${i}`])
+    await run('git', ['-C', from, 'push', '-q', repo.push, `${sha}:refs/heads/load-${i}`])
+  }, 15, 4)
+  rmSync(from, { recursive: true, force: true })
+  const cost = { api: api.reduce((sum, a) => sum + 1 / a.rps, 0) / api.length, web: (1 / r.load.home.rps + 1 / r.load.file.rps) / 2, pull: 1 / pull.rps, push: 1 / push.rps }
+  const busy = Object.entries(PER_1000_USERS).reduce((sum, [kind, rps]) => sum + rps * cost[kind], 0)
+  return { api: Object.fromEntries(f.api.map((path, i) => [path, api[i]])), pull, push, users: Math.floor(1000 / busy / 50) * 50 }
 }
 
 /**
@@ -347,6 +394,14 @@ async function measure(key, browser) {
   r.idleAfter = await idle(cg)
   r.diskMB = mb(Number(sh('docker', ['exec', f.container, 'du', '-sk', f.data]).split(/\s/)[0]) * 1024)
   r.processes = sh('docker', ['top', f.container]).split('\n').length - 1
+
+  if (f.api) {
+    log(key, 'capacity')
+    stop = peak(cg)
+    r.capacity = await capacity(f, r, repoUrl, repo)
+    r.capacityPeakMB = stop()
+    log(key, JSON.stringify(r.capacity))
+  }
 
   log(key, 'restart')
   r.restartS = await seconds(async () => {

@@ -24,7 +24,7 @@ export default defineEventHandler(event => {
   setHeader(event, 'Content-Security-Policy', 'sandbox')
   if (logo && LOGO_TYPES[logo]) {
     setHeader(event, 'Content-Type', LOGO_TYPES[logo])
-    return sendStream(event, createReadStream(join(useRuntimeConfig(event).dataDir, 'uploads', `logo.${logo}`)))
+    return sendStreamed(event, createReadStream(join(useRuntimeConfig(event).dataDir, 'uploads', `logo.${logo}`)))
   }
   setHeader(event, 'Content-Type', 'image/svg+xml')
   // Colours are checked as #rrggbb when saved.

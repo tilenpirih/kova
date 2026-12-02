@@ -1,4 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { copyFileSync } from 'node:fs'
+import { join } from 'node:path'
 import pkg from './package.json'
 import vuetifyConfig from './vuetify.config'
 
@@ -62,6 +64,13 @@ export default defineNuxtConfig({
       route: '/api/openapi.json',
       production: 'runtime',
       ui: { scalar: false, swagger: false },
+    },
+    hooks: {
+      // The launcher for several workers (KOVA_WORKERS) beside the server it starts: .output/server/cluster.mjs.
+      compiled(nitro) {
+        if (!nitro.options.dev)
+          copyFileSync(join(nitro.options.rootDir, 'server/cluster.mjs'), join(nitro.options.output.serverDir, 'cluster.mjs'))
+      },
     },
   },
   runtimeConfig: {
