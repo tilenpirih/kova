@@ -65,7 +65,7 @@ async function dispatch() {
       </aside>
 
       <div class="flex flex-col gap-3 min-w-0">
-        <v-alert v-if="!data.runners" type="info" variant="tonal" density="compact">
+        <v-alert v-if="!data.runners" type="info" variant="tonal" density="compact" class="flex-none">
           No runner has registered with this site yet, so workflows don't start. A site admin adds one in Site administration → Runners.
         </v-alert>
         <v-empty-state

@@ -142,6 +142,10 @@ viewer for repos you already have, and it builds every screen the later phases n
 - [x] Repo home: README rendered (markdown → sanitized HTML, relative links and images into the repo), branch/tag
       switcher, last commit, directory listing (the phone's way around; the tree is hidden there)
 - [x] File tree (trees): whole repo per commit, cached forever by SHA; 4k files load in ~25 ms
+- [x] Repo home's sidebar, as GitHub's: languages by bytes (linguist-languages' names, colours and extensions;
+      vendored, built and docs folders left out; server/utils/languages.ts, tested), the latest release, and the
+      number of commits by the last one. In the browser (`about.get.ts`), kept per commit. `.gitattributes`'
+      `linguist-*` overrides aren't read yet
 - [x] File view (diffs `CodeView`): highlighting, line links `#L10-L20`, history, raw/download, images, binary and
       1 MB cutoffs
 - [x] Commit log with paging, grouped by day; commit page with a changed-files tree (git status) beside all diffs,
@@ -534,6 +538,19 @@ Features the others have and Kova doesn't (from the table):
 - [ ] CI artifacts and `schedule:`: what keeps CI at "partly"
 - [ ] LDAP sign-in (Gitea, Forgejo, GitLab); an audit log (Gitea 28, GitLab's paid tiers)
 - [ ] Languages: every other forge has them (@nuxtjs/i18n, as TIM)
+
+### Before release: every feature by hand (2026-12-03)
+
+Signed in as an owner, a collaborator, a stranger and signed out, on a desktop and a phone; HTTP and SSH git. Fixed:
+
+- [x] Every 404 and 500 page reached the browser as mangled bytes: compress.ts compressed Nuxt's own inner fetch of
+      `/__nuxt_error`, which Nuxt then sent on as text
+- [x] "Create pull request" stayed disabled when the compare page was opened directly (a title filled in only while
+      hydrating)
+- [x] A repo's Settings, the web editor and Time opened for people who can't use them (the API refused each save):
+      404 for non-maintainers and for read access or an archived repo; signed out to the login page
+- [x] The issue list's label filter didn't show the label it filtered by; the time report's cramped currency field;
+      "1 entries"/"1 branches"; the Actions runner alert stretched to the page's height
 
 ## To decide
 

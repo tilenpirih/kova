@@ -17,15 +17,20 @@ const choose = (b: string, h: string) => navigateTo(`${repoPath(owner, name, 'co
 const ready = computed(() => !!base.value && !!head.value && base.value !== head.value)
 
 interface Compare { base: string, head: string, mergeBase: string | null, headSha: string, commits: Commit[], conflicts: string[], open: number | null }
-// Only once both branches are picked.
-const { data, error, status, execute } = useFetch<Compare>(`${api}/compare`, { query: { base, head }, immediate: ready.value, watch: false })
+// Only once both branches are picked. Awaited, so the server renders the title the browser would fill in (a title
+// filled in only while hydrating left the button disabled in the server's HTML).
+const { data, error, status, execute } = await useFetch<Compare>(`${api}/compare`, { query: { base, head }, immediate: ready.value, watch: false })
 watch([base, head], () => ready.value && execute())
 
-// The title from the one commit, else from the branch's name (fix/login-redirect → Fix login redirect).
+// The title from the one commit, else from the branch's name (fix/login-redirect → Fix login redirect); it follows
+// another pick of branches until it's typed over.
 const form = reactive({ title: '', body: '', draft: false })
+let suggested = ''
 watch(data, d => {
-  if (d && !form.title)
-    form.title = d.commits.length === 1 ? d.commits[0]!.subject : (d.head.split('/').pop() ?? d.head).replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase())
+  if (!d || form.title !== suggested)
+    return
+  suggested = d.commits.length === 1 ? d.commits[0]!.subject : (d.head.split('/').pop() ?? d.head).replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase())
+  form.title = suggested
 }, { immediate: true })
 const busy = ref(false)
 async function open() {

@@ -355,6 +355,14 @@ export async function treeEntry(dir: string, commit: string, path: string) {
   return FULL_SHA.test(commit) ? entriesKept(`${dir}\0${commit}\0${path}`, read) : read()
 }
 
+const countsKept = memo<number>(256)
+
+/** How many commits lead to `commit`, kept for a full SHA (git/git's 80k take git a moment). */
+export async function countCommits(dir: string, commit: string) {
+  const read = async () => Number(await git(dir, ['rev-list', '--count', '--end-of-options', commit]))
+  return FULL_SHA.test(commit) ? countsKept(`${dir}\0${commit}`, read) : read()
+}
+
 // Fields apart by the unit separator, commits by the record separator: neither appears in names or subjects.
 const LOG_FORMAT = '--format=%H%x1f%s%x1f%an%x1f%ae%x1f%aI%x1e'
 

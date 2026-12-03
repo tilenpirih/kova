@@ -23,6 +23,16 @@ const blaming = computed(() => route.params.kind === 'blame')
 const { data: view, error, status } = await useFetch<RepoView>(`${api}/view`, { query: { spec }, immediate: Boolean(spec.value) })
 // The tree's paths load in the browser only (it's client-side), once per commit.
 const { data: files } = useFetch<string[]>(`${api}/files`, { query: { commit: computed(() => view.value?.commit) }, server: false, immediate: Boolean(view.value) })
+// Beside the top folder, as GitHub's sidebar: languages, the latest release, and the number of commits by the last one.
+// In the browser, once per commit, so the page never waits for git to count.
+const home = computed(() => view.value?.type === 'tree' && !view.value.path)
+const dates = useDates()
+// `enabled`, not `immediate: false`: a fetch that wasn't immediate never runs when its query changes, so the sidebar
+// stayed empty on coming to the top folder from a subfolder.
+const aboutCommit = ref(home.value ? view.value!.commit : '')
+watch([home, () => view.value?.commit], ([h, c]) => h && c && (aboutCommit.value = c))
+interface About { languages: { name: string, color: string, percent: number }[], commits: number, releases: { count: number, latest: { tag: string, title: string, createdAt: string } } | null }
+const { data: about } = useFetch<About>(`${api}/about`, { query: { commit: aboutCommit }, server: false, enabled: () => !!aboutCommit.value })
 useHead({ title: () => view.value?.path ? `${view.value.path} · ${owner}/${name}` : `${owner}/${name}` })
 
 const link = (kind: 'tree' | 'blob' | 'blame' | 'raw' | 'commits' | 'edit', path?: string, ref = view.value?.ref) => repoPath(owner, name, kind, ref, path)
@@ -202,30 +212,30 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => `${c.items![0]!.p
           <v-btn v-if="blaming" :to="link('blob', view?.path)" :prepend-icon="mdiCodeTags" size="small" variant="text" text="Code" />
           <v-btn v-else-if="blob.content != null" :to="link('blame', view?.path)" :prepend-icon="mdiAccountDetailsOutline" size="small" variant="text" text="Blame" />
           <template v-if="canEdit && !blaming">
-            <v-btn v-if="blob.content != null" :to="link('edit', view?.path)" :icon="mdiPencilOutline" size="small" variant="text" aria-label="Edit this file" />
-            <v-btn :icon="mdiDeleteOutline" size="small" variant="text" aria-label="Delete this file" @click="deleting = true" />
+            <v-btn v-if="blob.content != null" :to="link('edit', view?.path)" :icon="mdiPencilOutline" size="small" variant="text" aria-label="Edit this file" title="Edit this file" />
+            <v-btn :icon="mdiDeleteOutline" size="small" variant="text" aria-label="Delete this file" title="Delete this file" @click="deleting = true" />
           </template>
           <v-btn :to="link('commits', view?.path)" :prepend-icon="mdiHistory" size="small" variant="text" text="History" />
           <v-btn :href="link('raw', view?.path)" target="_blank" size="small" variant="text" text="Raw" />
-          <v-btn :href="`${link('raw', view?.path)}?download`" :icon="mdiDownload" size="small" variant="text" aria-label="Download" />
+          <v-btn :href="`${link('raw', view?.path)}?download`" :icon="mdiDownload" size="small" variant="text" aria-label="Download" title="Download" />
         </template>
         <template v-else-if="view">
           <v-menu v-if="canEdit" location="bottom end">
             <template #activator="{ props: menu }">
-              <v-btn v-bind="menu" :icon="mdiFilePlusOutline" size="small" variant="text" aria-label="Add a file" />
+              <v-btn v-bind="menu" :icon="mdiFilePlusOutline" size="small" variant="text" aria-label="Add a file" title="Add a file" />
             </template>
             <v-list density="compact" slim>
               <v-list-item :to="`${link('edit', view.path)}?new`" :prepend-icon="mdiFilePlusOutline" title="New file" />
               <v-list-item :prepend-icon="mdiUpload" title="Upload files" @click="uploading = true" />
             </v-list>
           </v-menu>
-          <v-btn :to="{ path: repoPath(owner, name, 'search'), query: { ref: view.ref } }" :icon="mdiMagnify" size="small" variant="text" aria-label="Search the code" />
-          <v-btn :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" size="small" variant="text" :text="String(repo.branches.length)" :aria-label="`${repo.branches.length} branches`" />
-          <v-btn :to="repoPath(owner, name, 'releases')" :icon="mdiPackageVariantClosed" size="small" variant="text" aria-label="Releases" />
-          <v-btn :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" size="small" variant="text" :text="String(repo.tags.length)" :aria-label="`${repo.tags.length} tags`" />
+          <v-btn :to="{ path: repoPath(owner, name, 'search'), query: { ref: view.ref } }" :icon="mdiMagnify" size="small" variant="text" aria-label="Search the code" title="Search the code" />
+          <v-btn :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" size="small" variant="text" :text="String(repo.branches.length)" :aria-label="`${repo.branches.length} ${repo.branches.length === 1 ? 'branch' : 'branches'}`" :title="`${repo.branches.length} ${repo.branches.length === 1 ? 'branch' : 'branches'}`" />
+          <v-btn :to="repoPath(owner, name, 'releases')" :icon="mdiPackageVariantClosed" size="small" variant="text" aria-label="Releases" title="Releases" />
+          <v-btn :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" size="small" variant="text" :text="String(repo.tags.length)" :aria-label="`${repo.tags.length} ${repo.tags.length === 1 ? 'tag' : 'tags'}`" :title="`${repo.tags.length} ${repo.tags.length === 1 ? 'tag' : 'tags'}`" />
           <v-menu location="bottom end">
             <template #activator="{ props: menu }">
-              <v-btn v-bind="menu" :icon="mdiDownload" size="small" variant="text" :aria-label="`Download ${view.ref}`" />
+              <v-btn v-bind="menu" :icon="mdiDownload" size="small" variant="text" :aria-label="`Download ${view.ref}`" :title="`Download ${view.ref}`" />
             </template>
             <v-list density="compact" slim>
               <v-list-subheader :title="`Download ${view.ref}`" />
@@ -242,7 +252,11 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => `${c.items![0]!.p
           {{ view.last.subject }}
         </nuxt-link>
         <v-spacer />
+        <nuxt-link :to="repoPath(owner, name, 'commit', view.last.sha)" class="hidden sm:inline font-code text-medium-emphasis no-underline hover:underline shrink-0">{{ view.last.sha.slice(0, 7) }}</nuxt-link>
         <span class="text-medium-emphasis shrink-0" :title="fullDate(view.last.date)">{{ timeAgo(view.last.date) }}</span>
+        <nuxt-link v-if="home && about" :to="link('commits')" class="flex items-center gap-1 text-medium-emphasis no-underline hover:text-primary shrink-0">
+          <i class="i-mdiHistory size-4" />{{ about.commits.toLocaleString('en') }} {{ about.commits === 1 ? 'commit' : 'commits' }}
+        </nuxt-link>
       </div>
 
       <v-alert v-if="error" type="warning" variant="tonal" class="m-4 flex-none" :text="error.statusMessage || 'Not found'" />
@@ -261,23 +275,56 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => `${c.items![0]!.p
         <div v-if="canEdit && isOverDropZone" class="drop-hint absolute inset-2 z-1 flex items-center justify-center rounded-xl text-title-medium text-primary pointer-events-none">
           Drop to upload into {{ view.path || 'the top folder' }}
         </div>
-        <!-- Plain links, not v-list-items: a folder can hold hundreds (git/git's top has 563), and each list item was 1 KB
-             of markup with its own copy of the icon, which made the page 620 KB and its render the server's heaviest. -->
-        <nav @click="followLink">
-          <template v-for="e in view.entries" :key="e.name">
-            <span v-if="e.type === 'commit'" class="flex items-center gap-8 min-h-10 px-4 hairline-b text-[1rem] leading-6 tracking-[.03125em] text-disabled wrap-anywhere">
-              <i class="i-mdiFileOutline size-6 flex-none opacity-75" />{{ e.name }}
-            </span>
-            <a
-              v-else :href="link(e.type === 'tree' ? 'tree' : 'blob', view.path ? `${view.path}/${e.name}` : e.name)"
-              class="flex items-center gap-8 min-h-10 px-4 hairline-b text-[1rem] leading-6 tracking-[.03125em] text-[rgba(var(--v-theme-on-surface),var(--v-high-emphasis-opacity))] no-underline wrap-anywhere hover:bg-on-surface/4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary focus-visible:outline-offset--2"
-            >
-              <i :class="e.type === 'tree' ? 'i-mdiFolder' : 'i-mdiFileOutline'" class="size-6 flex-none opacity-75" />{{ e.name }}
-            </a>
-          </template>
-        </nav>
-        <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-        <article v-if="view.readme" v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="view.readme.html" />
+        <div class="folder" :class="{ 'folder--home': home }">
+          <div class="min-w-0">
+            <!-- Plain links, not v-list-items: a folder can hold hundreds (git/git's top has 563), and each list item was 1 KB
+                 of markup with its own copy of the icon, which made the page 620 KB and its render the server's heaviest. -->
+            <nav @click="followLink">
+              <template v-for="e in view.entries" :key="e.name">
+                <span v-if="e.type === 'commit'" class="flex items-center gap-3 min-h-10 px-4 hairline-b text-body-medium text-disabled wrap-anywhere">
+                  <i class="i-mdiFolderArrowRightOutline size-5 flex-none" />{{ e.name }}
+                </span>
+                <a
+                  v-else :href="link(e.type === 'tree' ? 'tree' : 'blob', view.path ? `${view.path}/${e.name}` : e.name)"
+                  class="flex items-center gap-3 min-h-10 px-4 hairline-b text-body-medium text-on-surface no-underline wrap-anywhere hover:bg-on-surface/4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary focus-visible:outline-offset--2"
+                >
+                  <i :class="e.type === 'tree' ? 'i-mdiFolder text-primary opacity-70' : 'i-mdiFileOutline text-medium-emphasis'" class="size-5 flex-none" />{{ e.name }}
+                </a>
+              </template>
+            </nav>
+            <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
+            <article v-if="view.readme" v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="view.readme.html" />
+          </div>
+          <aside v-if="home && about" class="about flex flex-col gap-6 p-4 text-body-medium">
+            <section v-if="about.releases" class="flex flex-col gap-2">
+              <nuxt-link :to="repoPath(owner, name, 'releases')" class="text-title-small text-on-surface no-underline hover:text-primary">
+                Releases <span class="text-medium-emphasis">{{ about.releases.count }}</span>
+              </nuxt-link>
+              <nuxt-link :to="repoPath(owner, name, 'releases')" class="flex items-start gap-2 no-underline text-on-surface group">
+                <i class="i-mdiTagOutline size-5 text-success mt-0.5 flex-none" />
+                <span class="min-w-0">
+                  <span class="font-500 group-hover:text-primary break-words">{{ about.releases.latest.title || about.releases.latest.tag }}</span>
+                  <span class="block text-body-small text-medium-emphasis">{{ about.releases.latest.tag }} · latest · {{ dates.ago(about.releases.latest.createdAt) }}</span>
+                </span>
+              </nuxt-link>
+            </section>
+            <section v-if="about.languages.length" class="flex flex-col gap-2">
+              <h2 class="text-title-small">
+                Languages
+              </h2>
+              <div class="flex h-2 rounded-full overflow-hidden gap-px" role="img" :aria-label="about.languages.map(l => `${l.name} ${l.percent}%`).join(', ')">
+                <span v-for="l in about.languages" :key="l.name" :style="{ background: l.color, width: `${l.percent}%` }" class="min-w-[2px]" />
+              </div>
+              <ul class="flex flex-wrap gap-x-4 gap-y-1 text-body-small p-0 m-0 list-none">
+                <li v-for="l in about.languages" :key="l.name" class="flex items-center gap-1.5">
+                  <span class="size-2 rounded-full flex-none" :style="{ background: l.color }" />
+                  <span class="font-500">{{ l.name }}</span>
+                  <span class="text-medium-emphasis">{{ l.percent }}%</span>
+                </li>
+              </ul>
+            </section>
+          </aside>
+        </div>
       </div>
     </section>
     <template v-if="canEdit && view">
@@ -317,6 +364,24 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => `${c.items![0]!.p
 </template>
 
 <style scoped>
+/* The top folder: the about column beside the files on wide screens, under the README on narrower ones. */
+.folder--home {
+  display: grid;
+}
+.folder--home .about {
+  border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+@media (min-width: 1545px) {
+  .folder--home {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+    align-items: start;
+  }
+  .folder--home .about {
+    position: sticky;
+    top: 0;
+    border-top: 0;
+  }
+}
 .drop-hint {
   outline: 2px dashed rgb(var(--v-theme-primary));
   background: rgba(var(--v-theme-surface), 0.85);

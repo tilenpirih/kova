@@ -61,7 +61,7 @@ async function deleteLabel(id: number) {
           @keyup.enter="setFilter({ q: search || undefined })" @click:clear="setFilter({ q: undefined })"
         />
         <v-select
-          :model-value="filter.label ? Number(filter.label) : null" :items="labels ?? []" item-title="name" item-value="id" placeholder="Label"
+          :model-value="Number(filter.label) || null" :items="labels ?? []" item-title="name" item-value="id" placeholder="Label"
           :prepend-inner-icon="mdiTagOutline" density="compact" hide-details clearable class="min-w-36 flex-1 sm:flex-none sm:w-48"
           @update:model-value="(label: number | null) => setFilter({ label: label ? String(label) : undefined })"
         >

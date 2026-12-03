@@ -28,6 +28,7 @@
     "@vueuse/nuxt": "^15.1.0",
     "dayjs": "^1.11.23",
     "dayjs-nuxt": "^2.1.11",
+    "linguist-languages": "^9.5.0",
     "markdown-it": "^15.0.3",
     "nodemailer": "^10.6.1",
     "nuxt": "^4.7.0",

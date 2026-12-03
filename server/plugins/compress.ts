@@ -20,6 +20,10 @@ export default defineNitroPlugin(nitro => {
     const bytes = body instanceof Uint8Array && TEXT.test(String(getResponseHeader(event, 'content-type') ?? ''))
     if ((typeof body !== 'string' && !json && !bytes) || event.handled || getResponseHeader(event, 'content-encoding'))
       return
+    // Nuxt's error handler fetches the error page inside the server with the browser's headers, reads it as text and
+    // sends that on with its headers: compressed here, every 404 and 500 page reached the browser as mangled bytes.
+    if (event.path.startsWith('/__nuxt_error'))
+      return
     const accept = getRequestHeader(event, 'accept-encoding') ?? ''
     const encoding = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : undefined
     const data = json ? JSON.stringify(body) : body as string | Uint8Array

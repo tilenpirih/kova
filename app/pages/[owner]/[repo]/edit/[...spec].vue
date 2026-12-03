@@ -4,6 +4,10 @@ import { mdiSourceBranch, mdiSourceCommit } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 // /owner/repo/edit/<branch>/<path>: a file edited (or renamed) in the browser; with ?new, a new file in that folder.
+// Signed in with write access: what's typed here can only be committed by someone who can push.
+definePageMeta({ middleware: 'auth' })
+if (props.repo.access === 'read' || props.repo.archived)
+  throw createError({ statusCode: 404, statusMessage: 'Not found', fatal: true })
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}`
 const route = useRoute()

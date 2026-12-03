@@ -2,6 +2,7 @@
 import type { Repo } from '#shared/types/git'
 
 const props = defineProps<{ repo: Repo }>()
+definePageMeta({ middleware: 'auth' })
 useHead({ title: () => `Time · ${props.repo.owner}/${props.repo.name}` })
 </script>
 

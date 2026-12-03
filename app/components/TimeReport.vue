@@ -163,7 +163,7 @@ function exportCsv() {
             v-model="rate" :min="0" :step="5" :precision="null" control-variant="stacked" placeholder="Rate" density="compact" hide-details
             class="w-36" suffix="/ h" aria-label="Hourly rate"
           />
-          <v-select v-model="currency" :items="['EUR', 'USD', 'GBP', 'CHF']" density="compact" hide-details class="w-24" aria-label="Currency" />
+          <v-select v-model="currency" :items="['EUR', 'USD', 'GBP', 'CHF']" density="compact" hide-details class="w-28 flex-none" aria-label="Currency" />
         </div>
         <div class="text-right">
           <div class="text-title-large">
@@ -180,7 +180,7 @@ function exportCsv() {
             <div class="flex w-full items-center gap-3 pr-2 min-w-0">
               <user-avatar v-if="group === 'user'" :name="key" :size="26" />
               <span class="flex-1 truncate">{{ group === 'day' ? dates.long(dates.toUtc(key, '12:00')) : key }}</span>
-              <span class="hidden sm:inline text-body-small text-medium-emphasis">{{ g.entries.length }} entries</span>
+              <span class="hidden sm:inline text-body-small text-medium-emphasis">{{ g.entries.length }} {{ g.entries.length === 1 ? 'entry' : 'entries' }}</span>
               <v-progress-linear :model-value="g.seconds / total * 100" color="primary" rounded height="6" class="hidden sm:block max-w-32" />
               <span class="text-right whitespace-nowrap">
                 <b>{{ formatDuration(g.seconds) }}</b>

@@ -138,6 +138,8 @@ export default {
     VCheckbox: { color: 'primary' },
     VSwitch: { color: 'primary', inset: true },
     VTabs: { sliderVariant: 'primary' },
+    // A quiet icon over an empty list, GitHub's blankslate size: Vuetify's 96 px outweighs the page around it.
+    VEmptyState: { size: 48 },
     // Above what they name, as Material's tooltips: Vuetify's default is to the right, off a toolbar's buttons.
     VTooltip: { location: 'top' },
   },

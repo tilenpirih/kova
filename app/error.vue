@@ -9,7 +9,7 @@ const user = useUser()
 const site = useSite()
 const notFound = computed(() => props.error.statusCode === 404)
 const forbidden = computed(() => props.error.statusCode === 403)
-const headline = computed(() => notFound.value ? 'Not here' : forbidden.value ? 'Not allowed' : 'Something went wrong')
+const headline = computed(() => notFound.value ? 'Page not found' : forbidden.value ? 'Not allowed' : 'Something went wrong')
 // The reason once: a refusal's own words; anything else with its code.
 const text = computed(() => {
   const { statusCode, statusMessage, message } = props.error

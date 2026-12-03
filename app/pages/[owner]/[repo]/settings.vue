@@ -4,6 +4,9 @@ import type { ProtectionRule } from '#shared/types/issues'
 import { mdiAccountPlusOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiDeleteOutline, mdiPencilOutline, mdiShieldLockOutline, mdiSwapHorizontal, mdiSync } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
+// Maintainers and admins only (the API checks each call too); others get what the tab's absence says: nothing here.
+if (props.repo.access !== 'admin' && props.repo.access !== 'maintain')
+  throw createError({ statusCode: 404, statusMessage: 'Not found', fatal: true })
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}`
 useHead({ title: () => `Settings · ${owner}/${name}` })
