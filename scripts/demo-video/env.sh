@@ -12,6 +12,8 @@
 #   env.sh restart | stop
 # Record again from a scene on: FROM=<scene> RESUME=1 node tour.mjs, on a server in the state that scene expects. It
 # drops every clip from that scene to the end, so TO=<scene> there leaves a shorter film, not one scene replaced.
+# The tour also needs git-lfs (on PATH or in .work/bin) and Docker: its CI runs on act_runner (gitea/act_runner:0.6.1),
+# jobs in a small node:26-alpine image with git, built on first use.
 set -euo pipefail
 DIR=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$DIR/../.." && pwd)
@@ -31,9 +33,11 @@ kill_port() {
 stop() { kill_port $PORT; }
 start() {
   cd "$WORK/app"
-  # No SMTP and no OAuth apps: nothing leaves the machine.
+  # No SMTP. The OAuth apps are made up, so the sign-in page shows its buttons; nobody clicks them, so nothing leaves
+  # the machine (an issuer is asked only on a sign-in).
   NUXT_DATA_DIR=$DATA NUXT_PUBLIC_SSH_PORT=2225 NUXT_BASE_URL=http://localhost:$PORT NUXT_SMTP_URL= \
-    NUXT_OAUTH_GITHUB_ID= NUXT_OAUTH_GOOGLE_ID= NUXT_OAUTH_OIDC_ISSUER= \
+    NUXT_OAUTH_GITHUB_ID=tour NUXT_OAUTH_GITHUB_SECRET=tour NUXT_OAUTH_GOOGLE_ID=tour NUXT_OAUTH_GOOGLE_SECRET=tour \
+    NUXT_OAUTH_OIDC_ISSUER=https://sso.acme.test NUXT_OAUTH_OIDC_ID=tour NUXT_OAUTH_OIDC_SECRET=tour NUXT_OAUTH_OIDC_NAME='Acme SSO' \
     PORT=$PORT HOST=127.0.0.1 NODE_ENV=production setsid nohup node .output/server/index.mjs >> "$WORK/server.log" 2>&1 < /dev/null &
   for _ in $(seq 100); do curl -sf -o /dev/null http://127.0.0.1:$PORT/api/health && return 0; sleep 0.2; done
   echo "server did not start" >&2; tail -20 "$WORK/server.log" >&2; exit 1
@@ -59,7 +63,8 @@ case "${1:-}" in
   record)
     [[ "${2:-}" == nobuild ]] || build
     reset
-    rm -f "$OUT"*.mp4
+    # The last run's clips and films; the trailers stay.
+    rm -f "$OUT"[0-9]*.mp4 "$OUT"kova-tour*.mp4
     node "$DIR/tour.mjs"
     stop ;;
   pretty) shift; node "$DIR/pretty.mjs" "$@" ;;

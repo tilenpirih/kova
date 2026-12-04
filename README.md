@@ -408,7 +408,8 @@ and its chapters for a YouTube description): pages turned sideways, a narrator r
 `VOICE=` picks another) over a quiet bed of music, clicks and keys you hear. `env.sh trailer` cuts a one-minute trailer
 to a track's beat from the same clips and short takes made for it (`takes.mjs`, `devices.mjs`): `kova-trailer-blue.mp4`,
 or `CUT=blue-side`. The music is CC BY (Jamendo, incompetech.com): the credit lines are written beside each film. It needs
-ffmpeg, Chromium and uv (for the voice's Python); `data-demo/` and the dev servers stay untouched.
+ffmpeg, Chromium, uv (for the voice's Python), git-lfs and Docker (the tour's CI runs on act_runner); `data-demo/` and
+the dev servers stay untouched.
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
 

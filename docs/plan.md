@@ -578,6 +578,9 @@ Signed in as an owner, a collaborator, a stranger and signed out, on a desktop a
       and the Milestones button gives way to the milestone filter once there is one (its menu ends with All milestones)
 - [x] An issue's time panel follows a stopwatch started or stopped from the header's chip, and counts a running one
       only once it stops (it showed as "alice 0m"); "Spent" shows once there's time or an estimate
+- [x] `actions/checkout` couldn't clone (found by the tour's real act_runner, 2026-12-04): it sends `AUTHORIZATION:
+      basic …` and auth.ts took only `Basic `. Schemes are case-insensitive now (RFC 7235); the earlier runner tries
+      cloned with plain git, which sends `Basic`
 - [x] Words: empty states say what's empty and what to do ("No closed issues", "No branches match “x”", Clear
       filters), "Send review", "Create branch", "Server error", and "Couldn't reach the server" instead of
       ofetch's `<no response>`

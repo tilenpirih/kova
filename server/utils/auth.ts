@@ -103,7 +103,10 @@ export async function basicAuthUser(event: H3Event) {
   // Only wrong tokens count towards the limit: a token is too long to guess, and an AI assistant (MCP) or a CI with a
   // good one makes many calls. Passwords count on every try.
   // A CI job's token: no one's account, write access to its own repo only (the git endpoints check that).
-  const presented = bare ?? (header?.startsWith('Basic ') ? Buffer.from(header.slice(6), 'base64').toString().replace(/^[^:]*:/, '') : '')
+  // Schemes are case-insensitive (RFC 7235): actions/checkout sends "basic".
+  const basic = /^Basic (\S+)$/i.exec(header ?? '')?.[1]
+  const decoded = basic ? Buffer.from(basic, 'base64').toString() : ''
+  const presented = bare ?? decoded.replace(/^[^:]*:/, '')
   const ciJob = presented.length === 40 && /^[0-9a-f]+$/.test(presented) ? jobByToken(presented) : undefined
   if (ciJob) {
     event.context.ciJob = ciJob
@@ -119,9 +122,8 @@ export async function basicAuthUser(event: H3Event) {
     run('UPDATE tokens SET last_used_at = ? WHERE id = ?', now(), tokenId)
     return toUser(user)
   }
-  if (!header?.startsWith('Basic '))
+  if (!basic)
     return
-  const decoded = Buffer.from(header.slice(6), 'base64').toString()
   const login = decoded.slice(0, decoded.indexOf(':'))
   const secret = decoded.slice(login.length + 1)
   const token = one<UserRow & { tokenId: number }>(

@@ -1,12 +1,13 @@
 // The whole Kova tour (env.sh record): sign in, code, history, issues, the board, a pull request reviewed and merged,
-// editing in the browser, git from a terminal, time tracking, notifications, settings, site administration, phones.
+// editing in the browser, git and LFS from a terminal, CI on a runner, time tracking, notifications, settings, site
+// administration, what's new, phones. The CI runs for real: act_runner in Docker (DOCKER below).
 // Recorded on the seed's demo data (scripts/seed.ts). Run a part with FROM=<scene> TO=<scene> (RESUME=1 keeps the
 // clips before FROM), against a server in the state that scene expects (env.sh save / load).
 import { Buffer } from 'node:buffer'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { request } from 'playwright-core'
 import { BASE, card, chapter, finish, launch, OUT, overlay, scene, setScene, sleep, terminalPage } from './lib.mjs'
 
@@ -27,6 +28,26 @@ function signIn(user) {
 const FACTS = `${STATE}facts.json`
 const facts = existsSync(FACTS) ? JSON.parse(readFileSync(FACTS, 'utf8')) : {}
 const saveFacts = () => writeFileSync(FACTS, JSON.stringify(facts, null, 2))
+const WORK = new URL('./.work/', import.meta.url).pathname
+const NAMES = { alice: 'Alice Kranjc', bob: 'Bob Zupan', carol: 'Carol Horvat' }
+
+/** A commit onto a branch of a repo on disk, from outside Kova: fetch runs no hooks, so it makes no events or CI runs. */
+function commitInto(repo, { branch = 'main', from = 'origin/main', files, message, who }) {
+  const bare = `${WORK}data/repos/${repo}.git`
+  const dir = `${OUT}commit/`
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: NAMES[who], GIT_AUTHOR_EMAIL: `${who}@demo.test`, GIT_COMMITTER_NAME: NAMES[who], GIT_COMMITTER_EMAIL: `${who}@demo.test` }
+  rmSync(dir, { recursive: true, force: true })
+  execFileSync('git', ['clone', '-q', bare, dir], { env })
+  execFileSync('git', ['checkout', '-q', '-B', branch, from], { cwd: dir, env })
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(`${dir}${path}`), { recursive: true })
+    writeFileSync(`${dir}${path}`, text)
+  }
+  execFileSync('git', ['add', '-A'], { cwd: dir, env })
+  execFileSync('git', ['commit', '-qm', message], { cwd: dir, env })
+  execFileSync('git', ['-C', bare, 'fetch', '-q', dir, `HEAD:refs/heads/${branch}`], { env })
+  rmSync(dir, { recursive: true, force: true })
+}
 
 // ─── the world around Kova: an outside CI and a chat channel, both on :3098 ───
 
@@ -66,10 +87,141 @@ const receiver = createServer(async (req, res) => {
 })
 receiver.listen(3098, '127.0.0.1')
 
-/** Once per fresh server: the CI's token (alice's) and webhooks to the CI and the chat (an admin's, as they're local). */
-async function prepare() {
-  if (facts.hooks)
+// ─── CI: acme/mobile-app's workflow, and a runner for it ───
+
+// What the app's CI runs: real tests (node --test, split in two by the matrix) and a bundle step that uses a secret.
+const CI_FILES = {
+  '.github/workflows/ci.yml': `name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: The store track it goes to
+        default: beta
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+      - name: Unit tests
+        run: node --test --test-shard=\${{ matrix.shard }}/2 'test/*.test.ts'
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+      - name: Bundle
+        run: node scripts/bundle.mjs \${{ inputs.channel || 'nightly' }}
+        env:
+          API_URL: \${{ vars.API_URL }}
+          STORE_TOKEN: \${{ secrets.STORE_TOKEN }}
+`,
+  'src/slots.ts': `/** Free slots between opening and closing, without the booked ones. Times in minutes after midnight. */
+export function freeSlots(open: number, close: number, booked: number[], length = 30): number[] {
+  const taken = new Set(booked)
+  const slots: number[] = []
+  for (let t = open; t + length <= close; t += length) {
+    if (!taken.has(t))
+      slots.push(t)
+  }
+  return slots
+}
+
+export const clock = (minutes: number) => \`\${String(Math.floor(minutes / 60)).padStart(2, '0')}:\${String(minutes % 60).padStart(2, '0')}\`
+`,
+  'test/slots.test.ts': `import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { freeSlots } from '../src/slots.ts'
+
+test('a free morning is all slots', () => assert.deepEqual(freeSlots(540, 660, []), [540, 570, 600, 630]))
+test('booked slots are left out', () => assert.deepEqual(freeSlots(540, 660, [570, 600]), [540, 630]))
+test('a slot ends by closing time', () => assert.deepEqual(freeSlots(540, 600, [], 45), [540]))
+`,
+  'test/clock.test.ts': `import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { clock } from '../src/slots.ts'
+
+test('pads hours and minutes', () => assert.equal(clock(545), '09:05'))
+test('noon', () => assert.equal(clock(720), '12:00'))
+`,
+  'scripts/bundle.mjs': `// The app's sources for a store track, with a manifest of every file's size and hash. The upload is a dry run here.
+import { createHash } from 'node:crypto'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+
+const channel = process.argv[2] ?? 'nightly'
+const files = readdirSync('src', { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => \`\${f.parentPath}/\${f.name}\`)
+const manifest = files.map(path => {
+  const bytes = readFileSync(path)
+  return { path, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }
+})
+mkdirSync('dist', { recursive: true })
+writeFileSync('dist/manifest.json', JSON.stringify({ channel, files: manifest }, null, 2))
+for (const f of manifest)
+  console.log(\`\${f.path.padEnd(24)} \${String(f.size).padStart(6)} B  \${f.sha256.slice(0, 12)}\`)
+console.log(\`\${manifest.length} files for the \${channel} track\`)
+console.log(\`PUT \${process.env.API_URL}/builds/\${channel} (Authorization: Bearer \${process.env.STORE_TOKEN})\`)
+console.log('Dry run: nothing uploaded.')
+`,
+}
+
+// Gitea's act_runner, in Docker on the host's network: its jobs run in containers of the CI image (node and git) on
+// that network too, so they reach Kova at localhost:3003 as the runner does. Registered once per fresh server.
+const RUNNER = 'kova-tour-runner'
+const CI_IMAGE = 'kova-tour-ci'
+const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' })
+async function startRunner(mira) {
+  if (spawnSync('docker', ['image', 'inspect', CI_IMAGE]).status)
+    execFileSync('docker', ['build', '-q', '-t', CI_IMAGE, '-'], { input: 'FROM node:26-alpine\nRUN apk add --no-cache git bash\n' })
+  if (facts.runner) {
+    docker('start', RUNNER)
     return
+  }
+  spawnSync('docker', ['rm', '-f', RUNNER])
+  spawnSync('docker', ['volume', 'rm', RUNNER])
+  const config = `${STATE}runner.yaml`
+  writeFileSync(config, 'runner:\n  capacity: 2\ncontainer:\n  network: host\n  force_pull: false\n')
+  const { token } = await (await mira.get('/api/admin/runners')).json()
+  docker('run', '-d', '--name', RUNNER, '--network', 'host', '-v', '/var/run/docker.sock:/var/run/docker.sock', '-v', `${RUNNER}:/data`, '-v', `${config}:/config.yaml:ro`, '-e', 'CONFIG_FILE=/config.yaml', '-e', `GITEA_INSTANCE_URL=${BASE}`, '-e', `GITEA_RUNNER_REGISTRATION_TOKEN=${token}`, '-e', 'GITEA_RUNNER_NAME=build-1', '-e', `GITEA_RUNNER_LABELS=ubuntu-latest:docker://${CI_IMAGE}`, 'gitea/act_runner:0.6.1')
+  for (let i = 0; i < 60 && !(await (await mira.get('/api/admin/runners')).json()).runners.length; i++)
+    await sleep(500)
+  facts.runner = true
+  saveFacts()
+}
+
+const DONE = ['success', 'failure', 'cancelled', 'skipped']
+/** Waits until a repo's CI runs are all done (`job` given: that job of run `number`). */
+async function ciDone(page, repo, number, job) {
+  for (let i = 0; i < 600; i++) {
+    if (number) {
+      const run = await (await page.request.get(`${BASE}/api/repos/${repo}/actions/runs/${number}`)).json()
+      if (DONE.includes(run.jobs.find(j => j.name === job)?.status))
+        return
+    }
+    else {
+      const { runs } = await (await page.request.get(`${BASE}/api/repos/${repo}/actions/runs`)).json()
+      if (runs.length && runs.every(r => DONE.includes(r.status)))
+        return
+    }
+    await sleep(500)
+  }
+  throw new Error(`CI on ${repo} never finished`)
+}
+
+/**
+ * Once per fresh server: the outside CI's token (alice's), webhooks to it and the chat (an admin's, as they're local),
+ * the app's workflow with its secret and variable, and a runner (started again on every run).
+ */
+async function prepare() {
   const as = async user => {
     const api = await request.newContext({ baseURL: BASE })
     const r = await api.post('/api/auth/login', { data: { login: user, password: PASSWORD } })
@@ -78,21 +230,34 @@ async function prepare() {
     return api
   }
   const alice = await as('alice')
-  facts.ciToken = (await (await alice.post('/api/me/tokens', { data: { name: 'Woodpecker CI' } })).json()).token
-  await alice.dispose()
   const mira = await as('mira')
-  for (const [repo, url, format, events] of [
-    ['acme/website', `${HOOKS}/ci`, 'github', ['push', 'pull_request']],
-    ['acme/website', `${HOOKS}/discord`, 'discord', ['push', 'issues', 'issue_comment', 'pull_request']],
-    ['acme/mobile-app', `${HOOKS}/discord`, 'discord', ['push', 'issues', 'pull_request']],
-  ]) {
-    const r = await mira.post(`/api/repos/${repo}/hooks`, { data: { url, events, format } })
-    if (!r.ok())
-      throw new Error(`webhook ${repo}: ${r.status()} ${await r.text()}`)
+  if (!facts.ci) {
+    commitInto('acme/mobile-app', { files: CI_FILES, message: 'CI: tests in two shards, then the bundle', who: 'bob' })
+    for (const [name, value, secret] of [['STORE_TOKEN', 'st_8f3a61c0d29b4e77', true], ['API_URL', 'https://store.acme.test', false]]) {
+      const r = await alice.post('/api/repos/acme/mobile-app/actions/secrets', { data: { name, value, secret } })
+      if (!r.ok())
+        throw new Error(`secret ${name}: ${r.status()} ${await r.text()}`)
+    }
+    facts.ci = true
+    saveFacts()
   }
+  await startRunner(mira)
+  if (!facts.hooks) {
+    facts.ciToken = (await (await alice.post('/api/me/tokens', { data: { name: 'Woodpecker CI' } })).json()).token
+    for (const [repo, url, format, events] of [
+      ['acme/website', `${HOOKS}/ci`, 'github', ['push', 'pull_request']],
+      ['acme/website', `${HOOKS}/discord`, 'discord', ['push', 'issues', 'issue_comment', 'pull_request']],
+      ['acme/mobile-app', `${HOOKS}/discord`, 'discord', ['push', 'issues', 'pull_request']],
+    ]) {
+      const r = await mira.post(`/api/repos/${repo}/hooks`, { data: { url, events, format } })
+      if (!r.ok())
+        throw new Error(`webhook ${repo}: ${r.status()} ${await r.text()}`)
+    }
+    facts.hooks = true
+    saveFacts()
+  }
+  await alice.dispose()
   await mira.dispose()
-  facts.hooks = true
-  saveFacts()
 }
 
 // ─── alice's laptop: an SSH key, a profile picture, a terminal ───
@@ -115,6 +280,27 @@ async function drawAvatar(browser) {
     <path d="M0 360 120 230l90 90 80-120 120 150 102-70v232H0z" fill="#2f6bdb"/><path d="M0 420c90-40 170 20 256-10s170-30 256 10v92H0z" fill="#1d3f8a"/>
   </svg></body>`)
   await page.locator('#a').screenshot({ path: file })
+  await page.close()
+  return file
+}
+
+/** The booking screen's design, for Git LFS: a mock-up drawn once. */
+async function drawDesign(browser) {
+  const file = `${STATE}booking-screen.png`
+  if (existsSync(file))
+    return file
+  const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: 2 })
+  const slot = (y, time, free) => `<rect x="24" y="${y}" width="342" height="64" rx="16" fill="${free ? '#fff' : '#eef1f6'}" stroke="#d6dbe5"/>
+    <text x="48" y="${y + 40}" font-size="20" font-weight="600" fill="${free ? '#1b2333' : '#98a1b3'}">${time}</text>
+    <text x="342" y="${y + 40}" font-size="16" text-anchor="end" fill="${free ? '#2f6bdb' : '#98a1b3'}">${free ? 'Free' : 'Booked'}</text>`
+  await page.setContent(`<body style="margin:0"><svg id="d" width="390" height="844" viewBox="0 0 390 844" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, sans-serif">
+    <rect width="390" height="844" fill="#f6f7fb"/><rect width="390" height="190" fill="#2f6bdb"/>
+    <text x="24" y="96" font-size="15" fill="#cfe0ff">Bistro Lipa · Friday 12 December</text>
+    <text x="24" y="140" font-size="32" font-weight="700" fill="#fff">Book a table</text>
+    ${[['12:00', false], ['12:30', true], ['13:00', true], ['13:30', false], ['18:00', true], ['18:30', true], ['19:00', false]].map(([t, f], i) => slot(220 + i * 80, t, f)).join('')}
+    <rect x="24" y="764" width="342" height="56" rx="28" fill="#ff8a3d"/><text x="195" y="799" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">Confirm 12:30 · 2 people</text>
+  </svg></body>`)
+  await page.locator('#d').screenshot({ path: file })
   await page.close()
   return file
 }
@@ -143,8 +329,12 @@ function terminal(page, h, dir) {
     GIT_COMMITTER_NAME: 'Alice Kranjc',
     GIT_COMMITTER_EMAIL: 'alice@demo.test',
     GIT_SSH_COMMAND: `ssh -i ${KEY} -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR`,
+    // git-lfs from .work/bin if it's there, else the system's.
+    PATH: `${WORK}bin:${process.env.PATH}`,
   }
   return {
+    /** A command the viewer doesn't see (git lfs install, which a laptop has done long ago). */
+    quiet: cmd => execFileSync('bash', ['-c', cmd], { cwd, env }),
     async run(cmd) {
       await page.evaluate(() => window.__term.prompt())
       await h.pause(400)
@@ -170,6 +360,21 @@ function terminal(page, h, dir) {
       await h.pause(700)
     },
   }
+}
+
+/** A pull request that conflicts with main: main gets the phone number in the footer, bob's branch from before it the hours. */
+async function conflicting() {
+  const footer = line => `<template>\n  <footer>\n    <p>Acme Studio · Trubarjeva 10, Ljubljana</p>\n    <p>${line}</p>\n  </footer>\n</template>\n`
+  commitInto('acme/website', { files: { 'components/SiteFooter.vue': footer('+386 1 234 56 78') }, message: 'Phone number in the footer', who: 'carol' })
+  commitInto('acme/website', { branch: 'footer-hours', from: 'origin/main~1', files: { 'components/SiteFooter.vue': footer('Mon–Fri 9:00–17:00') }, message: 'Opening hours in the footer', who: 'bob' })
+  const bob = await request.newContext({ baseURL: BASE })
+  await bob.post('/api/auth/login', { data: { login: 'bob', password: PASSWORD } })
+  const r = await bob.post('/api/repos/acme/website/pulls', { data: { title: 'Opening hours in the footer', body: 'The client asked for them on every page.', head: 'footer-hours', base: 'main' } })
+  if (!r.ok())
+    throw new Error(`pull: ${r.status()} ${await r.text()}`)
+  const { number } = await r.json()
+  await bob.dispose()
+  return number
 }
 
 /** A chat channel (a stand-in, not Discord's own look) with the webhook's messages; window.__chat(i) shows the i-th. */
@@ -240,7 +445,7 @@ const scenes = {
       kicker: 'Kova · a tour, 4 December 2026',
       title: 'A lightweight self-hosted git forge, with a UI people enjoy using',
       say: 'This is Kova: a lightweight self-hosted git forge, with a UI people enjoy using.',
-      subtitle: 'Code, pull requests with review, issues on boards and time tracking; the most voted requests from Gitea,\nGitLab and Forgejo: subgroups, confidential issues, snippets; and migrations from all of them and GitHub.\nRecorded on demo data.',
+      subtitle: 'Code, pull requests with review, CI on your own runners, issues on boards and time tracking; the most voted\nrequests from Gitea, GitLab and Forgejo: subgroups, confidential issues, snippets; migrations from all of them\nand GitHub. Recorded on demo data.',
       ms: 7000,
     })
   },
@@ -249,6 +454,11 @@ const scenes = {
     chapter('1 · Sign in and home')
     await scene(b, { name: 'signin', role: 'ALICE', state: state('alice'), start: '/login', context: { storageState: undefined } }, async (page, h) => {
       await h.say('Alice runs Acme Studio, a small web agency. Her team keeps its code on its own Kova.', 1500)
+      await h.say('A password, or an account elsewhere: GitHub, Google, or the company\'s single sign-on over OpenID Connect.')
+      await h.hover(page.getByRole('link', { name: 'Continue with GitHub' }))
+      await h.pause(900)
+      await h.hover(page.getByRole('link', { name: 'Continue with Acme SSO' }))
+      await h.pause(1200)
       await h.type(h.field('Username or email'), 'alice', { delay: 80 })
       await h.type(h.field('Password'), PASSWORD, { delay: 40 })
       await h.click(page.getByRole('button', { name: 'Sign in' }))
@@ -605,7 +815,7 @@ const scenes = {
   },
 
   async settings(b) {
-    chapter('9 · Your settings: themes, keys, two-factor')
+    chapter('9 · Your settings: themes, keys, two-factor, MCP')
     const avatar = await drawAvatar(b)
     await keygen()
     await scene(b, { name: 'settings', role: 'ALICE', state: state('alice'), start: '/settings' }, async (page, h) => {
@@ -638,7 +848,10 @@ const scenes = {
       await h.click(tab(page, 'Tokens'))
       await h.type(page.getByRole('textbox', { name: /^Token name/ }), 'laptop', { delay: 70 })
       await h.click(page.getByRole('button', { name: 'Create token' }))
-      await h.pause(2200)
+      await h.pause(1500)
+      await h.say('With one, an AI assistant works on issues and reviews through Kova\'s MCP server, as her: this line adds it to Claude Code.')
+      await h.show(page.getByText(/^claude mcp add/))
+      await h.pause(3000)
       await h.say('SSH keys: clone and push over SSH, served by Kova itself on its own port.')
       await h.click(tab(page, 'SSH keys'))
       await h.type(page.getByRole('textbox', { name: 'Public key' }), readFileSync(`${KEY}.pub`, 'utf8').trim(), { delay: 0 })
@@ -649,7 +862,8 @@ const scenes = {
   },
 
   async terminal(b) {
-    chapter('10 · Plain git from a terminal')
+    chapter('10 · Plain git and LFS from a terminal')
+    const design = await drawDesign(b)
     const dir = `${OUT}term/`
     rmSync(dir, { recursive: true, force: true })
     mkdirSync(dir, { recursive: true })
@@ -663,12 +877,23 @@ const scenes = {
       await term.run('git diff')
       await h.say('…and commits it with "Fixes #1": once it reaches main, the issue closes itself.')
       await term.run('git commit -qam "Ask for the push permission at runtime on Android 13+" -m "Fixes #1"')
+      await h.say('Big files go through Git LFS, over SSH as over HTTP: the booking screen\'s design, say.')
+      await h.skip(async () => {
+        mkdirSync(`${dir}mobile-app/design`, { recursive: true })
+        writeFileSync(`${dir}mobile-app/design/booking-screen.png`, readFileSync(design))
+        term.quiet('git lfs install --local')
+      })
+      await term.run('git lfs track "design/*.png"')
+      await term.run('git add .gitattributes design && git commit -qm "Booking screen design"')
       await term.run('git push')
       await h.pause(2500)
     })
     await scene(b, { name: 'after-push', role: 'ALICE', state: state('alice'), start: '/acme/mobile-app/issues/1' }, async (page, h) => {
       await h.say('Issue #1 is closed, by her commit, with a link to it.', 2500)
       await h.scroll(300, 1800)
+      await h.say('The design lives in LFS; Kova shows the picture, not the pointer git keeps.')
+      await h.go('/acme/mobile-app/blob/main/design/booking-screen.png')
+      await h.pause(3000)
       await h.say('Home shows the push and the closed issue. Webhooks and notifications went out too.')
       await h.click(page.getByRole('link', { name: 'Kova', exact: true }).first())
       await page.waitForURL(u => u.pathname === '/')
@@ -677,8 +902,54 @@ const scenes = {
     })
   },
 
+  async actions(b) {
+    chapter('11 · Actions: CI on runners of your own')
+    const repo = 'acme/mobile-app'
+    await scene(b, { name: 'actions', role: 'ALICE', state: state('alice'), start: `/${repo}/actions`, setup: async (page, h) => {
+      await ciDone(page, repo)
+      await h.go(`/${repo}/actions`)
+    } }, async (page, h) => {
+      await h.say('Her push started the app\'s CI too: GitHub Actions workflows in the repository, run by Kova on its runners.', 2000)
+      await h.click(page.locator('main a[href*="/actions/runs/"]').first())
+      await page.waitForURL(/\/actions\/runs\/\d+/)
+      await h.hydrated()
+      await h.say('Two test jobs from a matrix, then a build that needs both. Every step keeps its log.')
+      await h.click(page.getByText('Unit tests', { exact: true }))
+      await h.pause(2500)
+      await h.say('Run workflow starts one by hand, on any branch, with the workflow\'s inputs.')
+      await h.click(page.getByRole('link', { name: 'CI', exact: true }))
+      await page.waitForURL(/\/actions\?/)
+      await h.hydrated()
+      await h.click(page.getByRole('button', { name: 'Run CI' }))
+      await h.type(h.field('channel', h.dialog()), 'production', { delay: 70, clear: true })
+      await h.click(h.dialog().getByRole('button', { name: 'Run', exact: true }))
+      await page.waitForURL(/\/actions\/runs\/\d+/)
+      await h.hydrated()
+      const number = Number(page.url().match(/runs\/(\d+)/)[1])
+      await h.say('A runner takes the jobs at once, and their logs come in live.')
+      await h.skip(() => page.getByText('Unit tests', { exact: true }).waitFor({ timeout: 180_000 }))
+      await h.pause(3000)
+      await h.skip(async () => {
+        await ciDone(page, repo, number, 'test (1)')
+        await ciDone(page, repo, number, 'test (2)')
+      })
+      await h.say('The build: the channel from the input, and the store\'s token, a secret, masked in the log.')
+      await h.click(page.getByRole('link', { name: /^build\b/ }))
+      await h.skip(() => ciDone(page, repo, number, 'build'))
+      const log = page.getByText(/Bearer \*\*\*/)
+      if (!await log.isVisible())
+        await h.click(page.getByText('Bundle', { exact: true }))
+      await h.show(log)
+      await h.pause(3000)
+      await h.say('Secrets and variables for the workflows are set in the repository\'s settings.')
+      await h.go(`/${repo}/settings`)
+      await h.show(page.getByText('CI secrets and variables', { exact: true }), { block: 'start' })
+      await h.pause(3000)
+    })
+  },
+
   async time(b) {
-    chapter('11 · Time tracking')
+    chapter('12 · Time tracking')
     await scene(b, { name: 'time', role: 'BOB', state: state('bob'), start: '/acme/website/issues/4', setup: async (page, h) => {
       if (!existsSync(state('bob'))) {
         await signIn('bob')(page)
@@ -715,7 +986,7 @@ const scenes = {
   },
 
   async notifications(b) {
-    chapter('12 · Notifications')
+    chapter('13 · Notifications')
     await scene(b, { name: 'notifications', role: 'CAROL', state: state('carol'), start: '/', setup: async (page, h) => {
       if (!existsSync(state('carol'))) {
         await signIn('carol')(page)
@@ -738,7 +1009,7 @@ const scenes = {
   },
 
   async repoSettings(b) {
-    chapter('13 · Repository settings and webhooks')
+    chapter('14 · Repository settings, mirrors, webhooks')
     await scene(b, { name: 'repo-settings', role: 'ALICE', state: state('alice'), start: '/acme/website/settings' }, async (page, h) => {
       await h.say('Repository settings: description, topics, private or public.', 300)
       await h.click(h.box('Topics'))
@@ -755,6 +1026,9 @@ const scenes = {
       await h.choose('Role', 'Read', { exact: false })
       await h.click(page.getByRole('button', { name: 'Add', exact: true }))
       await h.pause(1500)
+      await h.say('Push mirrors: a copy on GitHub or GitLab gets every branch and tag seconds after they change here.')
+      await h.show(page.getByText('Push mirrors', { exact: true }), { block: 'start' })
+      await h.pause(3000)
       await h.say('Protected branches: who may push, who may merge, approvals and checks needed. Patterns like release/* too.')
       await h.click(page.getByRole('button', { name: 'Edit main' }))
       await h.pause(3000)
@@ -775,11 +1049,23 @@ const scenes = {
   },
 
   async newRepo(b) {
-    chapter('14 · Organizations, new repositories, migrations')
+    chapter('15 · Organizations, teams, new repositories, migrations')
     await scene(b, { name: 'org', role: 'ALICE', state: state('alice'), start: '/acme' }, async (page, h) => {
       await h.say('Acme Studio is an organization: repositories, a board, and members who are owners or members.', 2000)
       await h.click(tab(page, 'Members'))
       await h.pause(2200)
+      await h.say('Teams give a group of people a role in all of Acme\'s repositories, or in the ones picked for them.')
+      await h.click(tab(page, 'Teams'))
+      await h.pause(1200)
+      await h.click(page.getByRole('button', { name: 'New team' }))
+      await h.type(h.field('Name', h.dialog()), 'Design', { delay: 80 })
+      await h.choose('Role', 'Read', { scope: h.dialog(), exact: false })
+      await h.click(h.box('People', h.dialog()))
+      await page.keyboard.type('ha', { delay: 120 })
+      await h.click(h.option('hana'))
+      await page.keyboard.press('Escape')
+      await h.click(h.dialog().getByRole('button', { name: 'Save' }))
+      await h.pause(2500)
       await h.say('A new repository, for the organization or herself, public or private, with a README to clone right away.')
       await h.click(page.getByRole('button', { name: 'Create' }))
       await h.click(page.locator('.v-overlay--active').getByRole('link', { name: 'New repository' }))
@@ -812,7 +1098,7 @@ const scenes = {
   },
 
   async admin(b) {
-    chapter('15 · Site administration')
+    chapter('16 · Site administration')
     await scene(b, { name: 'admin', role: 'MIRA', state: state('mira'), start: '/', setup: async (page, h) => {
       await signIn('mira')(page)
       await h.go('/admin')
@@ -839,13 +1125,16 @@ const scenes = {
       await h.pause(1500)
       await h.click(page.getByRole('button', { name: 'Optimize' }).first())
       await h.pause(2500)
+      await h.say('Runners for CI: a docker run line starts one on any machine. Preferred, normal or fallback, as each should be used.')
+      await h.click(tab(page, 'Runners'))
+      await h.pause(4500)
     })
   },
 
   // ─── what's new: the most voted requests on Gitea's, GitLab's and Forgejo's trackers ───
 
   async subgroups(b) {
-    chapter('16 · Subgroups')
+    chapter('17 · Subgroups')
     await scene(b, { name: 'subgroups', role: 'ALICE', setup: async (page, h) => {
       await signIn('alice')(page)
       await h.go('/acme')
@@ -885,7 +1174,7 @@ const scenes = {
   },
 
   async issueTools(b) {
-    chapter('17 · Issues: branches, confidential, repeating, moving')
+    chapter('18 · Issues: branches, confidential, repeating, moving')
     const open = async (page, title, extra = {}) => (await (await page.request.post(`${BASE}/api/repos/acme/website/issues`, { data: { title, ...extra } })).json()).number
     await scene(b, { name: 'issue-menu', role: 'ALICE', setup: async (page, h) => {
       await signIn('alice')(page)
@@ -942,7 +1231,7 @@ const scenes = {
   },
 
   async reviewMore(b) {
-    chapter('18 · Reviews on several lines, and reverts')
+    chapter('19 · Reviews on several lines, conflicts, reverts')
     await scene(b, { name: 'multi-line', role: 'ALICE', setup: async (page, h) => {
       await signIn('alice')(page)
       await h.go('/acme/website/pulls')
@@ -967,6 +1256,21 @@ const scenes = {
       await h.click(page.getByRole('button', { name: 'Add single comment' }))
       await h.pause(2500)
     })
+    await scene(b, { name: 'conflicts', role: 'ALICE', setup: async (page, h) => {
+      await signIn('alice')(page)
+      facts.conflict ??= await conflicting()
+      saveFacts()
+      await h.go(`/acme/website/pull/${facts.conflict}`)
+    } }, async (page, h) => {
+      await h.say('Bob added opening hours to the footer, where main now has the phone number. They conflict.', 1500)
+      await h.click(tab(page, 'Conflicts'))
+      await h.pause(1500)
+      await h.say('Settled right here: each conflict keeps one side, the other, or both. A merge commit goes onto his branch.')
+      await h.click(page.getByRole('button', { name: 'Accept both' }).first())
+      await h.pause(1500)
+      await h.click(page.getByRole('button', { name: 'Commit the merge' }))
+      await h.pause(3000)
+    })
     await scene(b, { name: 'revert', role: 'ALICE', setup: async (page, h) => {
       await signIn('alice')(page)
       await h.go('/acme/website/pulls?state=closed')
@@ -987,7 +1291,7 @@ const scenes = {
   },
 
   async pinsSnippets(b) {
-    chapter('19 · Pinned repositories and snippets')
+    chapter('20 · Pinned repositories, activity, snippets')
     await scene(b, { name: 'pins', role: 'ALICE', setup: async (page, h) => {
       await signIn('alice')(page)
       await h.go('/alice')
@@ -1000,6 +1304,9 @@ const scenes = {
         await h.click(h.option(r))
       await page.keyboard.press('Escape')
       await h.click(h.dialog().getByRole('button', { name: 'Save' }))
+      await h.pause(2500)
+      await h.say('Under them, her activity: what she pushed, opened, reviewed and merged, where you may see it.')
+      await h.click(tab(page, 'Activity'))
       await h.pause(3000)
     })
     await scene(b, { name: 'snippets', role: 'ALICE', setup: async (page, h) => {
@@ -1025,7 +1332,7 @@ const scenes = {
   },
 
   async wiki(b) {
-    chapter('20 · The wiki: folders, search, files')
+    chapter('21 · The wiki: folders, search, files')
     await scene(b, { name: 'wiki', role: 'ALICE', setup: async (page, h) => {
       await signIn('alice')(page)
       await h.go('/acme/website/wiki')
@@ -1055,7 +1362,7 @@ const scenes = {
   },
 
   async following(b) {
-    chapter('21 · Following, push notifications, access tokens')
+    chapter('22 · Following, push notifications, access tokens')
     await scene(b, { name: 'following', role: 'ALICE', setup: async (page, h) => {
       await signIn('alice')(page)
       await h.go('/notifications?view=subscriptions')
@@ -1076,7 +1383,7 @@ const scenes = {
   },
 
   async phone(b) {
-    chapter('22 · On a phone')
+    chapter('23 · On a phone')
     await scene(b, { name: 'phone', role: 'ALICE', state: state('alice'), setup: page => phonePage(page) }, async (page, h) => {
       const left = page.frameLocator('#left')
       const right = page.frameLocator('#right')
@@ -1099,7 +1406,7 @@ const scenes = {
     await card(b, {
       kicker: 'Kova · self-hosted · AGPL-3.0',
       title: 'Thanks for watching',
-      subtitle: '1 · Code, history, search and blame on plain git repositories\n2 · Pull requests with review, suggestions, checks and protected branches\n3 · Issues, kanban boards and time tracking with reports\n4 · Subgroups, confidential and repeating issues, snippets; migrations from GitHub, GitLab, Gitea, Forgejo\n5 · One Node process, one SQLite file, one container to run',
+      subtitle: '1 · Code, history, search and blame on plain git repositories, with LFS\n2 · Pull requests with review, suggestions and conflicts settled; CI on your own runners\n3 · Issues, kanban boards and time tracking with reports\n4 · Subgroups, teams, confidential and repeating issues, snippets; migrations from GitHub, GitLab, Gitea, Forgejo\n5 · One Node process, one SQLite file, one container to run; an API and an MCP server for assistants',
       ms: 9000,
     })
   },
@@ -1121,6 +1428,7 @@ try {
 }
 finally {
   await browser.close()
+  spawnSync('docker', ['stop', RUNNER])
   receiver.close()
   receiver.closeAllConnections()
 }
