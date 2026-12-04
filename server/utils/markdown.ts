@@ -4,6 +4,15 @@ import sanitizeHtml from 'sanitize-html'
 // HTML in READMEs is common (centred logos, badges, <details>), so it's allowed through and then sanitized: no scripts,
 // styles, event handlers or javascript: links.
 const md = new MarkdownIt({ html: true, linkify: true })
+// A task's line in the source on its <li>, from markdown-it's own map (which tells a list from code or a quote), so the
+// issue page can tick it by changing that line (toggleTask, shared/utils/tasks.ts).
+md.renderer.rules.list_item_open = (tokens, i, options, _env, self) => {
+  const item = tokens[i]!
+  const inline = tokens[i + 2]
+  if (item.map && inline?.type === 'inline' && /^\[[ x]\] /i.test(inline.content))
+    item.attrSet('data-line', String(item.map[0]))
+  return self.renderToken(tokens, i, options)
+}
 
 const ABSOLUTE = /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i
 
@@ -35,6 +44,7 @@ export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = tr
       'img': ['src', 'alt', 'title', 'width', 'height', 'align'],
       'source': ['srcset', 'media', 'type'],
       'code': ['class'],
+      'li': ['data-line'],
       '*': ['align'],
     },
     transformTags: {
@@ -43,5 +53,6 @@ export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = tr
     },
   })
   // Task lists (`- [ ]`, `- [x]`), added after sanitizing: the checkbox is our markup, never the author's.
-  return html.replace(/<li>(<p>)?\[([ x])\] /gi, (_, p = '', mark) => `<li class="task">${p}<input type="checkbox" disabled${mark === ' ' ? '' : ' checked'}> `)
+  return html.replace(/<li(?: data-line="(\d+)")?>(<p>)?\[([ x])\] /gi, (_, line, p = '', mark) =>
+    `<li class="task">${p}<input type="checkbox"${line ? ` data-line="${line}"` : ''} disabled${mark === ' ' ? '' : ' checked'}> `)
 }

@@ -4,6 +4,9 @@ export function stopTimer(userId: number, note = '') {
   if (!running)
     return
   // ponytail: a stopwatch left running over a weekend counts the weekend; cap or ask when that bites.
-  const seconds = Math.max(1, Math.round((Date.now() - Date.parse(running.startedAt)) / 1000))
+  const seconds = Math.round((Date.now() - Date.parse(running.startedAt)) / 1000)
+  // Under a minute it was started by mistake: kept, it showed as a 0m entry. A minute is also the least one added by hand.
+  if (seconds < 60)
+    return void run('DELETE FROM time_entries WHERE id = ?', running.id)
   run('UPDATE time_entries SET seconds = ?, note = coalesce(nullif(?, \'\'), note) WHERE id = ?', seconds, note, running.id)
 }

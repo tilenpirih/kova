@@ -78,7 +78,7 @@ const warnings = (text: string) => text.trim().split('\n').filter(Boolean)
 </script>
 
 <template>
-  <div class="page-container py-8 max-w-[56rem] flex flex-col gap-6">
+  <div class="page-narrow py-6 flex flex-col gap-6">
     <div>
       <h1 class="text-headline-small">
         Migrate repositories
@@ -91,7 +91,7 @@ const warnings = (text: string) => text.trim().split('\n').filter(Boolean)
       </p>
     </div>
 
-    <v-card variant="outlined" class="p-4 flex flex-col gap-3">
+    <v-card variant="outlined" class="border-outline-variant p-4 flex flex-col gap-3">
       <v-btn-toggle v-model="source.service" mandatory color="primary" variant="outlined" divided class="self-start">
         <v-btn v-for="(s, key) in SERVICES" :key="key" :value="key" :prepend-icon="s.icon" :text="s.name" />
       </v-btn-toggle>
@@ -111,7 +111,7 @@ const warnings = (text: string) => text.trim().split('\n').filter(Boolean)
       </v-form>
     </v-card>
 
-    <v-card v-if="found" variant="outlined" class="p-4 flex flex-col gap-3">
+    <v-card v-if="found" variant="outlined" class="border-outline-variant p-4 flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-title-medium">What {{ found.login }} can see on {{ SERVICES[source.service].name }}</span>
         <v-spacer />
@@ -119,7 +119,7 @@ const warnings = (text: string) => text.trim().split('\n').filter(Boolean)
       </div>
       <v-data-table
         v-model="selected" :headers="headers" :items="found.repos" item-value="fullName" :search="search"
-        show-select select-strategy="all" density="compact" :items-per-page="25" no-data-text="No repositories"
+        show-select select-strategy="all" density="compact" :items-per-page="25" :no-data-text="search ? 'None match the filter' : 'This account sees no repositories there'"
       >
         <template #[`item.fullName`]="{ item }">
           <div class="py-1">

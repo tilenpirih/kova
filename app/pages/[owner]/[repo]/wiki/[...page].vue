@@ -18,7 +18,8 @@ const go = (query: Record<string, string | undefined>, page = slug.value) => nav
 // ?q= searches the pages' titles and text (in the URL, to link to).
 const q = computed(() => String(route.query.q ?? ''))
 const typed = ref(q.value)
-watch(refDebounced(typed, 300), t => t.trim() !== q.value && navigateTo({ path: route.path, query: t.trim() ? { q: t.trim() } : {} }, { replace: true }))
+// The field's ✕ makes it null.
+watch(refDebounced(typed, 300), t => (t ?? '').trim() !== q.value && navigateTo({ path: route.path, query: t?.trim() ? { q: t.trim() } : {} }, { replace: true }))
 interface Found { slug: string, title: string, folder: string, matches: { line: number, text: string }[] }
 const { data: wiki, refresh: refreshList } = await useFetch<{ head: string | null, pages: { slug: string, title: string, folder: string }[], results: Found[] | null }>(api, { query: computed(() => (q.value ? { q: q.value } : {})) })
 // The sidebar: pages at the top, then each folder's under its name.
@@ -68,7 +69,7 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
 
 <template>
   <div class="overflow-auto">
-    <div class="page-container py-6 flex flex-col gap-4 max-w-[72rem]">
+    <div class="page-container py-6 flex flex-col gap-4">
       <!-- Writing a page -->
       <v-form v-if="mode === 'new' || mode === 'edit'" class="flex flex-col gap-3" @submit.prevent="save">
         <v-text-field

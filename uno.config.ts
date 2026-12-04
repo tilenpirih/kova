@@ -49,6 +49,7 @@ export default defineConfig({
   ],
   shortcuts: {
     'page-container': 'w-full max-w-[var(--page-max)] mx-auto px-4 sm:px-6 lg:px-8',
+    'page-narrow': 'w-full max-w-[var(--page-narrow)] mx-auto px-4 sm:px-6 lg:px-8',
     // Material 3's type scale (Vuetify's text-* classes are off with its utilities).
     'text-display-large': '  font-heading normal-case text-[3.5625rem] font-[700] leading-[1.08]   tracking-[-.02em]  ',
     'text-display-medium': ' font-heading normal-case text-[2.8125rem] font-[700] leading-[1.1]    tracking-[-.015em] ',

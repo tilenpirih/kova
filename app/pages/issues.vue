@@ -13,7 +13,7 @@ const { data } = await useFetch<{ counts: { open: number, closed: number }, page
 </script>
 
 <template>
-  <div class="page-container py-6 flex flex-col gap-3 max-w-[64rem]">
+  <div class="page-container py-6 flex flex-col gap-3">
     <h1 class="text-headline-small">
       Your issues
     </h1>
@@ -27,12 +27,18 @@ const { data } = await useFetch<{ counts: { open: number, closed: number }, page
         <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="`${data?.counts.closed ?? 0} Closed`" />
       </v-btn-toggle>
     </div>
-    <v-card v-if="data?.issues.length" variant="outlined" class="border-outline-variant">
-      <v-list class="py-0">
-        <issue-row v-for="i in data.issues" :key="`${i.owner}/${i.repo}#${i.number}`" :issue="i" show-repo />
-      </v-list>
-    </v-card>
-    <list-pages v-if="data" :pages="data.pages" />
-    <v-empty-state v-else :icon="mdiCheckCircleOutline" :headline="filter.state === 'open' ? 'Nothing open' : 'Nothing here'" :text="filter.filter === 'assigned' ? 'Issues you\'re put on show up here.' : undefined" />
+    <template v-if="data?.issues.length">
+      <v-card variant="outlined" class="border-outline-variant">
+        <v-list class="py-0">
+          <issue-row v-for="i in data.issues" :key="`${i.owner}/${i.repo}#${i.number}`" :issue="i" show-repo />
+        </v-list>
+      </v-card>
+      <list-pages :pages="data.pages" />
+    </template>
+    <v-empty-state
+      v-else-if="data" :icon="mdiCheckCircleOutline"
+      :headline="`No ${filter.state === 'open' ? 'open' : 'closed'} issues ${filter.filter === 'assigned' ? 'on you' : 'opened by you'}`"
+      :text="filter.filter === 'assigned' && filter.state === 'open' ? 'Issues and pull requests someone assigns to you show up here, from every repository.' : undefined"
+    />
   </div>
 </template>

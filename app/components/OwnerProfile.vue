@@ -70,7 +70,7 @@ async function removeMember(user: string) {
 </script>
 
 <template>
-  <div v-if="owner" class="page-container py-8 flex flex-col gap-4">
+  <div v-if="owner" class="page-container py-6 flex flex-col gap-4">
     <div class="flex flex-wrap items-center gap-4">
       <user-avatar v-if="owner.kind === 'user'" :name="owner.name" :size="64" :tooltip="false" />
       <v-avatar v-else color="tertiary" size="64" class="text-headline-small" rounded="lg">

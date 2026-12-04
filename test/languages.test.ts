@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
-import { it } from 'node:test'
-import { languageOf, languageStats } from '../server/utils/languages.ts'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, it } from 'node:test'
+import { languageOf, languageStats, repoLanguages } from '../server/utils/languages.ts'
 
 it('languageOf: file names, the longest extension, and the likeliest of the ambiguous ones', () => {
   assert.equal(languageOf('src/app.ts')?.name, 'TypeScript')
@@ -33,4 +37,35 @@ it('languageStats: programming and markup by bytes, vendored and docs out, the l
   assert.equal(many.at(-1)!.name, 'Other')
   assert.equal(Math.round(many.reduce((a, l) => a + l.percent, 0)), 100)
   assert.deepEqual(languageStats([{ path: 'notes.txt', size: 10 }]), [])
+})
+
+it('languageStats: .gitattributes\' linguist-* attributes win over the defaults', () => {
+  const names = (files: Parameters<typeof languageStats>[0]) => languageStats(files).map(l => l.name)
+  // Vendored, generated or documentation: left out; unset: counted even where the default leaves it out.
+  assert.deepEqual(names([{ path: 'src/a.ts', size: 10 }, { path: 'src/gen.py', size: 90, attributes: { generated: true } }]), ['TypeScript'])
+  assert.deepEqual(names([{ path: 'vendor/lib.go', size: 10, attributes: { vendored: false } }]), ['Go'])
+  assert.deepEqual(names([{ path: 'docs/x.rb', size: 10, attributes: { documentation: false } }]), ['Ruby'])
+  // A language by name or alias, any case; detectable makes data count, and -detectable takes code out.
+  assert.deepEqual(names([{ path: 'a.foo', size: 10, attributes: { language: 'rust' } }, { path: 'b.h', size: 5, attributes: { language: 'cpp' } }]), ['Rust', 'C++'])
+  assert.deepEqual(names([{ path: 'data.json', size: 10, attributes: { detectable: true } }, { path: 'x.ts', size: 10, attributes: { detectable: false } }]), ['JSON'])
+})
+
+it('repoLanguages: reads .gitattributes at the commit, from the folder each one is in', async () => {
+  const work = mkdtempSync(join(tmpdir(), 'langs-'))
+  after(() => rmSync(work, { recursive: true, force: true }))
+  const sh = (...args: string[]) => execFileSync('git', ['-C', work, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim()
+  sh('init', '-q', '-b', 'main')
+  mkdirSync(join(work, 'lib'))
+  mkdirSync(join(work, 'vendor'))
+  writeFileSync(join(work, '.gitattributes'), '*.inc linguist-language=PHP\nvendor/kept.go -linguist-vendored\n')
+  writeFileSync(join(work, 'lib/.gitattributes'), 'gen.ts linguist-generated\n')
+  writeFileSync(join(work, 'a.inc'), 'x'.repeat(100))
+  writeFileSync(join(work, 'vendor/kept.go'), 'x'.repeat(60))
+  writeFileSync(join(work, 'vendor/other.go'), 'x'.repeat(500))
+  writeFileSync(join(work, 'lib/gen.ts'), 'x'.repeat(500))
+  writeFileSync(join(work, 'lib/main.ts'), 'x'.repeat(50))
+  sh('add', '.')
+  sh('commit', '-qm', 'x')
+  const stats = await repoLanguages(join(work, '.git'), sh('rev-parse', 'HEAD'))
+  assert.deepEqual(stats.map(l => [l.name, l.bytes]), [['PHP', 100], ['Go', 60], ['TypeScript', 50]])
 })

@@ -152,158 +152,160 @@ async function remove() {
 
 <template>
   <div class="overflow-auto">
-    <div class="page-container py-6 flex flex-col gap-6 max-w-[48rem]">
-      <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" title="General">
-        <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save()">
-          <v-text-field v-model="form.description" label="Description" />
-          <v-combobox
-            v-model="form.topics" label="Topics" multiple chips closable-chips hint="Lowercase words with hyphens, so people find it: vue, self-hosted"
-            persistent-hint
-          />
-          <v-switch v-model="form.private" label="Private: only members and collaborators can see it" hide-details />
-          <v-btn type="submit" color="primary" class="self-start" text="Save" />
-        </v-form>
-      </v-card>
-      <v-card v-if="repo.mirror" variant="outlined" class="border-outline-variant" title="Mirror" subtitle="Its branches and tags are fetched from the source every hour; pushes go there, not here.">
-        <div class="flex flex-col gap-3 px-4 pb-4">
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-medium">
-            <a :href="repo.mirror.url" target="_blank" rel="noopener noreferrer" class="font-code text-primary break-all">{{ repo.mirror.url }}</a>
-            <span v-if="repo.mirror.syncedAt" class="text-medium-emphasis" :title="dates.datetime(repo.mirror.syncedAt)">· fetched {{ dates.ago(repo.mirror.syncedAt) }}</span>
+    <div class="page-container py-6">
+      <div class="flex flex-col gap-6 max-w-[var(--page-narrow)]">
+        <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" title="General">
+          <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save()">
+            <v-text-field v-model="form.description" label="Description" />
+            <v-combobox
+              v-model="form.topics" label="Topics" multiple chips closable-chips hint="Lowercase words with hyphens, so people find it: vue, self-hosted"
+              persistent-hint
+            />
+            <v-switch v-model="form.private" label="Private: only members and collaborators can see it" hide-details />
+            <v-btn type="submit" color="primary" class="self-start" text="Save" />
+          </v-form>
+        </v-card>
+        <v-card v-if="repo.mirror" variant="outlined" class="border-outline-variant" title="Mirror" subtitle="Its branches and tags are fetched from the source every hour; pushes go there, not here.">
+          <div class="flex flex-col gap-3 px-4 pb-4">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-medium">
+              <a :href="repo.mirror.url" target="_blank" rel="noopener noreferrer" class="font-code text-primary break-all">{{ repo.mirror.url }}</a>
+              <span v-if="repo.mirror.syncedAt" class="text-medium-emphasis" :title="dates.datetime(repo.mirror.syncedAt)">· fetched {{ dates.ago(repo.mirror.syncedAt) }}</span>
+            </div>
+            <v-alert v-if="repo.mirror.error" type="error" variant="tonal" density="compact" :text="`Last fetch failed: ${repo.mirror.error}`" />
+            <div class="flex flex-wrap gap-2">
+              <v-btn :prepend-icon="mdiSync" color="primary" variant="tonal" :loading="syncing" text="Fetch now" @click="mirror('sync')" />
+              <v-btn variant="text" text="Stop mirroring" @click="mirror('stop')" />
+            </div>
           </div>
-          <v-alert v-if="repo.mirror.error" type="error" variant="tonal" density="compact" :text="`Last fetch failed: ${repo.mirror.error}`" />
-          <div class="flex flex-wrap gap-2">
-            <v-btn :prepend-icon="mdiSync" color="primary" variant="tonal" :loading="syncing" text="Fetch now" @click="mirror('sync')" />
-            <v-btn variant="text" text="Stop mirroring" @click="mirror('stop')" />
-          </div>
-        </div>
-      </v-card>
-      <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" title="Collaborators" subtitle="People with a role here of their own, besides the owner and its organization's members and teams.">
-        <v-list v-if="collaborators?.length" class="py-0">
-          <v-list-item v-for="c in collaborators" :key="c.name" :title="c.fullName || c.name" :subtitle="`@${c.name}`" class="hairline-b">
-            <template #prepend>
-              <user-avatar :name="c.name" :size="32" class="mr-3" />
-            </template>
-            <template #append>
-              <v-select
-                :model-value="c.role" :items="ROLES" density="compact" hide-details variant="plain"
-                class="w-28" :aria-label="`${c.name}'s role`" @update:model-value="(role: string) => setRole(c.name, role)"
+        </v-card>
+        <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" title="Collaborators" subtitle="People with a role here of their own, besides the owner and its organization's members and teams.">
+          <v-list v-if="collaborators?.length" class="py-0">
+            <v-list-item v-for="c in collaborators" :key="c.name" :title="c.fullName || c.name" :subtitle="`@${c.name}`" class="hairline-b">
+              <template #prepend>
+                <user-avatar :name="c.name" :size="32" class="mr-3" />
+              </template>
+              <template #append>
+                <v-select
+                  :model-value="c.role" :items="ROLES" density="compact" hide-details variant="plain"
+                  class="w-28" :aria-label="`${c.name}'s role`" @update:model-value="(role: string) => setRole(c.name, role)"
+                />
+                <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Remove ${c.name}`" @click="removeCollaborator(c.name)" />
+              </template>
+            </v-list-item>
+          </v-list>
+          <v-form class="flex flex-wrap gap-2 p-4" @submit.prevent="addCollaborator">
+            <v-autocomplete
+              v-model="invite.name" v-model:search="personSearch" :items="(people ?? []).filter(p => !collaborators?.some(c => c.name === p.name))"
+              item-title="name" item-value="name" label="Person" density="compact" hide-details class="min-w-48 flex-1"
+            >
+              <template #item="{ props: itemProps, item }">
+                <v-list-item v-bind="itemProps" :subtitle="item.fullName">
+                  <template #prepend>
+                    <user-avatar :name="item.name" :size="28" class="mr-3" />
+                  </template>
+                </v-list-item>
+              </template>
+            </v-autocomplete>
+            <v-select
+              v-model="invite.role" :items="ROLES" label="Role" density="compact" hide-details class="min-w-36 flex-1"
+              :item-props="(r: typeof ROLES[number]) => ({ title: r.title, subtitle: r.subtitle })"
+            />
+            <v-btn type="submit" color="primary" :prepend-icon="mdiAccountPlusOutline" :disabled="!invite.name" text="Add" />
+          </v-form>
+        </v-card>
+        <v-card
+          variant="outlined" class="border-outline-variant" title="Push mirrors"
+          subtitle="A copy on another server (GitHub, GitLab …) that gets every branch and tag a few seconds after they change here. Not Git LFS files."
+        >
+          <v-list v-if="pushMirrors?.length" class="py-0">
+            <v-list-item v-for="m in pushMirrors" :key="m.id" lines="two" class="hairline-b">
+              <v-list-item-title class="font-code break-all whitespace-normal">
+                {{ m.url }}
+              </v-list-item-title>
+              <v-list-item-subtitle>
+                <span v-if="m.error" class="text-error">Last push failed: {{ m.error }}</span>
+                <span v-else-if="m.syncedAt" :title="dates.datetime(m.syncedAt)">Pushed {{ dates.ago(m.syncedAt) }}</span>
+              </v-list-item-subtitle>
+              <template #append>
+                <v-btn :icon="mdiSync" variant="text" size="small" :loading="pushing === m.id" aria-label="Push now" title="Push now" @click="pushNow(m.id)" />
+                <v-btn :icon="mdiDeleteOutline" variant="text" size="small" aria-label="Remove this mirror" @click="removePushMirror(m.id)" />
+              </template>
+            </v-list-item>
+          </v-list>
+          <v-form class="flex flex-col gap-2 p-4" @submit.prevent="addPushMirror">
+            <v-text-field v-model="newPushMirror.url" label="Repository URL (http or https)" density="compact" hide-details />
+            <div class="flex flex-wrap items-start gap-2">
+              <v-text-field v-model="newPushMirror.username" label="Username" density="compact" hide-details class="min-w-36 flex-1" />
+              <v-text-field
+                v-model="newPushMirror.password" label="Token" type="password" density="compact" class="min-w-48 flex-[2]" autocomplete="off"
+                hint="Kept on this server to push with: make one that can push to only that repository" persistent-hint
               />
-              <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Remove ${c.name}`" @click="removeCollaborator(c.name)" />
-            </template>
-          </v-list-item>
-        </v-list>
-        <v-form class="flex flex-wrap gap-2 p-4" @submit.prevent="addCollaborator">
-          <v-autocomplete
-            v-model="invite.name" v-model:search="personSearch" :items="(people ?? []).filter(p => !collaborators?.some(c => c.name === p.name))"
-            item-title="name" item-value="name" label="Person" density="compact" hide-details class="min-w-48 flex-1"
-          >
-            <template #item="{ props: itemProps, item }">
-              <v-list-item v-bind="itemProps" :subtitle="item.fullName">
-                <template #prepend>
-                  <user-avatar :name="item.name" :size="28" class="mr-3" />
-                </template>
-              </v-list-item>
-            </template>
-          </v-autocomplete>
-          <v-select
-            v-model="invite.role" :items="ROLES" label="Role" density="compact" hide-details class="min-w-36 flex-1"
-            :item-props="(r: typeof ROLES[number]) => ({ title: r.title, subtitle: r.subtitle })"
-          />
-          <v-btn type="submit" color="primary" :prepend-icon="mdiAccountPlusOutline" :disabled="!invite.name" text="Add" />
-        </v-form>
-      </v-card>
-      <v-card
-        variant="outlined" class="border-outline-variant" title="Push mirrors"
-        subtitle="A copy on another server (GitHub, GitLab …) that gets every branch and tag a few seconds after they change here. Not Git LFS files."
-      >
-        <v-list v-if="pushMirrors?.length" class="py-0">
-          <v-list-item v-for="m in pushMirrors" :key="m.id" lines="two" class="hairline-b">
-            <v-list-item-title class="font-code break-all whitespace-normal">
-              {{ m.url }}
-            </v-list-item-title>
-            <v-list-item-subtitle>
-              <span v-if="m.error" class="text-error">Last push failed: {{ m.error }}</span>
-              <span v-else-if="m.syncedAt" :title="dates.datetime(m.syncedAt)">Pushed {{ dates.ago(m.syncedAt) }}</span>
-            </v-list-item-subtitle>
-            <template #append>
-              <v-btn :icon="mdiSync" variant="text" size="small" :loading="pushing === m.id" aria-label="Push now" title="Push now" @click="pushNow(m.id)" />
-              <v-btn :icon="mdiDeleteOutline" variant="text" size="small" aria-label="Remove this mirror" @click="removePushMirror(m.id)" />
-            </template>
-          </v-list-item>
-        </v-list>
-        <v-form class="flex flex-col gap-2 p-4" @submit.prevent="addPushMirror">
-          <v-text-field v-model="newPushMirror.url" label="Repository URL (http or https)" density="compact" hide-details />
-          <div class="flex flex-wrap items-start gap-2">
-            <v-text-field v-model="newPushMirror.username" label="Username" density="compact" hide-details class="min-w-36 flex-1" />
-            <v-text-field
-              v-model="newPushMirror.password" label="Token" type="password" density="compact" class="min-w-48 flex-[2]" autocomplete="off"
-              hint="Kept on this server to push with: make one that can push to only that repository" persistent-hint
+            </div>
+            <v-btn type="submit" color="primary" class="self-start" :prepend-icon="mdiSync" :disabled="!newPushMirror.url" :loading="pushing === 'new'" text="Add and push" />
+          </v-form>
+        </v-card>
+        <v-card
+          variant="outlined" class="border-outline-variant" title="Protected branches"
+          subtitle="Who may push straight to a branch, and who may merge pull requests into it. A pattern like release/* covers many."
+        >
+          <v-list v-if="rules?.length" class="py-0">
+            <v-list-item
+              v-for="r in rules" :key="r.id" :prepend-icon="mdiShieldLockOutline" lines="three" class="hairline-b"
+              :subtitle="`Push: ${levelName(r.pushLevel)} · merge: ${levelName(r.mergeLevel)}${r.requiredApprovals ? ` · ${r.requiredApprovals} ${r.requiredApprovals === 1 ? 'approval' : 'approvals'}` : ''}${r.requiredChecks.length ? ` · checks: ${r.requiredChecks.join(', ')}` : ''}${r.allowForcePush ? ' · force-push allowed' : ''}${r.allowDeletion ? ' · can be deleted' : ''}`"
+            >
+              <template #title>
+                <span class="font-code">{{ r.pattern }}</span>
+              </template>
+              <template #append>
+                <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="`Edit ${r.pattern}`" @click="Object.assign(rule, { ...r, requiredChecks: [...r.requiredChecks] })" />
+                <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Unprotect ${r.pattern}`" @click="removeRule(r.id)" />
+              </template>
+            </v-list-item>
+          </v-list>
+          <v-form class="grid items-center gap-3 p-4 sm:grid-cols-2" @submit.prevent="saveRule">
+            <v-combobox v-model="rule.pattern" :items="repo.branches" label="Branch or pattern" hint="A name, or * for any part: release/*" persistent-hint class="sm:col-span-2" />
+            <v-select v-model="rule.pushLevel" :items="PUSH_LEVELS" label="Who can push" hide-details />
+            <v-select v-model="rule.mergeLevel" :items="MERGE_LEVELS" label="Who can merge pull requests" hide-details />
+            <v-select v-model="rule.requiredApprovals" :items="APPROVALS" label="Approvals needed to merge" hide-details />
+            <div class="flex flex-col justify-center gap-1">
+              <v-switch v-model="rule.allowForcePush" label="Allow force-push" color="primary" hide-details density="compact" />
+              <v-switch v-model="rule.allowDeletion" label="Allow deleting it" color="primary" hide-details density="compact" />
+            </div>
+            <v-combobox
+              v-model="rule.requiredChecks" :items="contexts" label="Checks that must pass" multiple chips closable-chips class="sm:col-span-2"
+              hint="Commit statuses from your CI (ci/build …): a pull request merges once these say success" persistent-hint
+            />
+            <v-btn type="submit" color="primary" :prepend-icon="mdiShieldLockOutline" class="justify-self-start" :disabled="!rule.pattern" text="Protect" />
+          </v-form>
+        </v-card>
+        <repo-webhooks :api="api" />
+        <repo-secrets :api="api" />
+        <scoped-tokens v-if="isAdmin" :api="api" subtitle="For a script, a deploy or a CI elsewhere: a role in this repository alone, no one's account." />
+        <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" title="Rename or transfer" subtitle="Clone URLs and links change with it; the old ones stop working.">
+          <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
+            <v-select v-model="move.owner" :items="owners" label="Owner" density="compact" hide-details class="min-w-40 flex-1" />
+            <v-text-field v-model="move.name" label="Name" density="compact" hide-details class="min-w-48 flex-1" />
+            <v-btn type="submit" :prepend-icon="mdiSwapHorizontal" :disabled="move.owner === owner && move.name === name" text="Move" />
+          </v-form>
+        </v-card>
+        <v-card
+          v-if="isAdmin" variant="outlined" class="border-warning" :title="repo.archived ? 'Unarchive this repository' : 'Archive this repository'"
+          :subtitle="repo.archived ? 'It takes pushes, issues and pull requests again.' : 'Read-only for everyone: no pushes, issues, comments or merges. You can undo it.'"
+        >
+          <div class="px-4 pb-4">
+            <v-btn
+              :prepend-icon="repo.archived ? mdiArchiveArrowUpOutline : mdiArchiveArrowDownOutline" color="warning" variant="tonal"
+              :text="repo.archived ? 'Unarchive' : 'Archive'" @click="save({ archived: !repo.archived })"
             />
           </div>
-          <v-btn type="submit" color="primary" class="self-start" :prepend-icon="mdiSync" :disabled="!newPushMirror.url" :loading="pushing === 'new'" text="Add and push" />
-        </v-form>
-      </v-card>
-      <v-card
-        variant="outlined" class="border-outline-variant" title="Protected branches"
-        subtitle="Who may push straight to a branch, and who may merge pull requests into it. A pattern like release/* covers many."
-      >
-        <v-list v-if="rules?.length" class="py-0">
-          <v-list-item
-            v-for="r in rules" :key="r.id" :prepend-icon="mdiShieldLockOutline" lines="three" class="hairline-b"
-            :subtitle="`Push: ${levelName(r.pushLevel)} · merge: ${levelName(r.mergeLevel)}${r.requiredApprovals ? ` · ${r.requiredApprovals} ${r.requiredApprovals === 1 ? 'approval' : 'approvals'}` : ''}${r.requiredChecks.length ? ` · checks: ${r.requiredChecks.join(', ')}` : ''}${r.allowForcePush ? ' · force-push allowed' : ''}${r.allowDeletion ? ' · can be deleted' : ''}`"
-          >
-            <template #title>
-              <span class="font-code">{{ r.pattern }}</span>
-            </template>
-            <template #append>
-              <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="`Edit ${r.pattern}`" @click="Object.assign(rule, { ...r, requiredChecks: [...r.requiredChecks] })" />
-              <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Unprotect ${r.pattern}`" @click="removeRule(r.id)" />
-            </template>
-          </v-list-item>
-        </v-list>
-        <v-form class="grid items-center gap-3 p-4 sm:grid-cols-2" @submit.prevent="saveRule">
-          <v-combobox v-model="rule.pattern" :items="repo.branches" label="Branch or pattern" hint="A name, or * for any part: release/*" persistent-hint class="sm:col-span-2" />
-          <v-select v-model="rule.pushLevel" :items="PUSH_LEVELS" label="Who can push" hide-details />
-          <v-select v-model="rule.mergeLevel" :items="MERGE_LEVELS" label="Who can merge pull requests" hide-details />
-          <v-select v-model="rule.requiredApprovals" :items="APPROVALS" label="Approvals needed to merge" hide-details />
-          <div class="flex flex-col justify-center gap-1">
-            <v-switch v-model="rule.allowForcePush" label="Allow force-push" color="primary" hide-details density="compact" />
-            <v-switch v-model="rule.allowDeletion" label="Allow deleting it" color="primary" hide-details density="compact" />
+        </v-card>
+        <v-card v-if="isAdmin" variant="outlined" class="border-error" title="Delete this repository" subtitle="Its code, issues and tracked time go for good.">
+          <div class="flex flex-wrap gap-2 px-4 pb-4">
+            <v-text-field v-model="confirmName" :label="`Type ${name} to confirm`" hide-details density="compact" class="min-w-64" />
+            <v-btn color="error" :disabled="confirmName !== name" text="Delete repository" @click="remove" />
           </div>
-          <v-combobox
-            v-model="rule.requiredChecks" :items="contexts" label="Checks that must pass" multiple chips closable-chips class="sm:col-span-2"
-            hint="Commit statuses from your CI (ci/build …): a pull request merges once these say success" persistent-hint
-          />
-          <v-btn type="submit" color="primary" :prepend-icon="mdiShieldLockOutline" class="justify-self-start" :disabled="!rule.pattern" text="Protect" />
-        </v-form>
-      </v-card>
-      <repo-webhooks :api="api" />
-      <repo-secrets :api="api" />
-      <scoped-tokens v-if="isAdmin" :api="api" subtitle="For a script, a deploy or a CI elsewhere: a role in this repository alone, no one's account." />
-      <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" title="Rename or transfer" subtitle="Clone URLs and links change with it; the old ones stop working.">
-        <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
-          <v-select v-model="move.owner" :items="owners" label="Owner" density="compact" hide-details class="min-w-40 flex-1" />
-          <v-text-field v-model="move.name" label="Name" density="compact" hide-details class="min-w-48 flex-1" />
-          <v-btn type="submit" :prepend-icon="mdiSwapHorizontal" :disabled="move.owner === owner && move.name === name" text="Move" />
-        </v-form>
-      </v-card>
-      <v-card
-        v-if="isAdmin" variant="outlined" class="border-warning" :title="repo.archived ? 'Unarchive this repository' : 'Archive this repository'"
-        :subtitle="repo.archived ? 'It takes pushes, issues and pull requests again.' : 'Read-only for everyone: no pushes, issues, comments or merges. You can undo it.'"
-      >
-        <div class="px-4 pb-4">
-          <v-btn
-            :prepend-icon="repo.archived ? mdiArchiveArrowUpOutline : mdiArchiveArrowDownOutline" color="warning" variant="tonal"
-            :text="repo.archived ? 'Unarchive' : 'Archive'" @click="save({ archived: !repo.archived })"
-          />
-        </div>
-      </v-card>
-      <v-card v-if="isAdmin" variant="outlined" class="border-error" title="Delete this repository" subtitle="Its code, issues and tracked time go for good.">
-        <div class="flex flex-wrap gap-2 px-4 pb-4">
-          <v-text-field v-model="confirmName" :label="`Type ${name} to confirm`" hide-details density="compact" class="min-w-64" />
-          <v-btn color="error" :disabled="confirmName !== name" text="Delete repository" @click="remove" />
-        </div>
-      </v-card>
+        </v-card>
+      </div>
     </div>
   </div>
 </template>

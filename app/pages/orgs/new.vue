@@ -26,7 +26,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="page-container py-8 max-w-[44rem]">
+  <div class="page-narrow py-6">
     <h1 class="text-headline-small mb-1">
       {{ parent ? 'New subgroup' : 'New organization' }}
     </h1>

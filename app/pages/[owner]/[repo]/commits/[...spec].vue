@@ -27,7 +27,7 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
 
 <template>
   <div class="overflow-auto">
-    <div class="page-container py-4 flex flex-col gap-4">
+    <div class="page-container py-6 flex flex-col gap-4">
       <div class="flex flex-wrap items-center gap-3">
         <ref-select class="max-w-80" :repo="repo" :current="data?.ref" @change="onRefChange" />
         <span v-if="data?.path" class="text-title-small">History of {{ data.path }}</span>

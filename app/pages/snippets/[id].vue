@@ -48,7 +48,7 @@ async function remove() {
 </script>
 
 <template>
-  <div v-if="snippet" class="page-container py-6 max-w-[64rem] flex flex-col gap-4">
+  <div v-if="snippet" class="page-container py-6 flex flex-col gap-4">
     <snippet-form v-if="editing && draft" v-model="draft" :busy="busy" @save="save" @cancel="navigateTo({ query: {} })" />
     <template v-else>
       <div class="flex flex-wrap items-center gap-2">

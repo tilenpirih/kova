@@ -44,7 +44,7 @@ async function remove(id: number) {
 
 <template>
   <div class="overflow-auto">
-    <div class="page-container py-4 flex flex-col gap-3 max-w-[64rem]">
+    <div class="page-container py-6 flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <v-btn-toggle :model-value="state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(s: string) => router.replace({ query: { state: s } })">
           <v-btn value="open" :prepend-icon="mdiFlagOutline" text="Open" />

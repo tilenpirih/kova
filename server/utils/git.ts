@@ -386,6 +386,47 @@ export async function log(dir: string, commit: string, { path = '', skip = 0, co
   return FULL_SHA.test(commit) && (!range || FULL_SHA.test(range)) ? logsKept([dir, commit, path, skip, count, range].join('\0'), read) : read()
 }
 
+const lastKept = memo<Record<string, Commit>>(64)
+
+/**
+ * The last commit to change each entry of the folder `path` at `commit` (a full SHA), by name: one walk of its history,
+ * newest first, stopped once every name has one, and kept. ponytail: at most 20,000 commits back (~1 s); an entry
+ * older than that (git/git's oldest files) gets none, as GitHub's listing also leaves some blank.
+ */
+export function lastCommits(dir: string, commit: string, path: string, names: string[]) {
+  return lastKept([dir, commit, path].join('\0'), () => new Promise((resolve, reject) => {
+    const left = new Set(names)
+    const found: Record<string, Commit> = {}
+    const prefix = path ? `${path}/` : ''
+    // A commit: \x1e, its fields apart by \x1f, then NUL; then the paths it changed, each ended by NUL.
+    const child = spawn('git', ['--git-dir', dir, 'log', '--format=%x1e%H%x1f%s%x1f%an%x1f%ae%x1f%aI', '--name-only', '-z', '--no-renames', '-n20000', '--end-of-options', commit, '--', ...path ? [path] : []], { env: gitEnv, stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 })
+    const take = (record: string) => {
+      const [header = '', ...paths] = record.split('\0')
+      const [sha = '', subject = '', author = '', email = '', date = ''] = header.split('\x1F')
+      for (const changed of paths) {
+        const name = changed.replace(/^\n/, '').slice(prefix.length).split('/')[0]!
+        if (left.delete(name))
+          found[name] = { sha, subject, author, email, date }
+      }
+    }
+    let rest = ''
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (chunk: string) => {
+      const records = (rest + chunk).split('\x1E')
+      rest = records.pop()!
+      records.forEach(take)
+      if (!left.size)
+        child.kill()
+    })
+    child.on('close', () => {
+      if (left.size)
+        take(rest)
+      resolve(found)
+    })
+    child.on('error', reject)
+  }))
+}
+
 export interface GrepFile { path: string, matches: { line: number, text: string }[] }
 
 /**

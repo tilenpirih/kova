@@ -13,5 +13,8 @@ export function errorMessage(error: unknown) {
   }
   if (issue)
     return issue.path?.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message
+  // No answer at all (offline, the server restarting): ofetch's own message is the URL and "<no response>".
+  if (!data && (error as Error)?.name === 'FetchError' && !(error as { response?: unknown }).response)
+    return 'Couldn\'t reach the server. Check your connection and try again.'
   return data?.statusMessage || data?.message || (error as Error)?.message || 'Something went wrong'
 }

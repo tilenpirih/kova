@@ -8,7 +8,7 @@ useHead({ title: () => `Time · ${props.repo.owner}/${props.repo.name}` })
 
 <template>
   <div class="overflow-auto">
-    <div class="page-container py-4">
+    <div class="page-container py-6">
       <time-report :repo="`${repo.owner}/${repo.name}`" />
     </div>
   </div>

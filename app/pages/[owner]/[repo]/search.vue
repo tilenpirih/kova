@@ -33,7 +33,7 @@ function parts(text: string) {
 
 <template>
   <div class="overflow-auto">
-    <div class="page-container py-4 flex flex-col gap-3 max-w-[64rem]">
+    <div class="page-container py-6 flex flex-col gap-3">
       <form class="flex flex-wrap gap-2" role="search" @submit.prevent="search">
         <v-text-field
           v-model="typed" :prepend-inner-icon="mdiMagnify" placeholder="Search the code" density="compact" hide-details autofocus
@@ -66,8 +66,8 @@ function parts(text: string) {
       </template>
       <v-empty-state
         v-else-if="status !== 'pending'" :icon="mdiFileSearchOutline"
-        :headline="!repo.defaultBranch ? 'This repository is empty' : q.length >= 2 ? 'Nothing found' : 'Search the code'"
-        :text="repo.defaultBranch && q.length < 2 ? 'Type two characters or more. Any case matches.' : undefined"
+        :headline="!repo.defaultBranch ? 'This repository is empty' : q.length >= 2 ? `No file on ${data?.ref ?? at} contains “${q}”` : 'Search the code'"
+        :text="repo.defaultBranch ? q.length < 2 ? 'Type two characters or more. Any case matches.' : 'It looks for the text as typed, in any case. Another branch may have it.' : undefined"
       />
     </div>
   </div>

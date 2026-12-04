@@ -9,7 +9,8 @@ const route = useRoute()
 const router = useRouter()
 const tab = computed({ get: () => String(route.query.tab ?? 'repos'), set: t => router.replace({ query: { ...route.query, tab: t } }) })
 const search = ref(String(route.query.q ?? ''))
-const q = refDebounced(search, 250)
+// The field's ✕ makes it null.
+const q = refDebounced(computed(() => search.value ?? ''), 250)
 watch(q, value => router.replace({ query: { ...route.query, q: value || undefined } }))
 
 const { data: repos } = await useFetch<RepoSummary[]>('/api/repos', { default: () => [] })
@@ -46,7 +47,7 @@ const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', 
 
     <template v-if="tab === 'repos'">
       <repo-list v-if="shownRepos.length" :repos="shownRepos" />
-      <v-empty-state v-else :icon="mdiSourceRepository" headline="No repositories found" />
+      <v-empty-state v-else :icon="mdiSourceRepository" :headline="q ? `No repositories match “${q}”` : 'No repositories yet'" />
     </template>
 
     <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -76,7 +77,10 @@ const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', 
           </div>
         </div>
       </v-card>
-      <v-empty-state v-if="!(tab === 'orgs' ? orgs : people).length" class="sm:col-span-2 lg:col-span-3" headline="Nothing found" />
+      <v-empty-state
+        v-if="!(tab === 'orgs' ? orgs : people).length" class="sm:col-span-2 lg:col-span-3"
+        :headline="q ? `No ${tab === 'orgs' ? 'organizations' : 'people'} match “${q}”` : tab === 'orgs' ? 'No organizations yet' : 'No one has signed up yet'"
+      />
     </div>
   </div>
 </template>

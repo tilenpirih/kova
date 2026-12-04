@@ -176,7 +176,7 @@ async function disableTotp() {
 </script>
 
 <template>
-  <div class="page-container py-6 flex flex-col gap-4 max-w-[56rem]">
+  <div class="page-narrow py-6 flex flex-col gap-4">
     <h1 class="text-headline-small">
       Settings
     </h1>

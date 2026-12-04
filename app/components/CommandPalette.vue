@@ -103,6 +103,6 @@ const items = computed(() => {
 <template>
   <v-command-palette
     v-model="open" v-model:search="search" :items="items" no-filter max-width="640"
-    placeholder="Go to a file, repository or page" no-data-text="Nothing matches"
+    placeholder="Go to a file, repository or page" no-data-text="No file, repository or page matches"
   />
 </template>

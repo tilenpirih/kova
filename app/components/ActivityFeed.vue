@@ -100,8 +100,8 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
       </div>
     </v-card>
     <v-empty-state
-      v-else-if="status !== 'pending'" :icon="mdiSourceCommit" headline="Nothing yet"
-      :text="user ? 'Nothing they did shows here yet.' : 'Pushes, issues, pull requests and comments in repositories you watch show up here. Watch one with the eye next to its star.'"
+      v-else-if="status !== 'pending'" :icon="mdiSourceCommit" :headline="user ? 'No activity yet' : 'Nothing new in your repositories'"
+      :text="user ? 'Pushes, issues and comments they make in repositories you can see show up here.' : 'Pushes, issues, pull requests and comments in repositories you watch show up here. Watch one with the eye next to its star.'"
     />
   </div>
 </template>

@@ -44,25 +44,27 @@ async function submit() {
 
 <template>
   <div class="overflow-auto">
-    <v-form class="page-container py-6 flex flex-col gap-3 max-w-[56rem]" @submit.prevent="submit">
-      <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
-      <v-text-field v-model="form.title" label="Title" autofocus />
-      <markdown-editor v-model="form.body" :owner="owner" :repo="name" :rows="10" @submit="form.title && submit()" />
-      <div v-if="canWrite" class="flex flex-wrap gap-3">
-        <v-select v-model="form.labels" :items="labels ?? []" item-title="name" item-value="id" label="Labels" multiple chips closable-chips class="min-w-64" hide-details />
-        <v-autocomplete
-          v-model="form.assignees" v-model:search="assigneeSearch" :items="[...new Set([...form.assignees, ...(people ?? []).map(p => p.name)])]" label="Assignees"
-          multiple chips closable-chips class="min-w-56"
-          hide-details
-        />
-      </div>
-      <div class="flex flex-wrap items-center gap-3">
-        <v-btn type="submit" color="primary" size="large" :loading="busy" :disabled="!form.title" text="Open issue" />
-        <v-checkbox
-          v-model="form.confidential" label="Confidential" density="compact" hide-details
-          title="Only you, the people on it and those who can write to the repository see it"
-        />
-      </div>
-    </v-form>
+    <div class="page-container py-6">
+      <v-form class="flex flex-col gap-3 max-w-[var(--page-narrow)]" @submit.prevent="submit">
+        <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+        <v-text-field v-model="form.title" label="Title" autofocus />
+        <markdown-editor v-model="form.body" :owner="owner" :repo="name" :rows="10" @submit="form.title && submit()" />
+        <div v-if="canWrite" class="flex flex-wrap gap-3">
+          <v-select v-model="form.labels" :items="labels ?? []" item-title="name" item-value="id" label="Labels" multiple chips closable-chips class="min-w-64" hide-details />
+          <v-autocomplete
+            v-model="form.assignees" v-model:search="assigneeSearch" :items="[...new Set([...form.assignees, ...(people ?? []).map(p => p.name)])]" label="Assignees"
+            multiple chips closable-chips class="min-w-56"
+            hide-details
+          />
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <v-btn type="submit" color="primary" size="large" :loading="busy" :disabled="!form.title" text="Open issue" />
+          <v-checkbox
+            v-model="form.confidential" label="Confidential" density="compact" hide-details
+            title="Only you, the people on it and those who can write to the repository see it"
+          />
+        </div>
+      </v-form>
+    </div>
   </div>
 </template>

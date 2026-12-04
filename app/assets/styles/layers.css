@@ -16,7 +16,9 @@
 /* @nuxt/fonts finds the families in these --font-* variables and self-hosts them. Vuetify reads --v-font-*;
    UnoCSS's font-body / font-heading / font-code too. The code font is for the trees, diffs and file views. */
 :root {
+  /* Two widths: pages, and a form on its own (or a form's column on a page, left where the page's content starts). */
   --page-max: 80rem;
+  --page-narrow: 48rem;
   --font-ui: 'Inter';
   --font-code: 'JetBrains Mono';
   --v-font-body: var(--font-ui), system-ui, sans-serif;
@@ -125,6 +127,20 @@
   overflow-wrap: anywhere;
 }
 
+/* A button that is only its icon on phones, where a toolbar has no room for its words (give it an aria-label). */
+@media (max-width: 599.98px) {
+  .v-btn.icon-on-phone {
+    min-width: 0;
+    padding-inline: 10px;
+  }
+  .v-btn.icon-on-phone .v-btn__content {
+    display: none;
+  }
+  .v-btn.icon-on-phone .v-btn__prepend {
+    margin-inline: 0;
+  }
+}
+
 /* A branch name, as in a pull request's "into main ← feature". */
 .branch-chip {
   font-family: var(--v-font-code);
@@ -188,6 +204,9 @@ devframes-onboard {
 .markdown-body li.task > p > input {
   margin: 0 0.4em 0 -1.4em;
   vertical-align: middle;
+}
+.markdown-body li.task input:enabled {
+  cursor: pointer;
 }
 .markdown-body a {
   color: rgb(var(--v-theme-primary));

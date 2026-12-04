@@ -51,7 +51,7 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
 
 <template>
   <div class="overflow-auto">
-    <div class="page-container py-4 flex flex-col gap-4">
+    <div class="page-container py-6 flex flex-col gap-4">
       <div>
         <h1 class="text-headline-small">
           Open a pull request

@@ -6,7 +6,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { cloneBare, commitFiles, commitTree, defaultBranch, deleteRef, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, listRefs, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
+import { cloneBare, commitFiles, commitTree, defaultBranch, deleteRef, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, lastCommits, listRefs, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
 after(() => rmSync(work, { recursive: true, force: true }))
@@ -302,4 +302,38 @@ it('housekeep: a gc (and a bitmap) for a repo with packs and none, git\'s own th
   const empty = join(work, 'housekeep-empty.git')
   execFileSync('git', ['init', '-q', '--bare', empty])
   await housekeep(empty)
+})
+
+it('lastCommits: each entry\'s last change, a folder by anything under it, names with spaces and newlines too', async () => {
+  const repo = mkdtempSync(join(tmpdir(), 'last-'))
+  after(() => rmSync(repo, { recursive: true, force: true }))
+  const run = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim()
+  run('init', '-q', '-b', 'main')
+  mkdirSync(join(repo, 'src/deep'), { recursive: true })
+  writeFileSync(join(repo, 'old.txt'), '1')
+  writeFileSync(join(repo, 'src/deep/a.ts'), '1')
+  writeFileSync(join(repo, 'with space\nand newline'), '1')
+  run('add', '.')
+  run('commit', '-qm', 'first')
+  const first = run('rev-parse', 'HEAD')
+  writeFileSync(join(repo, 'src/deep/a.ts'), '2')
+  run('commit', '-qam', 'deep change')
+  const second = run('rev-parse', 'HEAD')
+  writeFileSync(join(repo, 'new.txt'), '1')
+  run('add', '.')
+  run('commit', '-qm', 'new file')
+  const third = run('rev-parse', 'HEAD')
+  const dir = join(repo, '.git')
+
+  const top = await lastCommits(dir, third, '', ['new.txt', 'old.txt', 'src', 'with space\nand newline'])
+  assert.deepEqual(Object.fromEntries(Object.entries(top).map(([name, c]) => [name, c.sha])), {
+    'new.txt': third,
+    'src': second,
+    'old.txt': first,
+    'with space\nand newline': first,
+  })
+  assert.equal(top.src!.subject, 'deep change')
+  assert.deepEqual(Object.keys(await lastCommits(dir, third, 'src', ['deep'])), ['deep'])
+  // At an older commit, as it was then.
+  assert.equal((await lastCommits(dir, first, 'src/deep', ['a.ts']))['a.ts']!.sha, first)
 })

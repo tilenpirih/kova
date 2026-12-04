@@ -104,7 +104,7 @@ async function saveRepeat(stop = false) {
       <v-card-actions>
         <v-spacer />
         <v-btn text="Cancel" @click="branching = false" />
-        <v-btn color="primary" variant="flat" :disabled="!branch.name" text="Create" @click="makeBranch" />
+        <v-btn color="primary" variant="flat" :disabled="!branch.name" text="Create branch" @click="makeBranch" />
       </v-card-actions>
     </v-card>
   </v-dialog>

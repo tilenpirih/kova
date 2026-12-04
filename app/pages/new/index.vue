@@ -53,7 +53,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="page-container py-8 max-w-[44rem]">
+  <div class="page-narrow py-6">
     <div class="flex flex-wrap items-center gap-2 mb-4">
       <h1 class="text-headline-small">
         {{ importing ? 'Import a repository' : 'New repository' }}

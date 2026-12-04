@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict'
+import { it } from 'node:test'
+import { renderMarkdown } from '../server/utils/markdown.ts'
+import { tickable, toggleTask } from '../shared/utils/tasks.ts'
+
+const render = (source: string) => renderMarkdown(source, { repo: 'a/b', ref: 'main', dir: '', rootIsRepo: false })
+const lines = (html: string) => [...html.matchAll(/data-line="(\d+)"/g)].map(m => Number(m[1]))
+
+it('task lists: each checkbox knows its line, code and the author\'s own HTML don\'t count', () => {
+  const source = 'Steps:\n\n- [ ] open\n- [x] crash\n  - [ ] nested\n\n```\n- [ ] in code\n```\n\n> - [X] quoted\n\n<ul><li>[ ] html</li></ul>\n\n1. [ ] numbered'
+  const html = render(source)
+  assert.deepEqual(lines(html), [2, 3, 4, 10, 14])
+  assert.equal((html.match(/type="checkbox"/g) ?? []).length, 6)
+  assert.match(html, /data-line="3" disabled checked>/)
+  assert.doesNotMatch(tickable(html), /data-line="\d+" disabled/)
+  assert.match(tickable(html), /<input type="checkbox" disabled>/)
+
+  // Loose lists (a blank line between items) wrap each in <p>.
+  assert.deepEqual(lines(render('- [ ] a\n\n- [ ] b\r\n- [x] c')), [0, 2, 3])
+})
+
+it('toggleTask: ticks the line given, leaves the rest; nothing when that line has no task', () => {
+  const source = '- [ ] open\r\n- [x] crash [ ] not this\n- [ ] last'
+  assert.equal(toggleTask(source, 0, true), '- [x] open\r\n- [x] crash [ ] not this\n- [ ] last')
+  assert.equal(toggleTask(source, 1, false), '- [ ] open\r\n- [ ] crash [ ] not this\n- [ ] last')
+  assert.equal(toggleTask('> - [X] quoted', 0, false), '> - [ ] quoted')
+  assert.equal(toggleTask(source, 7, true), undefined)
+  assert.equal(toggleTask('plain', 0, true), undefined)
+})

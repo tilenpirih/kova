@@ -33,7 +33,7 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
 
 <template>
   <div class="overflow-auto">
-    <div class="page-container py-4 flex flex-col gap-3 max-w-[64rem]">
+    <div class="page-container py-6 flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <v-btn-toggle :model-value="kind" mandatory density="compact" variant="outlined" divided color="primary">
           <v-btn value="branch" :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" :text="`${repo.branches.length} ${repo.branches.length === 1 ? 'Branch' : 'Branches'}`" />
@@ -88,7 +88,8 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
           </v-list-item>
         </v-list>
         <v-empty-state
-          v-else :icon="kind === 'tag' ? mdiTagOutline : mdiSourceBranch" :headline="search ? 'Nothing matches' : kind === 'tag' ? 'No tags yet' : 'No branches yet'"
+          v-else :icon="kind === 'tag' ? mdiTagOutline : mdiSourceBranch"
+          :headline="search ? `No ${kind === 'tag' ? 'tags' : 'branches'} match “${search}”` : kind === 'tag' ? 'No tags yet' : 'No branches yet'"
           :text="kind === 'tag' && !search ? 'Push one with git push --tags.' : undefined"
         />
       </v-card>

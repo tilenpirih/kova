@@ -21,10 +21,12 @@ const filter = computed(() => ({
 }))
 // Another filter starts again at the first page.
 const setFilter = (change: Record<string, string | undefined>) => router.replace({ query: { ...route.query, page: undefined, ...change } })
-const { data } = await useFetch<{ counts: { open: number, closed: number }, pages: number, issues: IssueSummary[] }>(`${api}/issues`, { query: filter })
+// The label by its name in the URL (?label=bug), so a filtered list's link says what it shows.
+const { data } = await useFetch<{ counts: { open: number, closed: number }, pages: number, issues: IssueSummary[] }>(`${api}/issues`, { query: computed(() => ({ ...filter.value, label: undefined, labels: filter.value.label })) })
 const { data: labels, refresh: refreshLabels } = await useFetch<(Label & { issues: number, removeOnClose: boolean })[]>(`${api}/labels`)
 const { data: milestones } = await useFetch<Milestone[]>(`${api}/milestones`, { query: { state: 'all' } })
 const search = ref(filter.value.q ?? '')
+const filtered = computed(() => !!(filter.value.label || filter.value.milestone || filter.value.q))
 const canWrite = computed(() => props.repo.access !== 'read')
 
 // Labels, managed in a dialog by people with write access.
@@ -50,7 +52,7 @@ async function deleteLabel(id: number) {
 
 <template>
   <div class="overflow-auto">
-    <div class="page-container py-4 flex flex-col gap-3">
+    <div class="page-container py-6 flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <v-btn-toggle :model-value="filter.state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(state: string) => setFilter({ state })">
           <v-btn value="open" :prepend-icon="mdiAlertCircleOutline" :text="`${data?.counts.open ?? 0} Open`" />
@@ -61,9 +63,9 @@ async function deleteLabel(id: number) {
           @keyup.enter="setFilter({ q: search || undefined })" @click:clear="setFilter({ q: undefined })"
         />
         <v-select
-          :model-value="Number(filter.label) || null" :items="labels ?? []" item-title="name" item-value="id" placeholder="Label"
+          :model-value="filter.label ?? null" :items="labels ?? []" item-title="name" item-value="name" placeholder="Label"
           :prepend-inner-icon="mdiTagOutline" density="compact" hide-details clearable class="min-w-36 flex-1 sm:flex-none sm:w-48"
-          @update:model-value="(label: number | null) => setFilter({ label: label ? String(label) : undefined })"
+          @update:model-value="(label: string | null) => setFilter({ label: label || undefined })"
         >
           <template #item="{ props: itemProps, item }">
             <v-list-item v-bind="itemProps" :title="undefined">
@@ -76,19 +78,31 @@ async function deleteLabel(id: number) {
           placeholder="Milestone" :prepend-inner-icon="mdiFlagOutline" density="compact" hide-details clearable class="min-w-36 flex-1 sm:flex-none sm:w-48"
           @update:model-value="(milestone: number | null) => setFilter({ milestone: milestone ? String(milestone) : undefined })"
         />
-        <v-spacer />
-        <v-btn :to="repoPath(owner, name, 'milestones')" :prepend-icon="mdiFlagOutline" variant="outlined" text="Milestones" />
-        <v-btn v-if="canWrite" :prepend-icon="mdiTagOutline" variant="outlined" text="Labels" @click="labelDialog = true" />
-        <v-btn v-if="user" :to="repoPath(owner, name, 'issues', 'new')" :prepend-icon="mdiPlus" color="primary" text="New issue" />
+        <!-- Together, at the end of the row or as one under it. -->
+        <div class="flex items-center gap-2 ml-auto">
+          <v-btn :to="repoPath(owner, name, 'milestones')" :prepend-icon="mdiFlagOutline" variant="outlined" class="icon-on-phone" text="Milestones" aria-label="Milestones" />
+          <v-btn v-if="canWrite" :prepend-icon="mdiTagOutline" variant="outlined" class="icon-on-phone" text="Labels" aria-label="Labels" @click="labelDialog = true" />
+          <v-btn v-if="user" :to="repoPath(owner, name, 'issues', 'new')" :prepend-icon="mdiPlus" color="primary" text="New issue" />
+        </div>
       </div>
 
-      <v-card v-if="data?.issues.length" variant="outlined" class="border-outline-variant">
-        <v-list class="py-0">
-          <issue-row v-for="i in data.issues" :key="i.number" :issue="i" />
-        </v-list>
-      </v-card>
-      <list-pages v-if="data" :pages="data.pages" />
-      <v-empty-state v-else :icon="mdiCheckCircleOutline" :headline="filter.state === 'open' ? 'No open issues' : 'Nothing here'" />
+      <template v-if="data?.issues.length">
+        <v-card variant="outlined" class="border-outline-variant">
+          <v-list class="py-0">
+            <issue-row v-for="i in data.issues" :key="i.number" :issue="i" />
+          </v-list>
+        </v-card>
+        <list-pages :pages="data.pages" />
+      </template>
+      <v-empty-state
+        v-else-if="data" :icon="filtered ? mdiMagnify : mdiCheckCircleOutline"
+        :headline="filtered ? `No ${filter.state === 'open' ? 'open' : 'closed'} issues match` : filter.state === 'open' ? 'No open issues' : 'No closed issues'"
+        :text="filtered ? undefined : filter.state === 'open' && user ? 'Report a bug, or write down something to do.' : undefined"
+      >
+        <template v-if="filtered" #actions>
+          <v-btn variant="outlined" text="Clear filters" @click="search = ''; setFilter({ label: undefined, milestone: undefined, q: undefined })" />
+        </template>
+      </v-empty-state>
     </div>
 
     <v-dialog v-model="labelDialog" max-width="640">

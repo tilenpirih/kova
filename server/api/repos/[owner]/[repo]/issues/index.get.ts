@@ -46,6 +46,14 @@ defineRouteMeta({
       },
       {
         in: 'query',
+        name: 'labels',
+        description: 'Label names, comma-separated: issues that have every one',
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'query',
         name: 'assignee',
         description: 'A username',
         schema: {
@@ -81,8 +89,8 @@ defineRouteMeta({
 })
 
 /**
- * Issues, newest first, a page (?page=) at a time: ?state=open|closed|all, ?label=<id>, ?assignee=<name>, ?milestone=<id>,
- * ?q=<words in the title>.
+ * Issues, newest first, a page (?page=) at a time: ?state=open|closed|all, ?label=<id>, ?labels=<name,name>,
+ * ?assignee=<name>, ?milestone=<id>, ?q=<words in the title>.
  */
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event)
@@ -95,6 +103,11 @@ export default defineEventHandler(async event => {
   if (query.label) {
     where.push('i.id IN (SELECT issue_id FROM issue_labels WHERE label_id = ?)')
     params.push(Number(query.label))
+  }
+  // By name, as GitHub's API (and the issue list's URL, which reads better than an id).
+  for (const label of String(query.labels ?? '').split(',').map(l => l.trim()).filter(Boolean)) {
+    where.push('i.id IN (SELECT il.issue_id FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE l.name = ?)')
+    params.push(label)
   }
   if (query.assignee) {
     where.push('i.id IN (SELECT ia.issue_id FROM issue_assignees ia JOIN users u ON u.id = ia.user_id WHERE u.name = ?)')

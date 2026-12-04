@@ -65,6 +65,31 @@ async function saveEdit() {
   await patch(draft)
   editing.value = false
 }
+// A task's checkbox, for whoever may edit the text: its line changes and is saved as an edit would be. Saves go one
+// at a time, each from the text the one before sent until the page has caught up, so ticking several in a row (on a
+// slow connection, before the first comes back) loses none.
+let saving = Promise.resolve()
+const sent = new Map<string, string>()
+function tick(e: Event, url: string, source: string) {
+  const box = e.target as HTMLInputElement
+  if (box.dataset.line === undefined)
+    return
+  const body = toggleTask(sent.get(url) ?? source, Number(box.dataset.line), box.checked)
+  if (body === undefined) {
+    box.checked = !box.checked
+    return toast.error('The text changed meanwhile: reload to see it')
+  }
+  sent.set(url, body)
+  saving = saving.then(async () => {
+    await $fetch(url, { method: 'PATCH', body: { body } }).catch(err => {
+      box.checked = !box.checked
+      toast.error(err)
+    })
+    await refresh()
+    if (sent.get(url) === body)
+      sent.delete(url)
+  })
+}
 
 const comment = ref('')
 async function postComment(close?: boolean) {
@@ -90,8 +115,11 @@ async function review(state: 'approved' | 'changes_requested') {
     toast.error(e)
   }
 }
-// Comments on lines of the diff: in the files tab under their line, in the conversation with where they are.
-const lineComments = computed(() => issue.value?.thread.filter(c => c.path) ?? [])
+// Comments on lines of the diff: in the files tab under their line, in the conversation with where they are. One
+// made on an older head whose lines a push changed is outdated (a push carries the rest along, pulls.ts
+// carryComments): its line number belongs to that older version, so it shows in the conversation only, as on GitHub.
+const outdated = (c: { path: string | null, commitSha: string | null }) => !!c.path && !!c.commitSha && !!pull.value?.headSha && c.commitSha !== pull.value.headSha
+const lineComments = computed(() => issue.value?.thread.filter(c => c.path && !outdated(c)) ?? [])
 // Your review: line comments waiting in it (only you see them), sent with a verdict from the Files tab's Review menu
 // or the conversation's Approve and Ask for changes.
 const pending = computed(() => issue.value?.thread.filter(c => c.pending) ?? [])
@@ -210,7 +238,8 @@ async function deleteTime(id: number) {
 
 <template>
   <div v-if="issue" class="overflow-auto">
-    <div class="page-container py-6 flex flex-col gap-4">
+    <!-- Files changed takes the whole width, as a commit's and a comparison's diffs do: split diffs need it. -->
+    <div class="page-container py-6 flex flex-col gap-4" :class="{ '!max-w-none': pull && pullTab === 'files' }">
       <header class="flex flex-col gap-2 hairline-b pb-4">
         <div v-if="editing" class="flex gap-2">
           <v-text-field v-model="draft.title" label="Title" hide-details />
@@ -313,7 +342,7 @@ async function deleteTime(id: number) {
               </div>
             </div>
             <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-            <article v-else v-highlight class="markdown-body px-4 py-3" v-html="issue.html || '<p><em>No description.</em></p>'" />
+            <article v-else v-highlight class="markdown-body px-4 py-3" @change="issue.canEdit && tick($event, api, issue.source)" v-html="(issue.canEdit ? tickable(issue.html) : issue.html) || '<p><em>No description.</em></p>'" />
           </v-card>
 
           <template v-for="c in issue.thread" :key="c.id">
@@ -324,10 +353,11 @@ async function deleteTime(id: number) {
                 <span v-if="c.kind === 'approved'" class="flex items-center gap-1 text-success"><v-icon :icon="mdiCheckCircle" size="16" />approved these changes</span>
                 <span v-else-if="c.kind === 'changes_requested'" class="flex items-center gap-1 text-error"><v-icon :icon="mdiCloseCircle" size="16" />asked for changes</span>
                 <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
-                <nuxt-link v-if="c.path" :to="{ path: $route.path, query: { tab: 'files' } }" class="text-primary font-code truncate min-w-0">
+                <span v-if="outdated(c)" class="text-medium-emphasis font-code truncate min-w-0">{{ c.path }}:{{ c.startLine ? `${c.startLine}–${c.line}` : c.line }}</span>
+                <nuxt-link v-else-if="c.path" :to="{ path: $route.path, query: { tab: 'files' } }" class="text-primary font-code truncate min-w-0">
                   {{ c.path }}:{{ c.startLine ? `${c.startLine}–${c.line}` : c.line }}
                 </nuxt-link>
-                <v-chip v-if="c.path && c.commitSha && pull?.headSha && c.commitSha !== pull.headSha" size="x-small" variant="outlined" text="Outdated" />
+                <v-chip v-if="outdated(c)" size="x-small" variant="outlined" text="Outdated" title="The lines it was on have changed since" />
                 <v-chip v-if="c.resolvedBy" size="x-small" variant="tonal" color="success" :text="`Resolved by ${c.resolvedBy}`" />
                 <v-chip v-if="c.pending" size="x-small" variant="tonal" color="warning" text="Pending" />
                 <span v-if="c.edited" class="text-medium-emphasis">· edited</span>
@@ -346,7 +376,7 @@ async function deleteTime(id: number) {
                 </div>
               </div>
               <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server -->
-              <article v-else-if="c.html" v-highlight class="markdown-body px-4 py-3" v-html="c.html" />
+              <article v-else-if="c.html" v-highlight class="markdown-body px-4 py-3" @change="c.mine && tick($event, `${api}/comments/${c.id}`, c.source)" v-html="c.mine ? tickable(c.html) : c.html" />
             </v-card>
             <div v-else class="flex flex-wrap items-center gap-x-2 pl-4 text-body-small text-medium-emphasis">
               <v-icon
@@ -377,9 +407,9 @@ async function deleteTime(id: number) {
           <div v-if="user" class="flex flex-col gap-2">
             <v-alert v-if="pending.length" type="warning" variant="tonal" density="compact">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="flex-1 min-w-48">{{ pending.length }} line {{ pending.length === 1 ? 'comment waits' : 'comments wait' }} in your review: only you see {{ pending.length === 1 ? 'it' : 'them' }} until it goes out (Approve, Ask for changes, or Send).</span>
+                <span class="flex-1 min-w-48">{{ pending.length }} line {{ pending.length === 1 ? 'comment waits' : 'comments wait' }} in your review: only you see {{ pending.length === 1 ? 'it' : 'them' }} until you send your review.</span>
                 <v-btn size="small" variant="text" text="Discard" @click="discardReview" />
-                <v-btn size="small" variant="flat" color="warning" text="Send" @click="sendPending" />
+                <v-btn size="small" variant="flat" color="warning" text="Send review" @click="sendPending" />
               </div>
             </v-alert>
             <markdown-editor v-model="comment" :owner="owner" :repo="name" placeholder="Leave a comment" :rows="4" @submit="comment.trim() && postComment()" />

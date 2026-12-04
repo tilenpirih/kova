@@ -17,7 +17,7 @@ const { data } = await useFetch<{ counts: { open: number, closed: number }, page
 
 <template>
   <div class="overflow-auto">
-    <div class="page-container py-4 flex flex-col gap-3">
+    <div class="page-container py-6 flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <v-btn-toggle :model-value="state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(s: string) => router.replace({ query: { state: s } })">
           <v-btn value="open" :prepend-icon="mdiSourcePull" :text="`${data?.counts.open ?? 0} Open`" />
@@ -26,15 +26,17 @@ const { data } = await useFetch<{ counts: { open: number, closed: number }, page
         <v-spacer />
         <v-btn v-if="user && repo.branches.length > 1" :to="repoPath(owner, name, 'compare')" :prepend-icon="mdiPlus" color="primary" text="New pull request" />
       </div>
-      <v-card v-if="data?.pulls.length" variant="outlined" class="border-outline-variant">
-        <v-list class="py-0">
-          <issue-row v-for="p in data.pulls" :key="p.number" :issue="p" />
-        </v-list>
-      </v-card>
-      <list-pages v-if="data" :pages="data.pages" />
+      <template v-if="data?.pulls.length">
+        <v-card variant="outlined" class="border-outline-variant">
+          <v-list class="py-0">
+            <issue-row v-for="p in data.pulls" :key="p.number" :issue="p" />
+          </v-list>
+        </v-card>
+        <list-pages :pages="data.pages" />
+      </template>
       <v-empty-state
-        v-else :icon="state === 'open' ? mdiSourcePull : mdiSourceMerge" :headline="state === 'open' ? 'No open pull requests' : 'None closed yet'"
-        :text="repo.branches.length > 1 ? 'Push a branch, then open a pull request to merge it.' : 'Push a second branch to open a pull request from it.'"
+        v-else-if="data" :icon="state === 'open' ? mdiSourcePull : mdiSourceMerge" :headline="state === 'open' ? 'No open pull requests' : 'No closed pull requests'"
+        :text="state !== 'open' ? undefined : repo.branches.length > 1 ? 'Push a branch, then open a pull request to merge it.' : 'Push a second branch to open a pull request from it.'"
       />
     </div>
   </div>

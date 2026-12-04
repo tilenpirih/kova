@@ -21,7 +21,7 @@ async function save() {
 </script>
 
 <template>
-  <div class="page-container py-6 max-w-[64rem] flex flex-col gap-4">
+  <div class="page-container py-6 flex flex-col gap-4">
     <h1 class="text-headline-small">
       New snippet
     </h1>

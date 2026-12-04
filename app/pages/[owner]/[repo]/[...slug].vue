@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CodeViewItem, CodeViewLineSelection } from '@pierre/diffs'
-import type { Repo, RepoView } from '#shared/types/git'
-import { mdiAccountDetailsOutline, mdiCodeTags, mdiContentCopy, mdiDeleteOutline, mdiDownload, mdiFileOutline, mdiFilePlusOutline, mdiHistory, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiRenameOutline, mdiSourceBranch, mdiSourceRepository, mdiTagOutline, mdiUpload } from '@mdi/js'
+import type { Commit, Repo, RepoView } from '#shared/types/git'
+import { mdiAccountDetailsOutline, mdiCodeTags, mdiContentCopy, mdiDeleteOutline, mdiDotsVertical, mdiDownload, mdiFileOutline, mdiFilePlusOutline, mdiHistory, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiRenameOutline, mdiSourceBranch, mdiSourceRepository, mdiTagOutline, mdiUpload } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -33,6 +33,14 @@ const aboutCommit = ref(home.value ? view.value!.commit : '')
 watch([home, () => view.value?.commit], ([h, c]) => h && c && (aboutCommit.value = c))
 interface About { languages: { name: string, color: string, percent: number }[], commits: number, releases: { count: number, latest: { tag: string, title: string, createdAt: string } } | null }
 const { data: about } = useFetch<About>(`${api}/about`, { query: { commit: aboutCommit }, server: false, enabled: () => !!aboutCommit.value })
+// Each entry's last commit, beside it as on GitHub: after the page, since a folder's history can take git a moment.
+const folderAt = computed(() => view.value?.type === 'tree' ? { commit: view.value.commit, path: view.value.path } : undefined)
+const { data: lastLoaded } = useFetch<{ commit: string, path: string, entries: Record<string, Commit> }>(`${api}/last-commits`, {
+  query: { commit: computed(() => folderAt.value?.commit), path: computed(() => folderAt.value?.path) },
+  server: false,
+  enabled: () => !!folderAt.value,
+})
+const lastOf = computed(() => lastLoaded.value?.commit === folderAt.value?.commit && lastLoaded.value?.path === folderAt.value?.path ? lastLoaded.value!.entries : {})
 useHead({ title: () => view.value?.path ? `${view.value.path} · ${owner}/${name}` : `${owner}/${name}` })
 
 const link = (kind: 'tree' | 'blob' | 'blame' | 'raw' | 'commits' | 'edit', path?: string, ref = view.value?.ref) => repoPath(owner, name, kind, ref, path)
@@ -206,20 +214,29 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => `${c.items![0]!.p
             </nuxt-link>
           </template>
         </nav>
-        <v-spacer />
-        <template v-if="blob">
+        <!-- One group, right of the path or under it as a whole; on phones a file's rarer actions are in its menu. -->
+        <div v-if="blob" class="flex items-center gap-1 ml-auto">
           <span class="text-body-small text-medium-emphasis">{{ formatBytes(blob.size) }}</span>
           <v-btn v-if="blaming" :to="link('blob', view?.path)" :prepend-icon="mdiCodeTags" size="small" variant="text" text="Code" />
           <v-btn v-else-if="blob.content != null" :to="link('blame', view?.path)" :prepend-icon="mdiAccountDetailsOutline" size="small" variant="text" text="Blame" />
-          <template v-if="canEdit && !blaming">
-            <v-btn v-if="blob.content != null" :to="link('edit', view?.path)" :icon="mdiPencilOutline" size="small" variant="text" aria-label="Edit this file" title="Edit this file" />
-            <v-btn :icon="mdiDeleteOutline" size="small" variant="text" aria-label="Delete this file" title="Delete this file" @click="deleting = true" />
-          </template>
-          <v-btn :to="link('commits', view?.path)" :prepend-icon="mdiHistory" size="small" variant="text" text="History" />
-          <v-btn :href="link('raw', view?.path)" target="_blank" size="small" variant="text" text="Raw" />
-          <v-btn :href="`${link('raw', view?.path)}?download`" :icon="mdiDownload" size="small" variant="text" aria-label="Download" title="Download" />
-        </template>
-        <template v-else-if="view">
+          <v-btn v-if="canEdit && !blaming && blob.content != null" :to="link('edit', view?.path)" :icon="mdiPencilOutline" size="small" variant="text" aria-label="Edit this file" title="Edit this file" />
+          <v-btn v-if="canEdit && !blaming" :icon="mdiDeleteOutline" size="small" variant="text" class="hidden sm:flex" aria-label="Delete this file" title="Delete this file" @click="deleting = true" />
+          <v-btn :to="link('commits', view?.path)" :prepend-icon="mdiHistory" size="small" variant="text" class="hidden sm:flex" text="History" />
+          <v-btn :href="link('raw', view?.path)" target="_blank" size="small" variant="text" class="hidden sm:flex" text="Raw" />
+          <v-btn :href="`${link('raw', view?.path)}?download`" :icon="mdiDownload" size="small" variant="text" class="hidden sm:flex" aria-label="Download" title="Download" />
+          <v-menu location="bottom end">
+            <template #activator="{ props: menu }">
+              <v-btn v-bind="menu" :icon="mdiDotsVertical" size="small" variant="text" class="sm:hidden" aria-label="More" title="More" />
+            </template>
+            <v-list density="compact" slim>
+              <v-list-item :to="link('commits', view?.path)" :prepend-icon="mdiHistory" title="History" />
+              <v-list-item :href="link('raw', view?.path)" target="_blank" :prepend-icon="mdiFileOutline" title="Raw" />
+              <v-list-item :href="`${link('raw', view?.path)}?download`" :prepend-icon="mdiDownload" title="Download" />
+              <v-list-item v-if="canEdit && !blaming" :prepend-icon="mdiDeleteOutline" base-color="error" title="Delete this file" @click="deleting = true" />
+            </v-list>
+          </v-menu>
+        </div>
+        <div v-else-if="view" class="flex items-center gap-1 ml-auto">
           <v-menu v-if="canEdit" location="bottom end">
             <template #activator="{ props: menu }">
               <v-btn v-bind="menu" :icon="mdiFilePlusOutline" size="small" variant="text" aria-label="Add a file" title="Add a file" />
@@ -243,7 +260,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => `${c.items![0]!.p
               <v-list-item :href="archive('tar.gz')" title="tar.gz" />
             </v-list>
           </v-menu>
-        </template>
+        </div>
       </div>
 
       <div v-if="view?.last" class="flex items-center gap-2 px-4 py-2 hairline-b text-body-small min-w-0">
@@ -286,9 +303,14 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => `${c.items![0]!.p
                 </span>
                 <a
                   v-else :href="link(e.type === 'tree' ? 'tree' : 'blob', view.path ? `${view.path}/${e.name}` : e.name)"
-                  class="flex items-center gap-3 min-h-10 px-4 hairline-b text-body-medium text-on-surface no-underline wrap-anywhere hover:bg-on-surface/4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary focus-visible:outline-offset--2"
+                  class="entry flex items-center gap-3 min-h-10 px-4 hairline-b text-body-medium text-on-surface no-underline hover:bg-on-surface/4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary focus-visible:outline-offset--2"
                 >
-                  <i :class="e.type === 'tree' ? 'i-mdiFolder text-primary opacity-70' : 'i-mdiFileOutline text-medium-emphasis'" class="size-5 flex-none" />{{ e.name }}
+                  <i :class="e.type === 'tree' ? 'i-mdiFolder text-primary opacity-70' : 'i-mdiFileOutline text-medium-emphasis'" class="size-5 flex-none" />
+                  <span class="entry-name wrap-anywhere">{{ e.name }}</span>
+                  <template v-if="lastOf[e.name]">
+                    <span class="entry-subject truncate text-body-small text-medium-emphasis" :title="`${lastOf[e.name]!.subject}\n${lastOf[e.name]!.sha.slice(0, 7)} · ${lastOf[e.name]!.author}`">{{ lastOf[e.name]!.subject }}</span>
+                    <span class="ml-auto shrink-0 text-body-small text-medium-emphasis" :title="fullDate(lastOf[e.name]!.date)">{{ timeAgo(lastOf[e.name]!.date) }}</span>
+                  </template>
                 </a>
               </template>
             </nav>
@@ -380,6 +402,24 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => `${c.items![0]!.p
     position: sticky;
     top: 0;
     border-top: 0;
+  }
+}
+/* A row: the name, its last commit's subject from a third of the way across, the date at the end (phones: no subject).
+   The name's width is set before the commits arrive, so nothing moves when they do. */
+.entry-name {
+  min-width: 0;
+}
+.entry-subject {
+  display: none;
+}
+@media (min-width: 840px) {
+  .entry-name {
+    flex: 0 0 32%;
+  }
+  .entry-subject {
+    display: block;
+    flex: 1 1 0;
+    min-width: 0;
   }
 }
 .drop-hint {

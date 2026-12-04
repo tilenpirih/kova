@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import type { Access } from '#shared/types/git'
 import type { ProtectionRule, PullDetail } from '#shared/types/issues'
 import type { SessionUser } from '#shared/types/site'
+import type { Hunk } from './hunks'
 import type { RepoRow } from './repo'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
@@ -114,11 +115,65 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
     for (const c of commits)
       closeIssues(repo, [...c.message.matchAll(CLOSING)].map(m => Number(m[1])), userId, c.id)
   }
+  if (ref.startsWith('refs/heads/') && !zero.test(old) && !zero.test(sha))
+    await carryComments(dir, repo, ref.slice(11), old, sha).catch(error => console.warn(`[pulls] ${dir}: ${(error as Error).message}`))
   pushEvent(repo, moved, commits, userId)
   queuePushMirrors(repo.id)
   // A CI job's own push (its token) starts no workflows: a workflow that pushes would run forever (GitHub's rule).
   if (!ci)
     await actionsOnRefMoved(dir, repo, userId, moved, commits)
+}
+
+/**
+ * A pull request's head moved from `old` to `sha`: its line comments on `old` whose lines this left alone follow them
+ * to `sha` (moved by what changed above them), and so does their thread's "resolved". The others stay on `old`, which
+ * marks them outdated, as GitHub does.
+ */
+async function carryComments(dir: string, repo: RepoRow, branch: string, old: string, sha: string) {
+  const pulls = all<{ issueId: number, base: string }>(
+    `SELECT p.issue_id AS issueId, p.base FROM pull_requests p JOIN issues i ON i.id = p.issue_id
+     WHERE i.repo_id = ? AND p.head = ? AND p.merged_at IS NULL AND i.closed_at IS NULL`,
+    repo.id,
+    branch,
+  )
+  for (const pull of pulls) {
+    const comments = all<{ id: number, path: string, line: number, startLine: number | null, side: string }>(
+      `SELECT id, path, line, start_line AS startLine, side FROM comments
+       WHERE issue_id = ? AND commit_sha = ? AND path IS NOT NULL AND line IS NOT NULL`,
+      pull.issueId,
+      old,
+    )
+    if (!comments.length)
+      continue
+    // The deletions side is the merge base's file: it changes only when the branch took in newer base commits.
+    const baseSha = await refSha(dir, `refs/heads/${pull.base}`)
+    const mergeBase = async (head: string) => baseSha ? (await git(dir, ['merge-base', baseSha, head]).catch(() => '')).trim() : ''
+    const [oldBase, newBase] = await Promise.all([mergeBase(old), mergeBase(sha)])
+    const diffs = new Map<string, Promise<Hunk[] | null>>()
+    const hunks = (a: string, b: string, path: string) => {
+      const key = `${a} ${b} ${path}`
+      if (!diffs.has(key))
+        diffs.set(key, a === b ? Promise.resolve([]) : git(dir, ['diff', '-U0', '--no-color', a, b, '--', path]).then(parseHunks, () => null))
+      return diffs.get(key)!
+    }
+    const moves: { id: number, path: string, side: string, line: number, to: [number, number], range: boolean }[] = []
+    for (const c of comments) {
+      const [a, b] = c.side === 'deletions' ? [oldBase, newBase] : [old, sha]
+      const h = a && b ? await hunks(a, b, c.path) : null
+      const to = h && moveLines(h, c.startLine ?? c.line, c.line)
+      if (to)
+        moves.push({ ...c, to, range: c.startLine !== null })
+    }
+    transaction(() => {
+      for (const m of moves)
+        run('UPDATE comments SET line = ?, start_line = ?, commit_sha = ? WHERE id = ?', m.to[1], m.range ? m.to[0] : null, sha, m.id)
+      // A thread's line is part of its key: through negative lines, so one moving onto another's old line can't clash.
+      // One that stayed (outdated) on the line another moves to gives way: the key has no commit to tell them apart.
+      for (const m of new Map(moves.map(m => [`${m.path}\n${m.side}\n${m.line}`, m])).values())
+        run('UPDATE resolved_threads SET line = ? WHERE issue_id = ? AND path = ? AND side = ? AND line = ?', -m.to[1], pull.issueId, m.path, m.side, m.line)
+      run('UPDATE OR REPLACE resolved_threads SET line = -line WHERE issue_id = ? AND line < 0', pull.issueId)
+    })
+  }
 }
 
 /**

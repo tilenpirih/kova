@@ -60,7 +60,7 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
 </script>
 
 <template>
-  <div class="page-container py-6 max-w-[56rem] flex flex-col gap-4">
+  <div class="page-container py-6 flex flex-col gap-4">
     <div class="flex flex-wrap items-center gap-2">
       <h1 class="text-headline-small">
         Notifications

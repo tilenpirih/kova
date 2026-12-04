@@ -64,7 +64,7 @@ async function removeAsset(r: Release, id: number) {
 
 <template>
   <div class="overflow-auto">
-    <div class="page-container py-4 flex flex-col gap-4 max-w-[64rem]">
+    <div class="page-container py-6 flex flex-col gap-4">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="text-title-large">
           Releases
