@@ -28,7 +28,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   remove: [comment: number]
-  resolve: [at: { path: string, line: number, side: 'additions' | 'deletions', resolved: boolean }]
+  resolve: [at: { path: string, line: number, side: 'additions' | 'deletions', commitSha: string | null, resolved: boolean }]
   apply: [comment: number]
   viewed: [path: string, blob: string | null]
 }>()
@@ -133,7 +133,7 @@ function renderAnnotation(annotation: DiffLineAnnotation<string>) {
       review: !!props.review,
       reviewing: () => !!props.reviewing,
       onRemove: (comment: number) => emit('remove', comment),
-      onResolve: (resolved: boolean) => emit('resolve', { ...spot, resolved }),
+      onResolve: (resolved: boolean) => emit('resolve', { ...spot, commitSha: threadsAt.value.get(key)?.[0]?.commitSha ?? null, resolved }),
       onApply: (comment: number) => emit('apply', comment),
       onReply: () => composer.value = spot,
       onCancel: () => composer.value = undefined,

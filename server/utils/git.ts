@@ -389,17 +389,48 @@ export async function log(dir: string, commit: string, { path = '', skip = 0, co
 const lastKept = memo<Record<string, Commit>>(64)
 
 /**
- * The last commit to change each entry of the folder `path` at `commit` (a full SHA), by name: one walk of its history,
- * newest first, stopped once every name has one, and kept. ponytail: at most 20,000 commits back (~1 s); an entry
- * older than that (git/git's oldest files) gets none, as GitHub's listing also leaves some blank.
+ * The last commit to change each entry of the folder `path` at `commit` (a full SHA), by name, kept. First one walk of
+ * the folder's recent history, everything each commit changed, stopped once every name has one; what that leaves is
+ * old, and a second walk asks git for those names alone, back to the first commit. The second is cheap per commit only
+ * with few names left, so the first goes far: on git/git (83,000 commits) 30,000 leaves ~30; 5,000 left hundreds and
+ * ran into the timeout.
+ *
+ * The walks take the newest commit that changed a name, but on a side branch a merge may not have kept that change, or
+ * changed the entry again (two branches' edits brought together): then that commit's version of the entry isn't this
+ * one, and `git log -1` answers for it, following merges as git and GitHub do (~130 of git/git's top 563). All of it:
+ * git/git's top folder 2 s, t/ (1,204 entries) 3.7 s.
  */
 export function lastCommits(dir: string, commit: string, path: string, names: string[]) {
-  return lastKept([dir, commit, path].join('\0'), () => new Promise((resolve, reject) => {
+  return lastKept([dir, commit, path].join('\0'), async () => {
     const left = new Set(names)
     const found: Record<string, Commit> = {}
     const prefix = path ? `${path}/` : ''
+    await walkChanges(dir, ['-n30000', '--end-of-options', commit, '--', ...path ? [path] : []], prefix, left, found)
+    if (left.size)
+      await walkChanges(dir, ['--end-of-options', commit, '--', ...[...left].map(name => prefix + name)], prefix, left, found)
+    // cat-file's lines can't hold a name with a newline: those keep the walk's answer.
+    const named = Object.keys(found).filter(name => !name.includes('\n'))
+    const lines = named.flatMap(name => [`${found[name]!.sha}:${prefix}${name}`, `${commit}:${prefix}${name}`])
+    // Failing, the walk's answers stand.
+    const ids = (await git(dir, ['cat-file', '--batch-check=%(objectname)'], { input: `${lines.join('\n')}\n`, timeout: 10_000 }).catch(() => '')).split('\n')
+    const recheck = named.filter((_, i) => ids[2 * i] !== ids[2 * i + 1])
+    // Four at a time: each is a git process.
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (let name = recheck.pop(); name !== undefined; name = recheck.pop()) {
+        const [last] = await log(dir, commit, { path: prefix + name, count: 1 })
+        if (last)
+          found[name] = last
+      }
+    }))
+    return found
+  })
+}
+
+/** `git log` with these arguments, newest first: the first commit to change each name in `left` goes into `found`. */
+function walkChanges(dir: string, args: string[], prefix: string, left: Set<string>, found: Record<string, Commit>) {
+  return new Promise<void>((resolve, reject) => {
     // A commit: \x1e, its fields apart by \x1f, then NUL; then the paths it changed, each ended by NUL.
-    const child = spawn('git', ['--git-dir', dir, 'log', '--format=%x1e%H%x1f%s%x1f%an%x1f%ae%x1f%aI', '--name-only', '-z', '--no-renames', '-n20000', '--end-of-options', commit, '--', ...path ? [path] : []], { env: gitEnv, stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 })
+    const child = spawn('git', ['--git-dir', dir, 'log', '--format=%x1e%H%x1f%s%x1f%an%x1f%ae%x1f%aI', '--name-only', '-z', '--no-renames', ...args], { env: gitEnv, stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 })
     const take = (record: string) => {
       const [header = '', ...paths] = record.split('\0')
       const [sha = '', subject = '', author = '', email = '', date = ''] = header.split('\x1F')
@@ -421,10 +452,10 @@ export function lastCommits(dir: string, commit: string, path: string, names: st
     child.on('close', () => {
       if (left.size)
         take(rest)
-      resolve(found)
+      resolve()
     })
     child.on('error', reject)
-  }))
+  })
 }
 
 export interface GrepFile { path: string, matches: { line: number, text: string }[] }

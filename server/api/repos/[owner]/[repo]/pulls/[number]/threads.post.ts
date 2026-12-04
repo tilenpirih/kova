@@ -4,6 +4,9 @@ const body = z.object({
   path: z.string().min(1).max(1000),
   side: z.enum(['additions', 'deletions']),
   line: z.number().int().min(1),
+  // The head its comments are on (null: imported ones their forge gave none): an outdated thread on the same line
+  // number is another one.
+  commitSha: z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/).nullable(),
   resolved: z.boolean(),
 })
 
@@ -14,11 +17,12 @@ export default defineEventHandler(async event => {
   if (!hasAccess(access, 'write') && issue.authorId !== user.id)
     throw createError({ statusCode: 403, statusMessage: 'Only its author and people with write access resolve threads' })
   const input = await readValidatedBody(event, body.parse)
-  if (!one('SELECT 1 FROM comments WHERE issue_id = ? AND path = ? AND side = ? AND line = ?', issue.id, input.path, input.side, input.line))
+  const thread = [issue.id, input.path, input.side, input.line, input.commitSha ?? '']
+  if (!one('SELECT 1 FROM comments WHERE issue_id = ? AND path = ? AND side = ? AND line = ? AND coalesce(commit_sha, \'\') = ?', ...thread))
     throw createError({ statusCode: 404, statusMessage: 'No thread there' })
   if (input.resolved)
-    run('INSERT OR REPLACE INTO resolved_threads (issue_id, path, side, line, user_id) VALUES (?, ?, ?, ?, ?)', issue.id, input.path, input.side, input.line, user.id)
+    run('INSERT OR REPLACE INTO resolved_threads (issue_id, path, side, line, commit_sha, user_id) VALUES (?, ?, ?, ?, ?, ?)', ...thread, user.id)
   else
-    run('DELETE FROM resolved_threads WHERE issue_id = ? AND path = ? AND side = ? AND line = ?', issue.id, input.path, input.side, input.line)
+    run('DELETE FROM resolved_threads WHERE issue_id = ? AND path = ? AND side = ? AND line = ? AND commit_sha = ?', ...thread)
   return { ok: true }
 })

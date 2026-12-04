@@ -148,8 +148,10 @@ viewer for repos you already have, and it builds every screen the later phases n
       `linguist-vendored`, `-generated`, `-documentation`, `-detectable` and `-language` count as on GitHub (one
       `git check-attr --source`, only in a repo that has a .gitattributes; git 2.40+, older ones skip them)
 - [x] Each file and folder in a listing with its last commit's subject and date, as GitHub's: one `git log
-      --name-only` walk of the folder's history, stopped once every entry has one (at most 20,000 commits back),
-      kept per commit; loaded after the page (`last-commits.get.ts`)
+      --name-only` walk of the folder's history, stopped once every entry has one (30,000 commits back at most;
+      what's left then, a second walk for those names alone, to the first commit); an answer whose version of the
+      entry isn't the one shown (a change a merge didn't keep, or one a merge changed again) is `git log -1`'s instead,
+      so merges count as on GitHub. Kept per commit; loaded after the page (`last-commits.get.ts`)
 - [x] File view (diffs `CodeView`): highlighting, line links `#L10-L20`, history, raw/download, images, binary and
       1 MB cutoffs
 - [x] Commit log with paging, grouped by day; commit page with a changed-files tree (git status) beside all diffs,
@@ -558,18 +560,24 @@ Signed in as an owner, a collaborator, a stranger and signed out, on a desktop a
 - [x] Lists of issues and pull requests showed nothing at all when empty: the empty state hung off the pager's `v-if`
 - [x] Clearing Explore's or the wiki's search with its ✕ threw (the field becomes null)
 - [x] A pushed commit marked every review comment outdated. Now a push carries the comments whose lines it left
-      alone to the new head, moved by what changed above them (and their thread's "resolved"; on the deletions side
-      through the merge bases), so they stay on their line and suggestions on them still apply; the others are
-      outdated and show in the conversation only, as on GitHub (pulls.ts carryComments, server/utils/hunks.ts)
+      alone to the new head, moved by what changed above them (a thread as one, "resolved" and all; on the deletions
+      side through the merge bases), so they stay on their line and suggestions on them still apply; the others are
+      outdated and show in the conversation only, as on GitHub (pulls.ts carryComments, server/utils/hunks.ts).
+      "Resolved" belongs to a thread on its commit, so a new thread on the line number an outdated resolved one had
+      starts unresolved
 - [x] Task lists in an issue or your own comment tick by clicking: each checkbox carries its line in the source
       (markdown-it's own map), the browser flips that line and saves it as an edit (shared/utils/tasks.ts); saves go
       one at a time, each from the text the last sent, so quick ticks on a slow connection lose none
 - [x] The issue list's label filter by name in the URL (`?label=bug`); the API takes `labels=bug,ui` as GitHub's
-- [x] A stopwatch stopped within a minute leaves no entry (it showed as 0m). Entries already saved stay
+- [x] A stopwatch stopped within a minute leaves no entry (it showed as 0m); those saved before are gone
 - [x] Two page widths (`--page-max` 80rem, `--page-narrow` 48rem) instead of six: a repo's tabs all start their
       content at the same place, a form in a repo keeps its column there; a pull request's Files changed takes the
       whole width as a commit's diff does
 - [x] Phones: a file's toolbar is one group (rarer actions in its ⋯ menu), the issue list's buttons stay together
+- [x] The issue list's toolbar fits one row on a desktop: the search starts at its least and grows into what's left,
+      and the Milestones button gives way to the milestone filter once there is one (its menu ends with All milestones)
+- [x] An issue's time panel follows a stopwatch started or stopped from the header's chip, and counts a running one
+      only once it stops (it showed as "alice 0m"); "Spent" shows once there's time or an estimate
 - [x] Words: empty states say what's empty and what to do ("No closed issues", "No branches match “x”", Clear
       filters), "Send review", "Create branch", "Server error", and "Couldn't reach the server" instead of
       ofetch's `<no response>`

@@ -125,9 +125,9 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
 }
 
 /**
- * A pull request's head moved from `old` to `sha`: its line comments on `old` whose lines this left alone follow them
- * to `sha` (moved by what changed above them), and so does their thread's "resolved". The others stay on `old`, which
- * marks them outdated, as GitHub does.
+ * A pull request's head moved from `old` to `sha`: its review threads on `old` whose lines this left alone follow them
+ * to `sha` (moved by what changed above them), "resolved" and all. The others stay on `old`, which marks them outdated,
+ * as GitHub does.
  */
 async function carryComments(dir: string, repo: RepoRow, branch: string, old: string, sha: string) {
   const pulls = all<{ issueId: number, base: string }>(
@@ -137,13 +137,14 @@ async function carryComments(dir: string, repo: RepoRow, branch: string, old: st
     branch,
   )
   for (const pull of pulls) {
-    const comments = all<{ id: number, path: string, line: number, startLine: number | null, side: string }>(
-      `SELECT id, path, line, start_line AS startLine, side FROM comments
-       WHERE issue_id = ? AND commit_sha = ? AND path IS NOT NULL AND line IS NOT NULL`,
+    // A thread (the comments on one line) moves as one, or not at all: by its widest range.
+    const threads = all<{ path: string, side: string, line: number, startLine: number }>(
+      `SELECT path, side, line, min(coalesce(start_line, line)) AS startLine FROM comments
+       WHERE issue_id = ? AND commit_sha = ? AND path IS NOT NULL AND line IS NOT NULL GROUP BY path, side, line`,
       pull.issueId,
       old,
     )
-    if (!comments.length)
+    if (!threads.length)
       continue
     // The deletions side is the merge base's file: it changes only when the branch took in newer base commits.
     const baseSha = await refSha(dir, `refs/heads/${pull.base}`)
@@ -156,22 +157,22 @@ async function carryComments(dir: string, repo: RepoRow, branch: string, old: st
         diffs.set(key, a === b ? Promise.resolve([]) : git(dir, ['diff', '-U0', '--no-color', a, b, '--', path]).then(parseHunks, () => null))
       return diffs.get(key)!
     }
-    const moves: { id: number, path: string, side: string, line: number, to: [number, number], range: boolean }[] = []
-    for (const c of comments) {
-      const [a, b] = c.side === 'deletions' ? [oldBase, newBase] : [old, sha]
-      const h = a && b ? await hunks(a, b, c.path) : null
-      const to = h && moveLines(h, c.startLine ?? c.line, c.line)
+    const moves: { path: string, side: string, line: number, by: number }[] = []
+    for (const t of threads) {
+      const [a, b] = t.side === 'deletions' ? [oldBase, newBase] : [old, sha]
+      const h = a && b ? await hunks(a, b, t.path) : null
+      const to = h && moveLines(h, t.startLine, t.line)
       if (to)
-        moves.push({ ...c, to, range: c.startLine !== null })
+        moves.push({ ...t, by: to[1] - t.line })
     }
+    // Matched on `old`, so a thread already moved onto another's line isn't moved again.
     transaction(() => {
-      for (const m of moves)
-        run('UPDATE comments SET line = ?, start_line = ?, commit_sha = ? WHERE id = ?', m.to[1], m.range ? m.to[0] : null, sha, m.id)
-      // A thread's line is part of its key: through negative lines, so one moving onto another's old line can't clash.
-      // One that stayed (outdated) on the line another moves to gives way: the key has no commit to tell them apart.
-      for (const m of new Map(moves.map(m => [`${m.path}\n${m.side}\n${m.line}`, m])).values())
-        run('UPDATE resolved_threads SET line = ? WHERE issue_id = ? AND path = ? AND side = ? AND line = ?', -m.to[1], pull.issueId, m.path, m.side, m.line)
-      run('UPDATE OR REPLACE resolved_threads SET line = -line WHERE issue_id = ? AND line < 0', pull.issueId)
+      for (const m of moves) {
+        const thread = [pull.issueId, m.path, m.side, m.line, old]
+        run('UPDATE comments SET line = line + ?, start_line = start_line + ?, commit_sha = ? WHERE issue_id = ? AND path = ? AND side = ? AND line = ? AND commit_sha = ?', m.by, m.by, sha, ...thread)
+        // OR REPLACE: a head pushed back to an older commit can find a thread of that commit on the line.
+        run('UPDATE OR REPLACE resolved_threads SET line = line + ?, commit_sha = ? WHERE issue_id = ? AND path = ? AND side = ? AND line = ? AND commit_sha = ?', m.by, sha, ...thread)
+      }
     })
   }
 }

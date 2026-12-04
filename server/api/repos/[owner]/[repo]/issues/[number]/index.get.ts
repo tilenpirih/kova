@@ -55,6 +55,7 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
        CASE WHEN t.issue_id IS NOT NULL THEN coalesce(ru.name, 'someone') END AS resolvedBy
      FROM comments c LEFT JOIN users u ON u.id = c.author_id
        LEFT JOIN resolved_threads t ON t.issue_id = c.issue_id AND t.path = c.path AND t.side = c.side AND t.line = c.line
+         AND t.commit_sha = coalesce(c.commit_sha, '')
        LEFT JOIN users ru ON ru.id = t.user_id
      WHERE c.issue_id = ? AND (c.pending = 0 OR c.author_id = ?) ORDER BY c.id`,
     issue.id,

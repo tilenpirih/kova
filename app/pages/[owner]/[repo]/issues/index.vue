@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
 import type { IssueSummary, Label, Milestone } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiDeleteOutline, mdiFlagOutline, mdiMagnify, mdiPlus, mdiTagOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArrowRight, mdiCheckCircleOutline, mdiDeleteOutline, mdiFlagOutline, mdiMagnify, mdiPlus, mdiTagOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 const { owner, name } = props.repo
@@ -59,7 +59,7 @@ async function deleteLabel(id: number) {
           <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="`${data?.counts.closed ?? 0} Closed`" />
         </v-btn-toggle>
         <v-text-field
-          v-model="search" :prepend-inner-icon="mdiMagnify" placeholder="Search titles" density="compact" hide-details clearable class="w-full sm:w-auto sm:min-w-56 sm:max-w-96"
+          v-model="search" :prepend-inner-icon="mdiMagnify" placeholder="Search titles" density="compact" hide-details clearable class="w-full sm:basis-56 sm:max-w-96"
           @keyup.enter="setFilter({ q: search || undefined })" @click:clear="setFilter({ q: undefined })"
         />
         <v-select
@@ -77,10 +77,16 @@ async function deleteLabel(id: number) {
           v-if="milestones?.length" :model-value="filter.milestone ? Number(filter.milestone) : null" :items="milestones" item-title="title" item-value="id"
           placeholder="Milestone" :prepend-inner-icon="mdiFlagOutline" density="compact" hide-details clearable class="min-w-36 flex-1 sm:flex-none sm:w-48"
           @update:model-value="(milestone: number | null) => setFilter({ milestone: milestone ? String(milestone) : undefined })"
-        />
+        >
+          <!-- The way to the milestones page once this filter has taken the button's place. -->
+          <template #append-item>
+            <v-divider />
+            <v-list-item :to="repoPath(owner, name, 'milestones')" :append-icon="mdiArrowRight" title="All milestones" />
+          </template>
+        </v-select>
         <!-- Together, at the end of the row or as one under it. -->
         <div class="flex items-center gap-2 ml-auto">
-          <v-btn :to="repoPath(owner, name, 'milestones')" :prepend-icon="mdiFlagOutline" variant="outlined" class="icon-on-phone" text="Milestones" aria-label="Milestones" />
+          <v-btn v-if="!milestones?.length" :to="repoPath(owner, name, 'milestones')" :prepend-icon="mdiFlagOutline" variant="outlined" class="icon-on-phone" text="Milestones" aria-label="Milestones" />
           <v-btn v-if="canWrite" :prepend-icon="mdiTagOutline" variant="outlined" class="icon-on-phone" text="Labels" aria-label="Labels" @click="labelDialog = true" />
           <v-btn v-if="user" :to="repoPath(owner, name, 'issues', 'new')" :prepend-icon="mdiPlus" color="primary" text="New issue" />
         </div>

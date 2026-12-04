@@ -337,3 +337,42 @@ it('lastCommits: each entry\'s last change, a folder by anything under it, names
   // At an older commit, as it was then.
   assert.equal((await lastCommits(dir, first, 'src/deep', ['a.ts']))['a.ts']!.sha, first)
 })
+
+it('lastCommits: through a merge as `git log -1 -- path` answers it', async () => {
+  const repo = mkdtempSync(join(tmpdir(), 'last-merge-'))
+  after(() => rmSync(repo, { recursive: true, force: true }))
+  // A second apart each, so the walk's newest-first order is the order they're made in.
+  let second = 1_700_000_000
+  const run = (...args: string[]) => {
+    const date = `${second++} +0000`
+    return execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } }).trim()
+  }
+  const write = (file: string, text: string) => writeFileSync(join(repo, file), text)
+  run('init', '-q', '-b', 'main')
+  write('kept.txt', '1')
+  write('both.txt', '1\n2\n3\n4\n5\n')
+  write('dropped.txt', '1')
+  run('add', '.')
+  run('commit', '-qm', 'first')
+  const first = run('rev-parse', 'HEAD')
+  run('checkout', '-q', '-b', 'side')
+  write('kept.txt', 'side')
+  run('commit', '-qam', 'kept on the side')
+  const kept = run('rev-parse', 'HEAD')
+  write('dropped.txt', 'side')
+  write('both.txt', '1\n2\n3\n4\nside\n')
+  run('commit', '-qam', 'dropped by the merge, and one edit of two')
+  run('checkout', '-q', 'main')
+  write('both.txt', 'main\n2\n3\n4\n5\n')
+  run('commit', '-qam', 'the other edit')
+  // The merge takes both edits of both.txt and leaves dropped.txt as main had it.
+  run('merge', '-q', '--no-ff', '--no-commit', 'side')
+  run('checkout', 'main', '--', 'dropped.txt')
+  run('commit', '-qm', 'merge')
+  const merge = run('rev-parse', 'HEAD')
+
+  const last = await lastCommits(join(repo, '.git'), merge, '', ['kept.txt', 'both.txt', 'dropped.txt'])
+  assert.deepEqual(Object.fromEntries(Object.entries(last).map(([name, c]) => [name, c.sha])), { 'kept.txt': kept, 'both.txt': merge, 'dropped.txt': first })
+  for (const name of ['kept.txt', 'both.txt', 'dropped.txt'])
+    assert.equal(last[name]!.sha, run('log', '-1', '--format=%H', '--', name))
+})

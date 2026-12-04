@@ -5,7 +5,7 @@ import { mdiStop, mdiTimerOutline } from '@mdi/js'
 const { data: timer } = await useTimer()
 const elapsed = useElapsed(() => timer.value?.startedAt)
 async function stop() {
-  await $fetch('/api/me/timer', { method: 'DELETE' })
+  await $fetch('/api/me/timer', { method: 'DELETE' }).catch(toast.error)
   await refreshNuxtData(['timer'])
 }
 </script>

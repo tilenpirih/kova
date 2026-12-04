@@ -157,7 +157,7 @@ async function commentOnLine(at: { path: string, line: number, startLine?: numbe
     toast.error(e)
   }
 }
-async function resolveThread(at: { path: string, line: number, side: string, resolved: boolean }) {
+async function resolveThread(at: { path: string, line: number, side: string, commitSha: string | null, resolved: boolean }) {
   await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/threads`, { method: 'POST', body: at }).catch(toast.error)
   await refresh()
 }
@@ -197,11 +197,14 @@ async function deleteComment(id: number) {
 
 // Time tracking: the stopwatch, time added by hand, the estimate, and who spent how much.
 const timing = computed(() => timer.value && timer.value.owner === owner && timer.value.repo === name && String(timer.value.number) === number.value)
+// Started or stopped from the header's chip too: the entry shows, or goes.
+watch(() => !!timing.value, () => refresh())
 const elapsed = useElapsed(() => timing.value ? timer.value!.startedAt : undefined)
 async function track(body: object) {
   try {
     await $fetch(`${api.value}/time`, { method: 'POST', body })
-    await Promise.all([refresh(), refreshNuxtData(['timer'])])
+    // `timing` turns, and its watch brings the issue's entries.
+    await refreshNuxtData(['timer'])
   }
   catch (e) {
     toast.error(e)
@@ -226,8 +229,11 @@ function saveEstimate() {
 }
 const byPerson = computed(() => {
   const totals = new Map<string, number>()
-  for (const t of issue.value?.time ?? [])
-    totals.set(t.user, (totals.get(t.user) ?? 0) + (t.seconds ?? 0))
+  // A running stopwatch counts once stopped: its button shows it till then.
+  for (const t of issue.value?.time ?? []) {
+    if (t.seconds !== null)
+      totals.set(t.user, (totals.get(t.user) ?? 0) + t.seconds)
+  }
   return [...totals].sort((a, b) => b[1] - a[1])
 })
 async function deleteTime(id: number) {
@@ -512,7 +518,7 @@ async function deleteTime(id: number) {
               />
               <v-btn v-else :prepend-icon="mdiPlay" color="primary" variant="flat" block text="Start timer" @click="track({ action: 'start' })" />
 
-              <div class="flex justify-between text-body-medium">
+              <div v-if="issue.spentSeconds || issue.estimateMinutes" class="flex justify-between text-body-medium">
                 <span>Spent</span>
                 <b>{{ formatDuration(issue.spentSeconds) }}</b>
               </div>

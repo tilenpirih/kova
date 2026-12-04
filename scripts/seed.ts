@@ -10,7 +10,7 @@
 // Runs with plain node (Node 26 strips the types).
 import type { DatabaseSync } from 'node:sqlite'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { ACTIVITY_BACKFILL, WATCH_BACKFILL } from '../server/db/migrations.ts'
@@ -23,8 +23,11 @@ export const DEMO_PASSWORD = 'demo-password'
 const dataDir = resolve(process.env.NUXT_DATA_DIR ?? './data-demo')
 const dbFile = join(dataDir, 'app.db')
 
-if (process.argv.includes('--reset')) {
-  for (const f of ['app.db', 'app.db-wal', 'app.db-shm', 'repos', 'uploads'])
+if (process.argv.includes('--reset') && existsSync(dataDir)) {
+  // Snippets' repos go too (by id: new snippets would open the old ones), and the old database's backups: an upgrade
+  // makes one only where there's none, so a stale one would stand in for the new database's.
+  const backups = readdirSync(dataDir).filter(f => /^app\.db\.v\d+\.bak$/.test(f))
+  for (const f of ['app.db', 'app.db-wal', 'app.db-shm', 'repos', 'uploads', 'snippets', ...backups])
     rmSync(join(dataDir, f), { recursive: true, force: true })
 }
 mkdirSync(dataDir, { recursive: true })

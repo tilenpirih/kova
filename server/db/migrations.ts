@@ -854,4 +854,31 @@ export const MIGRATIONS = [
   ) WITHOUT ROWID;
   CREATE INDEX rate_limits_reset ON rate_limits (reset_at);
   `,
+
+  // 41: a resolved thread is also its head commit's (the comments' commit_sha; '' for imported ones their forge gave
+  // none): keyed by the line alone, a new thread on the line number an outdated resolved one had started resolved.
+  // The threads resolved until now stay resolved, on each commit their line's comments are on.
+  `
+  ALTER TABLE resolved_threads RENAME TO resolved_lines;
+  CREATE TABLE resolved_threads (
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    side TEXT NOT NULL,
+    line INTEGER NOT NULL,
+    commit_sha TEXT NOT NULL,
+    user_id INTEGER REFERENCES users ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    PRIMARY KEY (issue_id, path, side, line, commit_sha)
+  );
+  INSERT OR IGNORE INTO resolved_threads (issue_id, path, side, line, commit_sha, user_id, created_at)
+    SELECT t.issue_id, t.path, t.side, t.line, coalesce(c.commit_sha, ''), t.user_id, t.created_at
+    FROM resolved_lines t JOIN comments c ON c.issue_id = t.issue_id AND c.path = t.path AND c.side = t.side AND c.line = t.line;
+  DROP TABLE resolved_lines;
+  `,
+
+  // 42: stopwatches stopped within a minute, from before they left nothing (time.ts stopTimer): they showed as 0m.
+  // Entries added by hand are a minute at least.
+  `
+  DELETE FROM time_entries WHERE seconds < 60;
+  `,
 ]
