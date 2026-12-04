@@ -572,6 +572,7 @@ export async function finish(file = join(OUT, 'kova-tour.mp4')) {
   const script = join(OUT, 'band.txt')
   writeFileSync(script, filters.join(',\n'))
   await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', joined, '-/filter:v', script, '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file])
+  rmSync(joined)
   const stamp = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
   const toc = chapters.map(c => `${stamp(c.t)} ${c.title}`).join('\n')
   writeFileSync(join(OUT, 'chapters.txt'), `${toc}\n`)

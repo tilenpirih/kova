@@ -3,14 +3,15 @@
 # data folder (.work/data, filled by scripts/seed.ts). The dev servers, data/ and data-demo/ stay untouched.
 #   env.sh record [nobuild]   build, fresh seed, record every scene (.work/out/kova-tour.mp4), stop
 #   env.sh pretty [args]      the composed film, narrated, from the recorded clips (.work/out/kova-tour-hf.mp4), see pretty.mjs
-#   env.sh trailer [args]     a minute cut to music from the same clips (.work/out/kova-trailer-mix.mp4; CUT=blue, blue-side,
-#                             flat, punch, follow or studio for the others), see trailer.mjs; devices.mjs records its desktop/tablet/phone clip
+#   env.sh trailer [args]     a minute cut to music from the same clips (.work/out/kova-trailer-blue.mp4; CUT=blue-side for
+#                             the other), see trailer.mjs; takes.mjs and devices.mjs record its own clips
 #   env.sh build              production copy of the current code (~1 min)
 #   env.sh reset              fresh seed, no saved sessions; (re)starts the server
 #   env.sh save NAME          checkpoint: data folder and saved sessions
 #   env.sh load NAME          back to a checkpoint (and a fresh server: rate limits are in memory)
 #   env.sh restart | stop
-# Record a part again: FROM=<scene> TO=<scene> RESUME=1 node tour.mjs, on a server in the state that scene expects.
+# Record again from a scene on: FROM=<scene> RESUME=1 node tour.mjs, on a server in the state that scene expects. It
+# drops every clip from that scene to the end, so TO=<scene> there leaves a shorter film, not one scene replaced.
 set -euo pipefail
 DIR=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$DIR/../.." && pwd)

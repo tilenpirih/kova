@@ -1,4 +1,4 @@
-// Blue with flat's features: past the drop, a smaller window on one side and the feature's name big on the other.
+// Blue-side: blue, but past the drop each feature's name big on one side and a smaller window on the other.
 import blue from './blue.mjs'
 
 export default api => blue(api, { side: true })

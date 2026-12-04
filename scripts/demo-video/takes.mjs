@@ -1,8 +1,9 @@
 // The trailer's takes: short recordings made for it, each one thing done start to finish in a few seconds, so a shot
 // shows what a click does: a card dragged to Done, Ctrl+K to a file, a line commented, a pull request merged, eight
-// themes in a row, a timer started, one command to run it. lib.mjs logs where the cursor went, for the trailer's camera
-// to follow. Into .work/out/takes/ with takes.json; always from the same data: the tour's end, kept as the checkpoint
-// "takes" the first time (env.sh save / load).
+// themes in a row, a timer started, where to migrate from, one command to run it. lib.mjs logs where the cursor went,
+// for the trailer's camera to follow. Into .work/out/takes/ with takes.json. Each take starts from the same data: the
+// tour's end, kept as the checkpoint "takes" the first time (env.sh save / load), loaded again before every take, so
+// none inherits another's theme or running timer.
 //   node scripts/demo-video/takes.mjs [name…]    → every take, or those named
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -20,7 +21,7 @@ const env = { ...process.env }
 delete env.DEMO_OUT
 if (!existsSync(`${DIR}.work/ckpt/takes.tar`))
   spawnSync('bash', [`${DIR}env.sh`, 'save', 'takes'], { stdio: 'inherit', env })
-spawnSync('bash', [`${DIR}env.sh`, 'load', 'takes'], { stdio: 'inherit', env })
+const load = () => spawnSync('bash', [`${DIR}env.sh`, 'load', 'takes'], { stdio: 'inherit', env })
 
 const column = (page, name) => page.locator('section.board-column').filter({ has: page.locator('header span', { hasText: new RegExp(`^${name}$`) }) }).first()
 /**
@@ -72,8 +73,9 @@ const TAKES = {
     await h.key('Enter')
     await page.waitForURL(/search/)
     await h.hydrated()
-    // The first match's line from its start: the match sits in the middle of it.
-    await look(h, page.locator('mark').first(), 0, -220)
+    // The function's own line, from its start: the match sits in the middle of it. Not the first match: acme/kova is
+    // this repository, and that is this file.
+    await look(h, page.locator('mark').last(), 0, -220)
     await h.pause(1600)
   }),
 
@@ -206,6 +208,15 @@ const TAKES = {
     await h.pause(1800)
   }),
 
+  // Migrate: where from, a click each (a real migration needs a token and the internet; nothing leaves the machine).
+  'migrate': b => scene(b, { name: 'migrate', role: 'ALICE', context: alice, start: '/new/migrate' }, async (page, h) => {
+    await h.pause(400)
+    for (const name of ['GitLab', 'Gitea or Forgejo', 'GitHub'])
+      await h.click(page.getByRole('button', { name, exact: true }), { pause: 650 })
+    await look(h, page.getByRole('textbox', { name: 'Access token' }), 0, -200)
+    await h.pause(900)
+  }),
+
   // A snippet: a title, a file, two lines, created.
   'snippet': b => scene(b, { name: 'snippet', role: 'ALICE', context: alice, start: '/snippets/new' }, async (page, h) => {
     await h.pause(300)
@@ -248,6 +259,7 @@ try {
     if (only.length && !only.includes(name))
       continue
     console.log(name)
+    load()
     setScene(name)
     await take(browser)
   }

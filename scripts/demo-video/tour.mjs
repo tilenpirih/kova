@@ -237,10 +237,10 @@ const scenes = {
   async intro(b) {
     chapter('Intro')
     await card(b, {
-      kicker: 'Kova · a tour, 1 December 2026',
+      kicker: 'Kova · a tour, 4 December 2026',
       title: 'A lightweight self-hosted git forge, with a UI people enjoy using',
       say: 'This is Kova: a lightweight self-hosted git forge, with a UI people enjoy using.',
-      subtitle: 'Code, pull requests with review, issues on boards and time tracking; and new, the most voted requests\nfrom Gitea, GitLab and Forgejo: subgroups, confidential issues, snippets and more. Recorded on demo data.',
+      subtitle: 'Code, pull requests with review, issues on boards and time tracking; the most voted requests from Gitea,\nGitLab and Forgejo: subgroups, confidential issues, snippets; and migrations from all of them and GitHub.\nRecorded on demo data.',
       ms: 7000,
     })
   },
@@ -274,7 +274,7 @@ const scenes = {
       await h.click(page.getByRole('link', { name: /^acme\/kova/ }))
       await page.waitForURL(/\/acme\/kova$/)
       await h.hydrated()
-      await h.say('The repository\'s home: the whole tree on the left, the folder, the README rendered under it.', 2500)
+      await h.say('The repository\'s home: the whole tree on the left; each file with its last commit, the README under them.', 2500)
       await h.scroll(700, 2200)
       await h.scroll(700, 2200)
       await h.top()
@@ -342,9 +342,9 @@ const scenes = {
       await h.scroll(450, 1500)
       await h.top()
       await h.say('A commit: the files it changed as a tree, beside every diff.')
-      // A commit with a few files changed, if it's still on the first page; else the newest.
+      // A commit with a few files changed and a one-line message, if it's still on the first page; else the newest.
       const pick = page.getByRole('link', { name: /^Implement windowed rendering for board columns/ })
-      await h.click(await pick.count() ? pick.first() : page.locator('main li a').first())
+      await h.click(await pick.count() ? pick.first() : page.locator('main a[href*="/commit/"]').first())
       await page.waitForURL(/\/commit\//)
       await page.locator('[data-column-number]').first().waitFor()
       await h.pause(1500)
@@ -361,7 +361,11 @@ const scenes = {
       await h.pause(1500)
     })
     await scene(b, { name: 'refs', role: 'ALICE', state: state('alice'), start: '/acme/website' }, async (page, h) => {
-      await h.say('Branches: how far each one is ahead of main and behind it, and its pull request.', 300)
+      await h.say('Under the README: the latest release, and the languages the code is written in.', 600)
+      await h.show(page.getByRole('heading', { name: 'Languages' }))
+      await h.pause(2200)
+      await h.top()
+      await h.say('Branches: how far each one is ahead of main and behind it, and its pull request.')
       await h.click(page.getByRole('link', { name: /branches/ }))
       await page.waitForURL(/\/branches/)
       await h.hydrated()
@@ -386,7 +390,8 @@ const scenes = {
       await h.choose('Label', 'bug')
       await h.pause(2000)
       await h.say('Milestones: due dates and how far along each one is.')
-      await h.click(page.getByRole('link', { name: 'Milestones' }))
+      await h.click(h.box('Milestone'))
+      await h.click(page.locator('.v-overlay--active').getByText('All milestones'))
       await page.waitForURL(/\/milestones/)
       await h.hydrated()
       await h.pause(2500)
@@ -424,7 +429,10 @@ const scenes = {
       await h.hydrated()
       facts.issue = Number(page.url().match(/(\d+)$/)[1])
       saveFacts()
-      await h.say('In the sidebar: a milestone and an estimate.', 1200)
+      await h.say('Its tasks tick right in the text, for anyone who may edit it.', 1000)
+      await h.click(page.locator('input[type=checkbox][data-line]').first())
+      await h.pause(1500)
+      await h.say('In the sidebar: a milestone and an estimate.')
       await h.click(side(page, 'Milestone'))
       await h.click(h.option('v1.1: dark mode and blog'))
       await h.type(page.getByRole('textbox', { name: 'Estimate' }), '3h', { delay: 120 })
@@ -767,7 +775,7 @@ const scenes = {
   },
 
   async newRepo(b) {
-    chapter('14 · Organizations and new repositories')
+    chapter('14 · Organizations, new repositories, migrations')
     await scene(b, { name: 'org', role: 'ALICE', state: state('alice'), start: '/acme' }, async (page, h) => {
       await h.say('Acme Studio is an organization: repositories, a board, and members who are owners or members.', 2000)
       await h.click(tab(page, 'Members'))
@@ -790,7 +798,16 @@ const scenes = {
       await h.click(page.getByRole('button', { name: 'Import from a URL' }))
       await h.pause(600)
       await h.type(page.getByRole('textbox').first(), 'https://github.com/acme/old-website.git', { delay: 30 })
-      await h.pause(3000)
+      await h.pause(2000)
+      await h.say('Moving in? Migrate brings repositories over with their issues, pull requests, reviews, releases and wiki.')
+      await h.click(page.getByRole('link', { name: /migrate from GitHub/ }))
+      await page.waitForURL(/\/new\/migrate/)
+      await h.hydrated()
+      await h.pause(1200)
+      await h.say('From GitHub, GitLab, Gitea or Forgejo, with a token that never leaves memory. Issues keep their numbers.')
+      for (const name of ['GitLab', 'Gitea or Forgejo'])
+        await h.click(page.getByRole('button', { name, exact: true }), { pause: 1400 })
+      await h.pause(1500)
     })
   },
 
@@ -1082,7 +1099,7 @@ const scenes = {
     await card(b, {
       kicker: 'Kova · self-hosted · AGPL-3.0',
       title: 'Thanks for watching',
-      subtitle: '1 · Code, history, search and blame on plain git repositories\n2 · Pull requests with review, suggestions, checks and protected branches\n3 · Issues, kanban boards and time tracking with reports\n4 · New: subgroups, confidential and repeating issues, snippets, access tokens, push\n5 · One Node process, one SQLite file, one container to run',
+      subtitle: '1 · Code, history, search and blame on plain git repositories\n2 · Pull requests with review, suggestions, checks and protected branches\n3 · Issues, kanban boards and time tracking with reports\n4 · Subgroups, confidential and repeating issues, snippets; migrations from GitHub, GitLab, Gitea, Forgejo\n5 · One Node process, one SQLite file, one container to run',
       ms: 9000,
     })
   },

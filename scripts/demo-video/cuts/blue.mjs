@@ -1,15 +1,15 @@
-// Blue: follow's night-blue ground, held for the whole film (no ground changes at all), one window on it and a line
-// under it saying what happens. The build is mix's four verbs with the camera on the cursor; past the drop the camera is
-// calm (a feature a bar, a slow push). The board sweeps through its themes, light to dark, a wipe on each beat and then
-// each half beat into the fill: the theme flicker without the strobe (light and dark alternated in the take, so a cut a
-// half beat flashed the screen white and black). `opts.side`: the drop's features as flat's are, the name beside a
-// smaller window (blue-side.mjs).
+// Blue: a dark blue ground (the tour's), held for the whole film (no ground changes at all), one window on it and a line under it
+// saying what happens. The build is four verbs with the camera on the cursor; past the drop the camera is calm (a
+// feature a bar, a slow push). The board sweeps through its themes, light to dark, a wipe on each beat and then each
+// half beat into the fill: the theme flicker without the strobe (light and dark alternated in the take, so a cut a half
+// beat flashed the screen white and black). `opts.side`: the drop's features with the name big beside a smaller window
+// (blue-side.mjs).
 //   q0–8     the line, alone
 //   q8–36    Plan · Code · Review · Ship: a take each, said under the window
 //   q36–44   Meet; the mark draws itself into the drop, its name
 //   q44–64   a feature a bar
 //   q64–72   the board through ten themes, light to dark, wiped on the beat, then the half beat; back home to Kova's
-//   q72–88   what's new, a bar each; one process, one file
+//   q72–88   what's new, a bar each (migrations, subgroups, confidential issues); one process, one file
 //   q88–92   one command to run it
 //   q92–108  a desktop, a tablet and a phone, lit on the drop
 //   q108–120 the rest of it: six windows in a grid, one a half beat
@@ -24,7 +24,7 @@ export default function blue(api, opts = {}) {
   const X = (1920 - W) / 2
   const Y = 46
 
-  // One ground: night blue, its glow drifting slowly across the minute; nothing changes colour.
+  // One ground: the tour's dark ink, its glow drifting slowly across the minute; nothing changes colour.
   html.unshift(`<div id="ground"><div class="glow"></div></div>`)
   js.push(`tl.fromTo('#ground .glow', { x: -180, y: -60 }, { x: 180, y: 60, duration: ${END.toFixed(3)}, ease: 'none' }, 0)`)
 
@@ -39,14 +39,14 @@ export default function blue(api, opts = {}) {
   /** The window, holding `inner` from beat a to b, its address `url` (none: bare, a terminal). */
   function windowed(a, b, inner, url, { land = true } = {}) {
     const lid = layer(a, b, place(X, Y, win(inner, url ? { url: `${HOST}/${url}` } : { bare: true })))
-    // Each new picture lands a touch large, as a cut does in mix: the drop's pulse, not a jump.
+    // Each new picture lands a touch large: the drop's pulse, not a jump.
     if (land)
       js.push(`tl.fromTo('#${lid} .at', { scale: 1.012 }, { scale: 1, duration: 0.45, ease: 'expo.out' }, ${T(a)})`)
     return lid
   }
-  /** A take in the window from beat a to b, the camera on its cursor (`zoom` how close it goes for a click). */
   /** follow's take in a box w × h; `cap`: from a moment the tour's captions name, `after` s past it. */
   const inline = (a, b, w, h, o) => follow(a, b, { w, h, inline: true, ...o, ...(o.cap && { after: api.moment(o.take, o.cap, o.after ?? 0).t }) })
+  /** A take in the window from beat a to b, the camera on its cursor (`zoom` how close it goes for a click). */
   function take(a, b, o, url, lead, text, land) {
     const lid = windowed(a, b, inline(a, b, W, H, o), url, { land })
     say(a, b, lead, text)
@@ -91,7 +91,7 @@ export default function blue(api, opts = {}) {
     [{ take: 'timer', after: 0.4, rate: 1 }, 'acme/website/issues/4', 'Time.', 'A timer on every page.'],
   ]
   if (opts.side) {
-    // Flat's: a smaller window on one side, the feature's name big on the other, the line under both.
+    // A smaller window on one side, the feature's name big on the other, the line under both.
     const FW = 1120
     const FH = Math.round(FW / 1.92)
     FEATURES.forEach(([o, url, lead, text], i) => {
@@ -138,9 +138,9 @@ export default function blue(api, opts = {}) {
 
   // q72–88: the silence: what's new, a bar each (takes.mjs's, each done start to finish); then the line about running it.
   const NEW = [
+    [{ take: 'migrate', after: 0.35, rate: 1.35 }, 'new/migrate', 'New:', 'migrate from GitHub, GitLab, Gitea and Forgejo.'],
     [{ take: 'subgroup', after: 0.6, rate: 1.4 }, 'acme/clients', 'New:', 'subgroups, organizations within organizations.'],
     [{ take: 'confidential-take', after: 1.7, rate: 1.6, zoom: [1, 1.35] }, 'acme/website/issues/31', 'New:', 'confidential issues, on public repositories.'],
-    [{ take: 'snippet', after: 1.3, rate: 2 }, 'snippets/new', 'New:', 'snippets, with history.'],
   ]
   NEW.forEach(([o, url, lead, text], i) => take(72 + 4 * i, 76 + 4 * i, { zoom: [1, 1.25], ...o }, url, lead, text))
   type(84, 88, [[84, words('One Node process.')], [85.5, words('One SQLite file.')]], 'mid clean')
@@ -183,8 +183,11 @@ export default function blue(api, opts = {}) {
   fx('impact-bass-2', T(124) - 0.12, 0.5)
 
   css.push(`
-#ground { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #16205a; }
-#ground .glow { position: absolute; inset: -300px; background: radial-gradient(1100px 800px at 22% 18%, #5b7cff 0%, transparent 60%), radial-gradient(1000px 700px at 84% 88%, #b04bd6 0%, transparent 55%); }
+/* The tour's ground (pretty.mjs, the thumbnail): near-black ink lit from the top, Kova's blue glowing in two corners, a
+   warm hint, a fine grid of dots. The first one, a brighter navy with blue and purple glows, read too bright. */
+#ground { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: radial-gradient(120% 90% at 50% 0%, #132447 0%, #0a1020 65%); }
+#ground .glow { position: absolute; inset: -300px; background: radial-gradient(600px 600px at 520px 380px, rgba(47,107,219,.55), transparent), radial-gradient(650px 650px at 2030px 1350px, rgba(47,107,219,.45), transparent), radial-gradient(380px 380px at 1500px 1200px, rgba(255,138,61,.12), transparent); }
+#ground::after { content: ''; position: absolute; inset: 0; background: radial-gradient(rgba(255,255,255,.05) 1px, transparent 1.5px) 0 0 / 28px 28px, radial-gradient(rgba(255,255,255,.07) 1.5px, transparent 2.2px) 0 0 / 84px 84px; }
 .say { position: absolute; left: 0; right: 0; bottom: 44px; z-index: 6; text-align: center; visibility: hidden; opacity: 0; }
 .say > span { font-size: 46px; font-weight: 700; letter-spacing: -.01em; color: #fff; text-shadow: 0 2px 18px rgba(0,0,0,.45); }
 .win { box-shadow: 0 50px 120px -30px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.18); }

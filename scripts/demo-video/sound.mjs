@@ -5,7 +5,7 @@
 //   NARRATE=0 …         no voice
 import { execFile, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { promisify } from 'node:util'
 
@@ -158,21 +158,25 @@ export function hyperframes(project, video, [command = 'render', ...args]) {
   if (master)
     args.push('--output', video, '--resolution', RES, '--video-frame-format', 'png', ...(process.env.GPU !== '0' ? ['--gpu', '--crf', '18'] : ['--crf', '14']))
   sh(`${CLI}node_modules/.bin/hyperframes`, [command, project, ...args], { env })
-  if (master)
+  if (master) {
     loudness(video)
+    // Every frame of every clip as PNG: 30 GB after the 4K trailers. Worth keeping between snapshots, not after a master.
+    rmSync(hfEnv.HYPERFRAMES_EXTRACT_CACHE_DIR, { recursive: true, force: true })
+  }
 }
 
 /**
- * The film's sound at -14 LUFS, the picture as it is. Two passes: measured first, then set to it exactly (one pass
- * adjusts as it goes and landed the tour 1.3 dB short); a limiter at -2.5 dB, which AAC overshoots by about a dB, keeps
- * the voice's peaks under -1 dB true peak.
+ * The film's sound at -14 LUFS, the picture as it is: measured, then one gain for the whole film, so the mix stays as
+ * it was made. Not loudnorm's second pass: asked for linear=true it quietly goes dynamic when the film's loudness range
+ * is wider than its LRA target, and the trailer's is (a thin opening, two drops, a dead stop), so it rode the gain and
+ * dipped the music 6 dB on each drop. A limiter at -2.5 dB, which AAC overshoots by about a dB, keeps peaks under -1 dB
+ * true peak.
  */
 export function loudness(video) {
-  const target = 'I=-14:TP=-1.5:LRA=11'
-  const { stderr } = spawnSync('ffmpeg', ['-hide_banner', '-i', video, '-vn', '-af', `loudnorm=${target}:print_format=json`, '-f', 'null', '-'], { encoding: 'utf8' })
-  const m = JSON.parse(stderr.slice(stderr.lastIndexOf('{'), stderr.lastIndexOf('}') + 1))
+  const { stderr } = spawnSync('ffmpeg', ['-hide_banner', '-i', video, '-vn', '-af', 'loudnorm=print_format=json', '-f', 'null', '-'], { encoding: 'utf8' })
+  const gain = -14 - JSON.parse(stderr.slice(stderr.lastIndexOf('{'), stderr.lastIndexOf('}') + 1)).input_i
   const loud = video.replace(/\.mp4$/, '-loud.mp4')
-  sh('ffmpeg', ['-v', 'error', '-y', '-i', video, '-c:v', 'copy', '-af', `loudnorm=${target}:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true,alimiter=limit=0.75:level=disabled`, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', loud])
+  sh('ffmpeg', ['-v', 'error', '-y', '-i', video, '-c:v', 'copy', '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.75:level=disabled`, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', loud])
   renameSync(loud, video)
 }
 

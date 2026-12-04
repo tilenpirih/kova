@@ -1,4 +1,4 @@
-// What the flat cuts (flat, punch, follow) share: Kova's mark, browser windows, layers, device frames drawn in CSS.
+// What blue and blue-side are built of: Kova's mark, browser windows, layers, device frames drawn in CSS.
 // docs/kova.svg, its strokes measured as 1 so they draw from 0 to 1.
 export const MARK = `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#2f6bdb"/><g fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14v36" pathLength="1" stroke-dasharray="1"/><path d="M44 15 28 32l16 17" pathLength="1" stroke-dasharray="1"/></g><circle cx="28" cy="32" r="6" fill="#ff8a3d" stroke="#2f6bdb" stroke-width="2.5"/></svg>`
 
