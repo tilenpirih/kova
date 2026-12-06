@@ -79,11 +79,11 @@ Slovene: _kovati_, to forge.
 
 ## Why Kova
 
-GitLab needs gigabytes of RAM and a fleet of services; Gitea and Forgejo are light but look and feel dated. Kova aims
-to be as light as Gitea, with a UI you don't mind spending the day in.
+GitLab needs gigabytes of RAM and a fleet of services; Gitea and Forgejo are light but look and feel dated. Kova is
+lighter than both, with a UI you don't mind spending the day in.
 
-- **Light.** One Node process spawns `git` for everything git does and keeps the rest in one SQLite file. The goal is
-  under 150 MB of RAM idle, and the image caps the heap at 192 MB.
+- **Light.** One Node process spawns `git` for everything git does and keeps the rest in one SQLite file. Under
+  80 MB of RAM idle; the image caps the heap at 192 MB.
 - **Plain git on disk.** Repositories are ordinary bare repos in a folder. Stop Kova and they still clone; copy one in
   and it shows up, ready to adopt.
 - **A modern UI.** Vuetify 4 (Material 3), a virtualized file tree from [trees][trees] and a real diff viewer from
@@ -514,8 +514,10 @@ test vectors, suggestion blocks, chat messages for webhooks, durations as people
 ## FAQ
 
 **How is it different from Gitea or Forgejo?**
-Same idea, a light forge you host yourself; Kova spends its effort on the UI, and has boards and time tracking built
-in. Gitea and Forgejo have far more: Actions, packages, wikis, LDAP, and years in production.
+Same idea, a light forge you host yourself. Kova spends its effort on the UI, and has boards and time tracking built
+in. It measures lighter too: a third of their memory idle, and git/git pushes in a third of the time
+([the comparison](https://kova.tilenpirih.com/compare)). Gitea and Forgejo have years in production, package registries,
+LDAP and passkeys.
 
 **Does it run CI?**
 Yes, on runners you add (act_runner or Forgejo's runner, in Docker on any machine): GitHub Actions workflows, results as
