@@ -44,11 +44,11 @@ The image is `ghcr.io/tilenpirih/kova`, for amd64 and arm64 (a Raspberry Pi 4 ru
 | Tag        | What                                                    |
 | ---------- | ------------------------------------------------------- |
 | `:latest`  | The newest release                                      |
-| `:0.1`     | The newest 0.1.x: fixes only, no surprises              |
-| `:0.1.0`   | Exactly that release                                    |
+| `:0.2`     | The newest 0.2.x: fixes only, no surprises              |
+| `:0.2.0`   | Exactly that release                                    |
 | `:edge`    | Whatever is on `main` (tested, not released)            |
 
-`/api/health` answers `{"ok":true,"version":"0.1.0"}` while the database and git work; the image's health check uses
+`/api/health` answers `{"ok":true,"version":"0.2.0"}` while the database and git work; the image's health check uses
 it, and so can an uptime monitor. Site administration shows the version too.
 
 ## HTTPS: a proxy in front
@@ -234,7 +234,7 @@ docker compose up -d
 
 The new version updates the database's schema when it starts. Before it changes anything it copies the database to
 `/data/app.db.v<old schema>.bak`, so there's a way back. The repositories are plain git and no upgrade touches them.
-Read the [release notes](https://github.com/tilenpirih/kova/releases) before a jump; pin `:0.1` (or whichever) in
+Read the [release notes](https://github.com/tilenpirih/kova/releases) before a jump; pin `:0.2` (or whichever) in
 `compose.yaml` to take only fixes, and change the tag when you choose to. A cron job running the two commands above
 upgrades on its own.
 
@@ -245,7 +245,7 @@ so in `docker compose logs`). Restore the copy it made, then run the older image
 docker compose down
 docker compose run --rm --entrypoint sh kova -c 'ls /data/*.bak'
 docker compose run --rm --entrypoint sh kova -c 'cp /data/app.db.v24.bak /data/app.db && rm -f /data/app.db-wal /data/app.db-shm'
-# image: ghcr.io/tilenpirih/kova:0.1.0 in compose.yaml (the version you came from)
+# image: ghcr.io/tilenpirih/kova:0.2.0 in compose.yaml (the version you came from)
 docker compose up -d
 ```
 
@@ -259,7 +259,7 @@ pnpm through corepack:
 
 ```sh
 git clone https://github.com/tilenpirih/kova && cd kova
-git checkout v0.1.0
+git checkout v0.2.0
 corepack enable && pnpm install --frozen-lockfile && pnpm build
 NUXT_DATA_DIR=/var/lib/kova PORT=3000 node .output/server/cluster.mjs
 ```

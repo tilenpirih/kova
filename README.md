@@ -21,7 +21,8 @@ Slovene: _kovati_, to forge.
 
 <br/>
 
-[Why Kova](#why-kova) &middot; [Features](#feature-tour) &middot; [Run it](#run-it) &middot;
+[Website](https://kova.tilenpirih.com) &middot; [Why Kova](#why-kova) &middot; [Features](#feature-tour) &middot;
+[Run it](#run-it) &middot;
 [Configuration](#configuration) &middot; [Develop](#develop) &middot; [Architecture](#architecture) &middot;
 [FAQ](#faq) &middot; [Contributing](#contributing)
 
@@ -40,8 +41,9 @@ Slovene: _kovati_, to forge.
 </p>
 
 > [!NOTE]
-> Kova is young and moves fast: there are no releases yet, and the plan and progress live in
-> [docs/plan.md](docs/plan.md). Try it on something you can lose before you trust it with something you can't.
+> Kova is young and moves fast: read the [release notes](https://github.com/tilenpirih/kova/releases) before you
+> upgrade, and the plan and progress live in [docs/plan.md](docs/plan.md). Try it on something you can lose before you
+> trust it with something you can't.
 
 <br/>
 

@@ -3,7 +3,7 @@
 # image: kova below.
 services:
   kova:
-    # :latest is the newest release; :0.1 stays on 0.1.x, :edge follows main.
+    # :latest is the newest release; :0.2 stays on 0.2.x, :edge follows main.
     image: ghcr.io/tilenpirih/kova:latest
     ports:
       - '3000:3000'
