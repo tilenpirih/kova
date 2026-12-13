@@ -50,6 +50,13 @@ export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = tr
     transformTags: {
       a: (tag, attribs) => ({ tagName: tag, attribs: attribs.href ? { ...attribs, href: inRepo('blob', attribs.href) } : attribs }),
       img: (tag, attribs) => ({ tagName: tag, attribs: attribs.src ? { ...attribs, src: inRepo('raw', attribs.src) } : attribs }),
+      // <picture>'s light/dark variants: each candidate's URL ("a.png 2x, b.png 3x"), as GitHub does.
+      source: (tag, attribs) => ({ tagName: tag, attribs: attribs.srcset
+        ? { ...attribs, srcset: attribs.srcset.split(',').map(c => {
+            const [url = '', ...descriptor] = c.trim().split(/\s+/)
+            return [inRepo('raw', url), ...descriptor].join(' ')
+          }).join(', ') }
+        : attribs }),
     },
   })
   // Task lists (`- [ ]`, `- [x]`), added after sanitizing: the checkbox is our markup, never the author's.

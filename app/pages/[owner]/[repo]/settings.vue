@@ -236,8 +236,8 @@ async function remove() {
             <v-text-field v-model="newPushMirror.url" label="Repository URL (http or https)" density="compact" hide-details />
             <div class="flex flex-wrap items-start gap-2">
               <v-text-field v-model="newPushMirror.username" label="Username" density="compact" hide-details class="min-w-36 flex-1" />
-              <v-text-field
-                v-model="newPushMirror.password" label="Token" type="password" density="compact" class="min-w-48 flex-[2]" autocomplete="off"
+              <v-password-input
+                v-model="newPushMirror.password" label="Token" density="compact" class="min-w-48 flex-[2]" autocomplete="off"
                 hint="Kept on this server to push with: make one that can push to only that repository" persistent-hint
               />
             </div>
@@ -281,7 +281,7 @@ async function remove() {
         <repo-webhooks :api="api" />
         <repo-secrets :api="api" />
         <scoped-tokens v-if="isAdmin" :api="api" subtitle="For a script, a deploy or a CI elsewhere: a role in this repository alone, no one's account." />
-        <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" title="Rename or transfer" subtitle="Clone URLs and links change with it; the old ones stop working.">
+        <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" title="Rename or transfer" subtitle="Clone URLs and links change with it; the old ones lead here until another repo takes the name.">
           <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
             <v-select v-model="move.owner" :items="owners" label="Owner" density="compact" hide-details class="min-w-40 flex-1" />
             <v-text-field v-model="move.name" label="Name" density="compact" hide-details class="min-w-48 flex-1" />

@@ -33,7 +33,7 @@ async function submit() {
         <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
         <!-- For password managers: which account this is. -->
         <input :value="link.name" autocomplete="username" hidden>
-        <v-text-field v-model="password" label="New password" type="password" hint="At least 8 characters" autocomplete="new-password" autofocus />
+        <v-password-input v-model="password" label="New password" hint="At least 8 characters" autocomplete="new-password" autofocus />
         <v-btn type="submit" color="primary" size="large" :loading="busy" text="Save password" />
       </v-form>
       <v-alert v-else type="warning" variant="tonal" class="mx-4 mb-4" :text="linkError?.statusMessage ?? 'This link doesn\'t work.'" />

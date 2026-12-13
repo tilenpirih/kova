@@ -70,7 +70,7 @@ export default defineNitroPlugin(nitro => {
         // git-lfs: an address and a token for its HTTP API (server/routes/[owner]/[repo]/info/lfs).
         const lfs = parseLfsCommand(info.command)
         if (lfs) {
-          const repo = findRepo(lfs.owner, lfs.name)
+          const repo = findRepoOrMoved(lfs.owner, lfs.name)
           const access = repo && accessTo(repo, user)
           if (!hasAccess(access, lfs.upload ? 'write' : 'read'))
             return refuse(stream, access ? 'You can\'t push to this repository.' : 'Repository not found.')

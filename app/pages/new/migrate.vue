@@ -98,7 +98,7 @@ const warnings = (text: string) => text.trim().split('\n').filter(Boolean)
       <v-form class="flex flex-col gap-3" @submit.prevent="list">
         <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
         <v-text-field v-model="source.url" label="Server" :hint="source.service === 'gitea' ? 'Where your Gitea or Forgejo is, e.g. git.example.com' : 'Change it for a server of your own'" persistent-hint />
-        <v-text-field v-model="source.token" label="Access token" type="password" autocomplete="new-password" hint="Scopes" persistent-hint>
+        <v-password-input v-model="source.token" label="Access token" autocomplete="new-password" hint="Scopes" persistent-hint>
           <template #message>
             <span>
               With {{ SERVICES[source.service].scopes }}.
@@ -106,7 +106,7 @@ const warnings = (text: string) => text.trim().split('\n').filter(Boolean)
               It's kept in memory until the migrations finish, never saved.
             </span>
           </template>
-        </v-text-field>
+        </v-password-input>
         <v-btn type="submit" color="primary" class="self-start" :loading="listing" :disabled="!source.token || !serverUrl" text="Show repositories" />
       </v-form>
     </v-card>

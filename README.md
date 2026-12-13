@@ -320,11 +320,12 @@ docker run -d --name kova-runner --restart unless-stopped \
   gitea/act_runner:latest
 ```
 
-Workflows start on `push` (branch, tag and path filters), `pull_request` (opened, synchronize, reopened) and
-`workflow_dispatch` ("Run workflow" in the Actions tab, with its inputs). Matrices, `needs` and job `if: always()` work;
+Workflows start on `push` (branch, tag and path filters), `pull_request` (opened, synchronize, reopened),
+`workflow_dispatch` ("Run workflow" in the Actions tab, with its inputs) and `schedule` (cron, in UTC, from the default
+branch). Matrices, `needs` and job `if: always()` work;
 `uses:` actions come from GitHub; the job's token (`github.token`) clones and pushes its repository. Secrets and variables are in
 repository Settings. Each job's result is a commit status, so pull requests show it and a protected branch can require
-it. Not yet: artifacts (`actions/upload-artifact`), scheduled (`cron`) workflows, organization-wide secrets.
+it. Not yet: artifacts (`actions/upload-artifact`), organization-wide secrets.
 
 An outside CI (Woodpecker, Drone, Jenkins …) works too: it learns about pushes and pull requests from a webhook
 (repository Settings → Webhooks: GitHub's JSON and headers, signed with `X-Hub-Signature-256`) and reports back as

@@ -353,7 +353,8 @@ async function deleteTime(id: number) {
 
           <template v-for="c in issue.thread" :key="c.id">
             <v-card v-if="['comment', 'approved', 'changes_requested'].includes(c.kind)" variant="outlined" :class="c.kind === 'approved' ? 'border-success' : c.kind === 'changes_requested' ? 'border-error' : 'border-outline-variant'">
-              <div class="flex items-center gap-2 px-4 py-1 bg-surface-container-low text-body-small hairline-b">
+              <!-- Wraps phrase by phrase on a phone, rather than squeezing "approved these changes" into a column. -->
+              <div class="flex flex-wrap items-center gap-x-2 px-4 py-1 bg-surface-container-low text-body-small hairline-b whitespace-nowrap">
                 <user-avatar v-if="c.author" :name="c.author" :size="22" />
                 <b>{{ c.author ?? 'Someone' }}</b>
                 <span v-if="c.kind === 'approved'" class="flex items-center gap-1 text-success"><v-icon :icon="mdiCheckCircle" size="16" />approved these changes</span>

@@ -74,6 +74,53 @@ export async function workflowFiles(dir: string, sha: string) {
   return []
 }
 
+// A default branch's scheduled workflows, by its head: what a full SHA gives, so a quiet repo costs no git each minute.
+const schedulesAt = memo<{ path: string, crons: string[] }[]>(1000)
+
+/**
+ * Starts the scheduled workflows due this minute: `schedule:` in the default branch's head, as on GitHub (archived
+ * repos and mirrors don't run them). Called once a minute by one worker (plugins/actions.ts). ponytail: every repo's
+ * refs are looked at each minute (a stat each); a list of repos with schedules if thousands of repos make that slow.
+ */
+export async function scheduledRuns(at: Date) {
+  if (!one('SELECT 1 FROM action_runners LIMIT 1'))
+    return
+  const root = useRuntimeConfig().dataDir
+  for (const repo of all<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE r.archived_at IS NULL AND r.mirror_url IS NULL`)) {
+    try {
+      const dir = repoDir(root, repo.owner, repo.name)!
+      const refs = await listRefs(dir)
+      const branch = await defaultBranch(dir, refs)
+      const sha = refs.find(r => r.kind === 'branch' && r.name === branch)?.commit
+      if (!sha)
+        continue
+      const workflows = await schedulesAt(`${dir}\0${sha}`, async () => (await workflowFiles(dir, sha)).map(file => {
+        const workflow = parseWorkflow(file.text, file.path)
+        return { path: file.path, crons: 'error' in workflow ? [] : schedules(workflow) }
+      }).filter(w => w.crons.length))
+      for (const w of workflows) {
+        const cron = w.crons.find(c => cronMatches(c, at))
+        if (!cron)
+          continue
+        await startRuns(repo, dir, {
+          event: 'schedule',
+          ref: `refs/heads/${branch}`,
+          filterRef: `refs/heads/${branch}`,
+          sha,
+          at,
+          payload: await fullPayload(repo, { schedule: cron }, null),
+          actorId: null,
+          title: `Scheduled (${cron})`,
+          workflow: w.path,
+        })
+      }
+    }
+    catch (error) {
+      console.warn(`[actions] schedule, ${repo.owner}/${repo.name}: ${(error as Error).message}`)
+    }
+  }
+}
+
 export interface RunEvent {
   event: Trigger['event']
   /** github.ref: refs/heads/x, refs/tags/x, refs/pull/7/head. */
@@ -90,6 +137,8 @@ export interface RunEvent {
   title: string
   /** "Run workflow" (and a re-run): this file only. */
   workflow?: string
+  /** schedule: the minute it's for. */
+  at?: Date
 }
 
 /**
@@ -105,7 +154,7 @@ export async function startRuns(repo: RepoRow, dir: string, e: RunEvent) {
       if (e.workflow && file.path !== e.workflow)
         continue
       const workflow = parseWorkflow(file.text, file.path)
-      if ('error' in workflow || !runsOn(workflow, { event: e.event, ref: e.filterRef, action: e.action, paths: e.paths }))
+      if ('error' in workflow || !runsOn(workflow, { event: e.event, ref: e.filterRef, action: e.action, paths: e.paths, at: e.at }))
         continue
       const id = createRun(repo, file.path, workflow, e)
       if (id)

@@ -259,7 +259,7 @@ async function disableTotp() {
           <template v-if="totp?.enabled">
             <v-alert type="success" variant="tonal" :icon="mdiShieldCheckOutline" text="On: signing in asks for a code from your authenticator app." />
             <v-form class="flex flex-wrap gap-2" @submit.prevent="disableTotp">
-              <v-text-field v-model="disablePassword" type="password" label="Your password, to turn it off" hide-details density="compact" class="min-w-56" />
+              <v-password-input v-model="disablePassword" label="Your password, to turn it off" hide-details density="compact" class="min-w-56" />
               <v-btn type="submit" variant="outlined" color="error" text="Turn off" />
             </v-form>
           </template>
@@ -305,8 +305,8 @@ async function disableTotp() {
 
       <v-card variant="outlined" class="border-outline-variant" :title="identities?.hasPassword === false ? 'Set a password' : 'Password'">
         <v-form class="flex flex-col gap-3 px-4 pb-4 max-w-100" @submit.prevent="changePassword">
-          <v-text-field v-if="identities?.hasPassword !== false" v-model="password.current" type="password" label="Current password" autocomplete="current-password" />
-          <v-text-field v-model="password.password" type="password" label="New password" hint="At least 8 characters" autocomplete="new-password" />
+          <v-password-input v-if="identities?.hasPassword !== false" v-model="password.current" label="Current password" autocomplete="current-password" />
+          <v-password-input v-model="password.password" label="New password" hint="At least 8 characters" autocomplete="new-password" />
           <v-btn type="submit" color="primary" class="self-start" :text="identities?.hasPassword === false ? 'Set password' : 'Change password'" />
         </v-form>
       </v-card>

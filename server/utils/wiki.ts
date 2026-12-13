@@ -46,8 +46,8 @@ export async function searchWiki(dir: string, head: string, query: string) {
  * so the two never meet.
  */
 export function findGitRepo(owner: string, name: string) {
-  const code = name.toLowerCase().endsWith('.wiki') ? findRepo(owner, name.slice(0, -5)) : undefined
-  const repo = code ?? findRepo(owner, name)
+  const code = name.toLowerCase().endsWith('.wiki') ? findRepoOrMoved(owner, name.slice(0, -5)) : undefined
+  const repo = code ?? findRepoOrMoved(owner, name)
   return repo && { repo, wiki: !!code, dir: code ? wikiDir(repo) : repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)! }
 }
 

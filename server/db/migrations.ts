@@ -881,4 +881,17 @@ export const MIGRATIONS = [
   `
   DELETE FROM time_entries WHERE seconds < 60;
   `,
+
+  // 43: a repo's earlier addresses (renamed, transferred, or its organization renamed or moved), so old links, clones
+  // and remotes still reach it, as on GitHub. A repo of that name now wins over the redirect (repo.ts findRepoOrMoved).
+  `
+  CREATE TABLE repo_redirects (
+    owner TEXT NOT NULL COLLATE NOCASE,
+    name TEXT NOT NULL COLLATE NOCASE,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    PRIMARY KEY (owner, name)
+  );
+  CREATE INDEX repo_redirects_repo ON repo_redirects (repo_id);
+  `,
 ]

@@ -2,7 +2,7 @@ import type { Workflow } from '../server/utils/workflows.ts'
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { parse } from 'yaml'
-import { afterNeeds, globToRegExp, HEAD_START_MS, matrixCombinations, parseWorkflow, pickJob, planJobs, runsOn } from '../server/utils/workflows.ts'
+import { afterNeeds, cronMatches, globToRegExp, HEAD_START_MS, matrixCombinations, parseWorkflow, pickJob, planJobs, runsOn, schedules } from '../server/utils/workflows.ts'
 
 const wf = (text: string) => parseWorkflow(text, '.github/workflows/ci.yml') as Workflow
 
@@ -86,4 +86,31 @@ it('runner priority: an idle runner ranked higher gets a head start on the jobs 
   assert.equal(pickJob([job(4, ['ubuntu-latest'], HEAD_START_MS + 1)], mine, [new Set(['ubuntu-latest'])], now)?.id, 4)
   // Labels still decide first.
   assert.equal(pickJob([job(5, ['windows'], 0)], mine, [], now), undefined)
+})
+
+it('schedule: cron in UTC, ranges, steps, lists, names; day of month or weekday when both are given', () => {
+  const at = (iso: string) => new Date(iso)
+  // 2026-12-14 is a Monday.
+  assert.ok(cronMatches('30 5 * * 1-5', at('2026-12-14T05:30:00Z')))
+  assert.ok(!cronMatches('30 5 * * 1-5', at('2026-12-13T05:30:00Z')), 'Sunday')
+  assert.ok(!cronMatches('30 5 * * 1-5', at('2026-12-14T05:31:00Z')))
+  assert.ok(cronMatches('*/15 * * * *', at('2026-12-14T07:45:00Z')))
+  assert.ok(!cronMatches('*/15 * * * *', at('2026-12-14T07:50:00Z')))
+  assert.ok(cronMatches('0 0 1,15 * *', at('2026-12-15T00:00:00Z')))
+  assert.ok(cronMatches('0 9 * dec mon', at('2026-12-14T09:00:00Z')))
+  assert.ok(cronMatches('0 9 * * 7', at('2026-12-13T09:00:00Z')), '7 is Sunday too')
+  assert.ok(cronMatches('0 9-17/4 * * *', at('2026-12-14T13:00:00Z')))
+  assert.ok(!cronMatches('0 9-17/4 * * *', at('2026-12-14T15:00:00Z')))
+  // Both restricted: either one (the 1st, or any Monday); a */ step doesn't restrict.
+  assert.ok(cronMatches('0 0 1 * 1', at('2026-12-14T00:00:00Z')))
+  assert.ok(!cronMatches('0 0 */2 * 1', at('2026-12-15T00:00:00Z')))
+  for (const bad of ['* * * *', '60 * * * *', '* * * * 8', 'a b c d e', '*/0 * * * *', '5-1 * * * *'])
+    assert.ok(!cronMatches(bad, at('2026-12-14T00:00:00Z')), bad)
+
+  const nightly = parseWorkflow('on:\n  schedule:\n    - cron: "0 3 * * *"\n  push:\njobs: { a: { runs-on: x, steps: [] } }', 'n.yml') as Workflow
+  assert.deepEqual(schedules(nightly), ['0 3 * * *'])
+  assert.ok(runsOn(nightly, { event: 'schedule', ref: 'refs/heads/main', at: at('2026-12-14T03:00:00Z') }))
+  assert.ok(!runsOn(nightly, { event: 'schedule', ref: 'refs/heads/main', at: at('2026-12-14T04:00:00Z') }))
+  const pushOnly = parseWorkflow('on: push\njobs: { a: { runs-on: x, steps: [] } }', 'p.yml') as Workflow
+  assert.ok(!runsOn(pushOnly, { event: 'schedule', ref: 'refs/heads/main', at: at('2026-12-14T03:00:00Z') }))
 })

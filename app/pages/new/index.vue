@@ -71,7 +71,7 @@ async function submit() {
         </v-text-field>
         <div class="flex flex-wrap gap-2">
           <v-text-field v-model="importUser" label="Username (private ones)" autocomplete="off" class="min-w-48" />
-          <v-text-field v-model="importToken" label="Password or access token" type="password" autocomplete="new-password" hint="Used once, not kept" class="min-w-48" />
+          <v-password-input v-model="importToken" label="Password or access token" autocomplete="new-password" hint="Used once, not kept" class="min-w-48" />
         </div>
         <v-switch
           v-model="mirror" color="primary" hide-details="auto" :disabled="!!importUser"
@@ -80,7 +80,7 @@ async function submit() {
         />
       </div>
       <div class="flex gap-2 items-start">
-        <v-select v-model="form.owner" :items="owners" label="Owner" class="max-w-56" />
+        <v-select v-model="form.owner" :items="owners" label="Owner" class="max-w-[40%] sm:max-w-56" />
         <span class="text-headline-small pt-3">/</span>
         <v-text-field v-model="form.name" label="Repository name" :autofocus="!importing" />
       </div>

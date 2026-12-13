@@ -33,3 +33,27 @@ export async function highlightCode(root: HTMLElement) {
     }
   }
 }
+
+/**
+ * A whole file highlighted, one HTML string per line (Shiki's own escaped spans), for views that lay out lines
+ * themselves (blame). The file at once, not line by line, so a comment or string over several lines stays one.
+ * undefined: a language Shiki doesn't know, or a file too long to do on the main thread.
+ */
+export async function highlightLines(lines: string[], fileName: string) {
+  // ponytail: past 5,000 lines it stays plain; @pierre/diffs/worker could take bigger ones off the main thread.
+  if (import.meta.server || lines.length > 5000)
+    return
+  const { getFiletypeFromFileName, getSharedHighlighter } = await import('@pierre/diffs')
+  const lang = getFiletypeFromFileName(fileName)
+  if (!lang || lang === 'text')
+    return
+  try {
+    const highlighter = await getSharedHighlighter({ themes: Object.values(THEMES), langs: [lang] })
+    const html = highlighter.codeToHtml(lines.join('\n'), { lang, themes: THEMES, defaultColor: false })
+    const spans = [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('code > .line')]
+    return spans.length === lines.length ? spans.map(s => s.innerHTML) : undefined
+  }
+  catch {
+    // Its grammar didn't load: plain text.
+  }
+}

@@ -114,6 +114,7 @@ export default {
   },
   defaults: {
     VTextField: { variant: 'outlined', color: 'primary' },
+    VPasswordInput: { variant: 'outlined', color: 'primary' },
     VTextarea: { variant: 'outlined', color: 'primary' },
     VSelect: { variant: 'outlined', color: 'primary', autoSelectFirst: true },
     VAutocomplete: { variant: 'outlined', color: 'primary', autoSelectFirst: true },

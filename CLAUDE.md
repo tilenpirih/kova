@@ -68,7 +68,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   parameters only, snake_case columns aliased to camelCase. Schema changes are a new entry in `server/db/migrations.ts`,
   never an edit of a shipped one.
 - API handlers: `readValidatedBody(event, zodSchema.parse)`; `requireUser`/`requireAdmin`; repos through
-  `openRepo(event, 'read' | 'write' | 'admin')`, which hides private repos as 404s. Watch RAM: stream big output
+  `openRepo(event, 'read' | 'write' | 'admin')`, which hides private repos as 404s and follows a renamed repo's old
+  address (`findRepoOrMoved`; plain `findRepo` only to ask whether a name is taken). Watch RAM: stream big output
   (`gitStream`, `sendStreamed`), don't buffer it. Not h3's `sendStream`: under load it drops an answer on a busy
   keep-alive connection (server/utils/stream.ts).
 - Notifications: `toast.success('Saved')`, `$fetch(…).catch(toast.error)` (app/utils/toast.ts, Vuetify's snackbar queue
@@ -85,9 +86,9 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   v-list-item, v-btn or NuxtLink per row. Each Vuetify component costs the render: git/git's top folder made the page
   620 KB and the server's heaviest render. `scripts/bench/bench.mjs` measures pages and load.
 - VueUse is installed (`useClipboard`, `refDebounced`, `useNow` …): reach for it before writing a helper.
-- Vuetify: ask the `vuetify-mcp` server (.mcp.json) about components and props before hand-building UI. Vuetify 4 has
-  VDateInput, VTimePicker, VEmptyState, VHotkey in core and labs such as VCommandPalette, VPie, VHeatmap (enable labs in
-  vuetify.config.ts `labComponents`). Dates and times in forms: `<date-field>` ('YYYY-MM-DD') and `<time-field>`
+- Vuetify: ask the `vuetify-mcp` server (.mcp.json) about components and props before hand-building UI. Vuetify 4.4 has
+  VDateInput, VTimeInput, VEmptyState, VHotkey, VCommandPalette, VPasswordInput, VPie, VHeatmap, VSplitBtn in core
+  (labs, if ever needed: vuetify.config.ts `labComponents`). Dates and times in forms: `<date-field>` ('YYYY-MM-DD') and `<time-field>`
   ('HH:mm'), which follow the user's formats.
 - Dates: stores/dates.ts (`useDates()`): stored in UTC, shown in the user's zone and formats. Zones through Intl
   (shared/utils/zoneOffset.ts), no dayjs timezone plugin: `local()` is the wall clock as a UTC dayjs, for formatting and

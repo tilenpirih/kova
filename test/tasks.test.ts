@@ -27,3 +27,9 @@ it('toggleTask: ticks the line given, leaves the rest; nothing when that line ha
   assert.equal(toggleTask(source, 7, true), undefined)
   assert.equal(toggleTask('plain', 0, true), undefined)
 })
+
+it('README pictures: <source srcset> candidates point into the repo like <img src>', () => {
+  const html = renderMarkdown('<picture><source media="(prefers-color-scheme: dark)" srcset="docs/a.webp, docs/a@2x.webp 2x"><img src="docs/b.png"></picture>', { repo: 'o/r', ref: 'main', dir: '' })
+  assert.match(html, /srcset="\/o\/r\/raw\/main\/docs\/a\.webp, \/o\/r\/raw\/main\/docs\/a@2x\.webp 2x"/)
+  assert.match(html, /src="\/o\/r\/raw\/main\/docs\/b\.png"/)
+})

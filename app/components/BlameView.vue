@@ -2,7 +2,6 @@
 import type { Blame } from '#shared/types/git'
 
 // Each run of lines with the commit that last changed it. The commit column stays put while the code scrolls sideways.
-// ponytail: plain text, no highlighting; diffs' File with line annotations could draw it highlighted.
 const props = defineProps<{ owner: string, name: string, spec: string }>()
 const { data, error, status } = useFetch<Blame>(`/api/repos/${props.owner}/${props.name}/blame`, { query: { spec: toRef(() => props.spec) } })
 // Each hunk's first line number.
@@ -10,6 +9,13 @@ const starts = computed(() => {
   let line = 1
   return data.value?.hunks.map(h => (line += h.lines.length) - h.lines.length) ?? []
 })
+// Highlighted in the browser once it's here (the server sends plain lines); plain until then, or if it can't be.
+const html = ref<string[]>()
+watch(data, async blame => {
+  html.value = undefined
+  if (blame)
+    html.value = await highlightLines(blame.hunks.flatMap(h => h.lines), props.spec.split('/').at(-1)!)
+}, { immediate: true })
 </script>
 
 <template>
@@ -30,7 +36,9 @@ const starts = computed(() => {
         <div class="py-1">
           <div v-for="(line, j) in h.lines" :key="j" class="flex leading-5">
             <span class="w-12 shrink-0 pr-3 text-right text-medium-emphasis select-none">{{ starts[i]! + j }}</span>
-            <span class="whitespace-pre pr-4">{{ line }}</span>
+            <!-- eslint-disable-next-line vue/no-v-html -- Shiki's output: the code escaped, its own spans around it -->
+            <span v-if="html" class="shiki-line whitespace-pre pr-4" v-html="html[starts[i]! + j - 1]" />
+            <span v-else class="whitespace-pre pr-4">{{ line }}</span>
           </div>
         </div>
       </div>

@@ -24,10 +24,16 @@ export function requireOrgOwner(event: H3Event, org: OwnerRow) {
   return user
 }
 
-/** The longest of these names that is an organization's (server/middleware/groups.ts). */
+/**
+ * The longest of these names that is an organization's (server/plugins/groups.ts), or was one: a renamed subgroup's
+ * old name still reads as one, so its repos' old addresses reach their redirects.
+ */
 export function longestGroup(names: string[]) {
+  const marks = names.map(() => '?').join(',')
   return one<{ name: string }>(
-    `SELECT name FROM users WHERE kind = 'org' AND name IN (${names.map(() => '?').join(',')}) ORDER BY length(name) DESC LIMIT 1`,
+    `SELECT name FROM (SELECT name FROM users WHERE kind = 'org' AND name IN (${marks})
+     UNION SELECT owner FROM repo_redirects WHERE owner IN (${marks})) ORDER BY length(name) DESC LIMIT 1`,
+    ...names,
     ...names,
   )?.name
 }
@@ -63,7 +69,8 @@ export function assertGroupName(parent: Pick<OwnerRow, 'name'>, name: string, id
 
 /**
  * Renames an organization or moves it into another (`parent`), with every subgroup below it: their names and their
- * repos' folder (repos/<name>, which holds the subgroups' folders too). ponytail: old URLs don't redirect, as for repos.
+ * repos' folder (repos/<name>, which holds the subgroups' folders too). Their repos' old addresses redirect; the
+ * organizations' own pages don't (GitHub's way). ponytail: add owner redirects if renamed groups' links matter.
  */
 export async function moveGroup(root: string, org: OwnerRow, parent: OwnerRow | null, name: string) {
   const to = parent ? `${parent.name}/${name}` : name
@@ -84,6 +91,12 @@ export async function moveGroup(root: string, org: OwnerRow, parent: OwnerRow | 
   }
   try {
     transaction(() => {
+      // Before the names change: each repo below keeps its address as it was.
+      run(
+        `INSERT INTO repo_redirects (owner, name, repo_id) SELECT o.name, r.name, r.id FROM repos r JOIN users o ON o.id = r.owner_id
+         WHERE r.owner_id IN (SELECT org_id FROM org_tree WHERE ancestor_id = ?) ON CONFLICT DO UPDATE SET repo_id = excluded.repo_id`,
+        org.id,
+      )
       run('UPDATE users SET name = ? || substr(name, ?) WHERE id IN (SELECT org_id FROM org_tree WHERE ancestor_id = ?)', to, org.name.length + 1, org.id)
       run('UPDATE users SET parent_id = ? WHERE id = ?', parent?.id ?? null, org.id)
     })

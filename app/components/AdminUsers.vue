@@ -139,7 +139,7 @@ async function resetLink(u: { id: number, name: string, email: string }) {
             <v-text-field v-model="form.email" label="Email" type="email" hide-details density="compact" />
           </div>
           <div class="flex gap-2">
-            <v-text-field v-model="form.password" label="Password" type="password" hide-details density="compact" />
+            <v-password-input v-model="form.password" label="Password" autocomplete="new-password" hide-details density="compact" />
             <v-btn type="submit" color="primary" text="Add user" />
           </div>
         </v-form>

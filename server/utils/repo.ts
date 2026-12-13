@@ -31,8 +31,29 @@ export const REPO_COLUMNS = `r.id, r.owner_id AS ownerId, o.name AS owner, o.kin
 const RANK: Record<Access, number> = { read: 1, write: 2, maintain: 3, admin: 4 }
 export const hasAccess = (access: Access | undefined, need: Access) => !!access && RANK[access] >= RANK[need]
 
+/** The repo at exactly owner/name: for "is this name taken?". Serving one goes through findRepoOrMoved. */
 export function findRepo(owner: string, name: string) {
   return one<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE o.name = ? AND r.name = ?`, owner, name)
+}
+
+/**
+ * The repo at owner/name, or the one that was there before a rename or transfer (migration 43), as GitHub redirects.
+ * Its row has its current owner and name; a repo or subgroup made since at the old address wins.
+ */
+export function findRepoOrMoved(owner: string, name: string) {
+  return findRepo(owner, name) ?? one<RepoRow>(
+    `SELECT ${REPO_COLUMNS} FROM repo_redirects x JOIN repos r ON r.id = x.repo_id JOIN users o ON o.id = r.owner_id
+     WHERE x.owner = ? AND x.name = ? AND NOT EXISTS (SELECT 1 FROM users g WHERE g.name = x.owner || '/' || x.name)`,
+    owner,
+    name,
+  )
+}
+
+/** Remembers where a repo was, as it moves to `to`: its old address keeps leading to it, the new one is a repo now. */
+export function addRedirect(repoId: number, from: { owner: string, name: string }, to: { owner: string, name: string }) {
+  run('DELETE FROM repo_redirects WHERE owner = ? AND name = ?', to.owner, to.name)
+  if (from.owner.toLowerCase() !== to.owner.toLowerCase() || from.name.toLowerCase() !== to.name.toLowerCase())
+    run('INSERT INTO repo_redirects (owner, name, repo_id) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET repo_id = excluded.repo_id', from.owner, from.name, repoId)
 }
 
 /** A repo's name, as New repository and migrations take it. */
@@ -91,7 +112,8 @@ function roleIn(repo: RepoRow, user?: SessionUser): Access | undefined {
  * open issues and comment, so read access isn't enough to stop that), except its settings and `archived: true` calls.
  */
 export async function openRepo(event: H3Event, need: Access = 'read', { user = event.context.user, archived = false } = {}) {
-  const repo = findRepo(getRouterParam(event, 'owner', { decode: true }) ?? '', getRouterParam(event, 'repo', { decode: true }) ?? '')
+  // An old address works too (a renamed repo's API calls, scripts); pages move to the new one ([repo].vue).
+  const repo = findRepoOrMoved(getRouterParam(event, 'owner', { decode: true }) ?? '', getRouterParam(event, 'repo', { decode: true }) ?? '')
   const access = repo && accessTo(repo, user, { archive: need !== 'admin' })
   if (!repo || !access)
     throw createError({ statusCode: 404, statusMessage: 'Repository not found' })

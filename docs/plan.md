@@ -158,7 +158,7 @@ viewer for repos you already have, and it builds every screen the later phases n
       split/unified remembered, patch loaded in the browser
 - [x] Code blocks in READMEs, issues, releases and the editor's preview highlighted (`v-highlight`): in the browser,
       with the Shiki @pierre/diffs already has, loaded only on pages with code blocks; both themes in CSS variables
-- [x] Blame (`git blame --porcelain`, parsed in git.ts and tested; plain text, not highlighted yet)
+- [x] Blame (`git blame --porcelain`, parsed in git.ts and tested), highlighted in the browser (`highlightLines`)
 - [x] Branches and tags pages (last commit, ahead/behind the default branch in one `for-each-ref`); download as
       zip/tar.gz (`git archive`, streamed)
 - [x] ⌘K (Vuetify's VCommandPalette, labs): go to a file, branch, repo or page, search the code; every typed word
@@ -214,7 +214,7 @@ Gotchas found on the way (also in CLAUDE.md):
 - [x] Explore: repositories, organizations, people; home lists your organizations
 - [x] `pnpm seed`: demo users, organizations, repos with history, issues, a month of tracked time (`pnpm dev:demo`)
 - [x] Collaborators: added, given a role and removed in the repo's settings
-- [x] Rename and transfer repos (the folder moves; old URLs don't redirect), topics, stars, archiving. Archived is
+- [x] Rename and transfer repos (the folder moves; old URLs redirect, Phase 11), topics, stars, archiving. Archived is
       read-only for everyone: `accessTo` says read and `openRepo` refuses every non-GET call except admin ones (settings)
       and `archived: true` ones (stars), since readers can open issues and comment
 - [x] Import from a URL (New repository → Import, or "+" → Import repository): `git clone --bare` of the branches
@@ -363,17 +363,18 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
       git). The latest per context; shown on pull requests (with Details links), commits and commit lists
 - [x] CI runners (server/utils/actions.ts, workflows.ts, protobuf.ts; server/api/actions): Gitea's runner protocol
       (act_runner, Forgejo's runner) over Connect with binary protobuf, hand-coded for its few messages (tested; no
-      protobuf toolchain). Workflows from .forgejo, .gitea or .github/workflows (the first with any); push (branch,
-      tag, path filters), pull_request (opened, synchronize, reopened; from its head, refs/pull/N/head) and
-      workflow_dispatch with inputs. Matrices (include/exclude) and needs planned on the server, each job sent as a
-      workflow of its own (Gitea's jobparser); `if: always()/failure()` after a failed need, else skipped. Jobs are
-      commit statuses (`<workflow> / <job> (<event>)`), so required checks work. The job's token clones and pushes its
-      repo (write, that repo only); its pushes start no workflows. Secrets (masked by the runner) and variables per
-      repo; runners site-wide (Site administration → Runners), registered with one token. Nothing starts until a
-      runner exists. Logs in uploads/repos/<id>/actions. A job whose runner goes quiet for ten minutes fails. Tried
-      with act_runner 0.6.1 (host labels): matrix, needs, skips, secrets, token clone, cancel, re-run, dispatch, PRs
-- Not yet in CI: artifacts (actions/upload-artifact needs the runtime API), `schedule:` (cron), organization-level
-  secrets and runners, a notification when your run fails
+      protobuf toolchain). Workflows from .forgejo, .gitea or .github/workflows (the first with any); push (branch, tag,
+      path filters), pull_request (opened, synchronize, reopened; from its head, refs/pull/N/head), workflow_dispatch
+      with inputs and schedule (cron, Phase 11). Matrices (include/exclude) and needs planned on the server, each job
+      sent as a workflow of its own (Gitea's jobparser); `if: always()/failure()` after a failed need, else skipped.
+      Jobs are commit statuses (`<workflow> / <job> (<event>)`), so required checks work. The job's token clones and
+      pushes its repo (write, that repo only); its pushes start no workflows. Secrets (masked by the runner) and
+      variables per repo; runners site-wide (Site administration → Runners), registered with one token. Nothing starts
+      until a runner exists. Logs in uploads/repos/<id>/actions. A job whose runner goes quiet for ten minutes fails.
+      Tried with act_runner 0.6.1 (host labels): matrix, needs, skips, secrets, token clone, cancel, re-run, dispatch,
+      PRs
+- Not yet in CI: artifacts (actions/upload-artifact needs the runtime API), organization-level secrets and runners,
+  a notification when your run fails
 
 ### Phase 9: Extras, as needed
 
@@ -403,8 +404,9 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
   top level no subgroup or repo may be named after a repo page's word (`issues`, `tree` …; tested against the page
   folders); `/acme/platform` is the repo layout showing the subgroup when there's no such repo (a repo and a subgroup
   never share a name). The server's `[owner]` routes get the subgroup as one segment (`acme%2Fplatform`): a Nitro
-  plugin rewrites API and file paths before h3 reads them. Not yet: a subgroup back to the top level, old URLs
-  redirecting, private subgroups, organization-level CI secrets
+  plugin rewrites API and file paths before h3 reads them. Its repos' old URLs redirect after a rename or move (the
+  organization's own page doesn't). Not yet: a subgroup back to the top level, private subgroups, organization-level
+  CI secrets
 - [x] Wiki (server/utils/wiki.ts): `<repo>.wiki.git` beside the repo, pages as markdown files on main, `[[Page]]` and
   `[[text|Page]]` links, history and old versions, edits refused if the wiki moved meanwhile; clones and pushes like
   the repo (same access, no hooks); rename, transfer and delete take it along; repo names can't end in .wiki
@@ -522,7 +524,10 @@ Most worth it first. Performance (the second round, 2026-12-02; benchmark on 4 c
   29 → 51 (10, 11); the six pages' first visits 2.5 → 0.95 s (1.8, 1.8); 51 MB idle, 76 MB after use, 270 MB at most
 - [ ] JavaScript on a first visit: ~476 KB brotli'd (Gitea ~230 KB). The palette loads on first ⌘K now and labs
       components are imported where they're used, which saved little: the rest is Vue, Vuetify, Nuxt and the tree.
-      Next would be a bundle analysis (rollup-plugin-visualizer) of the entry chunk (165 KB)
+      The analysis (`nuxi analyze`, 2026-12-13): the entry chunk 192 → 181 KB brotli'd once the theme's colours are
+      worked out on the server and handed over in the payload (plugins/site.ts): Material's colour library (83 KB
+      raw) now loads only with the theme pickers. What's left, each module compressed alone: Nuxt 47 KB, Vue's
+      runtime 40, @vuetify/v0 20, vue-router 15, the icons 13, unhead 12, VOverlay 11; nothing else stands out
 - [x] Clones: a repo with packs and no bitmap (what a push or an import leaves) gets a `git gc` a minute later and
       in the six-hourly maintenance (`housekeep`, git.ts), which writes one: a full clone of git/git in the benchmark
       9.8 → 5.5 s (GitLab 5.2–5.7, Forgejo 10, Gitea 12)
@@ -539,9 +544,20 @@ Features the others have and Kova doesn't (from the table):
       Recompressing to save space was left out: pictures are mostly screenshots of text, which lossy encoding
       blurs, an encoder means an image library on the server, and they're small next to the repos
 - [ ] Passkeys and security keys (WebAuthn): Gitea, Forgejo, GitLab and GitHub all have them
-- [ ] Old URLs redirect after a rename or transfer (Gitea, Forgejo, GitLab)
-- [ ] Blame highlighted (diffs' `File` with line annotations)
-- [ ] CI artifacts and `schedule:`: what keeps CI at "partly"
+- [x] Old URLs redirect after a rename or transfer (Gitea, Forgejo, GitLab; migration 43, `repo_redirects`): a repo's
+      earlier addresses, its organization's renames and moves included, lead to it until a repo or subgroup takes
+      the name. Pages answer 301 with the rest of the path kept (in the browser, a replace), git over HTTP a 301 on
+      its first request (git says "redirecting to …" and follows), SSH, LFS, raw files and the API serve it where it
+      is (`findRepoOrMoved`; `findRepo` stays exact for "is the name taken?"). Only those who can see the repo learn
+      its new address
+- [x] Blame highlighted: the whole file through the Shiki @pierre/diffs already loads (so a comment over several
+      lines stays one), each line's spans into its row (app/utils/highlight.ts `highlightLines`); past 5,000 lines plain
+- [x] `schedule:` (cron): five fields in UTC (ranges, steps, lists, month and weekday names; day of month or weekday
+      when both are given, as cron), from the default branch's head, as GitHub; archived repos and mirrors don't run
+      them. The lead worker looks once a minute (plugins/actions.ts; a late timer catches up a few minutes, downtime
+      isn't made up); each repo's scheduled workflows are kept by its head's SHA, so a quiet repo costs no git.
+      `cronMatches` in workflows.ts, tested
+- [ ] CI artifacts: what keeps CI at "partly"
 - [ ] LDAP sign-in (Gitea, Forgejo, GitLab); an audit log (Gitea 28, GitLab's paid tiers)
 - [ ] Languages: every other forge has them (@nuxtjs/i18n, as TIM)
 

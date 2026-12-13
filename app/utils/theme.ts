@@ -109,14 +109,19 @@ export function themeColors(name: string, site: Pick<Site, 'color' | 'style'>, d
  * admin set by hand on the site's.
  */
 export function applyBrand(theme: ThemeInstance, site: Pick<Site, 'theme' | 'color' | 'style' | 'colors'>, mine?: string | null) {
+  const colors = brandColors(site, mine)
+  for (const mode of ['light', 'dark'] as const)
+    Object.assign(theme.themes.value[mode]!.colors, colors[mode])
+}
+
+/** applyBrand's colours for both modes: the site plugin works them out on the server, so pages don't ship the generator. */
+export function brandColors(site: Pick<Site, 'theme' | 'color' | 'style' | 'colors'>, mine?: string | null) {
   const name = isThemeName(mine) ? mine : siteTheme(site)
   const byHand = name === siteTheme(site)
-  for (const mode of ['light', 'dark'] as const) {
-    Object.assign(
-      theme.themes.value[mode]!.colors,
-      vuetifyConfig.theme.themes[mode].colors,
-      themeColors(name, site, mode === 'dark'),
-      byHand ? site.colors?.[mode] : undefined,
-    )
-  }
+  const colors = (mode: 'light' | 'dark') => Object.fromEntries(Object.entries({
+    ...vuetifyConfig.theme.themes[mode].colors,
+    ...themeColors(name, site, mode === 'dark'),
+    ...(byHand ? site.colors?.[mode] : undefined),
+  }).filter(([, color]) => typeof color === 'string')) as Record<string, string>
+  return { light: colors('light'), dark: colors('dark') }
 }

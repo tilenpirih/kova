@@ -73,7 +73,7 @@ async function submit() {
         <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
         <template v-if="!needsCode">
           <v-text-field v-model="form.login" label="Username or email" autocomplete="username" autofocus />
-          <v-text-field v-model="form.password" label="Password" type="password" autocomplete="current-password" />
+          <v-password-input v-model="form.password" label="Password" autocomplete="current-password" />
           <v-btn variant="text" size="small" class="self-end -mt-2" text="Forgot password?" @click="forgot = true; error = ''" />
         </template>
         <v-text-field

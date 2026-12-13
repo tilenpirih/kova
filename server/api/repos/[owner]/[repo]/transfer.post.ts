@@ -9,7 +9,7 @@ const body = z.object({
 
 /**
  * Renames a repo or moves it to another owner (you, or an organization you're in): the folder moves with it. Issues,
- * uploads and settings hang off the repo's id and come along. ponytail: old URLs aren't redirected.
+ * uploads and settings hang off the repo's id and come along. The old address keeps leading to it (addRedirect).
  */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
@@ -37,6 +37,7 @@ export default defineEventHandler(async event => {
   try {
     transaction(() => {
       run('UPDATE repos SET owner_id = ?, name = ? WHERE id = ?', owner.id, input.name, repo.id)
+      addRedirect(repo.id, repo, { owner: owner.name, name: input.name })
       // The old organization's teams don't follow it, unless it stays below theirs (into a subgroup of it).
       if (owner.id !== repo.ownerId)
         run('DELETE FROM team_repos WHERE repo_id = ? AND team_id NOT IN (SELECT t.id FROM teams t JOIN org_tree g ON g.ancestor_id = t.org_id WHERE g.org_id = ?)', repo.id, owner.id)

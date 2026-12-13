@@ -61,6 +61,13 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: access ? 403 : 404, statusMessage: access ? 'You can\'t push to this repository' : 'Repository not found' })
   }
 
+  // An old address (renamed or transferred): git follows a redirect of its first request, says "redirecting to …",
+  // and sends the rest to the new one. Anything after that first request is served where it is.
+  const moved = `${repo!.owner}/${repo!.name}`.toLowerCase() !== `${ownerName}/${repoName.replace(/\.wiki$/i, '')}`.toLowerCase()
+  if (moved && advertise) {
+    const query = event.path.slice(path.length)
+    return sendRedirect(event, `/${repo!.owner}/${repo!.name}${target!.wiki ? '.wiki' : ''}.git/info/refs${query}`, 301)
+  }
   if (target!.wiki && !await isRepo(target!.dir))
     throw createError({ statusCode: 404, statusMessage: 'This wiki has no pages yet: make the first one in the browser' })
   if (push && !target!.wiki && repo!.mirrorUrl)

@@ -152,8 +152,8 @@ function pretty(json: string) {
         </v-btn-toggle>
         <span class="text-body-small text-medium-emphasis">{{ FORMATS.find(f => f.value === form.format)?.hint }}</span>
       </div>
-      <v-text-field
-        v-if="form.format === 'github'" v-model="form.secret" label="Secret (optional)" type="password" autocomplete="new-password"
+      <v-password-input
+        v-if="form.format === 'github'" v-model="form.secret" label="Secret (optional)" autocomplete="new-password"
         hint="Signs each payload (X-Hub-Signature-256), so the other end knows it's from here" persistent-hint
       />
       <div>

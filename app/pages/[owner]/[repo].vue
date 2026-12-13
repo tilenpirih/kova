@@ -11,6 +11,11 @@ const { data: repo, error, refresh } = await useFetch(() => `/api/repos/${owner.
 const group = computed(() => error.value?.statusCode === 404 ? `${owner.value}/${name.value}` : undefined)
 if (error.value && !group.value)
   throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true })
+// A renamed or transferred repo's old address (the API answers for it): on to the new one, the rest of the URL kept.
+if (repo.value && `${repo.value.owner}/${repo.value.name}`.toLowerCase() !== `${owner.value}/${name.value}`.toLowerCase()) {
+  const rest = route.path.slice(repoPath(owner.value, name.value).length)
+  await navigateTo({ path: repoPath(repo.value.owner, repo.value.name) + rest, query: route.query, hash: route.hash }, { redirectCode: 301, replace: true })
+}
 useHead({ title: () => `${owner.value}/${name.value}` })
 
 // The tab from the path's part after the repo: /owner/repo/<part>/…; tree, blob, blame, search, branches, tags and
@@ -49,16 +54,17 @@ async function watchRepo() {
     <!-- Compact on phones: one line for the name and Clone, no description, the tabs scrolling sideways. -->
     <header class="hairline-b px-3 sm:px-4 pt-2 sm:pt-3 flex flex-col gap-1">
       <div class="flex items-center gap-2 text-title-medium sm:text-title-large min-w-0">
-        <v-icon :icon="mdiSourceRepository" size="20" class="text-medium-emphasis shrink-0" />
+        <v-icon :icon="mdiSourceRepository" size="20" class="text-medium-emphasis shrink-0 hidden sm:inline-flex" />
         <span class="flex items-center gap-1 min-w-0">
           <template v-for="c in ownerCrumbs" :key="c.path">
-            <nuxt-link :to="c.path" class="text-medium-emphasis no-underline hover:underline truncate">{{ c.part }}</nuxt-link>
-            <span class="text-medium-emphasis">/</span>
+            <!-- The owner gives way before the repo's name on a narrow screen: "ac… / website", not "ac… / webs…". -->
+            <nuxt-link :to="c.path" class="text-medium-emphasis no-underline hover:underline truncate shrink-[8] min-w-[3ch]">{{ c.part }}</nuxt-link>
+            <span class="text-medium-emphasis shrink-0">/</span>
           </template>
           <nuxt-link :to="repoPath(owner, name)" class="text-on-surface no-underline truncate">{{ name }}</nuxt-link>
         </span>
         <v-chip v-if="repo.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" class="shrink-0 hidden sm:flex" text="Private" />
-        <v-icon v-if="repo.private" :icon="mdiLockOutline" size="16" class="sm:hidden text-medium-emphasis" aria-label="Private" />
+        <v-icon v-if="repo.private" :icon="mdiLockOutline" size="16" class="sm:hidden text-medium-emphasis shrink-0" aria-label="Private" />
         <v-chip v-if="repo.archived" :prepend-icon="mdiArchiveOutline" size="small" variant="tonal" color="warning" class="shrink-0" text="Archived" />
         <v-chip
           v-if="repo.mirror" :prepend-icon="mdiSync" size="small" variant="tonal" color="secondary" class="shrink-0" text="Mirror"

@@ -32,7 +32,7 @@ async function submit() {
         <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
         <v-text-field v-model="form.name" label="Username" hint="Your name in URLs: letters, digits, - _ and ." autocomplete="username" autofocus />
         <v-text-field v-model="form.email" label="Email" type="email" autocomplete="email" />
-        <v-text-field v-model="form.password" label="Password" type="password" hint="At least 8 characters" autocomplete="new-password" />
+        <v-password-input v-model="form.password" label="Password" hint="At least 8 characters" autocomplete="new-password" />
         <v-btn type="submit" color="primary" size="large" :loading="busy" text="Create account" />
         <oauth-buttons v-if="site.registration === 'open'" />
         <p class="text-body-medium text-center">

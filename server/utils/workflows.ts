@@ -84,14 +84,66 @@ function passes(filters: Filters, key: string, value: string) {
   return true
 }
 
+/** A workflow's `schedule:` crons (`- cron: '30 5 * * 1-5'`). */
+export function schedules(workflow: Workflow): string[] {
+  const entries = workflow.on.schedule as unknown
+  return (Array.isArray(entries) ? entries : []).map(e => e && typeof e === 'object' ? String((e as { cron?: unknown }).cron ?? '') : '').filter(Boolean)
+}
+
+// Each field's range, and the names cron takes for months and weekdays.
+const CRON_FIELDS = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 7]] as const
+const CRON_NAMES = [[], [], [], ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']]
+
+/** The values a cron field allows (`*`, `5`, `1-5`, `*\/15`, `mon-fri`, lists of those), or undefined if it's not one. */
+function cronField(text: string, i: number): Set<number> | undefined {
+  const [min, max] = CRON_FIELDS[i]!
+  const value = (v: string) => {
+    const named = CRON_NAMES[i]!.indexOf(v.toLowerCase())
+    const n = named >= 0 ? named + (i === 3 ? 1 : 0) : /^\d+$/.test(v) ? Number(v) : Number.NaN
+    return n >= min && n <= max ? n : Number.NaN
+  }
+  const out = new Set<number>()
+  for (const part of text.split(',')) {
+    const [range = '', stepText] = part.split('/')
+    const step = stepText === undefined ? 1 : /^\d+$/.test(stepText) ? Number(stepText) : 0
+    const [from, to] = range === '*' ? [min, max] : range.includes('-') ? range.split('-').map(value) : [value(range), stepText === undefined ? value(range) : max]
+    if (!step || Number.isNaN(from) || Number.isNaN(to) || from! > to!)
+      return
+    for (let n = from!; n <= to!; n += step)
+      out.add(i === 4 && n === 7 ? 0 : n)
+  }
+  return out
+}
+
+/**
+ * Whether a cron expression (five fields, as GitHub takes them, in UTC) names this minute. With both a day of the month
+ * and a weekday given, either one does, as cron has it. A malformed one never does.
+ */
+export function cronMatches(expression: string, at: Date) {
+  const texts = expression.trim().split(/\s+/)
+  const fields = texts.length === 5 ? texts.map(cronField) : []
+  if (fields.length !== 5 || fields.some(f => !f))
+    return false
+  const [minute, hour, day, month, weekday] = fields as Set<number>[]
+  // Vixie cron's rule: a field starting with * (`*`, `*/2`) doesn't restrict the day.
+  const dayRestricted = !texts[2]!.startsWith('*')
+  const weekdayRestricted = !texts[4]!.startsWith('*')
+  const onDay = day!.has(at.getUTCDate())
+  const onWeekday = weekday!.has(at.getUTCDay())
+  return minute!.has(at.getUTCMinutes()) && hour!.has(at.getUTCHours()) && month!.has(at.getUTCMonth() + 1)
+    && (dayRestricted && weekdayRestricted ? onDay || onWeekday : onDay && onWeekday)
+}
+
 export interface Trigger {
-  event: 'push' | 'pull_request' | 'workflow_dispatch'
+  event: 'push' | 'pull_request' | 'workflow_dispatch' | 'schedule'
   /** push: refs/heads/x or refs/tags/x; pull_request: the base branch's refs/heads/x. */
   ref: string
   /** pull_request: opened, synchronize, reopened. */
   action?: string
   /** The files the change touches; undefined: unknown (a new branch), so path filters let it through. */
   paths?: string[]
+  /** schedule: the minute it's for. */
+  at?: Date
 }
 
 /** Whether this workflow runs for an event, by GitHub's rules for its filters. */
@@ -101,6 +153,8 @@ export function runsOn(workflow: Workflow, t: Trigger) {
   const filters = workflow.on[t.event] ?? {}
   if (t.event === 'workflow_dispatch')
     return true
+  if (t.event === 'schedule')
+    return !!t.at && schedules(workflow).some(cron => cronMatches(cron, t.at!))
   if (t.event === 'pull_request') {
     const types = list(filters.types) ?? ['opened', 'synchronize', 'reopened']
     if (!types.includes(t.action ?? 'opened') || !passes(filters, 'branches', t.ref.replace(/^refs\/heads\//, '')))
