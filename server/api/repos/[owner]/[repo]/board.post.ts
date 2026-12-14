@@ -22,18 +22,18 @@ export default defineEventHandler(async event => {
       return
     }
     if (!ids.includes(input.id))
-      throw createError({ statusCode: 404, statusMessage: 'No such column' })
+      throw createError({ statusCode: 404, message: $t('No such column') })
     if (input.action === 'rename')
       run('UPDATE board_columns SET name = ? WHERE id = ?', input.name, input.id)
     if (input.action === 'delete') {
       if (ids.length <= 2)
-        throw createError({ statusCode: 400, statusMessage: 'A board needs at least two columns' })
+        throw createError({ statusCode: 400, message: $t('A board needs at least two columns') })
       run('DELETE FROM board_columns WHERE id = ?', input.id)
     }
     if (input.action === 'move') {
       // "Done" is the last column and stays last.
       if (input.id === ids.at(-1) || input.position >= ids.length - 1)
-        throw createError({ statusCode: 400, statusMessage: 'The last column stays last' })
+        throw createError({ statusCode: 400, message: $t('The last column stays last') })
       const rest = ids.filter(id => id !== input.id)
       order([...rest.slice(0, input.position), input.id, ...rest.slice(input.position)])
     }

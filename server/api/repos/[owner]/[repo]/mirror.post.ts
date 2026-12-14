@@ -6,7 +6,7 @@ const body = z.object({ action: z.enum(['sync', 'stop']) })
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event, 'maintain')
   if (!repo.mirrorUrl)
-    throw createError({ statusCode: 400, statusMessage: 'Not a mirror' })
+    throw createError({ statusCode: 400, message: $t('Not a mirror') })
   const input = await readValidatedBody(event, body.parse)
   if (input.action === 'stop') {
     run('UPDATE repos SET mirror_url = NULL, mirror_synced_at = NULL, mirror_error = NULL WHERE id = ?', repo.id)
@@ -15,6 +15,6 @@ export default defineEventHandler(async event => {
   await syncMirror(repo)
   const after = one<{ error: string | null }>('SELECT mirror_error AS error FROM repos WHERE id = ?', repo.id)
   if (after?.error)
-    throw createError({ statusCode: 502, statusMessage: after.error })
+    throw createError({ statusCode: 502, message: after.error })
   return { ok: true }
 })

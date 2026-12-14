@@ -18,7 +18,7 @@ export default defineEventHandler(async event => {
   await assertReachable(user, source.url)
   // A refused token now, not once per repo later.
   await openForge(source).me().catch((error: Error) => {
-    throw createError({ statusCode: 400, statusMessage: error.message })
+    throw createError({ statusCode: 400, message: error.message })
   })
   return { ids: queueImports(user, target, source, [...new Set(repos)], { issues, releases, wiki }) }
 })

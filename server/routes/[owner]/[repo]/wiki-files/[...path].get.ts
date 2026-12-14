@@ -4,6 +4,6 @@ export default defineEventHandler(async event => {
   const dir = wikiDir(repo)
   const head = await wikiHead(dir)
   if (!head)
-    throw createError({ statusCode: 404, statusMessage: 'No such file' })
+    throw createError({ statusCode: 404, message: $t('No such file') })
   return sendBlob(event, dir, head, getRouterParam(event, 'path', { decode: true }) ?? '')
 })

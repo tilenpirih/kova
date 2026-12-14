@@ -10,5 +10,7 @@ export default defineEventHandler(async event => {
   const org = openOwner(event)
   const user = requireOrgOwner(event, org)
   const { name, role } = await readValidatedBody(event, body.parse)
-  return createBot({ orgId: org.id }, org.name.split('/').join('-'), name, role, user.id)
+  const bot = createBot({ orgId: org.id }, org.name.split('/').join('-'), name, role, user.id)
+  audit(event, 'org.token_created', { type: 'org', id: org.id, name: org.name }, { name, role, login: bot.login })
+  return bot
 })

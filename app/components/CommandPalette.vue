@@ -2,6 +2,9 @@
 import type { Repo, RepoSummary } from '#shared/types/git'
 import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCodeBraces, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiDownloadOutline, mdiFileOutline, mdiFileSearchOutline, mdiFlagOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiPackageVariantClosed, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiTransferRight, mdiViewColumnOutline } from '@mdi/js'
 
+const { t } = useI18n({ useScope: 'local' })
+const { t: tg } = useI18n({ useScope: 'global' })
+
 // ⌘K / Ctrl+K: go to a page, a repository, and inside one its files, branches and tabs, or search its code.
 // Every word typed has to appear (any order, any case); our own filter, so each group can be capped.
 const open = defineModel<boolean>({ default: false })
@@ -44,17 +47,17 @@ const items = computed(() => {
   const at = (...parts: string[]) => repoPath(owner.value, name.value, ...parts)
   const repoItems: Item[] = h
     ? ([
-        ...(search.value.trim().length >= 2 ? [{ title: `Search the code for "${search.value.trim()}"`, prependIcon: mdiFileSearchOutline, to: { path: at('search'), query: { q: search.value.trim() } } }] : []),
-        { title: 'Code', prependIcon: mdiCodeTags, to: at() },
-        { title: 'Issues', prependIcon: mdiAlertCircleOutline, to: at('issues') },
-        { title: 'New issue', prependIcon: mdiPlus, to: at('issues', 'new') },
-        { title: 'Pull requests', prependIcon: mdiSourcePull, to: at('pulls') },
-        { title: 'Board', prependIcon: mdiViewColumnOutline, to: at('board') },
-        { title: 'Commits', prependIcon: mdiHistory, to: at('commits') },
-        { title: 'Releases', prependIcon: mdiPackageVariantClosed, to: at('releases') },
-        { title: 'Milestones', prependIcon: mdiFlagOutline, to: at('milestones') },
-        { title: 'Time', prependIcon: mdiTimerOutline, to: at('time') },
-        ...(h.repo.access === 'admin' || h.repo.access === 'maintain' ? [{ title: 'Settings', prependIcon: mdiCogOutline, to: at('settings') }] : []),
+        ...(search.value.trim().length >= 2 ? [{ title: t('Search the code for “{text}”', { text: search.value.trim() }), prependIcon: mdiFileSearchOutline, to: { path: at('search'), query: { q: search.value.trim() } } }] : []),
+        { title: tg('Code'), prependIcon: mdiCodeTags, to: at() },
+        { title: tg('Issues'), prependIcon: mdiAlertCircleOutline, to: at('issues') },
+        { title: t('New issue'), prependIcon: mdiPlus, to: at('issues', 'new') },
+        { title: tg('Pull requests'), prependIcon: mdiSourcePull, to: at('pulls') },
+        { title: tg('Board'), prependIcon: mdiViewColumnOutline, to: at('board') },
+        { title: tg('Commits'), prependIcon: mdiHistory, to: at('commits') },
+        { title: tg('Releases'), prependIcon: mdiPackageVariantClosed, to: at('releases') },
+        { title: t('Milestones'), prependIcon: mdiFlagOutline, to: at('milestones') },
+        { title: tg('Time'), prependIcon: mdiTimerOutline, to: at('time') },
+        ...(h.repo.access === 'admin' || h.repo.access === 'maintain' ? [{ title: tg('Settings'), prependIcon: mdiCogOutline, to: at('settings') }] : []),
       ] as Item[]).map(i => ({ ...i, subtitle: h.key }))
     : []
   // A file's name matching beats only its folder matching; then shorter paths first.
@@ -65,33 +68,33 @@ const items = computed(() => {
     : []
   return [
     ...group(h ? h.key : '', repoItems, terms.value.length ? 4 : 8),
-    ...group('Files', files, 30),
-    ...group('Branches', terms.value.length ? (h?.repo.branches ?? []).map(b => ({ title: b, prependIcon: mdiSourceBranch, to: at('tree', b) })) : [], 5),
-    ...group('Repositories', (repos.value ?? []).map(r => ({
+    ...group(tg('Files'), files, 30),
+    ...group(t('Branches'), terms.value.length ? (h?.repo.branches ?? []).map(b => ({ title: b, prependIcon: mdiSourceBranch, to: at('tree', b) })) : [], 5),
+    ...group(tg('Repositories'), (repos.value ?? []).map(r => ({
       title: `${r.owner}/${r.name}`,
       subtitle: r.description || undefined,
       prependIcon: r.private ? mdiLockOutline : mdiSourceRepository,
       to: repoPath(r.owner, r.name),
     }))),
-    ...group('Organizations', (orgs.value ?? []).flatMap(o => [
+    ...group(tg('Organizations'), (orgs.value ?? []).flatMap(o => [
       { title: o.name, prependIcon: mdiAccountGroupOutline, to: `/${o.name}` },
-      { title: `${o.name} board`, subtitle: 'Its repositories\' boards together', prependIcon: mdiViewColumnOutline, to: `/${o.name}?tab=board` },
+      { title: t('{name} board', { name: o.name }), subtitle: t('Its repositories\' boards together'), prependIcon: mdiViewColumnOutline, to: `/${o.name}?tab=board` },
     ]), 4),
-    ...group('Go to', [
-      { title: 'Home', prependIcon: mdiHomeOutline, to: '/' },
-      { title: 'Explore', prependIcon: mdiCompassOutline, to: '/explore' },
+    ...group(t('Go to'), [
+      { title: tg('Home'), prependIcon: mdiHomeOutline, to: '/' },
+      { title: tg('Explore'), prependIcon: mdiCompassOutline, to: '/explore' },
       ...(user.value
         ? [
-            { title: 'Notifications', prependIcon: mdiBellOutline, to: '/notifications' },
-            { title: 'Your issues', prependIcon: mdiAlertCircleOutline, to: '/issues' },
-            { title: 'Time tracking', prependIcon: mdiTimerOutline, to: '/time' },
-            { title: 'New repository', prependIcon: mdiPlus, to: '/new' },
-            { title: 'Import repository', prependIcon: mdiDownloadOutline, to: '/new?import' },
-            { title: 'Migrate from GitHub, GitLab or Gitea', prependIcon: mdiTransferRight, to: '/new/migrate' },
-            { title: 'New organization', prependIcon: mdiAccountGroupOutline, to: '/orgs/new' },
-            { title: 'New snippet', prependIcon: mdiCodeBraces, to: '/snippets/new' },
-            { title: 'Your snippets', prependIcon: mdiCodeBraces, to: '/snippets' },
-            { title: 'Settings', prependIcon: mdiCogOutline, to: '/settings' },
+            { title: tg('Notifications'), prependIcon: mdiBellOutline, to: '/notifications' },
+            { title: tg('Your issues'), prependIcon: mdiAlertCircleOutline, to: '/issues' },
+            { title: tg('Time tracking'), prependIcon: mdiTimerOutline, to: '/time' },
+            { title: tg('New repository'), prependIcon: mdiPlus, to: '/new' },
+            { title: tg('Import repository'), prependIcon: mdiDownloadOutline, to: '/new?import' },
+            { title: t('Migrate from GitHub, GitLab or Gitea'), prependIcon: mdiTransferRight, to: '/new/migrate' },
+            { title: tg('New organization'), prependIcon: mdiAccountGroupOutline, to: '/orgs/new' },
+            { title: tg('New snippet'), prependIcon: mdiCodeBraces, to: '/snippets/new' },
+            { title: t('Your snippets'), prependIcon: mdiCodeBraces, to: '/snippets' },
+            { title: tg('Settings'), prependIcon: mdiCogOutline, to: '/settings' },
           ]
         : []),
     ]),
@@ -102,6 +105,37 @@ const items = computed(() => {
 <template>
   <v-command-palette
     v-model="open" v-model:search="search" :items="items" no-filter max-width="640"
-    placeholder="Go to a file, repository or page" no-data-text="No file, repository or page matches"
+    :placeholder="t('Go to a file, repository or page')" :no-data-text="t('No file, repository or page matches')"
   />
 </template>
+
+<i18n lang="json">
+{
+  "en": {
+    "Branches": "Branches",
+    "Go to": "Go to",
+    "Go to a file, repository or page": "Go to a file, repository or page",
+    "Its repositories' boards together": "Its repositories' boards together",
+    "Migrate from GitHub, GitLab or Gitea": "Migrate from GitHub, GitLab or Gitea",
+    "Milestones": "Milestones",
+    "New issue": "New issue",
+    "No file, repository or page matches": "No file, repository or page matches",
+    "Search the code for “{text}”": "Search the code for “{text}”",
+    "Your snippets": "Your snippets",
+    "{name} board": "{name} board"
+  },
+  "sl": {
+    "Branches": "Veje",
+    "Go to": "Pojdi na",
+    "Go to a file, repository or page": "Pojdi na datoteko, repozitorij ali stran",
+    "Its repositories' boards together": "Table njenih repozitorijev skupaj",
+    "Migrate from GitHub, GitLab or Gitea": "Selitev z GitHuba, GitLaba ali Gitee",
+    "Milestones": "Mejniki",
+    "New issue": "Nova zadeva",
+    "No file, repository or page matches": "Nobena datoteka, repozitorij ali stran se ne ujema",
+    "Search the code for “{text}”": "Išči »{text}« po kodi",
+    "Your snippets": "Vaši izrezki",
+    "{name} board": "Tabla {name}"
+  }
+}
+</i18n>

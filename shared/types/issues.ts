@@ -51,6 +51,9 @@ export interface IssueSummary {
 /** A pull request's branches and whether it's in, as lists show it. */
 export interface PullSummary {
   head: string
+  /** A fork's pull request: whose fork (head reads owner:branch), and the fork's owner/name while it's there. */
+  headOwner: string | null
+  headRepo: string | null
   base: string
   draft: boolean
   mergedAt: string | null

@@ -4,6 +4,7 @@ import { rm } from 'node:fs/promises'
 export default defineEventHandler(async event => {
   const { repo, dir } = await openRepo(event, 'admin')
   run('DELETE FROM repos WHERE id = ?', repo.id)
-  await Promise.all([dir, wikiDir(repo), uploadsDir(event, repo.id)].map(d => rm(d, { recursive: true, force: true })))
+  audit(event, 'repo.deleted', repoTarget(repo))
+  await Promise.all([dir, wikiDir(repo), uploadsDir(repo.id)].map(d => rm(d, { recursive: true, force: true })))
   return { ok: true }
 })

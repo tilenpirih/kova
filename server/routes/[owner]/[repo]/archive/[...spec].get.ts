@@ -8,7 +8,7 @@ export default defineEventHandler(async event => {
   const at = format && await resolveSpec(dir, spec.slice(0, -format.length - 1))
   // The whole spec is the ref: no path inside it.
   if (!format || !at || at.path)
-    throw createError({ statusCode: 404, statusMessage: 'No such branch, tag or commit' })
+    throw createError({ statusCode: 404, message: $t('No such branch, tag or commit') })
   const folder = `${name}-${at.ref.replace(/\//g, '-')}`
   setHeaders(event, {
     'Content-Type': FORMATS[format],

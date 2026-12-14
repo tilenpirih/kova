@@ -8,7 +8,7 @@ export default defineEventHandler(event => {
   )
   return {
     hasPassword: !!one('SELECT 1 FROM users WHERE id = ? AND password_hash IS NOT NULL', user.id),
-    identities: identities.map(i => ({ ...i, name: providers.find(p => p.key === i.provider)?.name ?? i.provider })),
+    identities: identities.map(i => ({ ...i, name: i.provider === LDAP ? 'LDAP' : providers.find(p => p.key === i.provider)?.name ?? i.provider })),
     providers: providers.filter(p => !identities.some(i => i.provider === p.key)).map(p => ({ id: p.id, name: p.name })),
   }
 })

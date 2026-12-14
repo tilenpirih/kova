@@ -7,6 +7,9 @@ import { mdiAccountOutline, mdiArrowLeft, mdiArrowRight, mdiCheck, mdiDeleteOutl
 // (useDragSort), or use the menus (phones, keyboards). The last column is "done": an issue put there is closed;
 // taken out, reopened. It stays last, the last closed on top. Columns load in pages as they scroll.
 const props = defineProps<{ repo: Repo }>()
+
+const { t } = useI18n({ useScope: 'local' })
+
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}/board`
 useHead({ title: () => `Board · ${owner}/${name}` })
@@ -141,12 +144,12 @@ const newColumn = ref('')
   <div class="flex flex-col">
     <div class="flex items-center gap-2 px-3 sm:px-4 pt-3">
       <v-text-field
-        v-model="filter" :prepend-inner-icon="mdiMagnify" placeholder="Filter by title, label, person" density="compact" hide-details clearable
+        v-model="filter" :prepend-inner-icon="mdiMagnify" :placeholder="t('Filter by title, label, person')" density="compact" hide-details clearable
         class="max-w-80"
       />
       <v-btn
         v-if="user" :prepend-icon="mdiAccountOutline" :variant="mine ? 'tonal' : 'text'" :color="mine ? 'primary' : undefined" :aria-pressed="mine"
-        text="Mine" @click="mine = !mine"
+        :text="t('Mine')" @click="mine = !mine"
       />
     </div>
     <div class="flex-1 min-h-0 overflow-x-auto snap-x snap-mandatory md:snap-none">
@@ -167,22 +170,22 @@ const newColumn = ref('')
             <template v-else>
               <span class="text-title-small truncate">{{ col.name }}</span>
               <span class="ml-1 px-2 rounded-full bg-surface-container-highest text-label-small">{{ col.total }}</span>
-              <v-icon v-if="isDone(col)" :icon="mdiCheck" size="16" class="ml-1 text-medium-emphasis" title="Issues here are closed" />
+              <v-icon v-if="isDone(col)" :icon="mdiCheck" size="16" class="ml-1 text-medium-emphasis" :title="t('Issues here are closed')" />
             </template>
             <v-spacer />
             <template v-if="data?.canWrite">
-              <v-btn :to="{ path: repoPath(owner, name, 'issues', 'new'), query: { column: col.id } }" :icon="mdiPlus" size="x-small" variant="text" :aria-label="`New issue in ${col.name}`" />
+              <v-btn :to="{ path: repoPath(owner, name, 'issues', 'new'), query: { column: col.id } }" :icon="mdiPlus" size="x-small" variant="text" :aria-label="t('New issue in {name}', { name: col.name })" />
               <v-menu>
                 <template #activator="{ props: menu }">
-                  <v-btn v-bind="menu" :icon="mdiDotsVertical" size="x-small" variant="text" :aria-label="`${col.name} options`" />
+                  <v-btn v-bind="menu" :icon="mdiDotsVertical" size="x-small" variant="text" :aria-label="t('{name} options', { name: col.name })" />
                 </template>
                 <v-list density="compact">
-                  <v-list-item :prepend-icon="mdiPencilOutline" title="Rename" @click="renaming = col.id; renameText = col.name" />
+                  <v-list-item :prepend-icon="mdiPencilOutline" :title="t('Rename')" @click="renaming = col.id; renameText = col.name" />
                   <template v-if="!isDone(col)">
-                    <v-list-item v-if="shownColumns.indexOf(col) > 0" :prepend-icon="mdiArrowLeft" title="Move left" @click="moveColumn(col.id, shownColumns.indexOf(col) - 1)" />
-                    <v-list-item v-if="shownColumns.indexOf(col) < shownColumns.length - 2" :prepend-icon="mdiArrowRight" title="Move right" @click="moveColumn(col.id, shownColumns.indexOf(col) + 1)" />
+                    <v-list-item v-if="shownColumns.indexOf(col) > 0" :prepend-icon="mdiArrowLeft" :title="t('Move left')" @click="moveColumn(col.id, shownColumns.indexOf(col) - 1)" />
+                    <v-list-item v-if="shownColumns.indexOf(col) < shownColumns.length - 2" :prepend-icon="mdiArrowRight" :title="t('Move right')" @click="moveColumn(col.id, shownColumns.indexOf(col) + 1)" />
                   </template>
-                  <v-list-item :prepend-icon="mdiDeleteOutline" title="Delete column" base-color="error" @click="columns({ action: 'delete', id: col.id })" />
+                  <v-list-item :prepend-icon="mdiDeleteOutline" :title="t('Delete column')" base-color="error" @click="columns({ action: 'delete', id: col.id })" />
                 </v-list>
               </v-menu>
             </template>
@@ -202,14 +205,14 @@ const newColumn = ref('')
               <!-- In view, it loads the next page; keyed by the count, so a page that leaves it in view loads another. -->
               <v-btn
                 v-if="end && inColumn(col.id).length < col.total" :key="`more-${inColumn(col.id).length}`" v-intersect="(seen: boolean) => seen && more(col)"
-                variant="text" size="small" class="shrink-0" :loading="loading === col.id" :text="`${col.total - inColumn(col.id).length} more`" @click="more(col)"
+                variant="text" size="small" class="shrink-0" :loading="loading === col.id" :text="t('{count} more', { count: col.total - inColumn(col.id).length })" @click="more(col)"
               />
             </transition-group>
           </board-cards>
         </section>
         <v-form v-if="data?.canWrite" key="new" class="board-column shrink-0 flex gap-1 self-start snap-start" @submit.prevent="columns({ action: 'add', name: newColumn }); newColumn = ''">
-          <v-text-field v-model="newColumn" placeholder="New column" density="compact" hide-details />
-          <v-btn type="submit" :icon="mdiPlus" variant="tonal" :disabled="!newColumn" aria-label="Add column" />
+          <v-text-field v-model="newColumn" :placeholder="t('New column')" density="compact" hide-details />
+          <v-btn type="submit" :icon="mdiPlus" variant="tonal" :disabled="!newColumn" :aria-label="t('Add column')" />
         </v-form>
       </transition-group>
     </div>
@@ -227,3 +230,36 @@ const newColumn = ref('')
   }
 }
 </style>
+
+<i18n lang="json">
+{
+  "en": {
+    "Add column": "Add column",
+    "Delete column": "Delete column",
+    "Filter by title, label, person": "Filter by title, label, person",
+    "Issues here are closed": "Issues here are closed",
+    "Mine": "Mine",
+    "Move left": "Move left",
+    "Move right": "Move right",
+    "New column": "New column",
+    "New issue in {name}": "New issue in {name}",
+    "Rename": "Rename",
+    "{count} more": "{count} more",
+    "{name} options": "{name} options"
+  },
+  "sl": {
+    "Add column": "Dodaj stolpec",
+    "Delete column": "Izbriši stolpec",
+    "Filter by title, label, person": "Filtriraj po naslovu, oznaki, osebi",
+    "Issues here are closed": "Zadeve tukaj so zaprte",
+    "Mine": "Moje",
+    "Move left": "Premakni levo",
+    "Move right": "Premakni desno",
+    "New column": "Nov stolpec",
+    "New issue in {name}": "Nova zadeva v {name}",
+    "Rename": "Preimenuj",
+    "{count} more": "Še {count}",
+    "{name} options": "Možnosti {name}"
+  }
+}
+</i18n>

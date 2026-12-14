@@ -32,7 +32,7 @@ export interface ImportOptions {
 export async function assertReachable(user: Pick<SessionUser, 'isAdmin'>, url: string) {
   const { hostname } = new URL(url)
   if (!user.isAdmin && !await isPublicHost(hostname))
-    throw createError({ statusCode: 400, statusMessage: `${hostname} isn't on the internet: only admins import from this network` })
+    throw createError({ statusCode: 400, message: $t('{hostname} isn\'t on the internet: only admins import from this network', { hostname }) })
 }
 
 // Each import's server and token while it waits or runs: in memory only, never in the database, so a restart fails
@@ -58,7 +58,7 @@ export function queueImports(user: SessionUser, owner: { id: number }, source: S
   return ids
 }
 
-interface ImportRow { id: number, userId: number, ownerId: number, name: string, source: string, options: string }
+interface ImportRow { id: number, userId: number, ownerId: number, name: string, source: string, options: string, locale: string | null }
 
 // ponytail: one import at a time per worker (server/cluster.mjs), so they don't fight over the network, disk and the
 // other forge's rate limit; a small pool if the wait grows long. A worker runs only the ones it holds the token for.
@@ -69,14 +69,15 @@ async function drain() {
   try {
     while (true) {
       const job = one<ImportRow>(
-        `SELECT id, user_id AS userId, owner_id AS ownerId, name, source, options FROM imports
+        `SELECT id, user_id AS userId, owner_id AS ownerId, name, source, options, (SELECT locale FROM users WHERE id = user_id) AS locale FROM imports
          WHERE status = 'queued' AND id IN (SELECT value FROM json_each(?)) ORDER BY id LIMIT 1`,
         JSON.stringify([...sources.keys()]),
       )
       if (!job)
         break
       run('UPDATE imports SET status = \'running\' WHERE id = ?', job.id)
-      const error = await runImport(job).then(() => null, (e: Error) => e.message || String(e))
+      // What it writes (steps, warnings, errors) is read by the one who started it.
+      const error = await withLocale(job.locale, () => runImport(job)).then(() => null, (e: Error) => e.message || String(e))
       sources.delete(job.id)
       run('UPDATE imports SET status = ?, error = ?, finished_at = ? WHERE id = ?', error ? 'failed' : 'done', error, now(), job.id)
     }
@@ -86,25 +87,23 @@ async function drain() {
   }
 }
 
-const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
-
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
 
 async function runImport(job: ImportRow) {
   const source = sources.get(job.id)
   if (!source)
-    throw new Error('The server restarted: start this one again')
+    throw new Error($t('The server restarted: start this one again'))
   const options = JSON.parse(job.options) as ImportOptions
   const step = (text: string) => run('UPDATE imports SET step = ? WHERE id = ?', text, job.id)
   const warn = (text: string) => run('UPDATE imports SET warnings = warnings || ? WHERE id = ?', `${text}\n`, job.id)
-  const user = one<{ id: number, isAdmin: number }>('SELECT id, is_admin AS isAdmin FROM users WHERE id = ? AND disabled_at IS NULL', job.userId)
+  const user = one<{ id: number, name: string, isAdmin: number }>('SELECT id, name, is_admin AS isAdmin FROM users WHERE id = ? AND disabled_at IS NULL', job.userId)
   if (!user)
-    throw new Error('Your account is gone')
+    throw new Error($t('Your account is gone'))
   const me = { id: user.id, isAdmin: !!user.isAdmin }
   const allowed = async (url: URL) => me.isAdmin || isPublicHost(url.hostname)
   await assertReachable(me, source.url)
 
-  step('Reading the repository')
+  step($t('Reading the repository'))
   const forge = openForge(source)
   const login = await forge.me()
   const info = await forge.repo(job.source)
@@ -113,16 +112,16 @@ async function runImport(job: ImportRow) {
   const name = repoName.safeParse(job.name)
   const dir = name.success ? repoDir(useRuntimeConfig().dataDir, target.name, job.name) : undefined
   if (!dir)
-    throw new Error(`"${job.name}" can't be a repository's name here`)
+    throw new Error($t('"{name}" can\'t be a repository\'s name here', { name: job.name }))
   if (findRepo(target.name, job.name))
-    throw new Error(`${target.name}/${job.name} exists here already`)
+    throw new Error($t('{repo} exists here already', { repo: `${target.name}/${job.name}` }))
   assertRepoName(target, job.name)
   const cloneUrl = new URL(info.cloneUrl)
   if (!/^https?:$/.test(cloneUrl.protocol) || !await allowed(cloneUrl))
-    throw new Error(`${cloneUrl.hostname} isn't on the internet`)
+    throw new Error($t('{host} isn\'t on the internet', { host: cloneUrl.hostname }))
   const auth = { username: login.login, password: source.token }
 
-  step('Copying the code')
+  step($t('Copying the code'))
   await mkdir(dirname(dir), { recursive: true })
   await cloneBare(info.cloneUrl, dir, auth, 3600_000).catch(async (error: Error) => {
     await rm(dir, { recursive: true, force: true })
@@ -130,9 +129,11 @@ async function runImport(job: ImportRow) {
   })
   // Pull requests' heads (forks' ones too, and deleted branches'), each to refs/pull/<its number here>/head below.
   if (options.issues)
-    await fetchRefs(dir, info.cloneUrl, [`+${forge.pullRefs}:refs/import/*`], auth).catch((e: Error) => warn(`Pull requests' commits: ${e.message}`))
+    await fetchRefs(dir, info.cloneUrl, [`+${forge.pullRefs}:refs/import/*`], auth).catch((e: Error) => warn($t('Pull requests\' commits: {error}', { error: e.message })))
   const repoId = addRepo(me, target, job.name, info.description.slice(0, 500), info.private)
+  audit(undefined, 'repo.created', { type: 'repo', id: repoId, name: `${target.name}/${job.name}` }, { private: info.private, import: info.cloneUrl }, { id: user.id, name: user.name })
   run('UPDATE repos SET pushed_at = ?, topics = ? WHERE id = ?', now(), info.topics.join(' '), repoId)
+  await refreshSchedules(repoId, dir).catch(() => {})
   run('UPDATE imports SET repo_id = ? WHERE id = ?', repoId, job.id)
   housekeepSoon(dir)
   const done = ['the code']
@@ -154,15 +155,15 @@ async function runImport(job: ImportRow) {
   const by = (p: ForgeUser | null, body: string) => p && !local(p) ? `*Originally by [${p.login}](${p.url}) on ${new URL(source.url).host}*\n\n${mentions(body)}` : mentions(body)
 
   if (options.wiki && info.wiki) {
-    step('Wiki')
+    step($t('Wiki'))
     const wiki = wikiDir({ owner: target.name, name: job.name })
     // A wiki no one wrote in has no repo there: nothing to say then.
     if (await cloneBare(info.cloneUrl.replace(/(?:\.git)?$/, '.wiki.git'), wiki, auth).then(() => true, () => false)) {
       // Wikis here are on main; GitHub's are on master.
       const head = (await git(wiki, ['symbolic-ref', 'HEAD']).catch(() => '')).trim()
       if (head && head !== WIKI_REF)
-        await git(wiki, ['branch', '-m', '--end-of-options', head.slice('refs/heads/'.length), 'main']).catch((e: Error) => warn(`Wiki: ${e.message}`))
-      done.push('the wiki')
+        await git(wiki, ['branch', '-m', '--end-of-options', head.slice('refs/heads/'.length), 'main']).catch((e: Error) => warn($t('Wiki: {error}', { error: e.message })))
+      done.push($t('the wiki'))
     }
     else {
       await rm(wiki, { recursive: true, force: true })
@@ -170,7 +171,7 @@ async function runImport(job: ImportRow) {
   }
 
   if (options.issues) {
-    step('Labels and milestones')
+    step($t('Labels and milestones'))
     for (const l of await forge.labels(job.source))
       run('INSERT INTO labels (repo_id, name, color, description) VALUES (?, ?, ?, ?) ON CONFLICT (repo_id, name) DO NOTHING', repoId, l.name.slice(0, 50), l.color, l.description.slice(0, 200))
     const labelIds = new Map(all<{ id: number, name: string }>('SELECT id, name FROM labels WHERE repo_id = ?', repoId).map(l => [l.name.toLowerCase(), l.id]))
@@ -202,7 +203,7 @@ async function runImport(job: ImportRow) {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             repoId,
             i.number,
-            i.title.slice(0, 250) || 'Untitled',
+            i.title.slice(0, 250) || $t('Untitled'),
             by(i.author, i.body),
             local(i.author),
             i.milestone ? milestoneIds.get(i.milestone) ?? null : null,
@@ -237,14 +238,14 @@ async function runImport(job: ImportRow) {
           keys.push({ number: i.number, ref: i.ref, pull: !!i.pull })
         }
       })
-      step(`Issues and pull requests: ${keys.length}`)
+      step($t('Issues and pull requests: {count}', { count: keys.length }))
     }
     if (heads.size)
       await git(dir, ['update-ref', '--stdin'], { input: [...heads.keys()].map(ref => `delete refs/import/${ref}\n`).join('') })
     if (keys.length - pulls)
-      done.push(count(keys.length - pulls, 'issue'))
+      done.push($t('{count} issue | {count} issues', { count: keys.length - pulls }))
     if (pulls)
-      done.push(count(pulls, 'pull request'))
+      done.push($t('{count} pull request | {count} pull requests', { count: pulls }))
 
     const issueIds = new Map(all<{ id: number, number: number }>('SELECT id, number FROM issues WHERE repo_id = ?', repoId).map(r => [r.number, r.id]))
     let comments = 0
@@ -274,24 +275,24 @@ async function runImport(job: ImportRow) {
           comments++
         }
       })
-      step(`Comments: ${comments}`)
+      step($t('Comments: {count}', { count: comments }))
     }
     if (comments)
-      done.push(count(comments, 'comment'))
+      done.push($t('{count} comment | {count} comments', { count: comments }))
     // GitHub hides some issues from its lists (a spam-flagged author's) but not their comments.
     if (orphans.size)
-      warn(`Comments on ${[...orphans].map(n => `#${n}`).join(', ')}: the source didn't list ${orphans.size === 1 ? 'that issue' : 'those issues'}`)
+      warn($t('Comments on {issues}: the source didn\'t list that issue | Comments on {issues}: the source didn\'t list those issues', { issues: [...orphans].map(n => `#${n}`).join(', '), count: orphans.size }))
   }
 
   if (options.releases) {
-    step('Releases')
+    step($t('Releases'))
     const tags = new Set((await listRefs(dir)).filter(r => r.kind === 'tag').map(r => r.name))
     let releases = 0
     for (const r of await forge.releases(job.source)) {
       // A release here is a tag's: a draft there may have none yet.
       if (!tags.has(r.tag)) {
         if (!r.draft)
-          warn(`Release ${r.title}: its tag ${r.tag} isn't in the repository`)
+          warn($t('Release {title}: its tag {tag} isn\'t in the repository', { title: r.title, tag: r.tag }))
         continue
       }
       const id = insert(
@@ -307,14 +308,14 @@ async function runImport(job: ImportRow) {
       )
       releases++
       for (const asset of r.assets) {
-        step(`Releases: ${r.tag}/${asset.name}`)
+        step(`${$t('Releases')}: ${r.tag}/${asset.name}`)
         await saveAsset(source, repoId, id, asset, allowed).catch((e: Error) => warn(`${r.tag}/${asset.name}: ${e.message}`))
       }
     }
     if (releases)
-      done.push(count(releases, 'release'))
+      done.push($t('{count} release | {count} releases', { count: releases }))
   }
-  step(`Brought ${done.length > 1 ? `${done.slice(0, -1).join(', ')} and ${done.at(-1)}` : done[0]}`)
+  step($t('Brought {what}', { what: listOf(done) }))
 }
 
 /**
@@ -334,23 +335,23 @@ async function mergeBase(dir: string, head: string, pull: RemotePull) {
 /** A release's file from there, streamed to disk as an upload is (assets.put.ts). */
 async function saveAsset(source: Source, repoId: number, releaseId: number, asset: RemoteAsset, allowed: (url: URL) => Promise<boolean>) {
   if (!ASSET_NAME.test(asset.name))
-    throw new Error('Not a name a file can have here')
+    throw new Error($t('Not a name a file can have here'))
   if (asset.size > MAX_ASSET_BYTES)
-    throw new Error('A file can be 2 GB at most')
+    throw new Error($t('A file can be 2 GB at most'))
   const res = await downloadAsset(source, asset, allowed)
-  const temp = join(uploadsDir(undefined, repoId), 'releases', `0.${randomBytes(8).toString('hex')}`)
+  const temp = join(uploadsDir(repoId), 'releases', `0.${randomBytes(8).toString('hex')}`)
   await mkdir(dirname(temp), { recursive: true })
   let size = 0
   const limit = new Transform({
     transform(chunk: Uint8Array, _, next) {
       size += chunk.length
-      next(size > MAX_ASSET_BYTES ? new Error('A file can be 2 GB at most') : null, chunk)
+      next(size > MAX_ASSET_BYTES ? new Error($t('A file can be 2 GB at most')) : null, chunk)
     },
   })
   try {
     await pipeline(Readable.fromWeb(res.body as ReadableStream), limit, createWriteStream(temp))
     const id = insert('INSERT INTO release_assets (release_id, name, size) VALUES (?, ?, ?)', releaseId, asset.name, size)
-    await rename(temp, assetPath(undefined, repoId, id))
+    await rename(temp, assetPath(repoId, id))
   }
   catch (error) {
     await rm(temp, { force: true })

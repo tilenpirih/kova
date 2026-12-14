@@ -3,7 +3,6 @@ import type { SQLInputValue } from 'node:sqlite'
 import type { Access } from '#shared/types/git'
 import type { IssueSummary, Label, Repeat, TimeEntry } from '#shared/types/issues'
 import type { SessionUser } from '#shared/types/site'
-import type { RepoRow } from './repo'
 
 export interface IssueRow {
   id: number
@@ -26,7 +25,7 @@ export async function openIssue(event: H3Event, need: Access = 'read') {
   )
   // A confidential one is as if it weren't there, to those who may not see it.
   if (!issue || (issue.confidential && !canSeeConfidential(event.context.user, issue.id)))
-    throw createError({ statusCode: 404, statusMessage: 'No such issue' })
+    throw createError({ statusCode: 404, message: $t('No such issue') })
   return { ...opened, issue }
 }
 
@@ -87,7 +86,7 @@ export function openRepeats(at = now()) {
       run('UPDATE issues SET repeat = NULL, repeat_at = NULL WHERE id = ?', due.id)
       return copy
     })
-    const repo = one<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE r.id = ?`, due.repoId)
+    const repo = repoById(due.repoId)
     if (repo)
       issueEvent(repo, copy.id, 'opened', due.authorId)
   }
@@ -96,13 +95,13 @@ export function openRepeats(at = now()) {
 /** Throws unless the user may change labels, assignees, state and the board: write access. */
 export function requireWrite(access: Access) {
   if (!hasAccess(access, 'write'))
-    throw createError({ statusCode: 403, statusMessage: 'You need write access to this repository' })
+    throw createError({ statusCode: 403, message: $t('You need write access to this repository') })
 }
 
 const ISSUE_COLUMNS = `i.id, ro.name AS owner, r.name AS repo, i.number, i.title, i.closed_at AS closedAt, i.created_at AS createdAt, i.updated_at AS updatedAt, i.confidential,
   i.position, i.column_id AS columnId, i.estimate_minutes AS estimateMinutes, a.name AS author,
   m.id AS milestoneId, m.title AS milestoneTitle,
-  p.head AS pullHead, p.base AS pullBase, p.draft AS pullDraft, p.merged_at AS pullMergedAt,
+  p.head AS pullHead, p.base AS pullBase, p.draft AS pullDraft, p.merged_at AS pullMergedAt, p.head_owner AS pullHeadOwner,
   (SELECT count(*) FROM comments c WHERE c.issue_id = i.id AND c.kind = 'comment' AND c.pending = 0) AS comments,
   (SELECT coalesce(sum(t.seconds), 0) FROM time_entries t WHERE t.issue_id = i.id) AS spentSeconds`
 const ISSUE_JOINS = `FROM issues i JOIN repos r ON r.id = i.repo_id JOIN users ro ON ro.id = r.owner_id
@@ -118,6 +117,7 @@ type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone' | 'assig
   pullBase: string | null
   pullDraft: number | null
   pullMergedAt: string | null
+  pullHeadOwner: string | null
 }
 
 /**
@@ -152,11 +152,12 @@ export function queryIssues(repoId: number | null, where: string[] = [], params:
   )
   const labels = labelsOf(rows.map(r => r.id))
   const assignees = assigneesOf(rows.map(r => r.id))
-  return rows.map(({ milestoneId, milestoneTitle, pullHead, pullBase, pullDraft, pullMergedAt, ...r }) => ({
+  return rows.map(({ milestoneId, milestoneTitle, pullHead, pullBase, pullDraft, pullMergedAt, pullHeadOwner, ...r }) => ({
     ...r,
     confidential: !!r.confidential,
     state: r.closedAt ? 'closed' : 'open',
-    pull: pullHead ? { head: pullHead, base: pullBase!, draft: !!pullDraft, mergedAt: pullMergedAt } : null,
+    // The owner's name when it was opened: a list needn't follow a fork's renames.
+    pull: pullHead ? { head: pullHead, headOwner: pullHeadOwner, headRepo: null, base: pullBase!, draft: !!pullDraft, mergedAt: pullMergedAt } : null,
     labels: labels.get(r.id) ?? [],
     assignees: assignees.get(r.id) ?? [],
     milestone: milestoneId ? { id: milestoneId, title: milestoneTitle! } : null,
@@ -229,7 +230,7 @@ export function setLabels(issueId: number, repoId: number, labelIds: number[]) {
 export function userId(name: string) {
   const id = one<{ id: number }>(`SELECT id FROM users WHERE kind = 'user' AND name = ?`, name)?.id
   if (!id)
-    throw createError({ statusCode: 400, statusMessage: `No user ${name}` })
+    throw createError({ statusCode: 400, message: $t('No user {name}', { name }) })
   return id
 }
 

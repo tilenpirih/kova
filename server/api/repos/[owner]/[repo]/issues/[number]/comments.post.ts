@@ -95,7 +95,7 @@ export default defineEventHandler(async event => {
   if (input.path) {
     const pull = findPull(issue.id)
     if (!pull || !input.line || !input.side)
-      throw createError({ statusCode: 400, statusMessage: 'Line comments are for pull requests: a path, line and side' })
+      throw createError({ statusCode: 400, message: $t('Line comments are for pull requests: a path, line and side') })
     commitSha = (await pullDetail({ dir, repo, access, issue, pull, user })).headSha
   }
   const pending = !!input.path && !!input.pending

@@ -9,5 +9,6 @@ export default defineEventHandler(async event => {
   const { name } = await readValidatedBody(event, body.parse)
   const token = `gt_${randomBytes(24).toString('base64url')}`
   insert('INSERT INTO tokens (user_id, name, token_hash) VALUES (?, ?, ?)', user.id, name, hashToken(token))
+  audit(event, 'auth.token_created', userTarget(user), { name })
   return { token }
 })

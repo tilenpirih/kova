@@ -12,7 +12,7 @@ export default defineEventHandler(async event => {
   const input = await readValidatedBody(event, body.parse)
   const hook = one<HookRow>('SELECT id, url, secret, events, format FROM webhooks WHERE id = ? AND repo_id = ?', Number(getRouterParam(event, 'id')), repo.id)
   if (!hook)
-    throw createError({ statusCode: 404, statusMessage: 'No such webhook' })
+    throw createError({ statusCode: 404, message: $t('No such webhook') })
   if (input.action === 'active') {
     run('UPDATE webhooks SET active = ? WHERE id = ?', input.active ? 1 : 0, hook.id)
     return { ok: true }
@@ -21,6 +21,6 @@ export default defineEventHandler(async event => {
     return deliver(hook, 'ping', pingBody(hook, repo))
   const old = one<{ event: string, payload: string }>('SELECT event, payload FROM webhook_deliveries WHERE id = ? AND webhook_id = ?', input.delivery, hook.id)
   if (!old)
-    throw createError({ statusCode: 404, statusMessage: 'No such delivery' })
+    throw createError({ statusCode: 404, message: $t('No such delivery') })
   return deliver(hook, old.event, old.payload)
 })

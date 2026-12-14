@@ -8,10 +8,13 @@ export default defineEventHandler(async event => {
   const { code } = await readValidatedBody(event, body.parse)
   const userId = awaitingUser(event)
   if (!userId)
-    throw createError({ statusCode: 400, statusMessage: 'That sign-in expired. Start again.' })
-  if (!acceptTotpCode(userId, code))
-    throw createError({ statusCode: 401, statusMessage: 'Wrong code' })
+    throw createError({ statusCode: 400, message: $t('That sign-in expired. Start again.') })
+  if (!acceptTotpCode(userId, code)) {
+    const name = one<{ name: string }>('SELECT name FROM users WHERE id = ?', userId)!.name
+    auditFailedSignIn(event, name, 'code')
+    throw createError({ statusCode: 401, message: $t('Wrong code') })
+  }
   awaitingUser(event, true)
-  startSession(event, userId)
+  startSession(event, userId, 'oauth')
   return { ok: true }
 })

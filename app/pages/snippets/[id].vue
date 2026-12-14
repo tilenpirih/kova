@@ -3,13 +3,16 @@ import type { CodeViewItem } from '@pierre/diffs'
 import type { SnippetDraft } from '~/components/SnippetForm.vue'
 import { mdiCheck, mdiContentCopy, mdiDeleteOutline, mdiLockOutline, mdiPencilOutline } from '@mdi/js'
 
+const { t } = useI18n({ useScope: 'local' })
+const { t: tg } = useI18n({ useScope: 'global' })
+
 // A snippet: its files highlighted, each with its raw link; ?edit changes it (for its author and owners).
 const route = useRoute()
 const id = computed(() => Number(route.params.id))
 interface Snippet { id: number, owner: string, author: string | null, title: string, description: string, private: boolean, updatedAt: string, files: { name: string, size: number, content: string | null }[], canEdit: boolean }
 const { data: snippet, error, refresh } = await useFetch<Snippet>(() => `/api/snippets/${id.value}`)
 if (error.value)
-  throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true })
+  throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
 useHead({ title: () => `${snippet.value?.title} · Snippet` })
 const dates = useDates()
 
@@ -55,23 +58,23 @@ async function remove() {
         <div class="flex-1 min-w-48">
           <h1 class="text-headline-small flex items-center gap-2">
             {{ snippet.title }}
-            <v-chip v-if="snippet.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" text="Private" />
+            <v-chip v-if="snippet.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" :text="tg('Private')" />
           </h1>
           <p class="text-body-medium text-medium-emphasis">
             <nuxt-link :to="`/${snippet.owner}`" class="text-primary no-underline hover:underline">{{ snippet.owner }}</nuxt-link>
-            · updated <span :title="dates.datetime(snippet.updatedAt)">{{ dates.ago(snippet.updatedAt) }}</span>
+            · <span :title="dates.datetime(snippet.updatedAt)">{{ t('updated {when}', { when: dates.ago(snippet.updatedAt) }) }}</span>
             <template v-if="snippet.author && snippet.author !== snippet.owner">
-              · by {{ snippet.author }}
+              {{ t('· by {author}', { author: snippet.author }) }}
             </template>
           </p>
         </div>
         <v-text-field
-          :model-value="cloneUrl" readonly density="compact" hide-details class="font-code max-w-80" aria-label="Clone URL"
+          :model-value="cloneUrl" readonly density="compact" hide-details class="font-code max-w-80" :aria-label="t('Clone URL')"
           :append-inner-icon="copied ? mdiCheck : mdiContentCopy" @click:append-inner="copy(cloneUrl)"
         />
         <template v-if="snippet.canEdit">
-          <v-btn :prepend-icon="mdiPencilOutline" variant="tonal" text="Edit" @click="navigateTo({ query: { edit: '' } })" />
-          <v-btn :icon="mdiDeleteOutline" variant="text" aria-label="Delete snippet" @click="confirming = true" />
+          <v-btn :prepend-icon="mdiPencilOutline" variant="tonal" :text="tg('Edit')" @click="navigateTo({ query: { edit: '' } })" />
+          <v-btn :icon="mdiDeleteOutline" variant="text" :aria-label="t('Delete snippet')" @click="confirming = true" />
         </template>
       </div>
       <p v-if="snippet.description" class="text-body-large">
@@ -79,21 +82,46 @@ async function remove() {
       </p>
       <div v-for="f in snippet.files.filter(x => x.content === null)" :key="f.name" class="text-body-medium">
         <a :href="`/snippets/${snippet.id}/raw/${encodeURIComponent(f.name)}`" class="text-primary font-code">{{ f.name }}</a>
-        <span class="text-medium-emphasis"> · {{ formatBytes(f.size) }}, not shown here</span>
+        <span class="text-medium-emphasis"> {{ t('· {size}, not shown here', { size: formatBytes(f.size) }) }}</span>
       </div>
       <code-view :items="items" class="rounded-lg hairline overflow-hidden" />
       <div class="flex flex-wrap gap-3 text-body-small">
-        <a v-for="f in snippet.files" :key="f.name" :href="`/snippets/${snippet.id}/raw/${encodeURIComponent(f.name)}`" class="text-primary font-code">raw: {{ f.name }}</a>
+        <a v-for="f in snippet.files" :key="f.name" :href="`/snippets/${snippet.id}/raw/${encodeURIComponent(f.name)}`" class="text-primary font-code">{{ t('raw: {name}', { name: f.name }) }}</a>
       </div>
     </template>
     <v-dialog v-model="confirming" max-width="420">
-      <v-card :title="`Delete ${snippet.title}?`" text="Its files and history go for good.">
+      <v-card :title="t('Delete {title}?', { title: snippet.title })" :text="t('Its files and history go for good.')">
         <v-card-actions>
           <v-spacer />
-          <v-btn text="Cancel" @click="confirming = false" />
-          <v-btn color="error" variant="flat" text="Delete" @click="remove" />
+          <v-btn :text="tg('Cancel')" @click="confirming = false" />
+          <v-btn color="error" variant="flat" :text="tg('Delete')" @click="remove" />
         </v-card-actions>
       </v-card>
     </v-dialog>
   </div>
 </template>
+
+<i18n lang="json">
+{
+  "en": {
+    "Clone URL": "Clone URL",
+    "Delete snippet": "Delete snippet",
+    "Delete {title}?": "Delete {title}?",
+    "Its files and history go for good.": "Its files and history go for good.",
+    "raw: {name}": "raw: {name}",
+    "updated {when}": "updated {when}",
+    "· by {author}": "· by {author}",
+    "· {size}, not shown here": "· {size}, not shown here"
+  },
+  "sl": {
+    "Clone URL": "URL za kloniranje",
+    "Delete snippet": "Izbriši izrezek",
+    "Delete {title}?": "Izbrišem {title}?",
+    "Its files and history go for good.": "Njegove datoteke in zgodovina izginejo za vedno.",
+    "raw: {name}": "surovo: {name}",
+    "updated {when}": "posodobljeno {when}",
+    "· by {author}": "· avtor {author}",
+    "· {size}, not shown here": "· {size}, tukaj ni prikazano"
+  }
+}
+</i18n>

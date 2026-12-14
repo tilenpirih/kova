@@ -14,7 +14,7 @@ const lists = memo<string>(16)
 export default defineEventHandler(async (event): Promise<RefDetail[]> => {
   const { repo, dir } = await openRepo(event)
   const pulls = new Map(all<{ head: string, number: number }>(
-    'SELECT p.head, i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE i.repo_id = ? AND i.closed_at IS NULL',
+    'SELECT p.head, i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE i.repo_id = ? AND p.head_owner IS NULL AND i.closed_at IS NULL',
     repo.id,
   ).map(p => [p.head, p.number]))
   const refs = await listRefs(dir)

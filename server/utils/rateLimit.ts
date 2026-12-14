@@ -23,7 +23,7 @@ export function rateLimit(event: H3Event, key: string, max: number, minutes: num
   if (!retryAfter)
     return
   setResponseHeader(event, 'Retry-After', retryAfter)
-  throw createError({ statusCode: 429, statusMessage: `Too many attempts. Try again in ${Math.ceil(retryAfter / 60)} min.` })
+  throw createError({ statusCode: 429, message: $t('Too many attempts. Try again in {count} min.', { count: Math.ceil(retryAfter / 60) }) })
 }
 
 // X-Forwarded-For is anyone's to write: it's believed only from a proxy on this machine or its network (nginx, Caddy,

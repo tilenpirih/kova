@@ -11,6 +11,8 @@ export interface SessionUser {
   timezone: string | null
   dateFormat: string | null
   timeFormat: string | null
+  /** Their language (i18n/i18n.locales.json); null: the browser's. */
+  locale: string | null
   /** Notifications by email too (when the server has SMTP). */
   emailNotifications: boolean
 }
@@ -66,4 +68,19 @@ export interface NotificationItem {
   issue: { number: number, title: string, pull: boolean, state: 'open' | 'closed' | 'merged' } | null
   commit: { sha: string, subject: string } | null
   last: { kind: string, actor: string | null } | null
+}
+
+/** An audit log entry (server/utils/audit.ts). */
+export interface AuditEntry {
+  id: number
+  /** auth.login, repo.deleted …: its kind before the dot. */
+  action: string
+  actorId: number | null
+  actorName: string | null
+  targetType: 'user' | 'repo' | 'org' | 'site' | 'runner' | null
+  targetId: number | null
+  targetName: string | null
+  details: Record<string, unknown>
+  ip: string | null
+  createdAt: string
 }

@@ -12,29 +12,29 @@ export default defineEventHandler(async event => {
   requireWrite(access)
   const release = one<{ id: number }>('SELECT id FROM releases WHERE id = ? AND repo_id = ?', Number(getRouterParam(event, 'id')), repo.id)
   if (!release)
-    throw createError({ statusCode: 404, statusMessage: 'No such release' })
+    throw createError({ statusCode: 404, message: $t('No such release') })
   const name = String(getQuery(event).name ?? '').trim()
   if (!ASSET_NAME.test(name))
-    throw createError({ statusCode: 400, statusMessage: 'That can\'t be a file\'s name' })
+    throw createError({ statusCode: 400, message: $t('That can\'t be a file\'s name') })
   if (one('SELECT 1 FROM release_assets WHERE release_id = ? AND name = ?', release.id, name))
-    throw createError({ statusCode: 409, statusMessage: `${name} is there already` })
+    throw createError({ statusCode: 409, message: $t('{name} is there already', { name }) })
   if (Number(getHeader(event, 'content-length')) > MAX_ASSET_BYTES)
-    throw createError({ statusCode: 413, statusMessage: 'A file can be 2 GB at most' })
+    throw createError({ statusCode: 413, message: $t('A file can be 2 GB at most') })
 
   // Written beside where it goes, then moved there once it has an id.
-  const temp = `${assetPath(event, repo.id, 0)}.${randomBytes(8).toString('hex')}`
+  const temp = `${assetPath(repo.id, 0)}.${randomBytes(8).toString('hex')}`
   await mkdir(dirname(temp), { recursive: true })
   let size = 0
   const count = new Transform({
     transform(chunk: Buffer, _, done) {
       size += chunk.length
-      done(size > MAX_ASSET_BYTES ? createError({ statusCode: 413, statusMessage: 'A file can be 2 GB at most' }) : null, chunk)
+      done(size > MAX_ASSET_BYTES ? createError({ statusCode: 413, message: $t('A file can be 2 GB at most') }) : null, chunk)
     },
   })
   try {
     await pipeline(event.node.req, count, createWriteStream(temp))
     const id = insert('INSERT INTO release_assets (release_id, name, size) VALUES (?, ?, ?)', release.id, name, size)
-    await rename(temp, assetPath(event, repo.id, id))
+    await rename(temp, assetPath(repo.id, id))
     return { id, name, size }
   }
   catch (error) {

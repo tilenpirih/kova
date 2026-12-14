@@ -18,8 +18,9 @@ export default defineEventHandler(async event => {
   const url = new URL(input.url)
   // ponytail: checked when it's added; a name that later resolves inside the network isn't caught. Check per delivery if that matters.
   if (!user.isAdmin && !await isPublicHost(url.hostname))
-    throw createError({ statusCode: 400, statusMessage: `${url.hostname} isn't on the internet: only admins add webhooks to this network` })
+    throw createError({ statusCode: 400, message: $t('{hostname} isn\'t on the internet: only admins add webhooks to this network', { hostname: url.hostname }) })
   const id = insert('INSERT INTO webhooks (repo_id, url, secret, events, format) VALUES (?, ?, ?, ?, ?)', repo.id, url.href, input.secret, input.events.join(' '), input.format)
+  audit(event, 'repo.webhook_added', repoTarget(repo), { url: url.origin + url.pathname })
   const hook = { id, url: url.href, secret: input.secret, events: input.events.join(' '), format: input.format }
   await deliver(hook, 'ping', pingBody(hook, repo))
   return { id }

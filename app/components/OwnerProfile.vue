@@ -4,11 +4,14 @@ import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, m
 // A user's or organization's page: their repos; an organization's subgroups and members, which its owners manage
 // here. A subgroup (acme/platform) is an organization too: /acme/platform shows it (app/pages/[owner]/[repo].vue).
 const props = defineProps<{ name: string }>()
+const { t } = useI18n({ useScope: 'local' })
+const { t: tg } = useI18n({ useScope: 'global' })
+
 const route = useRoute()
 const api = computed(() => `/api/owners/${encodeURIComponent(props.name)}`)
 const { data: owner, error, refresh } = await useFetch(() => `/api/owners/${encodeURIComponent(props.name)}`)
 if (error.value)
-  throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true })
+  throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
 const { data: repos } = await useFetch('/api/repos', { query: { owner: props.name } })
 const own = computed(() => props.name.split('/').at(-1)!)
 useHead({ title: () => owner.value?.fullName || props.name })
@@ -82,33 +85,35 @@ async function removeMember(user: string) {
         </h1>
         <p class="text-body-medium text-medium-emphasis flex flex-wrap items-center gap-1">
           <v-icon :icon="owner.kind === 'org' ? mdiAccountGroupOutline : mdiAccountOutline" size="16" />
-          <template v-if="owner.parents.length">
-            Subgroup of
-            <template v-for="(p, i) in owner.parents" :key="p.name">
-              <span v-if="i">/</span>
-              <nuxt-link :to="`/${p.name}`" class="text-primary no-underline hover:underline">{{ p.name.split('/').at(-1) }}</nuxt-link>
+
+          <i18n-t v-if="owner.parents.length" tag="span" scope="global" keypath="Subgroup of {path}">
+            <template #path>
+              <template v-for="(p, i) in owner.parents" :key="p.name">
+                <span v-if="i">/</span>
+                <nuxt-link :to="`/${p.name}`" class="text-primary no-underline hover:underline">{{ p.name.split('/').at(-1) }}</nuxt-link>
+              </template>
             </template>
-          </template>
+          </i18n-t>
           <template v-else>
-            {{ owner.kind === 'org' ? 'Organization' : owner.name }}
+            {{ owner.kind === 'org' ? t('Organization') : owner.name }}
           </template>
           <template v-if="owner.description">
             · {{ owner.description }}
           </template>
         </p>
       </div>
-      <v-btn v-if="owner.canManage" :to="{ path: '/orgs/new', query: { parent: owner.name } }" :prepend-icon="mdiFolderOutline" variant="outlined" text="New subgroup" />
-      <v-btn v-if="owner.canCreate" :to="{ path: '/new', query: { owner: owner.name } }" :prepend-icon="mdiPlus" color="primary" text="New repository" />
+      <v-btn v-if="owner.canManage" :to="{ path: '/orgs/new', query: { parent: owner.name } }" :prepend-icon="mdiFolderOutline" variant="outlined" :text="t('New subgroup')" />
+      <v-btn v-if="owner.canCreate" :to="{ path: '/new', query: { owner: owner.name } }" :prepend-icon="mdiPlus" color="primary" :text="tg('New repository')" />
     </div>
 
     <v-tabs v-model="tab" density="compact" color="primary" class="hairline-b">
-      <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`Repositories ${repos?.length ?? ''}`" />
-      <v-tab v-if="owner.kind === 'org'" value="board" :prepend-icon="mdiViewColumnOutline" text="Board" />
-      <v-tab v-if="owner.kind === 'org'" value="members" :prepend-icon="mdiAccountGroupOutline" :text="`Members ${owner.members.length + owner.inherited.length}`" />
-      <v-tab v-if="owner.kind === 'org' && owner.canCreate" value="teams" :prepend-icon="mdiAccountMultipleOutline" text="Teams" />
-      <v-tab v-else value="activity" :prepend-icon="mdiPulse" text="Activity" />
-      <v-tab v-if="owner.snippets" value="snippets" :prepend-icon="mdiCodeBraces" :text="`Snippets ${owner.snippets}`" />
-      <v-tab v-if="owner.canManage" value="settings" :prepend-icon="mdiCogOutline" text="Settings" />
+      <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`${tg('Repositories')} ${repos?.length ?? ''}`" />
+      <v-tab v-if="owner.kind === 'org'" value="board" :prepend-icon="mdiViewColumnOutline" :text="tg('Board')" />
+      <v-tab v-if="owner.kind === 'org'" value="members" :prepend-icon="mdiAccountGroupOutline" :text="`${t('Members')} ${owner.members.length + owner.inherited.length}`" />
+      <v-tab v-if="owner.kind === 'org' && owner.canCreate" value="teams" :prepend-icon="mdiAccountMultipleOutline" :text="t('Teams')" />
+      <v-tab v-else value="activity" :prepend-icon="mdiPulse" :text="t('Activity')" />
+      <v-tab v-if="owner.snippets" value="snippets" :prepend-icon="mdiCodeBraces" :text="`${tg('Snippets')} ${owner.snippets}`" />
+      <v-tab v-if="owner.canManage" value="settings" :prepend-icon="mdiCogOutline" :text="tg('Settings')" />
     </v-tabs>
 
     <template v-if="tab === 'repos'">
@@ -120,7 +125,7 @@ async function removeMember(user: string) {
             <v-card-title class="text-title-small flex items-center gap-2">
               <v-icon :icon="mdiSourceRepository" size="18" class="text-medium-emphasis" />
               <span class="truncate">{{ r.owner === owner.name ? r.name : `${r.owner}/${r.name}` }}</span>
-              <v-icon v-if="r.private" :icon="mdiLockOutline" size="14" class="text-medium-emphasis" aria-label="Private" />
+              <v-icon v-if="r.private" :icon="mdiLockOutline" size="14" class="text-medium-emphasis" :aria-label="tg('Private')" />
             </v-card-title>
             <v-card-subtitle v-if="r.description" class="whitespace-normal line-clamp-2">
               {{ r.description }}
@@ -133,20 +138,20 @@ async function removeMember(user: string) {
       </div>
       <!-- Only where there's something to pin. -->
       <div v-if="owner.canPin && (owner.pins.length || repos?.length || owner.subgroups.length)" class="flex justify-end -my-2">
-        <v-btn :prepend-icon="mdiPinOutline" variant="text" size="small" :text="owner.pins.length ? 'Change pins' : 'Pin repositories'" @click="choosePins" />
+        <v-btn :prepend-icon="mdiPinOutline" variant="text" size="small" :text="owner.pins.length ? t('Change pins') : t('Pin repositories')" @click="choosePins" />
       </div>
       <v-dialog v-model="pinning" max-width="560">
-        <v-card title="Pinned repositories" subtitle="Up to six, on top of this page, in this order.">
+        <v-card :title="t('Pinned repositories')" :subtitle="t('Up to six, on top of this page, in this order.')">
           <v-card-text>
             <v-autocomplete
-              v-model="pinned" :items="pinnable.map(r => `${r.owner}/${r.name}`)" label="Repositories" multiple chips closable-chips
-              :counter="6" :rules="[(v: string[]) => v.length <= 6 || 'Six at most']" hide-details="auto"
+              v-model="pinned" :items="pinnable.map(r => `${r.owner}/${r.name}`)" :label="tg('Repositories')" multiple chips closable-chips
+              :counter="6" :rules="[(v: string[]) => v.length <= 6 || t('Six at most')]" hide-details="auto"
             />
           </v-card-text>
           <v-card-actions>
             <v-spacer />
-            <v-btn text="Cancel" @click="pinning = false" />
-            <v-btn color="primary" variant="flat" :disabled="pinned.length > 6" text="Save" @click="savePins" />
+            <v-btn :text="tg('Cancel')" @click="pinning = false" />
+            <v-btn color="primary" variant="flat" :disabled="pinned.length > 6" :text="tg('Save')" @click="savePins" />
           </v-card-actions>
         </v-card>
       </v-dialog>
@@ -158,14 +163,14 @@ async function removeMember(user: string) {
           >
             <template #append>
               <span class="text-body-small text-medium-emphasis whitespace-nowrap">
-                {{ g.repos }} {{ g.repos === 1 ? 'repository' : 'repositories' }}<template v-if="g.subgroups"> · {{ g.subgroups }} {{ g.subgroups === 1 ? 'subgroup' : 'subgroups' }}</template>
+                {{ t('{count} repository | {count} repositories', g.repos) }}<template v-if="g.subgroups"> · {{ t('{count} subgroup | {count} subgroups', g.subgroups) }}</template>
               </span>
             </template>
           </v-list-item>
         </v-list>
       </v-card>
       <repo-list v-if="repos?.length" :repos="repos" hide-owner />
-      <v-empty-state v-else-if="!owner.subgroups.length" :icon="mdiSourceRepository" headline="No repositories here yet" />
+      <v-empty-state v-else-if="!owner.subgroups.length" :icon="mdiSourceRepository" :headline="t('No repositories here yet')" />
     </template>
 
     <activity-feed v-else-if="tab === 'activity'" :user="owner.name" />
@@ -211,7 +216,7 @@ async function removeMember(user: string) {
                 @update:model-value="(role: 'owner' | 'member') => setRole(m.name, role)"
               />
               <v-chip v-else size="small" :text="m.role" />
-              <v-btn v-if="owner.canManage" :icon="mdiClose" variant="text" size="small" :aria-label="`Remove ${m.name}`" @click="removeMember(m.name)" />
+              <v-btn v-if="owner.canManage" :icon="mdiClose" variant="text" size="small" :aria-label="tg('Remove {name}', { name: m.name })" @click="removeMember(m.name)" />
             </template>
           </v-list-item>
           <!-- From the organizations it's in: managed there. -->
@@ -226,7 +231,7 @@ async function removeMember(user: string) {
             </v-list-item-title>
             <template #append>
               <nuxt-link :to="{ path: `/${m.from}`, query: { tab: 'members' } }" class="text-body-small text-medium-emphasis mr-2 no-underline hover:underline">
-                via {{ m.from }}
+                {{ t('via {from}', { from: m.from }) }}
               </nuxt-link>
               <v-chip size="small" :text="m.role" />
             </template>
@@ -235,12 +240,51 @@ async function removeMember(user: string) {
       </v-card>
       <v-form v-if="owner.canManage" class="flex flex-wrap gap-2 items-start" @submit.prevent="addMember">
         <v-autocomplete
-          v-model="member.name" v-model:search="search" :items="(found ?? []).map(u => u.name)" label="Add a member" class="min-w-64"
+          v-model="member.name" v-model:search="search" :items="(found ?? []).map(u => u.name)" :label="t('Add a member')" class="min-w-64"
           hide-no-data hide-details
         />
-        <v-select v-model="member.role" :items="['member', 'owner']" label="Role" class="w-36" hide-details />
-        <v-btn type="submit" color="primary" size="large" :disabled="!member.name" text="Add" />
+        <v-select v-model="member.role" :items="['member', 'owner']" :label="tg('Role')" class="w-36" hide-details />
+        <v-btn type="submit" color="primary" size="large" :disabled="!member.name" :text="tg('Add')" />
       </v-form>
     </template>
   </div>
 </template>
+
+<i18n lang="json">
+{
+  "en": {
+    "Activity": "Activity",
+    "Add a member": "Add a member",
+    "Change pins": "Change pins",
+    "Members": "Members",
+    "New subgroup": "New subgroup",
+    "No repositories here yet": "No repositories here yet",
+    "Organization": "Organization",
+    "Pin repositories": "Pin repositories",
+    "Pinned repositories": "Pinned repositories",
+    "Six at most": "Six at most",
+    "Teams": "Teams",
+    "Up to six, on top of this page, in this order.": "Up to six, on top of this page, in this order.",
+    "via {from}": "via {from}",
+    "{count} repository | {count} repositories": "{count} repository | {count} repositories",
+    "{count} subgroup | {count} subgroups": "{count} subgroup | {count} subgroups"
+  },
+  "sl": {
+    "Activity": "Dejavnost",
+    "Add a member": "Dodaj člana",
+    "Change pins": "Spremeni pripete",
+    "Members": "Člani",
+    "New subgroup": "Nova podskupina",
+    "No repositories here yet": "Tukaj še ni repozitorijev",
+    "Organization": "Organizacija",
+    "Pin repositories": "Pripni repozitorije",
+    "Pinned repositories": "Pripeti repozitoriji",
+    "Six at most": "Največ šest",
+    "Teams": "Ekipe",
+    "Up to six, on top of this page, in this order.": "Do šest, na vrhu te strani, v tem vrstnem redu.",
+    "via {from}": "prek {from}",
+    "{count} repository | {count} repositories": "{count} repozitorij | {count} repozitorija | {count} repozitoriji | {count} repozitorijev",
+    "{count} subgroup | {count} subgroups": "{count} podskupina | {count} podskupini | {count} podskupine | {count} podskupin"
+  }
+}
+</i18n>

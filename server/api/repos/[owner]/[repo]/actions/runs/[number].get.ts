@@ -42,7 +42,7 @@ export default defineEventHandler(async event => {
     Number(getRouterParam(event, 'number')),
   )
   if (!wfRun)
-    throw createError({ statusCode: 404, statusMessage: 'No such run' })
+    throw createError({ statusCode: 404, message: $t('No such run') })
   const jobs = all<JobRow & { runner: string | null }>(
     `SELECT ${JOB_COLUMNS.replace(/(^|, )(\w+)/g, '$1j.$2')}, a.name AS runner FROM action_jobs j LEFT JOIN action_runners a ON a.id = j.runner_id WHERE j.run_id = ? ORDER BY j.id`,
     wfRun.id,
@@ -52,6 +52,7 @@ export default defineEventHandler(async event => {
   return {
     ...rest,
     pull: pull?.number ?? null,
+    artifacts: runArtifacts(wfRun.id).map(a => ({ id: a.id, name: a.name, size: a.size, expiresAt: a.expiresAt })),
     jobs: jobs.map(({ payload: _p, outputs: _o, ...j }) => ({ ...j, needs: JSON.parse(j.needs) as string[], runsOn: JSON.parse(j.runsOn) as string[], steps: JSON.parse(j.steps) })),
   }
 })

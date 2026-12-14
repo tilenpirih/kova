@@ -35,12 +35,16 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   Merging and branch protection live in server/utils/pulls.ts; git plumbing (mergeTree, commitTree, rebaseOnto,
   updateRef with the old SHA, preReceiveHook) in git.ts, tested in test/git.test.ts. Every receive-pack goes through
   `receivePackHook` (HTTP and SSH alike).
+- Forks: server/utils/forks.ts. A fork's pull request has `head_owner` set and its head as `owner:branch` (`headLabel`);
+  its branch lives in the upstream's refs/pull/<n>/head, so same-repo branch SQL adds `p.head_owner IS NULL`, and
+  nothing upstream writes to a fork's branch.
 - Access: roles read < write < maintain < admin (`hasAccess`); who has which comes from the `repo_access` view
   (owner, organization base role and owners, collaborators, teams). Use it (`visibleRepos`, `writableRepos`) in SQL
   that lists repos, never a hand-written join on org_members.
 - CI: server/utils/actions.ts (runs, jobs, statuses), workflows.ts (triggers, matrix, plans; plain node, tested),
   protobuf.ts + runnerProtocol.ts (the runners' wire format), server/api/actions/[...rpc].post.ts (their endpoint).
   A local variable named `run` hides db.ts's `run` from Nitro's auto-import in the whole file: call it `wfRun`.
+  Artifacts: server/utils/artifacts.ts (v3 under /api/actions_pipeline, v4 through /twirp), its own signed URLs.
 - Subgroups (shared/utils/groups.ts): an owner's name may be a path (`acme/platform`), so split `owner/repo` at the
   last `/`, never the first. Org membership checks go through `orgRole` (inherited) and SQL through `org_tree`, not
   `org_members` alone. A new page or route under `[owner]/[repo]` starts with a word in `REPO_WORDS` (test/groups
@@ -54,6 +58,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   `assignedEvent`, `pushEvent`, `releaseEvent`): it feeds the activity table, notifications (and their emails) and
   webhooks at once. Anything that moves a branch (push, merge, web edit, applied suggestion, resolved conflicts,
   mirror fetch) calls `refMoved`, which also closes "Fixes #12" issues.
+- Runtime config on the server: `useRuntimeConfig()`, never `useRuntimeConfig(event)`, which deep-copies the whole
+  config and reads every key's env var again on each request (a quarter of an API call's CPU once i18n's config joined).
 - Workers: `KOVA_WORKERS` runs a process per core (server/cluster.mjs), so what a module keeps in memory is per
   worker. A cache of what a full SHA gives is fine; anything another request must see goes in the database (rate
   limits; settings re-read on `PRAGMA data_version`) or a signed token (`signToken`, sign.ts). Timers and start-up
@@ -98,6 +104,18 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   bogus `.value` errors on later bindings. Leave the URL out or bind it from the script.
 - Dates: `timeAgo`, `fullDate`, `authorDay` (app/utils/time.ts) read git's timestamp as is, so the server and the
   browser render the same thing whatever their time zones.
+- Text people read goes through i18n; the English text is the key. In a component `const { t } = useI18n({ useScope:
+'local' })` (plus `tg` for shared keys), in plain .ts `$t('…')` (app/utils/i18n.ts; server/utils/i18n.ts on the
+  server, which answers in the request's language, or a job's through `withLocale`). A sentence with a link or a
+  component inside: `<i18n-t keypath="…">` with named slots, never a bound `:keypath` (the extractor can't read it).
+  Plurals: `t('{count} file | {count} files', { count }, count)`; Slovenian has four forms. Values `{'@'}` for the
+  characters vue-i18n reserves. No `v-for="t in …"`: it hides `t`. Arrays of labels built at module level are
+  functions (SSR shares the module between requests). After adding text: `pnpm i18n:extract`, translate the
+  `TODO_TRANSLATION` values (`i18n:export`/`i18n:import`), and test/i18n.test.ts fails on text outside `t()`. What
+  only machines or git read (status lines, commit messages the server writes, webhooks) stays English, its line
+  marked `// i18n: why`; whole files of it are in scripts/i18n-raw.ts `MACHINE`. h3 drops non-ASCII from
+  `statusMessage`: a translated error goes in `message`. Utils that tests run with plain node import `$t` from
+  `./i18n.ts` themselves.
 - Comments say why, not what. Mark a deliberate shortcut with a `ponytail:` comment naming its limit and the way up.
 
 ## Test data

@@ -6,6 +6,9 @@ import { mdiDeleteOutline, mdiDownload, mdiPencilOutline, mdiPlus } from '@mdi/j
 // Who worked how long on what: tracked time filtered by organization or repo, person and days, summed by person,
 // issue, repository or day, and exported as CSV for payroll or invoices. Your own entries can be corrected here.
 const props = defineProps<{ repo?: string }>()
+const { t } = useI18n({ useScope: 'local' })
+const { t: tg } = useI18n({ useScope: 'global' })
+
 const user = useUser()
 const dates = useDates()
 const dayjs = useDayjs()
@@ -38,12 +41,12 @@ function periods() {
   const monday = today.subtract((today.day() + 6) % 7, 'day')
   const lastMonth = today.subtract(1, 'month')
   return [
-    { title: 'This week', from: day(monday), to: day(today) },
-    { title: 'Last week', from: day(monday.subtract(7, 'day')), to: day(monday.subtract(1, 'day')) },
-    { title: 'This month', from: day(today.startOf('month')), to: day(today) },
-    { title: 'Last month', from: day(lastMonth.startOf('month')), to: day(lastMonth.endOf('month')) },
-    { title: 'Last 30 days', from: day(today.subtract(29, 'day')), to: day(today) },
-    { title: 'This year', from: day(today.startOf('year')), to: day(today) },
+    { title: t('This week'), from: day(monday), to: day(today) },
+    { title: t('Last week'), from: day(monday.subtract(7, 'day')), to: day(monday.subtract(1, 'day')) },
+    { title: t('This month'), from: day(today.startOf('month')), to: day(today) },
+    { title: t('Last month'), from: day(lastMonth.startOf('month')), to: day(lastMonth.endOf('month')) },
+    { title: t('Last 30 days'), from: day(today.subtract(29, 'day')), to: day(today) },
+    { title: t('This year'), from: day(today.startOf('year')), to: day(today) },
   ]
 }
 const PERIODS = periods()
@@ -103,7 +106,7 @@ async function remove(id: number) {
 function exportCsv() {
   const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
   const rows = [
-    ['Date', 'Start', 'Person', 'Repository', 'Issue', 'Title', 'Hours', ...(rate.value ? [`Amount (${currency.value})`] : []), 'Note'],
+    [t('Date'), t('Start'), t('Person'), tg('Repository'), tg('Issue'), tg('Title'), t('Hours'), ...(rate.value ? [t('Amount ({currency})', { currency: currency.value })] : []), t('Note')],
     ...entries.value.map(e => [
       dates.day(e.startedAt),
       dates.local(e.startedAt).format('HH:mm'),
@@ -130,40 +133,40 @@ function exportCsv() {
     </v-chip-group>
     <!-- Fields at their own width, wrapping to a new line rather than squeezing until a date doesn't fit. -->
     <div class="grid gap-2 grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
-      <date-field :model-value="filters.from" label="From" density="compact" hide-details class="sm:flex-none sm:w-44" @update:model-value="(from?: string | null) => setFilters({ from })" />
-      <date-field :model-value="filters.to" label="To" density="compact" hide-details class="sm:flex-none sm:w-44" @update:model-value="(to?: string | null) => setFilters({ to })" />
+      <date-field :model-value="filters.from" :label="tg('From')" density="compact" hide-details class="sm:flex-none sm:w-44" @update:model-value="(from?: string | null) => setFilters({ from })" />
+      <date-field :model-value="filters.to" :label="t('To')" density="compact" hide-details class="sm:flex-none sm:w-44" @update:model-value="(to?: string | null) => setFilters({ to })" />
       <v-select
-        v-if="!repo" :model-value="filters.owner" :items="[user!.name, ...orgs.map(o => o.name)]" label="Organization" clearable
+        v-if="!repo" :model-value="filters.owner" :items="[user!.name, ...orgs.map(o => o.name)]" :label="t('Organization')" clearable
         density="compact" hide-details class="sm:flex-none sm:w-48" @update:model-value="(owner: string | null) => setFilters({ owner })"
       />
       <v-select
-        :model-value="filters.user" :items="people" label="Person" clearable density="compact" hide-details class="sm:flex-none sm:w-44"
+        :model-value="filters.user" :items="people" :label="t('Person')" clearable density="compact" hide-details class="sm:flex-none sm:w-44"
         @update:model-value="(user: string | null) => setFilters({ user })"
       />
       <v-btn-toggle v-model="group" mandatory density="compact" variant="outlined" divided color="primary" class="col-span-2 overflow-x-auto">
-        <v-btn value="user" text="Person" />
-        <v-btn value="issue" text="Issue" />
-        <v-btn v-if="!repo" value="repo" text="Repo" />
-        <v-btn value="day" text="Day" />
+        <v-btn value="user" :text="t('Person')" />
+        <v-btn value="issue" :text="tg('Issue')" />
+        <v-btn v-if="!repo" value="repo" :text="t('Repo')" />
+        <v-btn value="day" :text="t('Day')" />
       </v-btn-toggle>
       <v-spacer class="hidden sm:block" />
       <div class="col-span-2 flex gap-2">
-        <v-btn :prepend-icon="mdiPlus" color="primary" variant="tonal" text="Add time" class="flex-1 sm:flex-none" @click="adding = true" />
+        <v-btn :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="t('Add time')" class="flex-1 sm:flex-none" @click="adding = true" />
         <v-btn :prepend-icon="mdiDownload" variant="outlined" :disabled="!entries.length" text="CSV" @click="exportCsv" />
       </div>
     </div>
 
     <v-card variant="outlined" class="border-outline-variant">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 hairline-b">
-        <span class="text-title-medium">Total</span>
+        <span class="text-title-medium">{{ t('Total') }}</span>
         <span class="text-body-medium text-medium-emphasis">{{ hours(total) }} h</span>
         <v-spacer />
         <div class="flex items-center gap-2">
           <v-number-input
-            v-model="rate" :min="0" :step="5" :precision="null" control-variant="stacked" placeholder="Rate" density="compact" hide-details
-            class="w-36" suffix="/ h" aria-label="Hourly rate"
+            v-model="rate" :min="0" :step="5" :precision="null" control-variant="stacked" :placeholder="t('Rate')" density="compact" hide-details
+            class="w-36" suffix="/ h" :aria-label="t('Hourly rate')"
           />
-          <v-select v-model="currency" :items="['EUR', 'USD', 'GBP', 'CHF']" density="compact" hide-details class="w-28 flex-none" aria-label="Currency" />
+          <v-select v-model="currency" :items="['EUR', 'USD', 'GBP', 'CHF']" density="compact" hide-details class="w-28 flex-none" :aria-label="t('Currency')" />
         </div>
         <div class="text-right">
           <div class="text-title-large">
@@ -201,8 +204,8 @@ function exportCsv() {
                 <b class="text-right whitespace-nowrap">{{ formatDuration(e.seconds ?? 0) }}</b>
                 <span class="flex justify-end">
                   <template v-if="e.user === user?.name">
-                    <v-btn :icon="mdiPencilOutline" size="x-small" variant="text" aria-label="Edit entry" @click="editing = e" />
-                    <v-btn :icon="mdiDeleteOutline" size="x-small" variant="text" aria-label="Delete entry" @click="remove(e.id)" />
+                    <v-btn :icon="mdiPencilOutline" size="x-small" variant="text" :aria-label="t('Edit entry')" @click="editing = e" />
+                    <v-btn :icon="mdiDeleteOutline" size="x-small" variant="text" :aria-label="t('Delete entry')" @click="remove(e.id)" />
                   </template>
                 </span>
               </div>
@@ -211,7 +214,7 @@ function exportCsv() {
         </v-expansion-panel>
       </v-expansion-panels>
       <p v-else class="px-4 py-6 text-body-medium text-medium-emphasis">
-        No time tracked in these days. Start the timer on an issue, or add time worked.
+        {{ t('No time tracked in these days. Start the timer on an issue, or add time worked.') }}
       </p>
     </v-card>
     <time-entry-dialog v-model="adding" @saved="refresh" />
@@ -252,3 +255,60 @@ function exportCsv() {
   }
 }
 </style>
+
+<i18n lang="json">
+{
+  "en": {
+    "Add time": "Add time",
+    "Amount ({currency})": "Amount ({currency})",
+    "Currency": "Currency",
+    "Date": "Date",
+    "Day": "Day",
+    "Delete entry": "Delete entry",
+    "Edit entry": "Edit entry",
+    "Hourly rate": "Hourly rate",
+    "Hours": "Hours",
+    "Last 30 days": "Last 30 days",
+    "Last month": "Last month",
+    "Last week": "Last week",
+    "No time tracked in these days. Start the timer on an issue, or add time worked.": "No time tracked in these days. Start the timer on an issue, or add time worked.",
+    "Note": "Note",
+    "Organization": "Organization",
+    "Person": "Person",
+    "Rate": "Rate",
+    "Repo": "Repo",
+    "Start": "Start",
+    "This month": "This month",
+    "This week": "This week",
+    "This year": "This year",
+    "To": "To",
+    "Total": "Total"
+  },
+  "sl": {
+    "Add time": "Dodaj čas",
+    "Amount ({currency})": "Znesek ({currency})",
+    "Currency": "Valuta",
+    "Date": "Datum",
+    "Day": "Dan",
+    "Delete entry": "Izbriši vnos",
+    "Edit entry": "Uredi vnos",
+    "Hourly rate": "Urna postavka",
+    "Hours": "Ure",
+    "Last 30 days": "Zadnjih 30 dni",
+    "Last month": "Prejšnji mesec",
+    "Last week": "Prejšnji teden",
+    "No time tracked in these days. Start the timer on an issue, or add time worked.": "V teh dneh ni beleženega časa. Zaženite štoparico na zadevi ali dodajte opravljeni čas.",
+    "Note": "Opomba",
+    "Organization": "Organizacija",
+    "Person": "Oseba",
+    "Rate": "Postavka",
+    "Repo": "Repozitorij",
+    "Start": "Začetek",
+    "This month": "Ta mesec",
+    "This week": "Ta teden",
+    "This year": "Letos",
+    "To": "Do",
+    "Total": "Skupaj"
+  }
+}
+</i18n>

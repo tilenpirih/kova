@@ -5,18 +5,21 @@ import { mdiAlertCircle, mdiCheckCircle, mdiCircleOutline, mdiDeleteOutline, mdi
 // A repo's webhooks in its settings: add, pause, ping, delete, and each one's deliveries (what went out, what came
 // back) with a button to send one again.
 const props = defineProps<{ api: string }>()
+const { t } = useI18n({ useScope: 'local' })
+const { t: tg } = useI18n({ useScope: 'global' })
+
 const dates = useDates()
 const { data: hooks, refresh } = await useFetch<Webhook[]>(`${props.api}/hooks`)
 const EVENTS = [
-  { value: 'push', title: 'Pushes' },
-  { value: 'pull_request', title: 'Pull requests' },
-  { value: 'issues', title: 'Issues' },
-  { value: 'issue_comment', title: 'Comments' },
+  { value: 'push', title: t('Pushes') },
+  { value: 'pull_request', title: tg('Pull requests') },
+  { value: 'issues', title: tg('Issues') },
+  { value: 'issue_comment', title: t('Comments') },
 ]
 const FORMATS = [
-  { value: 'github', title: 'JSON', hint: 'GitHub\'s payloads and headers: for CI servers and tools' },
-  { value: 'slack', title: 'Slack', hint: 'A chat message; Mattermost and Rocket.Chat take it too' },
-  { value: 'discord', title: 'Discord', hint: 'A chat message for a Discord channel\'s webhook' },
+  { value: 'github', title: t('JSON'), hint: t('GitHub\'s payloads and headers: for CI servers and tools') },
+  { value: 'slack', title: t('Slack'), hint: t('A chat message; Mattermost and Rocket.Chat take it too') },
+  { value: 'discord', title: t('Discord'), hint: t('A chat message for a Discord channel\'s webhook') },
 ]
 const eventNames = (events: string[]) => events.map(e => EVENTS.find(x => x.value === e)?.title ?? e).join(', ')
 const ok = (status: number | null | undefined) => status != null && status >= 200 && status < 300
@@ -30,7 +33,7 @@ async function add() {
     // "ci.example.com/hook" works too.
     await $fetch(`${props.api}/hooks`, { method: 'POST', body: { ...form, url: form.url.trim().replace(/^(?!https?:\/\/)/, 'https://') } })
     Object.assign(form, emptyHook())
-    toast.success('Added, and pinged')
+    toast.success(t('Added, and pinged'))
     await refresh()
   }
   catch (e) {
@@ -53,7 +56,7 @@ async function act(hook: Webhook, body: object) {
   try {
     const answer = await $fetch<{ status?: number | null }>(`${props.api}/hooks/${hook.id}`, { method: 'POST', body })
     if ('status' in answer)
-      ok(answer.status) ? toast.success(`Delivered: ${answer.status}`) : toast.error(`Not delivered: ${answer.status ?? 'no answer'}`)
+      ok(answer.status) ? toast.success(t('Delivered: {status}', { status: answer.status })) : toast.error(answer.status ? t('Not delivered: {status}', { status: answer.status }) : t('Not delivered: no answer'))
   }
   catch (e) {
     toast.error(e)
@@ -78,8 +81,8 @@ function pretty(json: string) {
 
 <template>
   <v-card
-    variant="outlined" class="border-outline-variant" title="Webhooks"
-    subtitle="A POST to a URL when something happens here, in GitHub's format: CI servers and chat bots understand it."
+    variant="outlined" class="border-outline-variant" :title="t('Webhooks')"
+    :subtitle="t('A POST to a URL when something happens here, in GitHub\'s format: CI servers and chat bots understand it.')"
   >
     <div v-if="hooks?.length">
       <template v-for="h in hooks" :key="h.id">
@@ -88,7 +91,7 @@ function pretty(json: string) {
           <v-icon
             :icon="h.lastStatus === undefined ? mdiCircleOutline : ok(h.lastStatus) ? mdiCheckCircle : mdiAlertCircle"
             :color="h.lastStatus === undefined ? undefined : ok(h.lastStatus) ? 'success' : 'error'"
-            :aria-label="h.lastStatus === undefined ? 'Nothing sent yet' : `Last delivery: ${h.lastStatus ?? 'no answer'}`"
+            :aria-label="h.lastStatus === undefined ? t('Nothing sent yet') : h.lastStatus === null ? t('Last delivery: no answer') : t('Last delivery: {status}', { status: h.lastStatus })"
           />
           <div class="flex-1 min-w-48">
             <div class="font-code text-body-medium break-all" :class="{ 'text-disabled': !h.active }">
@@ -100,41 +103,41 @@ function pretty(json: string) {
           </div>
           <div class="flex items-center ml-auto">
             <v-switch
-              :model-value="h.active" density="compact" hide-details color="primary" class="mr-1" :aria-label="h.active ? 'Pause' : 'Resume'"
+              :model-value="h.active" density="compact" hide-details color="primary" class="mr-1" :aria-label="h.active ? t('Pause') : t('Resume')"
               @update:model-value="act(h, { action: 'active', active: !!$event })"
             />
-            <v-btn :icon="mdiSend" variant="text" size="small" aria-label="Send a ping" title="Send a ping" @click="act(h, { action: 'ping' })" />
+            <v-btn :icon="mdiSend" variant="text" size="small" :aria-label="t('Send a ping')" :title="t('Send a ping')" @click="act(h, { action: 'ping' })" />
             <v-btn
-              :icon="mdiHistory" :variant="open === h.id ? 'tonal' : 'text'" size="small" :aria-expanded="open === h.id" aria-label="Deliveries"
-              title="Deliveries" @click="toggle(h.id)"
+              :icon="mdiHistory" :variant="open === h.id ? 'tonal' : 'text'" size="small" :aria-expanded="open === h.id" :aria-label="t('Deliveries')"
+              :title="t('Deliveries')" @click="toggle(h.id)"
             />
-            <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="`Delete the webhook to ${h.url}`" @click="remove(h)" />
+            <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete the webhook to {url}', { url: h.url })" @click="remove(h)" />
           </div>
         </div>
         <v-expand-transition>
           <div v-if="open === h.id" class="hairline-b bg-surface-container-low">
             <p v-if="!deliveries.length" class="p-4 text-body-medium text-medium-emphasis">
-              Nothing sent yet.
+              {{ t('Nothing sent yet.') }}
             </p>
             <v-expansion-panels v-else variant="accordion" flat tile>
               <v-expansion-panel v-for="d in deliveries" :key="d.id" bg-color="transparent">
                 <v-expansion-panel-title class="py-2">
                   <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
-                    <v-chip :color="ok(d.status) ? 'success' : 'error'" size="small" label :text="d.status === null ? 'No answer' : String(d.status)" />
+                    <v-chip :color="ok(d.status) ? 'success' : 'error'" size="small" label :text="d.status === null ? t('No answer') : String(d.status)" />
                     <span class="font-code text-body-small">{{ d.event }}</span>
-                    <span class="text-body-small text-medium-emphasis" :title="dates.datetime(d.createdAt)">{{ dates.ago(d.createdAt) }} · {{ d.durationMs }} ms</span>
+                    <span class="text-body-small text-medium-emphasis" :title="dates.datetime(d.createdAt)">{{ t('{when} · {ms} ms', { when: dates.ago(d.createdAt), ms: d.durationMs }) }}</span>
                   </div>
                 </v-expansion-panel-title>
                 <v-expansion-panel-text>
                   <div class="flex flex-col gap-2">
                     <div class="flex items-center gap-2 text-label-medium">
-                      Sent
+                      {{ t('Sent') }}
                       <span class="font-code text-medium-emphasis truncate">{{ d.guid }}</span>
                       <v-spacer />
-                      <v-btn :prepend-icon="mdiReplay" size="small" variant="tonal" text="Send again" @click="act(h, { action: 'redeliver', delivery: d.id })" />
+                      <v-btn :prepend-icon="mdiReplay" size="small" variant="tonal" :text="t('Send again')" @click="act(h, { action: 'redeliver', delivery: d.id })" />
                     </div>
                     <pre class="payload">{{ pretty(d.payload) }}</pre>
-                    <span class="text-label-medium">Answer</span>
+                    <span class="text-label-medium">{{ t('Answer') }}</span>
                     <pre class="payload">{{ d.response || '(empty)' }}</pre>
                   </div>
                 </v-expansion-panel-text>
@@ -145,7 +148,7 @@ function pretty(json: string) {
       </template>
     </div>
     <v-form class="flex flex-col gap-3 p-4" @submit.prevent="add">
-      <v-text-field v-model="form.url" label="Payload URL" placeholder="ci.example.com/hook" hide-details="auto" />
+      <v-text-field v-model="form.url" :label="t('Payload URL')" placeholder="ci.example.com/hook" hide-details="auto" />
       <div class="flex flex-wrap items-center gap-3">
         <v-btn-toggle v-model="form.format" mandatory density="compact" variant="outlined" divided color="primary">
           <v-btn v-for="f in FORMATS" :key="f.value" :value="f.value" :text="f.title" size="small" />
@@ -153,16 +156,16 @@ function pretty(json: string) {
         <span class="text-body-small text-medium-emphasis">{{ FORMATS.find(f => f.value === form.format)?.hint }}</span>
       </div>
       <v-password-input
-        v-if="form.format === 'github'" v-model="form.secret" label="Secret (optional)" autocomplete="new-password"
-        hint="Signs each payload (X-Hub-Signature-256), so the other end knows it's from here" persistent-hint
+        v-if="form.format === 'github'" v-model="form.secret" :label="t('Secret (optional)')" autocomplete="new-password"
+        :hint="t('Signs each payload (X-Hub-Signature-256), so the other end knows it\'s from here')" persistent-hint
       />
       <div>
-        <span class="text-label-medium text-medium-emphasis">Send on</span>
+        <span class="text-label-medium text-medium-emphasis">{{ t('Send on') }}</span>
         <v-chip-group v-model="form.events" multiple column selected-class="text-primary">
           <v-chip v-for="e in EVENTS" :key="e.value" :value="e.value" :text="e.title" filter variant="outlined" />
         </v-chip-group>
       </div>
-      <v-btn type="submit" color="primary" :prepend-icon="mdiPlus" class="self-start" :loading="adding" :disabled="!form.url || !form.events.length" text="Add webhook" />
+      <v-btn type="submit" color="primary" :prepend-icon="mdiPlus" class="self-start" :loading="adding" :disabled="!form.url || !form.events.length" :text="t('Add webhook')" />
     </v-form>
   </v-card>
 </template>
@@ -180,3 +183,78 @@ function pretty(json: string) {
   word-break: break-all;
 }
 </style>
+
+<i18n lang="json">
+{
+  "en": {
+    "A POST to a URL when something happens here, in GitHub's format: CI servers and chat bots understand it.": "A POST to a URL when something happens here, in GitHub's format: CI servers and chat bots understand it.",
+    "A chat message for a Discord channel's webhook": "A chat message for a Discord channel's webhook",
+    "A chat message; Mattermost and Rocket.Chat take it too": "A chat message; Mattermost and Rocket.Chat take it too",
+    "Add webhook": "Add webhook",
+    "Added, and pinged": "Added, and pinged",
+    "Answer": "Answer",
+    "Comments": "Comments",
+    "Delete the webhook to {url}": "Delete the webhook to {url}",
+    "Delivered: {status}": "Delivered: {status}",
+    "Deliveries": "Deliveries",
+    "Discord": "Discord",
+    "GitHub's payloads and headers: for CI servers and tools": "GitHub's payloads and headers: for CI servers and tools",
+    "JSON": "JSON",
+    "Last delivery: no answer": "Last delivery: no answer",
+    "Last delivery: {status}": "Last delivery: {status}",
+    "No answer": "No answer",
+    "Not delivered: no answer": "Not delivered: no answer",
+    "Not delivered: {status}": "Not delivered: {status}",
+    "Nothing sent yet": "Nothing sent yet",
+    "Nothing sent yet.": "Nothing sent yet.",
+    "Pause": "Pause",
+    "Payload URL": "Payload URL",
+    "Pushes": "Pushes",
+    "Resume": "Resume",
+    "Secret (optional)": "Secret (optional)",
+    "Send a ping": "Send a ping",
+    "Send again": "Send again",
+    "Send on": "Send on",
+    "Sent": "Sent",
+    "Signs each payload (X-Hub-Signature-256), so the other end knows it's from here": "Signs each payload (X-Hub-Signature-256), so the other end knows it's from here",
+    "Slack": "Slack",
+    "Webhooks": "Webhooks",
+    "{when} · {ms} ms": "{when} · {ms} ms"
+  },
+  "sl": {
+    "A POST to a URL when something happens here, in GitHub's format: CI servers and chat bots understand it.": "Zahteva POST na URL, ko se tukaj kaj zgodi, v GitHubovi obliki: razumejo jo strežniki CI in klepetalni boti.",
+    "A chat message for a Discord channel's webhook": "Sporočilo za webhook kanala Discord",
+    "A chat message; Mattermost and Rocket.Chat take it too": "Klepetalno sporočilo; sprejmeta ga tudi Mattermost in Rocket.Chat",
+    "Add webhook": "Dodaj webhook",
+    "Added, and pinged": "Dodano in poslan ping",
+    "Answer": "Odgovor",
+    "Comments": "Komentarji",
+    "Delete the webhook to {url}": "Izbriši webhook na {url}",
+    "Delivered: {status}": "Dostavljeno: {status}",
+    "Deliveries": "Dostave",
+    "Discord": "Discord",
+    "GitHub's payloads and headers: for CI servers and tools": "GitHubove vsebine in glave: za strežnike CI in orodja",
+    "JSON": "JSON",
+    "Last delivery: no answer": "Zadnja dostava: brez odgovora",
+    "Last delivery: {status}": "Zadnja dostava: {status}",
+    "No answer": "Ni odgovora",
+    "Not delivered: no answer": "Ni dostavljeno: ni odgovora",
+    "Not delivered: {status}": "Ni dostavljeno: {status}",
+    "Nothing sent yet": "Še nič poslanega",
+    "Nothing sent yet.": "Še nič poslanega.",
+    "Pause": "Premor",
+    "Payload URL": "URL za vsebino",
+    "Pushes": "Potiski",
+    "Resume": "Nadaljuj",
+    "Secret (optional)": "Skrivnost (neobvezno)",
+    "Send a ping": "Pošlji ping",
+    "Send again": "Pošlji znova",
+    "Send on": "Pošlji ob",
+    "Sent": "Poslano",
+    "Signs each payload (X-Hub-Signature-256), so the other end knows it's from here": "Podpiše vsako vsebino (X-Hub-Signature-256), da druga stran ve, da je od tukaj",
+    "Slack": "Slack",
+    "Webhooks": "Webhooki",
+    "{when} · {ms} ms": "{when} · {ms} ms"
+  }
+}
+</i18n>

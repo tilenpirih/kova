@@ -11,5 +11,6 @@ export default defineEventHandler(async event => {
   requireOrgOwner(event, org)
   const { baseRole } = await readValidatedBody(event, body.parse)
   run('UPDATE users SET base_role = ? WHERE id = ?', baseRole, org.id)
+  audit(event, 'org.base_role', { type: 'org', id: org.id, name: org.name }, { role: baseRole })
   return { ok: true }
 })

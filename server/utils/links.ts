@@ -42,7 +42,7 @@ export function openLink(token: string, kind: 'invite' | 'reset'): UserLink {
     now(),
   )
   if (!row)
-    throw createError({ statusCode: 404, statusMessage: 'This link has expired or was already used. Ask for a new one.' })
+    throw createError({ statusCode: 404, message: $t('This link has expired or was already used. Ask for a new one.') })
   return { ...row, isAdmin: !!row.isAdmin }
 }
 

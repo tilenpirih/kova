@@ -4,6 +4,9 @@ import type { Milestone } from '#shared/types/issues'
 import { mdiCalendarOutline, mdiCheckCircleOutline, mdiDeleteOutline, mdiFlagOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
+const { t } = useI18n({ useScope: 'local' })
+const { t: tg } = useI18n({ useScope: 'global' })
+
 // /owner/repo/milestones: each with how much of it is done; its issues one click away.
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}`
@@ -47,11 +50,11 @@ async function remove(id: number) {
     <div class="page-container py-6 flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <v-btn-toggle :model-value="state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(s: string) => router.replace({ query: { state: s } })">
-          <v-btn value="open" :prepend-icon="mdiFlagOutline" text="Open" />
-          <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" text="Closed" />
+          <v-btn value="open" :prepend-icon="mdiFlagOutline" :text="t('Open')" />
+          <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="tg('Closed')" />
         </v-btn-toggle>
         <v-spacer />
-        <v-btn v-if="canWrite" :prepend-icon="mdiPlus" color="primary" text="New milestone" @click="edit()" />
+        <v-btn v-if="canWrite" :prepend-icon="mdiPlus" color="primary" :text="t('New milestone')" @click="edit()" />
       </div>
       <v-card v-if="milestones?.length" variant="outlined" class="border-outline-variant">
         <div v-for="m in milestones" :key="m.id" class="hairline-b p-4 flex flex-col gap-2">
@@ -61,12 +64,12 @@ async function remove(id: number) {
             </nuxt-link>
             <v-spacer />
             <span v-if="m.dueOn" class="flex items-center gap-1 text-body-small" :class="overdue(m) ? 'text-error' : 'text-medium-emphasis'">
-              <v-icon :icon="mdiCalendarOutline" size="16" />{{ overdue(m) ? 'Overdue since' : 'Due' }} {{ dates.formatDay(m.dueOn) }}
+              <v-icon :icon="mdiCalendarOutline" size="16" />{{ overdue(m) ? t('Overdue since') : t('Due') }} {{ dates.formatDay(m.dueOn) }}
             </span>
             <template v-if="canWrite">
-              <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="`Edit ${m.title}`" @click="edit(m)" />
+              <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="t('Edit {title}', { title: m.title })" @click="edit(m)" />
               <v-btn
-                variant="text" size="small" :text="m.closedAt ? 'Reopen' : 'Close'"
+                variant="text" size="small" :text="m.closedAt ? t('Reopen') : t('Close')"
                 @click="save({ id: m.id, title: m.title, description: m.description, dueOn: m.dueOn, closed: !m.closedAt })"
               />
             </template>
@@ -74,32 +77,69 @@ async function remove(id: number) {
           <p v-if="m.description" class="text-body-medium text-medium-emphasis whitespace-pre-line">
             {{ m.description }}
           </p>
-          <v-progress-linear :model-value="done(m)" color="success" rounded height="8" :aria-label="`${done(m)}% done`" />
+          <v-progress-linear :model-value="done(m)" color="success" rounded height="8" :aria-label="t('{percent}% done', { percent: done(m) })" />
           <div class="text-body-small text-medium-emphasis">
-            {{ done(m) }}% done · {{ m.open }} open · {{ m.closed }} closed
+            {{ t('{percent}% done · {open} open · {closed} closed', { percent: done(m), open: m.open, closed: m.closed }) }}
           </div>
         </div>
       </v-card>
       <v-empty-state
-        v-else :icon="mdiFlagOutline" :headline="state === 'open' ? 'No open milestones' : 'No closed milestones'"
-        :text="state === 'open' ? 'A milestone gathers issues for a release or a deadline, and shows how far along they are.' : undefined"
+        v-else :icon="mdiFlagOutline" :headline="state === 'open' ? t('No open milestones') : t('No closed milestones')"
+        :text="state === 'open' ? t('A milestone gathers issues for a release or a deadline, and shows how far along they are.') : undefined"
       />
     </div>
 
     <v-dialog v-model="dialog" max-width="560">
-      <v-card :title="form.id ? 'Edit milestone' : 'New milestone'">
+      <v-card :title="form.id ? t('Edit milestone') : t('New milestone')">
         <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save()">
-          <v-text-field v-model="form.title" label="Title" autofocus />
-          <date-field v-model="form.dueOn" label="Due on (optional)" clearable />
-          <v-textarea v-model="form.description" label="Description" rows="3" auto-grow />
+          <v-text-field v-model="form.title" :label="tg('Title')" autofocus />
+          <date-field v-model="form.dueOn" :label="t('Due on (optional)')" clearable />
+          <v-textarea v-model="form.description" :label="tg('Description')" rows="3" auto-grow />
           <div class="flex gap-2">
-            <v-btn v-if="form.id" :prepend-icon="mdiDeleteOutline" color="error" variant="text" text="Delete" @click="remove(form.id)" />
+            <v-btn v-if="form.id" :prepend-icon="mdiDeleteOutline" color="error" variant="text" :text="tg('Delete')" @click="remove(form.id)" />
             <v-spacer />
-            <v-btn variant="text" text="Cancel" @click="dialog = false" />
-            <v-btn type="submit" color="primary" :disabled="!form.title.trim()" text="Save" />
+            <v-btn variant="text" :text="tg('Cancel')" @click="dialog = false" />
+            <v-btn type="submit" color="primary" :disabled="!form.title.trim()" :text="tg('Save')" />
           </div>
         </v-form>
       </v-card>
     </v-dialog>
   </div>
 </template>
+
+<i18n lang="json">
+{
+  "en": {
+    "A milestone gathers issues for a release or a deadline, and shows how far along they are.": "A milestone gathers issues for a release or a deadline, and shows how far along they are.",
+    "Close": "Close",
+    "Due": "Due",
+    "Due on (optional)": "Due on (optional)",
+    "Edit milestone": "Edit milestone",
+    "Edit {title}": "Edit {title}",
+    "New milestone": "New milestone",
+    "No closed milestones": "No closed milestones",
+    "No open milestones": "No open milestones",
+    "Open": "Open",
+    "Overdue since": "Overdue since",
+    "Reopen": "Reopen",
+    "{percent}% done": "{percent}% done",
+    "{percent}% done · {open} open · {closed} closed": "{percent}% done · {open} open · {closed} closed"
+  },
+  "sl": {
+    "A milestone gathers issues for a release or a deadline, and shows how far along they are.": "Mejnik zbira zadeve za izdajo ali rok in kaže, kako daleč so.",
+    "Close": "Zapri",
+    "Due": "Rok",
+    "Due on (optional)": "Rok (neobvezno)",
+    "Edit milestone": "Uredi mejnik",
+    "Edit {title}": "Uredi {title}",
+    "New milestone": "Nov mejnik",
+    "No closed milestones": "Ni zaprtih mejnikov",
+    "No open milestones": "Ni odprtih mejnikov",
+    "Open": "Odprto",
+    "Overdue since": "Zamuja od",
+    "Reopen": "Znova odpri",
+    "{percent}% done": "{percent} % končano",
+    "{percent}% done · {open} open · {closed} closed": "{percent} % končano · {open} odprtih · {closed} zaprtih"
+  }
+}
+</i18n>

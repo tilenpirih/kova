@@ -35,3 +35,6 @@ scripts/demo-video/.work
 
 # The benchmark's screenshots (scripts/bench; its results.json is kept, the comparison page reads it)
 scripts/bench/.work
+
+# Translations being worked on (pnpm i18n:export / i18n:import)
+exported_keys

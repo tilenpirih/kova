@@ -207,10 +207,11 @@ board columns that snap. Installable as an app.</sub></td>
 
 | Capability             | Detail                                                                                                                                                                     |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Compare**            | Any two branches: commits, files, whether it merges cleanly                                                                                                                |
+| **Compare**            | Any two branches, or a fork's (`owner:branch`): commits, files, whether it merges cleanly                                                                                  |
 | **Review**             | Approve or ask for changes; line comments in threads, resolved when done; ` ```suggestion ` blocks applied with a click; pending reviews sent at once; files marked viewed |
 | **Merge**              | Merge, squash or rebase without a worktree (`merge-tree`, `commit-tree`, `replay`); the branch moves only if nobody pushed meanwhile                                       |
 | **Conflicts**          | Resolved in the browser, each conflict kept from one side or both, then one merge of the base into the head branch; binary files still locally                             |
+| **Forks**              | Your own copy under you or an organization, hardlinked so it takes no room until it changes; its pull requests follow its pushes                                           |
 | **Protected branches** | Who may push and merge, approvals needed, force-push and deletion, patterns like `release/*`, required status checks; enforced on HTTP and SSH pushes alike                |
 
 ### Issues, boards and time
@@ -229,23 +230,23 @@ board columns that snap. Installable as an app.</sub></td>
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Git**          | Clone, fetch and push over HTTPS (protocol v2, partial clones) and SSH, with a password, a personal access token or an SSH key; Git LFS on both |
 | **People**       | Users and organizations with teams, a members' base role, collaborators (read, write, maintain, admin), invites by email, accounts turned off   |
-| **Sign-in**      | Passwords, two-factor codes (TOTP), sign-in with GitHub, Google or any OpenID Connect provider; sessions to see and sign out                    |
+| **Sign-in**      | Passwords, two-factor codes (TOTP), passkeys, LDAP, sign-in with GitHub, Google or any OpenID Connect provider; sessions to see and sign out    |
 | **Repositories** | Create, import from a URL, keep an import as a pull mirror, push mirrors to GitHub or anywhere, rename, transfer, archive, star, topics         |
-| **Admin**        | The site's name, logo and theme; users and invites; repositories by size with Optimize (`git gc`); bare repos found on disk to adopt            |
+| **Admin**        | The site's name, logo and theme; users and invites; repositories by size with Optimize (`git gc`); bare repos found on disk to adopt; audit log |
 
 ### Around it
 
-| Capability          | Detail                                                                                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Activity**        | A feed of what happened in the repositories you watch, and on each profile                                                                           |
-| **Notifications**   | An inbox for mentions, assignments and news in what you opened, commented on or watch, and email if you want it                                      |
-| **Webhooks**        | GitHub's JSON and headers (Gitea's too), signed, with a delivery log and redelivery; or chat messages for Slack, Mattermost, Rocket.Chat and Discord |
-| **CI**              | GitHub Actions workflows run by act_runner or Forgejo's runner: matrices, needs, secrets, logs live, re-runs, "Run workflow"; results as checks      |
-| **Commit statuses** | GitHub's API for an outside CI to report to; shown on pull requests, commits and commit lists                                                        |
-| **Wiki**            | Per repository, markdown pages with `[[links]]` and history, a git repository of its own to clone and push                                           |
-| **API**             | The JSON API the pages use, described as OpenAPI at `/api/openapi.json` ([docs/api.md](docs/api.md))                                                 |
-| **AI assistants**   | An MCP server at `/api/mcp`: Claude Code, Cursor and the like read and work on issues and pull requests as you, with a token                         |
-| **Your way**        | Light, dark or as the device; eleven themes; your time zone and date and time formats                                                                |
+| Capability          | Detail                                                                                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Activity**        | A feed of what happened in the repositories you watch, and on each profile                                                                            |
+| **Notifications**   | An inbox for mentions, assignments and news in what you opened, commented on or watch, and email if you want it                                       |
+| **Webhooks**        | GitHub's JSON and headers (Gitea's too), signed, with a delivery log and redelivery; or chat messages for Slack, Mattermost, Rocket.Chat and Discord  |
+| **CI**              | GitHub Actions workflows run by act_runner or Forgejo's runner: matrices, needs, secrets, artifacts, logs live, re-runs, schedules; results as checks |
+| **Commit statuses** | GitHub's API for an outside CI to report to; shown on pull requests, commits and commit lists                                                         |
+| **Wiki**            | Per repository, markdown pages with `[[links]]` and history, a git repository of its own to clone and push                                            |
+| **API**             | The JSON API the pages use, described as OpenAPI at `/api/openapi.json` ([docs/api.md](docs/api.md))                                                  |
+| **AI assistants**   | An MCP server at `/api/mcp`: Claude Code, Cursor and the like read and work on issues and pull requests as you, with a token                          |
+| **Your way**        | English or Slovenian; light, dark or as the device; eleven themes; your time zone and date and time formats                                           |
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
 
@@ -297,6 +298,21 @@ A new identity gets an account while registration is open (with its verified ema
 email, the person signs in with its password and connects the provider in Settings → Security instead, so an email
 address alone never opens someone's account. Two-factor sign-in still asks for its code.
 
+### LDAP
+
+People sign in with their directory username (or email) and password, as with Gitea's "LDAP via BindDN": a search
+account finds them, then their own password binds as them; Kova keeps no copy of it. Their first sign-in makes their
+account, whether sign-up is open or not, so narrow who may in the filter.
+
+| Variable                                                                                | What                                                                                    |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `NUXT_LDAP_URL`                                                                         | `ldap://host:389` or `ldaps://host:636`: with `NUXT_LDAP_BASE`, it turns LDAP on        |
+| `NUXT_LDAP_BASE`                                                                        | Where people are, e.g. `ou=people,dc=example,dc=com`                                    |
+| `NUXT_LDAP_BIND_DN`, `_BIND_PASSWORD`                                                   | The account that searches (else anonymous)                                              |
+| `NUXT_LDAP_FILTER`                                                                      | Finds someone by what they typed: `(\|(uid={login})(mail={login}))`; add `(memberOf=…)` |
+| `NUXT_LDAP_USERNAME_ATTRIBUTE`, `NUXT_LDAP_EMAIL_ATTRIBUTE`, `NUXT_LDAP_NAME_ATTRIBUTE` | `uid`, `mail`, `cn` (Active Directory: `sAMAccountName`, `mail`, `displayName`)         |
+| `NUXT_LDAP_START_TLS`                                                                   | `true` upgrades `ldap://`; a private CA goes in `NODE_EXTRA_CA_CERTS`                   |
+
 ### Backups
 
 Everything is in the data folder: `app.db` (users, issues, pull requests, everything git doesn't know), `repos/`
@@ -325,7 +341,15 @@ Workflows start on `push` (branch, tag and path filters), `pull_request` (opened
 branch). Matrices, `needs` and job `if: always()` work;
 `uses:` actions come from GitHub; the job's token (`github.token`) clones and pushes its repository. Secrets and variables are in
 repository Settings. Each job's result is a commit status, so pull requests show it and a protected branch can require
-it. Not yet: artifacts (`actions/upload-artifact`), organization-wide secrets.
+it. Not yet: organization-wide secrets.
+
+Artifacts (`upload-artifact`, `download-artifact`) are kept with the run and listed on its page for a download, 90 days
+at most. v3 works as it is; the official v4 refuses any host but GitHub's, so use a fork that speaks Gitea's protocol:
+
+```yaml
+- uses: actions/upload-artifact@v3 # or, for v4:
+- uses: christopherhx/gitea-upload-artifact@v4 # and christopherhx/gitea-download-artifact@v4
+```
 
 An outside CI (Woodpecker, Drone, Jenkins …) works too: it learns about pushes and pull requests from a webhook
 (repository Settings → Webhooks: GitHub's JSON and headers, signed with `X-Hub-Signature-256`) and reports back as
@@ -517,8 +541,8 @@ test vectors, suggestion blocks, chat messages for webhooks, durations as people
 **How is it different from Gitea or Forgejo?**
 Same idea, a light forge you host yourself. Kova spends its effort on the UI, and has boards and time tracking built
 in. It measures lighter too: a third of their memory idle, and git/git pushes in a third of the time
-([the comparison](https://kova.tilenpirih.com/compare)). Gitea and Forgejo have years in production, package registries,
-LDAP and passkeys.
+([the comparison](https://kova.tilenpirih.com/compare)). Gitea and Forgejo have years in production and package
+registries.
 
 **Does it run CI?**
 Yes, on runners you add (act_runner or Forgejo's runner, in Docker on any machine): GitHub Actions workflows, results as
@@ -534,11 +558,11 @@ tune. Running on several nodes is not a goal.
 
 **Will it scale to my company?**
 If one machine is enough, very likely, and one machine goes a long way. On 4 cores with the git/git repository, one
-Kova process served 52 of its heaviest pages a second (about 500 people reading code at the same moment) in under
+Kova process served 49 of its heaviest pages a second (about 490 people reading code at the same moment) in under
 300 MB of RAM; by GitLab's own sizing that's the traffic of some 11,000 users. `KOVA_WORKERS=4` puts every core to
-work: twice the pages, ~16,000 by that yardstick. Those are a synthetic test's ceilings, so leave room;
+work: twice the pages, ~13,000 by that yardstick. Those are a synthetic test's ceilings, so leave room;
 [docs/deploy.md](docs/deploy.md#more-people-workers) has the table and how they were measured. What Kova doesn't do:
-several machines behind a load balancer, LDAP or SAML (OpenID Connect covers Keycloak, Entra and Authentik), runner
+several machines behind a load balancer, SAML (OpenID Connect covers Keycloak, Entra and Authentik), runner
 fleets, package registries. That's GitLab's ground.
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>

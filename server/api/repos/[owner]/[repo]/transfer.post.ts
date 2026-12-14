@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 const body = z.object({
   owner: z.string().min(1),
-  name: z.string().trim().regex(/^[\w-][\w.-]*$/, 'Letters, digits, - _ and . only').max(100).refine(n => !n.toLowerCase().endsWith('.git'), 'Leave out .git').refine(n => !n.toLowerCase().endsWith('.wiki'), 'Names ending in .wiki are the wikis\' own'),
+  name: z.string().trim().regex(/^[\w-][\w.-]*$/, { error: () => $t('Letters, digits, - _ and . only') }).max(100).refine(n => !n.toLowerCase().endsWith('.git'), { error: () => $t('Leave out .git') }).refine(n => !n.toLowerCase().endsWith('.wiki'), { error: () => $t('Names ending in .wiki are the wikis\' own') }),
 })
 
 /**
@@ -18,13 +18,13 @@ export default defineEventHandler(async event => {
   const owner = one<{ id: number, name: string, kind: 'user' | 'org' }>('SELECT id, name, kind FROM users WHERE name = ?', input.owner)
   const allowed = owner && (owner.id === repo.ownerId || owner.id === user.id || user.isAdmin || (owner.kind === 'org' && orgRole(owner.id, user.id)))
   if (!allowed)
-    throw createError({ statusCode: 403, statusMessage: `You can't move repositories to ${input.owner}` })
+    throw createError({ statusCode: 403, message: $t('You can\'t move repositories to {owner}', { owner: input.owner }) })
   const existing = findRepo(owner.name, input.name)
   if (existing && existing.id !== repo.id)
-    throw createError({ statusCode: 409, statusMessage: `${owner.name}/${input.name} exists` })
+    throw createError({ statusCode: 409, message: $t('{name}/{name2} exists', { name: owner.name, name2: input.name }) })
   assertRepoName(owner, input.name)
 
-  const target = repoDir(useRuntimeConfig(event).dataDir, owner.name, input.name)!
+  const target = repoDir(useRuntimeConfig().dataDir, owner.name, input.name)!
   // The wiki, if it has one, moves along.
   const wiki = { from: wikiDir(repo), to: wikiDir({ owner: owner.name, name: input.name }) }
   const hasWiki = await isRepo(wiki.from)
@@ -51,5 +51,7 @@ export default defineEventHandler(async event => {
     }
     throw error
   }
+  const moved = owner.id !== repo.ownerId
+  audit(event, moved ? 'repo.transferred' : 'repo.renamed', { type: 'repo', id: repo.id, name: `${owner.name}/${input.name}` }, { from: `${repo.owner}/${repo.name}` })
   return { owner: owner.name, name: input.name }
 })

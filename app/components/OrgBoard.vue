@@ -2,6 +2,10 @@
 import type { IssueSummary } from '#shared/types/issues'
 import { mdiAccountOutline, mdiCheck, mdiMagnify, mdiViewColumnOutline } from '@mdi/js'
 
+const props = defineProps<{ org: string }>()
+
+const { t } = useI18n({ useScope: 'local' })
+
 // An organization's board: its repos' boards side by side, lined up by column name (/api/owners/<org>/board). Drag a
 // card (or use its menu) to another column: that moves it on its own repo's board, into the column of that name. Only
 // where you can write; a repo without that column says so. Filters, paging and "done" as on a repo's board.
@@ -13,7 +17,6 @@ interface OrgBoardData {
   repos: { owner: string, name: string, path: string, canWrite: boolean, columns: { id: number, name: string }[] }[]
   issues: Card[]
 }
-const props = defineProps<{ org: string }>()
 const user = useUser()
 const route = useRoute()
 const router = useRouter()
@@ -73,7 +76,7 @@ function shown(name: string) {
 async function place(issue: Card, name: string, index: number) {
   const column = repoOf(issue)?.columns.find(c => c.name === name)
   if (!column) {
-    toast.error(`${issue.repo} has no “${name}” column`)
+    toast.error(t('{repo} has no “{name}” column', { repo: issue.repo, name }))
     return
   }
   const done = isDone(name)
@@ -115,12 +118,12 @@ function moveBy(issue: Card, step: -1 | 1) {
   <div class="flex flex-col gap-3">
     <div class="flex flex-wrap items-center gap-2">
       <v-text-field
-        v-model="filter" :prepend-inner-icon="mdiMagnify" placeholder="Filter by title, label, person, repo" density="compact" hide-details clearable
+        v-model="filter" :prepend-inner-icon="mdiMagnify" :placeholder="t('Filter by title, label, person, repo')" density="compact" hide-details clearable
         class="min-w-56 max-w-80"
       />
       <v-btn
         v-if="user" :prepend-icon="mdiAccountOutline" :variant="mine ? 'tonal' : 'text'" :color="mine ? 'primary' : undefined" :aria-pressed="mine"
-        text="Mine" @click="mine = !mine"
+        :text="t('Mine')" @click="mine = !mine"
       />
       <v-chip-group v-if="(data?.repos.length ?? 0) > 1" v-model="only" multiple selected-class="text-primary" class="py-0">
         <v-chip v-for="r in data!.repos" :key="r.path" :value="r.path" :text="r.path" filter variant="outlined" size="small" />
@@ -135,7 +138,7 @@ function moveBy(issue: Card, step: -1 | 1) {
           <header class="flex items-center gap-1 px-3 py-2">
             <span class="text-title-small truncate">{{ col.name }}</span>
             <span class="ml-1 px-2 rounded-full bg-surface-container-highest text-label-small">{{ col.total }}</span>
-            <v-icon v-if="col.done" :icon="mdiCheck" size="16" class="ml-1 text-medium-emphasis" title="Issues here are closed" />
+            <v-icon v-if="col.done" :icon="mdiCheck" size="16" class="ml-1 text-medium-emphasis" :title="t('Issues here are closed')" />
           </header>
           <board-cards
             v-slot="{ items, style, end }" :items="() => shown(col.name)" :item-key="keyOf" :dragged="lifted"
@@ -151,14 +154,14 @@ function moveBy(issue: Card, step: -1 | 1) {
               />
               <v-btn
                 v-if="end && inColumn(col.name).length < col.total" :key="`more-${inColumn(col.name).length}`" v-intersect="(seen: boolean) => seen && more(col)"
-                variant="text" size="small" class="shrink-0" :loading="loading === col.name" :text="`${col.total - inColumn(col.name).length} more`" @click="more(col)"
+                variant="text" size="small" class="shrink-0" :loading="loading === col.name" :text="t('{count} more', { count: col.total - inColumn(col.name).length })" @click="more(col)"
               />
             </transition-group>
           </board-cards>
         </section>
       </div>
     </div>
-    <v-empty-state v-else :icon="mdiViewColumnOutline" headline="No boards yet" text="Its repositories' boards show here together, column by column." />
+    <v-empty-state v-else :icon="mdiViewColumnOutline" :headline="t('No boards yet')" :text="t('Its repositories\' boards show here together, column by column.')" />
   </div>
 </template>
 
@@ -173,3 +176,26 @@ function moveBy(issue: Card, step: -1 | 1) {
   }
 }
 </style>
+
+<i18n lang="json">
+{
+  "en": {
+    "Filter by title, label, person, repo": "Filter by title, label, person, repo",
+    "Issues here are closed": "Issues here are closed",
+    "Its repositories' boards show here together, column by column.": "Its repositories' boards show here together, column by column.",
+    "Mine": "Mine",
+    "No boards yet": "No boards yet",
+    "{count} more": "{count} more",
+    "{repo} has no “{name}” column": "{repo} has no “{name}” column"
+  },
+  "sl": {
+    "Filter by title, label, person, repo": "Filtriraj po naslovu, oznaki, osebi, repozitoriju",
+    "Issues here are closed": "Zadeve tukaj so zaprte",
+    "Its repositories' boards show here together, column by column.": "Table njenih repozitorijev so prikazane tukaj skupaj, stolpec za stolpcem.",
+    "Mine": "Moje",
+    "No boards yet": "Še ni tabel",
+    "{count} more": "Še {count}",
+    "{repo} has no “{name}” column": "{repo} nima stolpca »{name}«"
+  }
+}
+</i18n>

@@ -6,13 +6,16 @@ import { siteTheme, THEME_NAMES, THEMES } from '#shared/themes'
 // The themes as swatches, each one's light half beside its dark half in its own surface and accent. `inherit` puts
 // "the site's" first (null); `custom` adds the site's own colour ('custom'), for the admin.
 const props = defineProps<{ inherit?: Pick<Site, 'theme' | 'color' | 'style'>, custom?: Pick<Site, 'color' | 'style'> }>()
+
+const { t } = useI18n({ useScope: 'local' })
+
 const model = defineModel<string | null>({ required: true })
 
 const look = (name: string, site: Pick<Site, 'color' | 'style'>) => ({ light: themeColors(name, site, false), dark: themeColors(name, site, true) })
 const items = computed(() => [
-  ...(props.inherit ? [{ value: null, title: `The site's (${THEMES[siteTheme(props.inherit) as keyof typeof THEMES]?.title ?? 'its own'})`, ...look(siteTheme(props.inherit), props.inherit) }] : []),
+  ...(props.inherit ? [{ value: null, title: t('The site\'s ({theme})', { theme: THEMES[siteTheme(props.inherit) as keyof typeof THEMES]?.title ?? t('its own') }), ...look(siteTheme(props.inherit), props.inherit) }] : []),
   ...THEME_NAMES.map(name => ({ value: name as string | null, title: THEMES[name].title, ...look(name, { color: '', style: '' }) })),
-  ...(props.custom ? [{ value: 'custom', title: 'Your own colour', ...look('custom', props.custom) }] : []),
+  ...(props.custom ? [{ value: 'custom', title: t('Your own colour'), ...look('custom', props.custom) }] : []),
 ])
 </script>
 
@@ -51,3 +54,18 @@ const items = computed(() => [
   border-color: rgb(var(--v-theme-primary));
 }
 </style>
+
+<i18n lang="json">
+{
+  "en": {
+    "The site's ({theme})": "The site's ({theme})",
+    "Your own colour": "Your own colour",
+    "its own": "its own"
+  },
+  "sl": {
+    "The site's ({theme})": "Tema strani ({theme})",
+    "Your own colour": "Vaša lastna barva",
+    "its own": "lastna"
+  }
+}
+</i18n>

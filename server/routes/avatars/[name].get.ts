@@ -8,12 +8,12 @@ export default defineEventHandler(event => {
   const row = one<{ id: number, avatar: string | null }>(`SELECT id, avatar FROM users WHERE kind = 'user' AND name = ?`, getRouterParam(event, 'name') ?? '')
   const [ext, version] = row?.avatar?.split(':') ?? []
   if (!row || !ext || !TYPES[ext])
-    throw createError({ statusCode: 404, statusMessage: 'No picture' })
+    throw createError({ statusCode: 404, message: $t('No picture') })
   setHeaders(event, {
     'Content-Type': TYPES[ext],
     // The URL carries the version: a new picture gets a new URL.
     'Cache-Control': getQuery(event).v === version ? 'public, max-age=31536000, immutable' : 'no-cache',
     'X-Content-Type-Options': 'nosniff',
   })
-  return sendStreamed(event, createReadStream(join(useRuntimeConfig(event).dataDir, 'uploads', 'avatars', `${row.id}.${ext}`)))
+  return sendStreamed(event, createReadStream(join(useRuntimeConfig().dataDir, 'uploads', 'avatars', `${row.id}.${ext}`)))
 })

@@ -35,6 +35,10 @@ export interface Repo {
   archived: boolean
   /** A pull mirror: where its branches come from, when they last did, what went wrong last. */
   mirror: { url: string, syncedAt: string | null, error: string | null } | null
+  /** The repo it's a fork of, if the viewer can see it. */
+  fork: { owner: string, name: string, defaultBranch: string | null } | null
+  /** How many forks of it the viewer can see. */
+  forks: number
 }
 
 export interface Commit {

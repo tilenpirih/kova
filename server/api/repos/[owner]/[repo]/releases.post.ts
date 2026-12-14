@@ -18,15 +18,15 @@ export default defineEventHandler(async event => {
   requireWrite(access)
   const input = await readValidatedBody(event, body.parse)
   if (one('SELECT 1 FROM releases WHERE repo_id = ? AND tag = ? AND id IS NOT ?', repo.id, input.tag, input.id ?? null))
-    throw createError({ statusCode: 409, statusMessage: `${input.tag} has a release already` })
+    throw createError({ statusCode: 409, message: $t('{tag} has a release already', { tag: input.tag }) })
 
   const refs = await listRefs(dir)
   if (!refs.some(r => r.kind === 'tag' && r.name === input.tag)) {
     if (!await isRefName(`refs/tags/${input.tag}`))
-      throw createError({ statusCode: 400, statusMessage: `"${input.tag}" can't be a tag's name` })
+      throw createError({ statusCode: 400, message: $t('"{tag}" can\'t be a tag\'s name', { tag: input.tag }) })
     const target = input.target || await defaultBranch(dir, refs)
     if (!target)
-      throw createError({ statusCode: 400, statusMessage: 'The repository is empty: push something to tag first' })
+      throw createError({ statusCode: 400, message: $t('The repository is empty: push something to tag first') })
     // A lightweight tag, made only if it still doesn't exist.
     await updateRef(dir, `refs/tags/${input.tag}`, (await openSpec(dir, target)).commit, '')
   }

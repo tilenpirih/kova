@@ -7,7 +7,11 @@ import 'vue-advanced-cropper/dist/style.css'
 // Cut to a square and shrunk to 256 px here, so the upload is a few KB and the server needs no image library.
 // `logo`: the square may reach past the picture, so a wide logo fits whole with clear space around it.
 const props = defineProps<{ file: File, title: string, logo?: boolean, loading?: boolean }>()
+
 const emit = defineEmits<{ save: [picture: Blob], cancel: [] }>()
+
+const { t: tg } = useI18n({ useScope: 'global' })
+
 const src = useObjectUrl(() => props.file)
 const cropper = useTemplateRef<{ getResult: () => CropperResult }>('cropper')
 
@@ -33,8 +37,8 @@ function save() {
       />
       <v-card-actions>
         <v-spacer />
-        <v-btn text="Cancel" @click="emit('cancel')" />
-        <v-btn color="primary" variant="flat" :loading="loading" text="Save" @click="save" />
+        <v-btn :text="tg('Cancel')" @click="emit('cancel')" />
+        <v-btn color="primary" variant="flat" :loading="loading" :text="tg('Save')" @click="save" />
       </v-card-actions>
     </v-card>
   </v-dialog>

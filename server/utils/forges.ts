@@ -2,6 +2,8 @@
 // Forgejo (Gitea's API). Each one's repos, labels, milestones, issues and pull requests with their comments, and
 // releases, in one shape. No Nitro auto-imports here: test/forges.test.ts runs it with plain node.
 
+import { $t } from './i18n.ts'
+
 export type Service = 'github' | 'gitlab' | 'gitea'
 export const SERVICES: Record<Service, string> = { github: 'GitHub', gitlab: 'GitLab', gitea: 'Gitea' }
 
@@ -94,7 +96,7 @@ export function labelColor(value?: string | null) {
 }
 
 // All three take a personal access token as a bearer token.
-const headers = (source: Source, accept: string) => ({ 'authorization': `Bearer ${source.token}`, accept, 'user-agent': 'Kova' })
+const headers = (source: Source, accept: string) => ({ 'authorization': `Bearer ${source.token}`, accept, 'user-agent': 'Kova' }) // i18n: a header
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 /** How long a rate limit says to wait, in ms; undefined when the answer isn't one. */
@@ -113,7 +115,7 @@ function rateLimitWait(res: Response) {
 async function request(source: Source, url: string) {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, { headers: headers(source, 'application/json'), redirect: 'manual', signal: AbortSignal.timeout(60_000) }).catch((error: Error & { cause?: { code?: string } }) => {
-      throw new Error(`Couldn't reach ${new URL(url).host}: ${error.cause?.code ?? error.message}`)
+      throw new Error($t('Couldn\'t reach {host}: {error}', { host: new URL(url).host, error: error.cause?.code ?? error.message }))
     })
     if (res.ok)
       return res
@@ -124,12 +126,13 @@ async function request(source: Source, url: string) {
     }
     const name = SERVICES[source.service]
     if (res.status === 401)
-      throw new Error(`${name} refused the token`)
+      throw new Error($t('{service} refused the token', { service: name }))
     if (res.status >= 300 && res.status < 400)
-      throw new Error(`${name} sent ${new URL(url).pathname} elsewhere: check the server's address`)
+      throw new Error($t('{service} sent {path} elsewhere: check the server\'s address', { service: name, path: new URL(url).pathname }))
     const said = await res.json().then((j: { message?: unknown, error?: unknown }) => j.message ?? j.error, () => '')
-    const why = res.status === 404 ? 'not there, or the token can\'t see it' : typeof said === 'string' ? said : JSON.stringify(said)
-    throw new Error(`${name} answered ${res.status} for ${new URL(url).pathname}${why ? `: ${why}` : ''}`)
+    const why = res.status === 404 ? $t('not there, or the token can\'t see it') : typeof said === 'string' ? said : JSON.stringify(said)
+    const answered = $t('{service} answered {status} for {path}', { service: name, status: res.status, path: new URL(url).pathname })
+    throw new Error(why ? `${answered}: ${why}` : answered)
   }
 }
 
@@ -146,7 +149,7 @@ async function* pages<T>(source: Source, url: string): AsyncGenerator<T[]> {
     yield await res.json() as T[]
     next = /<([^>]+)>;\s*rel="next"/.exec(res.headers.get('link') ?? '')?.[1]
     if (next && new URL(next).origin !== origin)
-      throw new Error(`${SERVICES[source.service]} calls itself ${new URL(next).origin}: give that as the server`)
+      throw new Error($t('{service} calls itself {origin}: give that as the server', { service: SERVICES[source.service], origin: new URL(next).origin }))
   }
 }
 
@@ -168,7 +171,7 @@ export async function downloadAsset(source: Source, asset: RemoteAsset, allowed:
   let url = new URL(asset.url)
   for (let hop = 0; hop < 5; hop++) {
     if (!/^https?:$/.test(url.protocol) || !await allowed(url))
-      throw new Error(`${url.hostname} isn't on the internet`)
+      throw new Error($t('{host} isn\'t on the internet', { host: url.hostname }))
     const res = await fetch(url, {
       headers: own.has(url.host) ? headers(source, asset.accept) : { 'accept': asset.accept, 'user-agent': 'Kova' },
       redirect: 'manual',
@@ -180,10 +183,10 @@ export async function downloadAsset(source: Source, asset: RemoteAsset, allowed:
       continue
     }
     if (!res.ok || !res.body)
-      throw new Error(`${SERVICES[source.service]} answered ${res.status}`)
+      throw new Error($t('{service} answered {status}', { service: SERVICES[source.service], status: res.status }))
     return res
   }
-  throw new Error('Too many redirects')
+  throw new Error($t('Too many redirects'))
 }
 
 interface GhUser { login: string, id: number, html_url?: string }

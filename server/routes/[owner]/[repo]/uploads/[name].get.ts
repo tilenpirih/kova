@@ -7,10 +7,10 @@ export default defineEventHandler(async event => {
   const { repo } = await openRepo(event)
   const name = getRouterParam(event, 'name') ?? ''
   const type = UPLOAD_TYPES[/^[\w-]{16}\.(\w+)$/.exec(name)?.[1] ?? '']
-  const path = join(uploadsDir(event, repo.id), name)
+  const path = join(uploadsDir(repo.id), name)
   const size = type && (await stat(path).catch(() => null))?.size
   if (!size)
-    throw createError({ statusCode: 404, statusMessage: 'No such picture' })
+    throw createError({ statusCode: 404, message: $t('No such picture') })
   setHeaders(event, {
     'Content-Type': type,
     'Content-Length': String(size),

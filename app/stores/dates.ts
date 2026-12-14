@@ -6,14 +6,20 @@ import { defineStore } from 'pinia'
 // it too and the page doesn't change on hydration (the very first visit renders UTC on both sides, then switches).
 
 export const DATE_FORMATS = ['DD.MM.YYYY', 'YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY'] as const
-export const TIME_FORMATS = [
-  { value: 'HH:mm', title: '24-hour (14:30)' },
-  { value: 'hh:mm A', title: '12-hour (02:30 PM)' },
-] as const
+export type TimeFormat = 'HH:mm' | 'hh:mm A'
+interface TimeFormatItem { value: TimeFormat, title: string }
+export function timeFormats(): TimeFormatItem[] {
+  return [
+    { value: 'HH:mm', title: $t('24-hour (14:30)') },
+    { value: 'hh:mm A', title: $t('12-hour (02:30 PM)') },
+  ]
+}
 
 export const useDates = defineStore('dates', () => {
   const dayjs = useDayjs()
   const user = useUser()
+  // Month names and "3 days ago" in the pages' language; per call, as dayjs's global locale is shared by every request.
+  const { locale: language } = useNuxtApp().$i18n
   const browserTimezone = useCookie<string>('browser_timezone', { default: () => 'UTC', sameSite: 'lax', maxAge: 365 * 86_400 })
 
   const timezone = computed(() => user.value?.timezone || browserTimezone.value || 'UTC')
@@ -62,11 +68,11 @@ export const useDates = defineStore('dates', () => {
     /** "29.11.2026 14:30", for a title next to `ago`. */
     datetime: (d?: ConfigType) => local(d).format(`${dateFormat.value} ${timeFormat.value}`),
     /** "November 29, 2026", for headings. */
-    long: (d?: ConfigType) => local(d).format('LL'),
+    long: (d?: ConfigType) => local(d).locale(language.value).format('LL'),
     /** "2026-11-29" in the user's zone: for grouping by day and for date fields. */
     day: (d?: ConfigType) => local(d).format('YYYY-MM-DD'),
     /** "3 days ago". */
     // Something newer than the clock's last tick is "a few seconds ago", not "in a few seconds".
-    ago: (d?: ConfigType) => dayjs(d).from(Math.max(now.value, dayjs(d).valueOf())),
+    ago: (d?: ConfigType) => dayjs(d).locale(language.value).from(Math.max(now.value, dayjs(d).valueOf())),
   }
 })

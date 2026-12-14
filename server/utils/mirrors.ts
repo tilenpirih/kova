@@ -48,7 +48,7 @@ export function queuePushMirrors(repoId: number) {
   clearTimeout(queued.get(repoId))
   queued.set(repoId, setTimeout(() => {
     queued.delete(repoId)
-    const repo = one<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE r.id = ?`, repoId)
+    const repo = repoById(repoId)
     if (repo)
       pushMirrors(repo)
   }, 5000))

@@ -36,9 +36,9 @@ export function combinedStates(repoId: number, shas: string[]): Record<string, C
 export function checksBlock(checks: CommitCheck[], required: string[]) {
   const failed = required.filter(c => ['failure', 'error'].includes(checks.find(x => x.context === c)?.state ?? ''))
   if (failed.length)
-    return `${failed.join(', ')} failed`
+    return $t('{checks} failed', { checks: listOf(failed) })
   const waiting = required.filter(c => checks.find(x => x.context === c)?.state !== 'success')
-  return waiting.length ? `Waiting for ${waiting.join(', ')}` : null
+  return waiting.length ? $t('Waiting for {checks}', { checks: listOf(waiting) }) : null
 }
 
 /** Sets a commit's status for one context, the newest winning: an outside CI through the API, or this one's jobs. */

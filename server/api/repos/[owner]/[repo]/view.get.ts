@@ -18,7 +18,7 @@ export default defineEventHandler(async (event): Promise<RepoView> => {
   const { commit, path } = at
   const entry = path ? await treeEntry(dir, commit, path) : { type: 'tree' as const, sha: '', size: 0 }
   if (!entry || entry.type === 'commit')
-    throw createError({ statusCode: 404, statusMessage: 'No such file or directory' })
+    throw createError({ statusCode: 404, message: $t('No such file or directory') })
   const last = (await log(dir, commit, { path, count: 1 }))[0] ?? null
 
   if (entry.type === 'blob') {

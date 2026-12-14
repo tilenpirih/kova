@@ -40,9 +40,9 @@ export function findSnippet(id: number, user?: SessionUser) {
 export function openSnippet(event: H3Event, { edit = false } = {}) {
   const snippet = findSnippet(Number(getRouterParam(event, 'id')), event.context.user)
   if (!snippet)
-    throw createError({ statusCode: 404, statusMessage: 'No such snippet' })
+    throw createError({ statusCode: 404, message: $t('No such snippet') })
   if (edit && !canEditSnippet(snippet, event.context.user))
-    throw createError({ statusCode: 403, statusMessage: 'Only its author and owners change it' })
+    throw createError({ statusCode: 403, message: $t('Only its author and owners change it') })
   return { snippet, dir: snippetDir(snippet.id) }
 }
 
@@ -71,10 +71,10 @@ export const snippetBody = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(1000).default(''),
   private: z.boolean().default(false),
-  files: z.array(z.object({ name: z.string().trim().refine(fileName, 'File names: no folders, not starting with a dot'), content: z.string().max(1024 * 1024) }))
+  files: z.array(z.object({ name: z.string().trim().refine(fileName, { error: () => $t('File names: no folders, not starting with a dot') }), content: z.string().max(1024 * 1024) }))
     .min(1)
     .max(20)
-    .refine(files => new Set(files.map(f => f.name.toLowerCase())).size === files.length, 'Two files can\'t have the same name'),
+    .refine(files => new Set(files.map(f => f.name.toLowerCase())).size === files.length, { error: () => $t('Two files can\'t have the same name') }),
 })
 
 /** Commits the files as they should be now (others removed), on main, as the user. */
@@ -85,6 +85,6 @@ export async function saveSnippetFiles(dir: string, files: { name: string, conte
   const gone = (await snippetFiles(dir)).filter(f => !files.some(n => n.name === f.name)).map(f => ({ path: f.name, content: null }))
   const sha = await commitFiles(dir, head, [...files.map(f => ({ path: f.name, content: f.content })), ...gone], message, { name: user.fullName || user.name, email: user.email })
   await updateRef(dir, 'refs/heads/main', sha, head ?? '').catch(() => {
-    throw createError({ statusCode: 409, statusMessage: 'It changed meanwhile: reload and try again' })
+    throw createError({ statusCode: 409, message: $t('It changed meanwhile: reload and try again') })
   })
 }

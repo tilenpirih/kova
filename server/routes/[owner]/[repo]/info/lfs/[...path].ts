@@ -38,7 +38,7 @@ export default defineEventHandler(async event => {
       fail(event, 401, 'Sign in with your username and a password or access token')
     fail(event, access ? 403 : 404, access ? 'You can\'t push to this repository' : 'Repository not found')
   }
-  const dir = repo && repoDir(useRuntimeConfig(event).dataDir, repo.owner, repo.name)
+  const dir = repo && repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)
 
   if (path === 'objects/batch' && event.method === 'POST') {
     const { operation, objects } = await readValidatedBody(event, batchBody.parse)
@@ -101,5 +101,5 @@ export default defineEventHandler(async event => {
     return null
   }
 
-  throw createError({ statusCode: 404, statusMessage: 'Not part of the Git LFS API here' })
+  throw createError({ statusCode: 404, message: $t('Not part of the Git LFS API here') })
 })

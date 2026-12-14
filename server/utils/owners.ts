@@ -12,7 +12,7 @@ export const findOwner = (name: string) => one<OwnerRow>(`SELECT ${OWNER_COLUMNS
 export function openOwner(event: H3Event) {
   const owner = findOwner(getRouterParam(event, 'owner', { decode: true }) ?? '')
   if (!owner)
-    throw createError({ statusCode: 404, statusMessage: 'No such user or organization' })
+    throw createError({ statusCode: 404, message: $t('No such user or organization') })
   return owner
 }
 
@@ -20,7 +20,7 @@ export function openOwner(event: H3Event) {
 export function requireOrgOwner(event: H3Event, org: OwnerRow) {
   const user = requireUser(event)
   if (org.kind !== 'org' || (!user.isAdmin && orgRole(org.id, user.id) !== 'owner'))
-    throw createError({ statusCode: 403, statusMessage: 'Only the organization\'s owners can do this' })
+    throw createError({ statusCode: 403, message: $t('Only the organization\'s owners can do this') })
   return user
 }
 
@@ -47,9 +47,9 @@ export const OWNED_BY = `(r.owner_id IN (SELECT id FROM users WHERE name = ? UNI
  */
 export function assertRepoName(owner: Pick<OwnerRow, 'name'>, name: string) {
   if (owner.name.includes('/') && reservedInGroup(name))
-    throw createError({ statusCode: 400, statusMessage: `"${name}" is a word of the repo's pages: in a subgroup, pick another name` })
+    throw createError({ statusCode: 400, message: $t('"{name}" is a word of the repo\'s pages: in a subgroup, pick another name', { name }) })
   if (one('SELECT 1 FROM users WHERE name = ?', `${owner.name}/${name}`))
-    throw createError({ statusCode: 409, statusMessage: `${owner.name}/${name} is a subgroup` })
+    throw createError({ statusCode: 409, message: $t('{name}/{name2} is a subgroup', { name: owner.name, name2: name }) })
 }
 
 const SEGMENT = /^[\w-][\w.-]*$/
@@ -57,14 +57,14 @@ const SEGMENT = /^[\w-][\w.-]*$/
 /** Throws unless `name` can be a subgroup's in `parent` (`id`: the subgroup that's being renamed, which may keep it). */
 export function assertGroupName(parent: Pick<OwnerRow, 'name'>, name: string, id?: number) {
   if (!SEGMENT.test(name) || name.length > 39)
-    throw createError({ statusCode: 400, statusMessage: 'A name: letters, digits, - _ and . only, 39 at most' })
+    throw createError({ statusCode: 400, message: $t('A name: letters, digits, - _ and . only, 39 at most') })
   if (reservedInGroup(name) || name.toLowerCase().endsWith('.git'))
-    throw createError({ statusCode: 400, statusMessage: `"${name}" is reserved` })
+    throw createError({ statusCode: 400, message: $t('"{name}" is reserved', { name }) })
   if (findRepo(parent.name, name))
-    throw createError({ statusCode: 409, statusMessage: `${parent.name}/${name} is a repository` })
+    throw createError({ statusCode: 409, message: $t('{name}/{name2} is a repository', { name: parent.name, name2: name }) })
   const taken = one<{ id: number }>('SELECT id FROM users WHERE name = ?', `${parent.name}/${name}`)
   if (taken && taken.id !== id)
-    throw createError({ statusCode: 409, statusMessage: `${parent.name}/${name} exists` })
+    throw createError({ statusCode: 409, message: $t('{name}/{name2} exists', { name: parent.name, name2: name }) })
 }
 
 /**
@@ -77,7 +77,7 @@ export async function moveGroup(root: string, org: OwnerRow, parent: OwnerRow | 
   if (to === org.name)
     return to
   if (parent && (parent.id === org.id || parent.name.startsWith(`${org.name}/`)))
-    throw createError({ statusCode: 400, statusMessage: 'An organization can\'t go inside itself' })
+    throw createError({ statusCode: 400, message: $t('An organization can\'t go inside itself') })
   if (parent)
     assertGroupName(parent, name, org.id)
   else if (to.toLowerCase() !== org.name.toLowerCase())
@@ -112,7 +112,7 @@ export async function moveGroup(root: string, org: OwnerRow, parent: OwnerRow | 
 /** Deletes an organization with nothing in it: no repos, no subgroups. Its members and teams go with it. */
 export async function deleteGroup(root: string, org: OwnerRow) {
   if (one('SELECT 1 FROM repos WHERE owner_id = ? UNION ALL SELECT 1 FROM users WHERE parent_id = ?', org.id, org.id))
-    throw createError({ statusCode: 400, statusMessage: 'Move or delete its repositories and subgroups first' })
+    throw createError({ statusCode: 400, message: $t('Move or delete its repositories and subgroups first') })
   run('DELETE FROM users WHERE id = ?', org.id)
   // Its folder, if a repo was ever in it; empty by now.
   await rmdir(join(root, 'repos', org.name)).catch(() => {})

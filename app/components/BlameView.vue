@@ -21,7 +21,7 @@ watch(data, async blame => {
 <template>
   <div class="overflow-auto relative">
     <v-progress-linear v-if="status === 'pending'" indeterminate absolute />
-    <v-alert v-if="error" type="warning" variant="tonal" class="m-4" :text="error.statusMessage || 'Not found'" />
+    <v-alert v-if="error" type="warning" variant="tonal" class="m-4" :text="errorMessage(error)" />
     <div v-else-if="data" class="font-code text-body-small min-w-max" @click="followLink">
       <div v-for="(h, i) in data.hunks" :key="i" class="flex hairline-b">
         <div class="sticky left-0 z-1 w-44 sm:w-72 shrink-0 flex gap-2 px-3 py-1 bg-surface hairline-r font-body min-w-0">

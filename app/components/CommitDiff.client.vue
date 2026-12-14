@@ -26,12 +26,15 @@ const props = defineProps<{
   /** @comment: saves a line comment; a prop, not an event, so the thread can wait for it. */
   onComment?: (at: { path: string, line: number, startLine?: number, side: 'additions' | 'deletions', body: string, pending: boolean }) => Promise<unknown> | void
 }>()
+
 const emit = defineEmits<{
   remove: [comment: number]
   resolve: [at: { path: string, line: number, side: 'additions' | 'deletions', commitSha: string | null, resolved: boolean }]
   apply: [comment: number]
   viewed: [path: string, blob: string | null]
 }>()
+
+const { t } = useI18n({ useScope: 'local' })
 
 const { data, status } = useFetch<{ patch: string | null }>(() => props.src, { server: false })
 
@@ -156,13 +159,13 @@ onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
 
 <template>
   <v-progress-linear v-if="status === 'pending'" indeterminate />
-  <v-empty-state v-else-if="!data?.patch" headline="Too big to show here" text="Browse its files instead, or clone the repository." />
+  <v-empty-state v-else-if="!data?.patch" :headline="t('Too big to show here')" :text="t('Browse its files instead, or clone the repository.')" />
   <div v-else class="flex">
     <aside class="hidden md:flex w-72 shrink-0 flex-col hairline-r">
       <div class="px-4 py-2 text-label-large text-medium-emphasis">
-        {{ files.length }} {{ files.length === 1 ? 'file' : 'files' }} changed
+        {{ t('{count} file changed | {count} files changed', files.length) }}
         <template v-if="viewed">
-          · {{ viewedCount }} viewed
+          {{ t('· {viewedCount} viewed', { viewedCount }) }}
         </template>
       </div>
       <v-progress-linear v-if="viewed" :model-value="files.length ? viewedCount / files.length * 100 : 0" color="success" height="2" />
@@ -196,3 +199,20 @@ onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
   margin: 0;
 }
 </style>
+
+<i18n lang="json">
+{
+  "en": {
+    "Browse its files instead, or clone the repository.": "Browse its files instead, or clone the repository.",
+    "Too big to show here": "Too big to show here",
+    "{count} file changed | {count} files changed": "{count} file changed | {count} files changed",
+    "· {viewedCount} viewed": "· {viewedCount} viewed"
+  },
+  "sl": {
+    "Browse its files instead, or clone the repository.": "Namesto tega brskajte po njegovih datotekah ali klonirajte repozitorij.",
+    "Too big to show here": "Prevelika za prikaz tukaj",
+    "{count} file changed | {count} files changed": "{count} spremenjena datoteka | {count} spremenjeni datoteki | {count} spremenjene datoteke | {count} spremenjenih datotek",
+    "· {viewedCount} viewed": "· pregledano: {viewedCount}"
+  }
+}
+</i18n>

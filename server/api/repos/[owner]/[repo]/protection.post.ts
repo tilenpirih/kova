@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 const body = z.object({
-  pattern: z.string().trim().min(1).max(200).regex(/^[^\s~^:?[\\]+$/, 'A branch name, or one with * in it'),
+  pattern: z.string().trim().min(1).max(200).regex(/^[^\s~^:?[\\]+$/, { error: () => $t('A branch name, or one with * in it') }),
   pushLevel: z.enum(['none', 'write', 'maintain', 'admin']),
   mergeLevel: z.enum(['write', 'maintain', 'admin']),
   requiredApprovals: z.number().int().min(0).max(20),
@@ -29,5 +29,6 @@ export default defineEventHandler(async event => {
     r.allowDeletion ? 1 : 0,
     JSON.stringify([...new Set(r.requiredChecks)]),
   )
+  audit(event, 'repo.protection', repoTarget(repo), { pattern: r.pattern })
   return { ok: true }
 })

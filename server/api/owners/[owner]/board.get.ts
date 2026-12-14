@@ -9,7 +9,7 @@ export default defineEventHandler(event => {
   const query = getQuery(event)
   const org = openOwner(event)
   if (org.kind !== 'org')
-    throw createError({ statusCode: 404, statusMessage: 'No such organization' })
+    throw createError({ statusCode: 404, message: $t('No such organization') })
   const boards = all<RepoRow>(
     `SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id
      WHERE r.owner_id IN (SELECT org_id FROM org_tree WHERE ancestor_id = ?) AND r.archived_at IS NULL ORDER BY o.name, r.name`,

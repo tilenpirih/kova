@@ -2,11 +2,14 @@
 import type { Repo } from '#shared/types/git'
 import { mdiSourceBranch } from '@mdi/js'
 
+const props = defineProps<{ repo: Repo, branch: string, parent: string, defaultMessage: string, changes: () => Change[] | Promise<Change[]>, title?: string }>()
+const emit = defineEmits<{ done: [branch: string, isNew: boolean] }>()
+const { t } = useI18n({ useScope: 'local' })
+const { t: tg } = useI18n({ useScope: 'global' })
+
 // "Commit changes" for edits made in the browser: a message, and straight to the branch (if its protection allows) or
 // to a new branch to open a pull request from. Emits where the commit went.
 type Change = { path: string, content: string | null, base64?: boolean } | { path: string, from: string }
-const props = defineProps<{ repo: Repo, branch: string, parent: string, defaultMessage: string, changes: () => Change[] | Promise<Change[]>, title?: string }>()
-const emit = defineEmits<{ done: [branch: string, isNew: boolean] }>()
 const open = defineModel<boolean>({ default: false })
 const api = `/api/repos/${props.repo.owner}/${props.repo.name}`
 const user = useUser()
@@ -50,24 +53,53 @@ async function commit() {
 
 <template>
   <v-dialog v-model="open" max-width="560">
-    <v-card :title="title ?? 'Commit changes'">
+    <v-card :title="title ?? t('Commit changes')">
       <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="commit">
         <slot />
-        <v-text-field v-model="message" label="Message" :placeholder="defaultMessage" persistent-placeholder autofocus />
+        <v-text-field v-model="message" :label="t('Message')" :placeholder="defaultMessage" persistent-placeholder autofocus />
         <v-radio-group v-model="target" hide-details>
           <v-radio value="branch" :disabled="!access?.push">
             <template #label>
-              <span>Straight to <b>{{ branch }}</b><span v-if="!access?.push" class="text-medium-emphasis"> (protected: changes go in through pull requests)</span></span>
+              <span>
+
+                <i18n-t tag="span" scope="global" keypath="Straight to {branch}">
+                  <template #branch>
+                    <b>{{ branch }}</b>
+                  </template>
+                </i18n-t>
+                <span v-if="!access?.push" class="text-medium-emphasis"> {{ t('(protected: changes go in through pull requests)') }}</span>
+              </span>
             </template>
           </v-radio>
-          <v-radio value="new" label="To a new branch, and open a pull request" />
+          <v-radio value="new" :label="t('To a new branch, and open a pull request')" />
         </v-radio-group>
-        <v-text-field v-if="target === 'new'" v-model="newBranch" label="New branch" :prepend-inner-icon="mdiSourceBranch" class="font-code" />
+        <v-text-field v-if="target === 'new'" v-model="newBranch" :label="t('New branch')" :prepend-inner-icon="mdiSourceBranch" class="font-code" />
         <div class="flex gap-2 justify-end">
-          <v-btn variant="text" text="Cancel" @click="open = false" />
-          <v-btn type="submit" color="primary" :loading="saving" text="Commit" />
+          <v-btn variant="text" :text="tg('Cancel')" @click="open = false" />
+          <v-btn type="submit" color="primary" :loading="saving" :text="t('Commit')" />
         </div>
       </v-form>
     </v-card>
   </v-dialog>
 </template>
+
+<i18n lang="json">
+{
+  "en": {
+    "(protected: changes go in through pull requests)": "(protected: changes go in through pull requests)",
+    "Commit": "Commit",
+    "Commit changes": "Commit changes",
+    "Message": "Message",
+    "New branch": "New branch",
+    "To a new branch, and open a pull request": "To a new branch, and open a pull request"
+  },
+  "sl": {
+    "(protected: changes go in through pull requests)": "(zaščitena: spremembe pridejo vanjo prek zahtev za združitev)",
+    "Commit": "Shrani",
+    "Commit changes": "Shrani spremembe",
+    "Message": "Sporočilo",
+    "New branch": "Nova veja",
+    "To a new branch, and open a pull request": "V novo vejo in odpri zahtevo za združitev"
+  }
+}
+</i18n>

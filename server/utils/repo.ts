@@ -21,15 +21,19 @@ export interface RepoRow {
   mirrorUrl: string | null
   mirrorSyncedAt: string | null
   mirrorError: string | null
+  /** The repo it's a fork of; null for one of its own, or once that's deleted. */
+  forkId: number | null
 }
 
 export const REPO_COLUMNS = `r.id, r.owner_id AS ownerId, o.name AS owner, o.kind AS ownerKind, r.name, r.description, r.private,
   r.created_at AS createdAt, r.pushed_at AS pushedAt, r.topics, r.archived_at AS archivedAt,
-  r.mirror_url AS mirrorUrl, r.mirror_synced_at AS mirrorSyncedAt, r.mirror_error AS mirrorError,
+  r.mirror_url AS mirrorUrl, r.mirror_synced_at AS mirrorSyncedAt, r.mirror_error AS mirrorError, r.fork_id AS forkId,
   (SELECT count(*) FROM stars WHERE repo_id = r.id) AS stars`
 
 const RANK: Record<Access, number> = { read: 1, write: 2, maintain: 3, admin: 4 }
 export const hasAccess = (access: Access | undefined, need: Access) => !!access && RANK[access] >= RANK[need]
+
+export const repoById = (id: number) => one<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE r.id = ?`, id)
 
 /** The repo at exactly owner/name: for "is this name taken?". Serving one goes through findRepoOrMoved. */
 export function findRepo(owner: string, name: string) {
@@ -57,13 +61,13 @@ export function addRedirect(repoId: number, from: { owner: string, name: string 
 }
 
 /** A repo's name, as New repository and migrations take it. */
-export const repoName = z.string().trim().regex(/^[\w-][\w.-]*$/, 'Letters, digits, - _ and . only').max(100).refine(n => !n.toLowerCase().endsWith('.git'), 'Leave out .git').refine(n => !n.toLowerCase().endsWith('.wiki'), 'Names ending in .wiki are the wikis\' own')
+export const repoName = z.string().trim().regex(/^[\w-][\w.-]*$/, { error: () => $t('Letters, digits, - _ and . only') }).max(100).refine(n => !n.toLowerCase().endsWith('.git'), { error: () => $t('Leave out .git') }).refine(n => !n.toLowerCase().endsWith('.wiki'), { error: () => $t('Names ending in .wiki are the wikis\' own') })
 
 /** The owner by this name if the user may make repos there: themselves, an organization they're in, any for admins. */
 export function creatableOwner(user: Pick<SessionUser, 'id' | 'isAdmin'>, name: string) {
   const owner = one<{ id: number, name: string, kind: 'user' | 'org' }>('SELECT id, name, kind FROM users WHERE name = ?', name)
   if (!owner || !(owner.id === user.id || user.isAdmin || (owner.kind === 'org' && orgRole(owner.id, user.id))))
-    throw createError({ statusCode: 403, statusMessage: `You can't create repositories for ${name}` })
+    throw createError({ statusCode: 403, message: $t('You can\'t create repositories for {name}', { name }) })
   return owner
 }
 
@@ -116,13 +120,13 @@ export async function openRepo(event: H3Event, need: Access = 'read', { user = e
   const repo = findRepoOrMoved(getRouterParam(event, 'owner', { decode: true }) ?? '', getRouterParam(event, 'repo', { decode: true }) ?? '')
   const access = repo && accessTo(repo, user, { archive: need !== 'admin' })
   if (!repo || !access)
-    throw createError({ statusCode: 404, statusMessage: 'Repository not found' })
+    throw createError({ statusCode: 404, message: $t('Repository not found') })
   const changes = need !== 'admin' && !archived && !['GET', 'HEAD'].includes(event.method)
   if (repo.archivedAt && changes)
-    throw createError({ statusCode: 403, statusMessage: 'This repository is archived: it\'s read-only' })
+    throw createError({ statusCode: 403, message: $t('This repository is archived: it\'s read-only') })
   if (!hasAccess(access, need))
-    throw createError({ statusCode: 403, statusMessage: `You need ${need} access to this repository` })
-  const dir = repoDir(useRuntimeConfig(event).dataDir, repo.owner, repo.name)!
+    throw createError({ statusCode: 403, message: $t('You need {need} access to this repository', { need }) })
+  const dir = repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)!
   return { repo, access, dir, owner: repo.owner, name: repo.name }
 }
 
@@ -131,7 +135,7 @@ export async function openCommit(dir: string, sha: string) {
   // Hex only, so it can't be an option or a revision expression.
   const full = /^[0-9a-f]{4,64}$/i.test(sha) && (await git(dir, ['rev-parse', '--verify', '--quiet', `${sha}^{commit}`]).catch(() => '')).trim()
   if (!full)
-    throw createError({ statusCode: 404, statusMessage: 'Commit not found' })
+    throw createError({ statusCode: 404, message: $t('Commit not found') })
   return full
 }
 
@@ -139,11 +143,11 @@ export async function openCommit(dir: string, sha: string) {
 export async function openSpec(dir: string, spec: string) {
   const at = await resolveSpec(dir, spec)
   if (!at)
-    throw createError({ statusCode: 404, statusMessage: 'Branch, tag or commit not found' })
+    throw createError({ statusCode: 404, message: $t('Branch, tag or commit not found') })
   const path = at.path.replace(/\/+$/, '')
   // git refuses a path out of the repo anyway, but with an error (a 500): no such file is the answer.
   if (path.split('/').some(part => part === '..' || part === '.'))
-    throw createError({ statusCode: 404, statusMessage: 'No such file or directory' })
+    throw createError({ statusCode: 404, message: $t('No such file or directory') })
   return { ...at, path }
 }
 
@@ -199,7 +203,7 @@ const IMAGES: Record<string, string> = {
 export async function sendBlob(event: H3Event, dir: string, commit: string, path: string) {
   const entry = path ? await treeEntry(dir, commit, path) : undefined
   if (entry?.type !== 'blob')
-    throw createError({ statusCode: 404, statusMessage: 'No such file' })
+    throw createError({ statusCode: 404, message: $t('No such file') })
   const name = path.split('/').pop()!
   const lfs = entry.size <= LFS_POINTER_MAX ? await lfsObjectFor(dir, await gitRaw(dir, ['cat-file', 'blob', entry.sha])) : undefined
   setHeaders(event, {

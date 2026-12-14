@@ -12,6 +12,8 @@ declare module 'h3' {
     site: Site
     /** A CI job's token (GITHUB_TOKEN) in Authorization: the job and its repo, while it runs (server/utils/actions.ts). */
     ciJob?: { id: number, repoId: number }
+    /** The language to answer in (server/utils/i18n.ts requestLocale). */
+    locale?: string
   }
 }
 
@@ -22,7 +24,7 @@ const TOUCH_AFTER_MS = 5 * 60_000
 
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
 export const USER_COLUMNS = `u.id, u.name, u.full_name AS fullName, u.email, u.is_admin AS isAdmin, u.timezone, u.date_format AS dateFormat,
-  u.time_format AS timeFormat, u.email_notifications AS emailNotifications, u.theme`
+  u.time_format AS timeFormat, u.email_notifications AS emailNotifications, u.theme, u.locale`
 type UserRow = Omit<SessionUser, 'isAdmin' | 'emailNotifications'> & { isAdmin: number, emailNotifications: number }
 const toUser = ({ isAdmin, emailNotifications, ...row }: UserRow): SessionUser => ({ ...row, isAdmin: !!isAdmin, emailNotifications: !!emailNotifications })
 
@@ -49,7 +51,8 @@ export function sessionUser(event: H3Event) {
   return toUser(user)
 }
 
-export function startSession(event: H3Event, userId: number) {
+/** A new session for `userId`; `method` (password, github, passkey, ldap …) marks it a sign-in in the audit log. */
+export function startSession(event: H3Event, userId: number, method?: string) {
   const token = randomBytes(32).toString('base64url')
   const expires = new Date(Date.now() + TTL_DAYS * 86_400_000)
   run('DELETE FROM sessions WHERE expires_at < ?', now())
@@ -66,6 +69,16 @@ export function startSession(event: H3Event, userId: number) {
   // Secure only over https: a LAN install on plain http must still be able to sign in.
   const secure = getRequestURL(event, { xForwardedProto: true }).protocol === 'https:'
   setCookie(event, COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', expires, secure })
+  if (method) {
+    const name = one<{ name: string }>('SELECT name FROM users WHERE id = ?', userId)?.name ?? null
+    audit(event, 'auth.login', { type: 'user', id: userId, name }, { method }, { id: userId, name })
+  }
+}
+
+/** A sign-in that failed, on the account it was for when there is one (its owner sees it in their security log). */
+export function auditFailedSignIn(event: H3Event, login: string, reason: 'password' | 'code' | 'disabled' | 'passkey' | 'ldap') {
+  const user = one<{ id: number, name: string }>(`SELECT id, name FROM users WHERE kind = 'user' AND (name = ? OR email = ?)`, login, login)
+  audit(event, 'auth.login_failed', user ? userTarget(user) : undefined, { login: login.slice(0, 200), reason }, { id: null, name: null })
 }
 
 export function endSession(event: H3Event) {
@@ -75,21 +88,36 @@ export function endSession(event: H3Event) {
   deleteCookie(event, COOKIE, { path: '/' })
 }
 
+type SignInRow = UserRow & { passwordHash: string | null, totp: string | null, disabled: string | null }
+const SIGN_IN_COLUMNS = `${USER_COLUMNS}, u.password_hash AS passwordHash, u.totp_enabled_at AS totp, u.disabled_at AS disabled`
+function signInAccount({ passwordHash: _, totp, disabled, ...user }: SignInRow) {
+  return { user: toUser(user), totp: !!totp, disabled: !!disabled }
+}
+
 /**
  * A user by name or email with the password they typed; undefined when either is wrong (in the same time). `disabled`:
  * right, but the account is turned off.
  */
 export async function checkPassword(login: string, password: string) {
-  const row = one<UserRow & { passwordHash: string | null, totp: string | null, disabled: string | null }>(
-    `SELECT ${USER_COLUMNS}, u.password_hash AS passwordHash, u.totp_enabled_at AS totp, u.disabled_at AS disabled FROM users u
-     WHERE u.kind = 'user' AND (u.name = ? OR u.email = ?)`,
-    login,
-    login,
-  )
+  const row = one<SignInRow>(`SELECT ${SIGN_IN_COLUMNS} FROM users u WHERE u.kind = 'user' AND (u.name = ? OR u.email = ?)`, login, login)
   if (!await verifyPassword(password, row?.passwordHash))
     return
-  const { passwordHash, totp, disabled, ...user } = row!
-  return { user: toUser(user), totp: !!totp, disabled: !!disabled }
+  return signInAccount(row!)
+}
+
+/**
+ * checkPassword, then the directory when LDAP is set up (ldap.ts), whose people get an account at their first sign-in.
+ * `method` says which one it was. Throws when the directory can't be reached.
+ */
+export async function checkCredentials(event: H3Event, login: string, password: string) {
+  const local = await checkPassword(login, password)
+  if (local)
+    return { ...local, method: 'password' }
+  const person = await ldapCheck(login, password)
+  if (!person)
+    return
+  const row = one<SignInRow>(`SELECT ${SIGN_IN_COLUMNS} FROM users u WHERE u.id = ?`, ldapAccount(event, person))!
+  return { ...signInAccount(row), method: LDAP }
 }
 
 /**
@@ -138,30 +166,33 @@ export async function basicAuthUser(event: H3Event) {
     return toUser(user)
   }
   rateLimit(event, `basic:${clientIp(event)}`, 60, 5)
-  const checked = await checkPassword(login, secret)
+  const checked = await checkCredentials(event, login, secret).catch((e: Error) => {
+    console.error(`LDAP: ${e.message}`)
+    return undefined
+  })
   return checked && !checked.totp && !checked.disabled ? checked.user : undefined
 }
 
 export function requireUser(event: H3Event) {
   if (!event.context.user)
-    throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+    throw createError({ statusCode: 401, message: $t('Sign in first') })
   return event.context.user
 }
 
 export function requireAdmin(event: H3Event) {
   const user = requireUser(event)
   if (!user.isAdmin)
-    throw createError({ statusCode: 403, statusMessage: 'Only site admins can do this' })
+    throw createError({ statusCode: 403, message: $t('Only site admins can do this') })
   return user
 }
 
 // Names that are pages or routes of their own (/login, /admin, /api …), so no user or organization can take them.
-const RESERVED = new Set(['admin', 'api', 'assets', 'avatars', 'compare', 'snippets', 'explore', 'time', 'help', 'invite', 'issues', 'login', 'reset', 'logout', 'new', 'notifications', 'org', 'orgs', 'pulls', 'register', 'repo', 'repos', 'settings', 'site', 'user', 'users', '_nuxt', 'favicon.ico', 'robots.txt', 'sw.js', 'offline.html'])
+const RESERVED = new Set(['admin', 'api', 'assets', 'avatars', 'compare', 'snippets', 'explore', 'time', 'help', 'invite', 'issues', 'login', 'reset', 'logout', 'new', 'notifications', 'org', 'orgs', 'pulls', 'register', 'repo', 'repos', 'settings', 'site', 'user', 'users', '_nuxt', 'favicon.ico', 'robots.txt', 'sw.js', 'offline.html', 'twirp'])
 
 /** Throws unless `name` can be a new user's or organization's. */
 export function assertFreeName(name: string) {
   if (RESERVED.has(name.toLowerCase()) || name.toLowerCase().endsWith('.git'))
-    throw createError({ statusCode: 400, statusMessage: `"${name}" is reserved` })
+    throw createError({ statusCode: 400, message: $t('"{name}" is reserved', { name }) })
   if (one('SELECT 1 FROM users WHERE name = ?', name))
-    throw createError({ statusCode: 409, statusMessage: `"${name}" is taken` })
+    throw createError({ statusCode: 409, message: $t('"{name}" is taken', { name }) })
 }

@@ -5,7 +5,7 @@ export default defineEventHandler(async event => {
   await assertReachable(user, source.url)
   const forge = openForge(source)
   const [me, repos] = await Promise.all([forge.me(), forge.repos()]).catch((error: Error) => {
-    throw createError({ statusCode: 400, statusMessage: error.message })
+    throw createError({ statusCode: 400, message: error.message })
   })
   return { login: me.login, repos: repos.map(({ fullName, name, description, private: isPrivate }) => ({ fullName, name, description, private: isPrivate })) }
 })

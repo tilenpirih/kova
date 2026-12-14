@@ -68,9 +68,9 @@ export default defineEventHandler(async event => {
   const user = requireUser(event)
   const input = await readValidatedBody(event, body.parse)
   if (!await isRefName(`refs/heads/${input.branch}`))
-    throw createError({ statusCode: 400, statusMessage: 'Not a branch name' })
+    throw createError({ statusCode: 400, message: $t('Not a branch name') })
   const id = await dispatchWorkflow(repo, dir, input.workflow, input.branch, input.inputs, user.id)
   if (!id)
-    throw createError({ statusCode: 400, statusMessage: 'That workflow can\'t be run by hand on this branch (no workflow_dispatch), or no runner has registered' })
+    throw createError({ statusCode: 400, message: $t('That workflow can\'t be run by hand on this branch (no workflow_dispatch), or no runner has registered') })
   return { number: runById(id)!.number }
 })

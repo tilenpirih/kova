@@ -7,5 +7,7 @@ export default defineEventHandler(async event => {
   const user = requireUser(event)
   const { repo } = await openRepo(event, 'admin')
   const { name, role } = await readValidatedBody(event, body.parse)
-  return createBot({ repoId: repo.id }, repo.name, name, role, user.id)
+  const bot = createBot({ repoId: repo.id }, repo.name, name, role, user.id)
+  audit(event, 'repo.token_created', repoTarget(repo), { name, role, login: bot.login })
+  return bot
 })

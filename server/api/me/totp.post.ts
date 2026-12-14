@@ -9,7 +9,8 @@ export default defineEventHandler(async event => {
   const { code } = await readValidatedBody(event, body.parse)
   const secret = one<{ secret: string | null }>('SELECT totp_secret AS secret FROM users WHERE id = ?', user.id)?.secret
   if (!secret || !acceptTotpCode(user.id, code, secret))
-    throw createError({ statusCode: 400, statusMessage: 'That code is wrong or expired: try the next one' })
+    throw createError({ statusCode: 400, message: $t('That code is wrong or expired: try the next one') })
   run('UPDATE users SET totp_enabled_at = ? WHERE id = ?', now(), user.id)
+  audit(event, 'auth.two_factor_enabled', userTarget(user))
   return { ok: true }
 })

@@ -58,7 +58,6 @@ export const JOB_COLUMNS = `id, run_id AS runId, key, name, needs, runs_on AS ru
 
 export interface RunnerRow { id: number, uuid: string, name: string, labels: string, version: string }
 
-const repoById = (id: number) => one<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE r.id = ?`, id)
 export const runById = (id: number) => one<RunRow>(`SELECT ${RUN_COLUMNS} FROM action_runs WHERE id = ?`, id)
 
 /** Where a job's log is kept: with the repo's uploads, so deleting the repo takes it along. */
@@ -74,46 +73,70 @@ export async function workflowFiles(dir: string, sha: string) {
   return []
 }
 
-// A default branch's scheduled workflows, by its head: what a full SHA gives, so a quiet repo costs no git each minute.
-const schedulesAt = memo<{ path: string, crons: string[] }[]>(1000)
+/**
+ * Reads the `schedule:` crons in a repo's default branch head into action_schedules: whenever that branch moves
+ * (refMoved), after an import or adoption, and for every repo as the server starts (plugins/actions.ts), so the
+ * scheduler's minute reads that table only.
+ * ponytail: two moves of one branch at once may finish out of order and keep the older crons until its next move.
+ */
+export async function refreshSchedules(repoId: number, dir: string) {
+  const refs = await listRefs(dir)
+  const branch = await defaultBranch(dir, refs)
+  const sha = refs.find(r => r.kind === 'branch' && r.name === branch)?.commit
+  const crons = sha
+    ? (await workflowFiles(dir, sha)).flatMap(file => {
+        const workflow = parseWorkflow(file.text, file.path)
+        return 'error' in workflow ? [] : schedules(workflow).map(cron => ({ workflow: file.path, cron }))
+      })
+    : []
+  transaction(() => {
+    run('DELETE FROM action_schedules WHERE repo_id = ?', repoId)
+    for (const c of crons)
+      run('INSERT OR IGNORE INTO action_schedules (repo_id, workflow, cron, branch, sha) VALUES (?, ?, ?, ?, ?)', repoId, c.workflow, c.cron, branch, sha!)
+  })
+}
+
+/** refreshSchedules for every repo, at start-up: what moved while this version wasn't running. Never throws. */
+export async function refreshAllSchedules() {
+  const root = useRuntimeConfig().dataDir
+  for (const repo of all<{ id: number, owner: string, name: string }>('SELECT r.id, o.name AS owner, r.name FROM repos r JOIN users o ON o.id = r.owner_id')) {
+    const dir = repoDir(root, repo.owner, repo.name)
+    if (dir)
+      await refreshSchedules(repo.id, dir).catch(error => console.warn(`[actions] schedules, ${repo.owner}/${repo.name}: ${(error as Error).message}`))
+  }
+}
 
 /**
  * Starts the scheduled workflows due this minute: `schedule:` in the default branch's head, as on GitHub (archived
- * repos and mirrors don't run them). Called once a minute by one worker (plugins/actions.ts). ponytail: every repo's
- * refs are looked at each minute (a stat each); a list of repos with schedules if thousands of repos make that slow.
+ * repos and mirrors don't run them). Called once a minute by one worker (plugins/actions.ts).
  */
 export async function scheduledRuns(at: Date) {
   if (!one('SELECT 1 FROM action_runners LIMIT 1'))
     return
   const root = useRuntimeConfig().dataDir
-  for (const repo of all<RepoRow>(`SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id WHERE r.archived_at IS NULL AND r.mirror_url IS NULL`)) {
+  const due = all<{ repoId: number, workflow: string, cron: string, branch: string, sha: string }>(
+    `SELECT s.repo_id AS repoId, s.workflow, s.cron, s.branch, s.sha FROM action_schedules s JOIN repos r ON r.id = s.repo_id
+     WHERE r.archived_at IS NULL AND r.mirror_url IS NULL ORDER BY s.repo_id, s.workflow`,
+  ).filter(s => cronMatches(s.cron, at))
+  // A workflow runs once in a minute, however many of its crons fall on it.
+  const started = new Set<string>()
+  for (const s of due) {
+    if (started.has(`${s.repoId}\0${s.workflow}`))
+      continue
+    started.add(`${s.repoId}\0${s.workflow}`)
+    const repo = repoById(s.repoId)!
     try {
-      const dir = repoDir(root, repo.owner, repo.name)!
-      const refs = await listRefs(dir)
-      const branch = await defaultBranch(dir, refs)
-      const sha = refs.find(r => r.kind === 'branch' && r.name === branch)?.commit
-      if (!sha)
-        continue
-      const workflows = await schedulesAt(`${dir}\0${sha}`, async () => (await workflowFiles(dir, sha)).map(file => {
-        const workflow = parseWorkflow(file.text, file.path)
-        return { path: file.path, crons: 'error' in workflow ? [] : schedules(workflow) }
-      }).filter(w => w.crons.length))
-      for (const w of workflows) {
-        const cron = w.crons.find(c => cronMatches(c, at))
-        if (!cron)
-          continue
-        await startRuns(repo, dir, {
-          event: 'schedule',
-          ref: `refs/heads/${branch}`,
-          filterRef: `refs/heads/${branch}`,
-          sha,
-          at,
-          payload: await fullPayload(repo, { schedule: cron }, null),
-          actorId: null,
-          title: `Scheduled (${cron})`,
-          workflow: w.path,
-        })
-      }
+      await startRuns(repo, repoDir(root, repo.owner, repo.name)!, {
+        event: 'schedule',
+        ref: `refs/heads/${s.branch}`,
+        filterRef: `refs/heads/${s.branch}`,
+        sha: s.sha,
+        at,
+        payload: await fullPayload(repo, { schedule: s.cron }, null),
+        actorId: null,
+        title: $t('Scheduled ({cron})', { cron: s.cron }),
+        workflow: s.workflow,
+      })
     }
     catch (error) {
       console.warn(`[actions] schedule, ${repo.owner}/${repo.name}: ${(error as Error).message}`)
@@ -207,7 +230,7 @@ function createRun(repo: RepoRow, file: string, workflow: Workflow, e: RunEvent)
 }
 
 const CHECK_STATE: Record<JobStatus, 'pending' | 'success' | 'failure' | 'error'> = { blocked: 'pending', waiting: 'pending', running: 'pending', success: 'success', skipped: 'success', failure: 'failure', cancelled: 'error' }
-const DESCRIPTION: Record<JobStatus, string> = { blocked: 'Waiting for the jobs it needs', waiting: 'Waiting for a runner', running: 'Running', success: 'Successful', skipped: 'Skipped', failure: 'Failed', cancelled: 'Cancelled' }
+const DESCRIPTION: Record<JobStatus, string> = { blocked: 'Waiting for the jobs it needs', waiting: 'Waiting for a runner', running: 'Running', success: 'Successful', skipped: 'Skipped', failure: 'Failed', cancelled: 'Cancelled' } // i18n: commit statuses, which tools read through the API as GitHub's
 
 /** Each job of a run as a status on its commit: "<workflow> / <job> (<event>)", linking to the job. */
 function publishStatuses(runId: number) {
@@ -322,6 +345,8 @@ function taskFor(job: JobRow, token: string) {
       server_url: site,
       api_url: `${site}/api`,
       token,
+      // ACTIONS_RUNTIME_TOKEN, for artifacts (artifacts.ts).
+      gitea_runtime_token: runtimeToken(job.id, wfRun.id, hashToken(token)),
       // Actions in `uses:` without a host come from GitHub, as people's workflows expect.
       gitea_default_actions_url: 'https://github.com',
       forgejo_default_actions_url: 'https://github.com',
@@ -456,7 +481,7 @@ export async function actionsOnRefMoved(dir: string, repo: RepoRow, actorId: num
   if (!moved.ref.startsWith('refs/heads/'))
     return
   const pulls = all<{ issueId: number }>(
-    `SELECT p.issue_id AS issueId FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE i.repo_id = ? AND p.head = ? AND i.closed_at IS NULL AND p.merged_at IS NULL`,
+    `SELECT p.issue_id AS issueId FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE i.repo_id = ? AND p.head = ? AND p.head_owner IS NULL AND i.closed_at IS NULL AND p.merged_at IS NULL`,
     repo.id,
     moved.ref.slice(11),
   )
@@ -468,7 +493,9 @@ export async function actionsOnRefMoved(dir: string, repo: RepoRow, actorId: num
 export function actionsOnPull(repo: RepoRow, issueId: number, action: string, actorId: number | null) {
   const pull = findPull(issueId)
   const dir = repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)!
-  if (!pull || !one('SELECT 1 FROM action_runners LIMIT 1'))
+  // ponytail: a fork's pull request runs no CI here. Its workflow is anyone's code on these runners, with this repo's
+  // secrets; GitHub's way is a run without secrets that a maintainer approves first.
+  if (!pull || pull.headOwner || !one('SELECT 1 FROM action_runners LIMIT 1'))
     return
   git(dir, ['rev-parse', '--verify', '--quiet', `refs/heads/${pull.head}`])
     .then(out => pullRuns(dir, repo, issueId, action, actorId, out.trim()))
@@ -498,7 +525,7 @@ async function pullRuns(dir: string, repo: RepoRow, issueId: number, action: str
 export async function dispatchWorkflow(repo: RepoRow, dir: string, workflow: string, branch: string, inputs: Record<string, string>, actorId: number) {
   const sha = (await git(dir, ['rev-parse', '--verify', '--quiet', '--end-of-options', `refs/heads/${branch}`]).catch(() => '')).trim()
   if (!sha)
-    throw createError({ statusCode: 404, statusMessage: `No branch ${branch}` })
+    throw createError({ statusCode: 404, message: $t('No branch {branch}', { branch }) })
   const [id] = await startRuns(repo, dir, {
     event: 'workflow_dispatch',
     ref: `refs/heads/${branch}`,
@@ -506,7 +533,7 @@ export async function dispatchWorkflow(repo: RepoRow, dir: string, workflow: str
     sha,
     payload: await fullPayload(repo, { inputs, ref: `refs/heads/${branch}`, workflow }, actorId),
     actorId,
-    title: `Run by hand on ${branch}`,
+    title: $t('Run by hand on {branch}', { branch }),
     workflow,
   })
   return id

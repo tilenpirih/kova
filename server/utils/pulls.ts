@@ -111,14 +111,26 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
     const [id = '', name = '', email = '', timestamp = '', message = ''] = line.split('\x1F')
     return { id, message: message.trim(), timestamp, author: { name, email } }
   })
-  if (ref === `refs/heads/${await defaultBranch(dir, await listRefs(dir))}`) {
+  const onDefault = ref === `refs/heads/${await defaultBranch(dir, await listRefs(dir))}`
+  if (onDefault) {
     for (const c of commits)
       closeIssues(repo, [...c.message.matchAll(CLOSING)].map(m => Number(m[1])), userId, c.id)
   }
-  if (ref.startsWith('refs/heads/') && !zero.test(old) && !zero.test(sha))
-    await carryComments(dir, repo, ref.slice(11), old, sha).catch(error => console.warn(`[pulls] ${dir}: ${(error as Error).message}`))
+  if (ref.startsWith('refs/heads/') && !zero.test(old) && !zero.test(sha)) {
+    const pulls = all<{ issueId: number, base: string }>(
+      `SELECT p.issue_id AS issueId, p.base FROM pull_requests p JOIN issues i ON i.id = p.issue_id
+       WHERE i.repo_id = ? AND p.head = ? AND p.head_owner IS NULL AND p.merged_at IS NULL AND i.closed_at IS NULL`,
+      repo.id,
+      ref.slice(11),
+    )
+    await carryComments(dir, pulls, old, sha).catch(error => console.warn(`[pulls] ${dir}: ${(error as Error).message}`))
+  }
+  // Pull requests from this repo's branch into the repo it's a fork of.
+  await forkMoved(repo, moved).catch(error => console.warn(`[forks] ${dir}: ${(error as Error).message}`))
   pushEvent(repo, moved, commits, userId)
   queuePushMirrors(repo.id)
+  if (onDefault)
+    await refreshSchedules(repo.id, dir).catch(error => console.warn(`[actions] schedules, ${dir}: ${(error as Error).message}`))
   // A CI job's own push (its token) starts no workflows: a workflow that pushes would run forever (GitHub's rule).
   if (!ci)
     await actionsOnRefMoved(dir, repo, userId, moved, commits)
@@ -129,13 +141,7 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
  * to `sha` (moved by what changed above them), "resolved" and all. The others stay on `old`, which marks them outdated,
  * as GitHub does.
  */
-async function carryComments(dir: string, repo: RepoRow, branch: string, old: string, sha: string) {
-  const pulls = all<{ issueId: number, base: string }>(
-    `SELECT p.issue_id AS issueId, p.base FROM pull_requests p JOIN issues i ON i.id = p.issue_id
-     WHERE i.repo_id = ? AND p.head = ? AND p.merged_at IS NULL AND i.closed_at IS NULL`,
-    repo.id,
-    branch,
-  )
+export async function carryComments(dir: string, pulls: { issueId: number, base: string }[], old: string, sha: string) {
   for (const pull of pulls) {
     // A thread (the comments on one line) moves as one, or not at all: by its widest range.
     const threads = all<{ path: string, side: string, line: number, startLine: number }>(
@@ -208,12 +214,25 @@ export interface PullRow {
   mergeSha: string | null
   mergedAt: string | null
   mergedBy: string | null
+  /** A fork's pull request: the fork (null once it's deleted), and its owner's name (now, or when it was opened). */
+  headRepoId: number | null
+  headOwner: string | null
+  /** The fork's owner/name now; null while it's no fork's, or the fork is gone. */
+  headRepo: string | null
 }
+
+/** SQL for a pull request's fork columns (`p` is pull_requests): the PullRow fields headRepoId, headOwner, headRepo. */
+export const FORK_COLUMNS = `p.head_repo_id AS headRepoId,
+  coalesce((SELECT o.name FROM repos f JOIN users o ON o.id = f.owner_id WHERE f.id = p.head_repo_id), p.head_owner) AS headOwner,
+  (SELECT o.name || '/' || f.name FROM repos f JOIN users o ON o.id = f.owner_id WHERE f.id = p.head_repo_id) AS headRepo`
+
+/** A pull request's head as people read it: the branch, or owner:branch for a fork's. */
+export const headLabel = (pull: Pick<PullRow, 'head' | 'headOwner'>) => pull.headOwner ? `${pull.headOwner}:${pull.head}` : pull.head
 
 export function findPull(issueId: number) {
   return one<PullRow>(
     `SELECT p.issue_id AS issueId, p.head, p.base, p.draft, p.head_sha AS headSha, p.merge_base AS mergeBase, p.merge_sha AS mergeSha,
-       p.merged_at AS mergedAt, u.name AS mergedBy
+       p.merged_at AS mergedAt, u.name AS mergedBy, ${FORK_COLUMNS}
      FROM pull_requests p LEFT JOIN users u ON u.id = p.merged_by WHERE p.issue_id = ?`,
     issueId,
   )
@@ -256,12 +275,16 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
   const rules = protectionRules(repo.id)
   const rule = ruleFor(rules, pull.base)
   const merged = !!pull.mergedAt
-  const headNow = await refSha(dir, `refs/heads/${pull.head}`)
+  // A fork's branch is brought here (refs/pull/<n>/head) if it moved.
+  const fromFork = !!pull.headOwner
+  const headNow = fromFork
+    ? merged ? null : await syncForkPull(dir, issue.number, pull).catch(() => null)
+    : await refSha(dir, `refs/heads/${pull.head}`)
   const baseSha = await refSha(dir, `refs/heads/${pull.base}`)
   // A deleted head branch: what refs/pull/<n>/head kept.
   const headSha = merged ? pull.headSha : headNow ?? await refSha(dir, `refs/pull/${issue.number}/head`)
   // Kept current for those who fetch pull requests (git fetch origin pull/7/head).
-  if (!merged && headNow)
+  if (!merged && headNow && !fromFork)
     await git(dir, ['update-ref', `refs/pull/${issue.number}/head`, headNow]).catch(() => {})
   const mergeBase = merged ? pull.mergeBase : headSha && baseSha ? (await git(dir, ['merge-base', baseSha, headSha]).catch(() => '')).trim() || null : null
   const { ahead, behind } = merged && headSha && mergeBase
@@ -292,31 +315,36 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
   const checks = headSha ? commitChecks(repo.id, headSha) : []
   const requiredChecks = rule?.requiredChecks ?? []
   const mergeLevel = rule?.mergeLevel ?? 'write'
+  const base = pull.base
   const blocked = !user
-    ? 'Sign in to merge'
+    ? $t('Sign in to merge')
     : repo.mirrorUrl
-      ? `A mirror: its branches come from ${repo.mirrorUrl}`
+      ? $t('A mirror: its branches come from {url}', { url: repo.mirrorUrl })
       : !hasAccess(access, mergeLevel)
-          ? `Only ${{ write: 'people with write access', maintain: 'maintainers', admin: 'admins' }[mergeLevel]} can merge into ${pull.base}`
+          ? { write: $t('Only people with write access can merge into {base}', { base }), maintain: $t('Only maintainers can merge into {base}', { base }), admin: $t('Only admins can merge into {base}', { base }) }[mergeLevel]
           : state === 'conflicts'
-            ? 'It has conflicts with the base branch'
+            ? $t('It has conflicts with the base branch')
             : state === 'gone'
-              ? 'A branch it needs was deleted'
+              ? $t('A branch it needs was deleted')
               : state === 'empty'
-                ? 'Nothing to merge: the base already has these commits'
-                : state !== 'clean'
-                  ? `It's ${state}`
-                  : pull.draft
-                    ? 'It\'s still a draft'
-                    : requiredApprovals && changesRequested.length
-                      ? `${changesRequested.join(', ')} asked for changes`
-                      : approvals.length < requiredApprovals
-                        ? `It needs ${requiredApprovals - approvals.length} more ${requiredApprovals - approvals.length === 1 ? 'approval' : 'approvals'}`
-                        : checksBlock(checks, requiredChecks)
+                ? $t('Nothing to merge: the base already has these commits')
+                : state === 'merged'
+                  ? $t('It\'s merged')
+                  : state === 'closed'
+                    ? $t('It\'s closed')
+                    : pull.draft
+                      ? $t('It\'s still a draft')
+                      : requiredApprovals && changesRequested.length
+                        ? $t('{people} asked for changes', { people: listOf(changesRequested) })
+                        : approvals.length < requiredApprovals
+                          ? $t('It needs {count} more approval | It needs {count} more approvals', { count: requiredApprovals - approvals.length })
+                          : checksBlock(checks, requiredChecks)
   const headRule = ruleFor(rules, pull.head)
   const defaultBranchName = await defaultBranch(dir, await listRefs(dir))
   return {
     head: pull.head,
+    headOwner: pull.headOwner,
+    headRepo: pull.headRepo,
     base: pull.base,
     draft: !!pull.draft,
     mergedAt: pull.mergedAt,
@@ -336,7 +364,8 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
     requiredChecks,
     blocked,
     canReview: !!user && user.id !== issue.authorId && hasAccess(access, 'write') && !merged && !issue.closedAt,
-    canDeleteBranch: (merged || !!issue.closedAt) && !!headNow && hasAccess(access, 'write') && pull.head !== defaultBranchName && (!headRule || headRule.allowDeletion),
+    // ponytail: a fork's branch is its owner's to delete, in the fork.
+    canDeleteBranch: !fromFork && (merged || !!issue.closedAt) && !!headNow && hasAccess(access, 'write') && pull.head !== defaultBranchName && (!headRule || headRule.allowDeletion),
   }
 }
 
@@ -349,7 +378,7 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
   const { dir, repo, issue, pull, user } = context
   const detail = await pullDetail(context)
   if (detail.blocked)
-    throw createError({ statusCode: 409, statusMessage: detail.blocked })
+    throw createError({ statusCode: 409, message: detail.blocked })
   const base = detail.baseSha!
   const head = detail.headSha!
   const mergeBase = detail.mergeBase!
@@ -358,7 +387,7 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
   if (method === 'rebase') {
     sha = await rebaseOnto(dir, pull.base, mergeBase, head, me)
     if (!sha)
-      throw createError({ statusCode: 409, statusMessage: 'Its commits don\'t apply on the base one by one: merge or squash instead' })
+      throw createError({ statusCode: 409, message: $t('Its commits don\'t apply on the base one by one: merge or squash instead') })
   }
   else {
     const { tree } = await mergeTree(dir, base, head)
@@ -368,11 +397,11 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
       sha = await commitTree(dir, tree!, [base], `${issue.title} (#${issue.number})\n\n${subjects}`, author ?? me, me)
     }
     else {
-      sha = await commitTree(dir, tree!, [base, head], `Merge pull request #${issue.number} from ${pull.head}\n\n${issue.title}\n`, me)
+      sha = await commitTree(dir, tree!, [base, head], `Merge pull request #${issue.number} from ${headLabel(pull)}\n\n${issue.title}\n`, me)
     }
   }
   await updateRef(dir, `refs/heads/${pull.base}`, sha, base).catch(() => {
-    throw createError({ statusCode: 409, statusMessage: `${pull.base} moved while merging: try again` })
+    throw createError({ statusCode: 409, message: $t('{base} moved while merging: try again', { base: pull.base }) })
   })
 
   const messages = await git(dir, ['log', '--format=%B', `${mergeBase}..${head}`]).catch(() => '')
@@ -390,11 +419,11 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
 }
 
 /** A new pull request (its branches checked already) with refs/pull/<n>/head, and the event. Its number. */
-export async function createPull(dir: string, repo: RepoRow, authorId: number, pr: { title: string, body: string, head: { name: string, commit: string }, base: string, draft?: boolean }) {
+export async function createPull(dir: string, repo: RepoRow, authorId: number, pr: { title: string, body: string, head: { name: string, commit: string, fork?: RepoRow | null }, base: string, draft?: boolean }) {
   const { number, id } = transaction(() => {
     const next = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM issues WHERE repo_id = ?', repo.id)!.n
     const id = insert('INSERT INTO issues (repo_id, number, title, body, author_id) VALUES (?, ?, ?, ?, ?)', repo.id, next, pr.title, pr.body, authorId)
-    run('INSERT INTO pull_requests (issue_id, head, base, draft) VALUES (?, ?, ?, ?)', id, pr.head.name, pr.base, pr.draft ? 1 : 0)
+    run('INSERT INTO pull_requests (issue_id, head, base, draft, head_repo_id, head_owner) VALUES (?, ?, ?, ?, ?, ?)', id, pr.head.name, pr.base, pr.draft ? 1 : 0, pr.head.fork?.id ?? null, pr.head.fork?.owner ?? null)
     return { number: next, id }
   })
   await git(dir, ['update-ref', `refs/pull/${number}/head`, pr.head.commit])
@@ -407,7 +436,7 @@ export async function openPull(event: H3Event, need: Access = 'read') {
   const opened = await openIssue(event, need)
   const pull = findPull(opened.issue.id)
   if (!pull)
-    throw createError({ statusCode: 404, statusMessage: 'No such pull request' })
+    throw createError({ statusCode: 404, message: $t('No such pull request') })
   const { dir, repo, access, issue } = opened
   return { ...opened, pull, context: { dir, repo, access, issue, pull, user: event.context.user } as PullContext }
 }
@@ -416,7 +445,7 @@ export async function openPull(event: H3Event, need: Access = 'read') {
 export async function openBranch(dir: string, name: string) {
   const ref = (await listRefs(dir)).find(r => r.kind === 'branch' && r.name === name)
   if (!ref)
-    throw createError({ statusCode: 404, statusMessage: `No branch ${name}` })
+    throw createError({ statusCode: 404, message: $t('No branch {name}', { name }) })
   return ref
 }
 

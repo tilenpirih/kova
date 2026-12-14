@@ -13,9 +13,9 @@ export default defineEventHandler(async event => {
     issue.id,
   )
   if (!comment)
-    throw createError({ statusCode: 404, statusMessage: 'No such comment' })
+    throw createError({ statusCode: 404, message: $t('No such comment') })
   if (comment.authorId !== user.id)
-    throw createError({ statusCode: 403, statusMessage: 'Only its author can edit this comment' })
+    throw createError({ statusCode: 403, message: $t('Only its author can edit this comment') })
   const input = await readValidatedBody(event, body.parse)
   run('UPDATE comments SET body = ?, edited_at = ? WHERE id = ?', input.body, now(), id)
   return { ok: true }

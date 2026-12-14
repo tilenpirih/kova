@@ -86,31 +86,33 @@ export default defineEventHandler(async event => {
   const input = await readValidatedBody(event, body.parse)
   const owner = creatableOwner(user, input.owner)
   if (findRepo(owner.name, input.name))
-    throw createError({ statusCode: 409, statusMessage: `${owner.name}/${input.name} exists` })
+    throw createError({ statusCode: 409, message: $t('{name}/{name2} exists', { name: owner.name, name2: input.name }) })
   assertRepoName(owner, input.name)
 
-  const dir = repoDir(useRuntimeConfig(event).dataDir, owner.name, input.name)!
+  const dir = repoDir(useRuntimeConfig().dataDir, owner.name, input.name)!
   await mkdir(dirname(dir), { recursive: true })
   if (input.importUrl) {
     const url = new URL(input.importUrl)
     if (url.username || url.password)
-      throw createError({ statusCode: 400, statusMessage: 'Give the username and password in their own fields, not in the URL' })
+      throw createError({ statusCode: 400, message: $t('Give the username and password in their own fields, not in the URL') })
     // ponytail: credentials aren't kept, so a mirror's source has to be public; store them encrypted if private ones matter.
     if (input.mirror && input.importAuth)
-      throw createError({ statusCode: 400, statusMessage: 'A mirror fetches without a password: its source has to be public' })
+      throw createError({ statusCode: 400, message: $t('A mirror fetches without a password: its source has to be public') })
     if (!user.isAdmin && !await isPublicHost(url.hostname))
-      throw createError({ statusCode: 400, statusMessage: `${url.hostname} isn't on the internet: only admins import from this network` })
+      throw createError({ statusCode: 400, message: $t('{hostname} isn\'t on the internet: only admins import from this network', { hostname: url.hostname }) })
     await cloneBare(url.href, dir, input.importAuth).catch(async (error: Error) => {
       await rm(dir, { recursive: true, force: true })
-      throw createError({ statusCode: 400, statusMessage: `Import failed: ${error.message}` })
+      throw createError({ statusCode: 400, message: $t('Import failed: {message}', { message: error.message }) })
     })
   }
   else {
     await gitInit(dir)
   }
   const id = addRepo(user, owner, input.name, input.description, input.private)
+  audit(event, 'repo.created', { type: 'repo', id, name: `${owner.name}/${input.name}` }, { private: input.private, ...input.importUrl && { import: input.importUrl, mirror: input.mirror } })
   if (input.importUrl) {
     run('UPDATE repos SET pushed_at = ?, mirror_url = ?, mirror_synced_at = ? WHERE id = ?', now(), input.mirror ? input.importUrl : null, input.mirror ? now() : null, id)
+    await refreshSchedules(id, dir).catch(() => {})
     housekeepSoon(dir)
   }
   else if (input.readme) {

@@ -6,7 +6,10 @@ import { mdiArrowDown, mdiArrowRight, mdiArrowUp, mdiDotsVertical, mdiTimerOutli
 // it (phones, keyboards). Dragging is the board's (useDragSort): data-drag and the pointer handler fall through to the
 // root. `showRepo` on boards that span repos; `sortable: false` where the order isn't the board's ("done").
 withDefaults(defineProps<{ issue: IssueSummary, canWrite: boolean, targets: { key: string, name: string }[], showRepo?: boolean, sortable?: boolean }>(), { sortable: true })
+
 const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
+
+const { t } = useI18n({ useScope: 'local' })
 </script>
 
 <template>
@@ -22,16 +25,16 @@ const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
         </nuxt-link>
         <v-menu v-if="canWrite">
           <template #activator="{ props: menu }">
-            <v-btn v-bind="menu" :icon="mdiDotsVertical" size="x-small" variant="text" class="card-action" :aria-label="`Move #${issue.number}`" />
+            <v-btn v-bind="menu" :icon="mdiDotsVertical" size="x-small" variant="text" class="card-action" :aria-label="t('Move #{number}', { number: issue.number })" />
           </template>
           <v-list density="compact">
             <template v-if="sortable">
-              <v-list-item :prepend-icon="mdiArrowUp" title="Move up" @click="emit('up')" />
-              <v-list-item :prepend-icon="mdiArrowDown" title="Move down" @click="emit('down')" />
+              <v-list-item :prepend-icon="mdiArrowUp" :title="t('Move up')" @click="emit('up')" />
+              <v-list-item :prepend-icon="mdiArrowDown" :title="t('Move down')" @click="emit('down')" />
               <v-divider />
             </template>
-            <v-list-subheader>Move to</v-list-subheader>
-            <v-list-item v-for="t in targets" :key="t.key" :prepend-icon="mdiArrowRight" :title="t.name" @click="emit('to', t.key)" />
+            <v-list-subheader>{{ t('Move to') }}</v-list-subheader>
+            <v-list-item v-for="target in targets" :key="target.key" :prepend-icon="mdiArrowRight" :title="target.name" @click="emit('to', target.key)" />
           </v-list>
         </v-menu>
       </div>
@@ -110,3 +113,20 @@ const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
   }
 }
 </style>
+
+<i18n lang="json">
+{
+  "en": {
+    "Move #{number}": "Move #{number}",
+    "Move down": "Move down",
+    "Move to": "Move to",
+    "Move up": "Move up"
+  },
+  "sl": {
+    "Move #{number}": "Premakni #{number}",
+    "Move down": "Premakni navzdol",
+    "Move to": "Premakni v",
+    "Move up": "Premakni navzgor"
+  }
+}
+</i18n>

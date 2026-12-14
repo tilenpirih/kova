@@ -2,7 +2,7 @@
 export default defineEventHandler(event => {
   const kind = getRouterParam(event, 'kind')
   if (kind !== 'invite' && kind !== 'reset')
-    throw createError({ statusCode: 404, statusMessage: 'No such link' })
+    throw createError({ statusCode: 404, message: $t('No such link') })
   const link = openLink(getRouterParam(event, 'token') ?? '', kind)
   const user = link.userId ? one<{ name: string }>('SELECT name FROM users WHERE id = ?', link.userId) : undefined
   return { kind, email: link.email, name: user?.name ?? null }

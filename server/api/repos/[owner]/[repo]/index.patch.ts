@@ -4,7 +4,7 @@ const body = z.object({
   description: z.string().trim().max(500).optional(),
   private: z.boolean().optional(),
   // GitHub's rule: lowercase letters, digits and hyphens, up to 35 characters, 20 at most.
-  topics: z.array(z.string().trim().toLowerCase().regex(/^[a-z\d][a-z\d-]{0,34}$/, 'Topics: letters, digits and hyphens')).max(20).optional(),
+  topics: z.array(z.string().trim().toLowerCase().regex(/^[a-z\d][a-z\d-]{0,34}$/, { error: () => $t('Topics: letters, digits and hyphens') })).max(20).optional(),
   archived: z.boolean().optional(),
 })
 
@@ -20,5 +20,9 @@ export default defineEventHandler(async event => {
     archivedAt,
     repo.id,
   )
+  if (input.private !== undefined && input.private !== !!repo.private)
+    audit(event, 'repo.visibility', repoTarget(repo), { private: input.private })
+  if (input.archived !== undefined && input.archived !== !!repo.archivedAt)
+    audit(event, input.archived ? 'repo.archived' : 'repo.unarchived', repoTarget(repo))
   return { ok: true }
 })

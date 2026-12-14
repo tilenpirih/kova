@@ -16,7 +16,7 @@ export default defineEventHandler(async event => {
   const head = await wikiHead(dir)
   const path = `${pageSlug(input.title)}.md`
   if (head && await treeEntry(dir, head, path))
-    throw createError({ statusCode: 409, statusMessage: `There is a page ${pageTitle(path)} already` })
-  await saveWiki(event, dir, head, [{ path, content: input.content }], input.message || `Create ${pageTitle(path)}`)
+    throw createError({ statusCode: 409, message: $t('There is a page {path} already', { path: pageTitle(path) }) })
+  await saveWiki(event, dir, head, [{ path, content: input.content }], input.message || `Create ${pageTitle(path)}`) // i18n: a commit message, in the repository's words, not the reader's
   return { slug: path.slice(0, -3) }
 })

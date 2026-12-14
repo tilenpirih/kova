@@ -6,6 +6,9 @@ import { mdiCodeTags, mdiFormatBold, mdiFormatHeader2, mdiFormatItalic, mdiForma
 // wiki: previewed as a page of the repo's wiki ([[links]], links between pages).
 const props = defineProps<{ owner: string, repo: string, placeholder?: string, rows?: number, autofocus?: boolean, wiki?: boolean }>()
 const emit = defineEmits<{ submit: [] }>()
+const { t } = useI18n({ useScope: 'local' })
+const { t: tg } = useI18n({ useScope: 'global' })
+
 const text = defineModel<string>({ required: true })
 const tab = ref('write')
 const preview = ref('')
@@ -51,15 +54,15 @@ function link() {
 }
 
 const TOOLS = [
-  { icon: mdiFormatHeader2, label: 'Heading', run: () => prefix(() => '## ') },
-  { icon: mdiFormatBold, label: 'Bold', key: 'b', run: () => wrap('**', '**', 'bold') },
-  { icon: mdiFormatItalic, label: 'Italic', key: 'i', run: () => wrap('_', '_', 'italic') },
-  { icon: mdiCodeTags, label: 'Code', key: 'e', run: () => text.value.slice(textarea()!.selectionStart, textarea()!.selectionEnd).includes('\n') ? wrap('```\n', '\n```', '') : wrap('`', '`', 'code') },
-  { icon: mdiLinkVariant, label: 'Link', key: 'k', run: link },
-  { icon: mdiFormatQuoteClose, label: 'Quote', run: () => prefix(() => '> ') },
-  { icon: mdiFormatListBulleted, label: 'Bulleted list', run: () => prefix(() => '- ') },
-  { icon: mdiFormatListNumbered, label: 'Numbered list', run: () => prefix(i => `${i + 1}. `) },
-  { icon: mdiFormatListChecks, label: 'Task list', run: () => prefix(() => '- [ ] ') },
+  { icon: mdiFormatHeader2, label: t('Heading'), run: () => prefix(() => '## ') },
+  { icon: mdiFormatBold, label: t('Bold'), key: 'b', run: () => wrap('**', '**', t('bold')) },
+  { icon: mdiFormatItalic, label: t('Italic'), key: 'i', run: () => wrap('_', '_', t('italic')) },
+  { icon: mdiCodeTags, label: tg('Code'), key: 'e', run: () => text.value.slice(textarea()!.selectionStart, textarea()!.selectionEnd).includes('\n') ? wrap('```\n', '\n```', '') : wrap('`', '`', t('code')) },
+  { icon: mdiLinkVariant, label: t('Link'), key: 'k', run: link },
+  { icon: mdiFormatQuoteClose, label: t('Quote'), run: () => prefix(() => '> ') },
+  { icon: mdiFormatListBulleted, label: t('Bulleted list'), run: () => prefix(() => '- ') },
+  { icon: mdiFormatListNumbered, label: t('Numbered list'), run: () => prefix(i => `${i + 1}. `) },
+  { icon: mdiFormatListChecks, label: t('Task list'), run: () => prefix(() => '- [ ] ') },
 ]
 const mod = /Mac|iPhone|iPad/.test(import.meta.client ? navigator.platform : '') ? '⌘' : 'Ctrl+'
 
@@ -124,29 +127,76 @@ function onPick(event: Event) {
 </script>
 
 <template>
-  <v-sheet border rounded="lg" @paste="onPaste" @dragover="($event.dataTransfer?.types.includes('Files')) && $event.preventDefault()" @drop="onDrop">
+  <v-sheet border rounded="lg" @paste="onPaste" @dragover="($event.dataTransfer?.types.includes(tg('Files'))) && $event.preventDefault()" @drop="onDrop">
     <div class="flex flex-wrap items-center hairline-b">
       <v-tabs v-model="tab" density="compact" color="primary" class="shrink-0">
-        <v-tab value="write" text="Write" />
-        <v-tab value="preview" text="Preview" />
+        <v-tab value="write" :text="tg('Write')" />
+        <v-tab value="preview" :text="t('Preview')" />
       </v-tabs>
-      <div v-if="tab === 'write'" class="flex items-center overflow-x-auto max-w-full px-1 ml-auto" role="toolbar" aria-label="Formatting">
+      <div v-if="tab === 'write'" class="flex items-center overflow-x-auto max-w-full px-1 ml-auto" role="toolbar" :aria-label="t('Formatting')">
         <v-btn
-          v-for="t in TOOLS" :key="t.label" v-tooltip="t.key ? `${t.label} (${mod}${t.key.toUpperCase()})` : t.label"
-          :icon="t.icon" :aria-label="t.label" variant="text" size="small" density="comfortable" @click="t.run"
+          v-for="tool in TOOLS" :key="tool.label" v-tooltip="tool.key ? `${tool.label} (${mod}${tool.key.toUpperCase()})` : tool.label"
+          :icon="tool.icon" :aria-label="tool.label" variant="text" size="small" density="comfortable" @click="tool.run"
         />
         <v-btn
-          v-tooltip="wiki ? 'A picture or file: or paste or drop one' : 'Picture: or paste or drop one'" :icon="mdiImageOutline"
-          :aria-label="wiki ? 'Attach a file' : 'Attach a picture'" variant="text" size="small" density="comfortable" @click="fileInput?.click()"
+          v-tooltip="wiki ? t('A picture or file: or paste or drop one') : t('Picture: or paste or drop one')" :icon="mdiImageOutline"
+          :aria-label="wiki ? t('Attach a file') : t('Attach a picture')" variant="text" size="small" density="comfortable" @click="fileInput?.click()"
         />
         <input ref="fileInput" type="file" :accept="wiki ? undefined : 'image/png,image/jpeg,image/gif,image/webp'" multiple hidden @change="onPick">
       </div>
     </div>
     <v-textarea
-      v-if="tab === 'write'" ref="field" v-model="text" :placeholder="placeholder ?? 'Markdown: **bold**, `code`, - lists, #12 for an issue, @name for a person'"
+      v-if="tab === 'write'" ref="field" v-model="text" :placeholder="placeholder ?? t('Markdown: **bold**, `code`, - lists, #12 for an issue, {\'@\'}name for a person')"
       :rows="rows ?? 6" :autofocus="autofocus" auto-grow variant="plain" hide-details class="px-3" @keydown="onKeydown"
     />
     <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-    <div v-else v-highlight class="markdown-body px-4 py-3 min-h-24" v-html="preview || '<p>Nothing to preview</p>'" />
+    <div v-else v-highlight class="markdown-body px-4 py-3 min-h-24" v-html="preview || `<p>${t('Nothing to preview')}</p>`" />
   </v-sheet>
 </template>
+
+<i18n lang="json">
+{
+  "en": {
+    "A picture or file: or paste or drop one": "A picture or file: or paste or drop one",
+    "Attach a file": "Attach a file",
+    "Attach a picture": "Attach a picture",
+    "Bold": "Bold",
+    "Bulleted list": "Bulleted list",
+    "Formatting": "Formatting",
+    "Heading": "Heading",
+    "Italic": "Italic",
+    "Link": "Link",
+    "Markdown: **bold**, `code`, - lists, #12 for an issue, {'@'}name for a person": "Markdown: **bold**, `code`, - lists, #12 for an issue, {'@'}name for a person",
+    "Nothing to preview": "Nothing to preview",
+    "Numbered list": "Numbered list",
+    "Picture: or paste or drop one": "Picture: or paste or drop one",
+    "Preview": "Preview",
+    "Quote": "Quote",
+    "Task list": "Task list",
+    "bold": "bold",
+    "code": "code",
+    "italic": "italic"
+  },
+  "sl": {
+    "A picture or file: or paste or drop one": "Slika ali datoteka: lahko jo tudi prilepite ali spustite sem",
+    "Attach a file": "Priloži datoteko",
+    "Attach a picture": "Priloži sliko",
+    "Bold": "Krepko",
+    "Bulleted list": "Seznam z oznakami",
+    "Formatting": "Oblikovanje",
+    "Heading": "Naslov",
+    "Italic": "Ležeče",
+    "Link": "Povezava",
+    "Markdown: **bold**, `code`, - lists, #12 for an issue, {'@'}name for a person": "Markdown: **krepko**, `koda`, - seznami, #12 za zadevo, {'@'}ime za osebo",
+    "Nothing to preview": "Ničesar ni za predogled",
+    "Numbered list": "Oštevilčen seznam",
+    "Picture: or paste or drop one": "Slika: lahko jo tudi prilepite ali spustite sem",
+    "Preview": "Predogled",
+    "Quote": "Citat",
+    "Task list": "Seznam opravil",
+    "bold": "krepko",
+    "code": "koda",
+    "italic": "ležeče"
+  }
+}
+</i18n>

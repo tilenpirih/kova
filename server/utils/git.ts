@@ -8,6 +8,7 @@ import { BlockList, isIP } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { $t } from './i18n.ts'
 
 // No Nitro auto-imports in this file: test/git.test.ts runs it with plain node.
 
@@ -64,7 +65,7 @@ function remoteEnv(auth?: { username: string, password: string }) {
     ['protocol.https.allow', 'always'],
     ['protocol.http.allow', 'always'],
     ['http.followRedirects', 'false'],
-    ...(auth ? [['http.extraHeader', `Authorization: Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString('base64')}`]] : []),
+    ...(auth ? [['http.extraHeader', `Authorization: Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString('base64')}`]] : []), // i18n: a header
   ]
   return { ...gitEnv, GIT_CONFIG_COUNT: String(config.length), ...Object.fromEntries(config.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])) }
 }
@@ -74,7 +75,7 @@ function complaint(error: unknown, fallback: string) {
   const stderr = String((error as { stderr?: string }).stderr ?? '')
   // Refused credentials, or none for a private repo: git would have asked, but prompts are off.
   if (/could not read (?:Username|Password)|Authentication failed/.test(stderr))
-    return new Error('The server refused the username and password or token (or needs them)')
+    return new Error($t('The server refused the username and password or token (or needs them)'))
   return new Error(stderr.split('\n').find(l => l.startsWith('fatal:'))?.slice(7) || fallback)
 }
 
@@ -86,15 +87,33 @@ export async function cloneBare(url: string, dir: string, auth?: { username: str
   // New repository → Import clones in the request, so 10 minutes at most; migrations (imports.ts) run in the
   // background and give it longer.
   await run('git', ['clone', '--bare', '--quiet', '--', url, dir], { env: remoteEnv(auth), timeout }).catch(error => {
-    throw complaint(error, 'The clone failed')
+    throw complaint(error, $t('The clone failed'))
   })
   await run('git', ['--git-dir', dir, 'remote', 'remove', 'origin'], { env: gitEnv })
+}
+
+/**
+ * A fork: a bare clone of a repo on this disk, its branches and tags. The objects are hardlinked (git's --local), so it
+ * takes no room at first, and nothing is shared afterwards: either one can be deleted.
+ */
+export async function cloneLocal(from: string, dir: string) {
+  await run('git', ['clone', '--bare', '--local', '--quiet', '--', from, dir], { env: gitEnv, timeout: 600_000 })
+  await run('git', ['--git-dir', dir, 'remote', 'remove', 'origin'], { env: gitEnv })
+}
+
+/**
+ * A branch's commits from another repo on this disk (a fork's, into its upstream): into the ref `to`, or with no ref at
+ * all (to compare it; git prunes them in a while if nothing keeps them). The branch is one listRefs found there.
+ */
+export async function fetchLocal(dir: string, from: string, branch: string, to?: string) {
+  const ref = `refs/heads/${branch}`
+  await run('git', ['--git-dir', dir, 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--', from, to ? `+${ref}:${to}` : ref], { env: gitEnv, timeout: 600_000 })
 }
 
 /** Refs from another server (remoteEnv's rules), no tags: an import's pull request heads. Throws git's complaint. */
 export async function fetchRefs(dir: string, url: string, refspecs: string[], auth?: { username: string, password: string }) {
   await run('git', ['--git-dir', dir, 'fetch', '--quiet', '--no-tags', '--', url, ...refspecs], { env: remoteEnv(auth), timeout: 600_000 }).catch(error => {
-    throw complaint(error, 'The fetch failed')
+    throw complaint(error, $t('The fetch failed'))
   })
 }
 
@@ -142,7 +161,7 @@ export function isInternalAddress(address: string) {
 }
 
 /** The first commit of an empty repo: one file on main. Returns the commit's SHA. */
-export async function commitFirstFile(dir: string, path: string, content: string, author: { name: string, email: string }, message = 'Initial commit') {
+export async function commitFirstFile(dir: string, path: string, content: string, author: { name: string, email: string }, message = 'Initial commit') { // i18n: a commit message, as git words it
   const blob = (await git(dir, ['hash-object', '-w', '--stdin'], { input: content })).trim()
   const tree = (await git(dir, ['mktree'], { input: `100644 blob ${blob}\t${path}\n` })).trim()
   const who = { GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email, GIT_COMMITTER_NAME: author.name, GIT_COMMITTER_EMAIL: author.email }
@@ -608,7 +627,7 @@ export type FileChange = { path: string, content: string | Buffer | null } | { p
 export async function commitFiles(dir: string, parent: string | null, changes: FileChange[], message: string, author: Person, committer?: Person, parents = parent ? [parent] : []) {
   const bad = changes.flatMap(c => 'from' in c ? [c.path, c.from] : [c.path]).find(p => !isSafePath(p))
   if (bad !== undefined)
-    throw new Error(`Not a path in a repository: ${bad}`)
+    throw new Error($t('Not a path in a repository: {path}', { path: bad }))
   const env = { GIT_INDEX_FILE: join(tmpdir(), `kova-index-${randomBytes(8).toString('hex')}`) }
   const zero = '0'.repeat(parent?.length ?? 40)
   try {
@@ -619,7 +638,7 @@ export async function commitFiles(dir: string, parent: string | null, changes: F
       if ('from' in change) {
         const old = parent && await treeEntry(dir, parent, change.from)
         if (!old || old.type !== 'blob')
-          throw new Error(`No file at ${change.from}`)
+          throw new Error($t('No file at {path}', { path: change.from }))
         lines.push(`${old.mode} ${old.sha}\t${change.path}`, `0 ${zero}\t${change.from}`)
       }
       else if (change.content === null) {

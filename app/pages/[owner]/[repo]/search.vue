@@ -3,6 +3,9 @@ import type { CodeSearch, Repo } from '#shared/types/git'
 import { mdiFileSearchOutline, mdiMagnify } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
+
+const { t } = useI18n({ useScope: 'local' })
+
 // /owner/repo/search?q=…&ref=…: lines of code with the text, at a branch, tag or commit (the default branch).
 const { owner, name } = props.repo
 const route = useRoute()
@@ -36,8 +39,8 @@ function parts(text: string) {
     <div class="page-container py-6 flex flex-col gap-3">
       <form class="flex flex-wrap gap-2" role="search" @submit.prevent="search">
         <v-text-field
-          v-model="typed" :prepend-inner-icon="mdiMagnify" placeholder="Search the code" density="compact" hide-details autofocus
-          class="flex-1 min-w-56" aria-label="Search the code"
+          v-model="typed" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search the code')" density="compact" hide-details autofocus
+          class="flex-1 min-w-56" :aria-label="t('Search the code')"
         />
         <ref-select
           v-if="repo.defaultBranch" :repo="repo" :current="data?.ref ?? at" class="w-full sm:w-56 sm:flex-none"
@@ -47,7 +50,7 @@ function parts(text: string) {
       <v-progress-linear v-if="status === 'pending'" indeterminate />
       <template v-if="data?.files.length">
         <p class="text-body-medium text-medium-emphasis">
-          {{ data.truncated ? 'The first' : '' }} {{ data.files.length }} {{ data.files.length === 1 ? 'file' : 'files' }} in {{ data.ref }}
+          {{ data.truncated ? t('The first {count} file in {ref} | The first {count} files in {ref}', { count: data.files.length, ref: data.ref }, data.files.length) : t('{count} file in {ref} | {count} files in {ref}', { count: data.files.length, ref: data.ref }, data.files.length) }}
         </p>
         <v-card v-for="f in data.files" :key="f.path" variant="outlined" class="border-outline-variant">
           <div class="px-4 py-2 hairline-b bg-surface-container-low">
@@ -66,9 +69,32 @@ function parts(text: string) {
       </template>
       <v-empty-state
         v-else-if="status !== 'pending'" :icon="mdiFileSearchOutline"
-        :headline="!repo.defaultBranch ? 'This repository is empty' : q.length >= 2 ? `No file on ${data?.ref ?? at} contains “${q}”` : 'Search the code'"
-        :text="repo.defaultBranch ? q.length < 2 ? 'Type two characters or more. Any case matches.' : 'It looks for the text as typed, in any case. Another branch may have it.' : undefined"
+        :headline="!repo.defaultBranch ? t('This repository is empty') : q.length >= 2 ? t('No file on {ref} contains “{text}”', { ref: data?.ref ?? at, text: q }) : t('Search the code')"
+        :text="repo.defaultBranch ? q.length < 2 ? t('Type two characters or more. Any case matches.') : t('It looks for the text as typed, in any case. Another branch may have it.') : undefined"
       />
     </div>
   </div>
 </template>
+
+<i18n lang="json">
+{
+  "en": {
+    "It looks for the text as typed, in any case. Another branch may have it.": "It looks for the text as typed, in any case. Another branch may have it.",
+    "No file on {ref} contains “{text}”": "No file on {ref} contains “{text}”",
+    "Search the code": "Search the code",
+    "The first {count} file in {ref} | The first {count} files in {ref}": "The first {count} file in {ref} | The first {count} files in {ref}",
+    "This repository is empty": "This repository is empty",
+    "Type two characters or more. Any case matches.": "Type two characters or more. Any case matches.",
+    "{count} file in {ref} | {count} files in {ref}": "{count} file in {ref} | {count} files in {ref}"
+  },
+  "sl": {
+    "It looks for the text as typed, in any case. Another branch may have it.": "Išče besedilo, kot je vneseno, ne glede na velike in male črke. Morda ga ima druga veja.",
+    "No file on {ref} contains “{text}”": "Nobena datoteka na {ref} ne vsebuje »{text}«",
+    "Search the code": "Išči po kodi",
+    "The first {count} file in {ref} | The first {count} files in {ref}": "Prva {count} datoteka v {ref} | Prvi {count} datoteki v {ref} | Prve {count} datoteke v {ref} | Prvih {count} datotek v {ref}",
+    "This repository is empty": "Ta repozitorij je prazen",
+    "Type two characters or more. Any case matches.": "Vnesite dva znaka ali več. Velike in male črke niso pomembne.",
+    "{count} file in {ref} | {count} files in {ref}": "{count} datoteka v {ref} | {count} datoteki v {ref} | {count} datoteke v {ref} | {count} datotek v {ref}"
+  }
+}
+</i18n>

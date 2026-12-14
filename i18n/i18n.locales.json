@@ -1,0 +1,7 @@
+{
+  "defaultLocale": "en",
+  "locales": [
+    { "code": "en", "name": "English", "language": "en", "file": "en.ts" },
+    { "code": "sl", "name": "Slovenščina", "language": "sl-SI", "file": "sl.ts" }
+  ]
+}

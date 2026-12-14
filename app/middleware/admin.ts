@@ -3,5 +3,5 @@ export default defineNuxtRouteMiddleware(to => {
   if (!user)
     return navigateTo({ path: '/login', query: { next: to.fullPath } })
   if (!user.isAdmin)
-    throw createError({ statusCode: 403, statusMessage: 'Only site admins can open this page', fatal: true })
+    throw createError({ statusCode: 403, message: $t('Only site admins can open this page'), fatal: true })
 })

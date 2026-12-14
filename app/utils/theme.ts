@@ -53,11 +53,21 @@ const ROLES = {
   'on-error-container': 'onErrorContainer',
 } as const
 
+// The server works a scheme out for every page it renders (2–3 % of a render): the same few, so kept. Callers only
+// read them. ponytail: never emptied; it grows by two each time an admin picks another site colour.
+const schemes = new Map<string, Record<string, string>>()
+
 /** Material's roles for one colour, light or dark. */
 export function scheme(color: string, style: string, dark: boolean): Record<string, string> {
-  const Scheme = STYLES[style as keyof typeof STYLES] ?? SchemeTonalSpot
-  const s = new Scheme(Hct.fromInt(argbFromHex(color)), dark, 0)
-  return Object.fromEntries(Object.entries(ROLES).map(([key, role]) => [key, hexFromArgb(s[role])]))
+  const key = `${color} ${style} ${dark}`
+  let roles = schemes.get(key)
+  if (!roles) {
+    const Scheme = STYLES[style as keyof typeof STYLES] ?? SchemeTonalSpot
+    const s = new Scheme(Hct.fromInt(argbFromHex(color)), dark, 0)
+    roles = Object.fromEntries(Object.entries(ROLES).map(([key, role]) => [key, hexFromArgb(s[role])]))
+    schemes.set(key, roles)
+  }
+  return roles
 }
 
 const isHex = (color: unknown): color is string => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)

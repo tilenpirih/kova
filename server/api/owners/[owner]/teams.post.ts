@@ -20,10 +20,10 @@ export default defineEventHandler(async event => {
   requireOrgOwner(event, org)
   const input = await readValidatedBody(event, body.parse)
   if (input.id && !one('SELECT 1 FROM teams WHERE id = ? AND org_id = ?', input.id, org.id))
-    throw createError({ statusCode: 404, statusMessage: 'No such team' })
+    throw createError({ statusCode: 404, message: $t('No such team') })
   const clash = one<{ id: number }>('SELECT id FROM teams WHERE org_id = ? AND name = ?', org.id, input.name)
   if (clash && clash.id !== input.id)
-    throw createError({ statusCode: 409, statusMessage: `There is a team ${input.name} already` })
+    throw createError({ statusCode: 409, message: $t('There is a team {name} already', { name: input.name }) })
   // Only people in the organization, only its own repos and its subgroups': anything else in the lists is ignored.
   const members = input.members.length
     ? all<{ id: number }>(
@@ -52,5 +52,6 @@ export default defineEventHandler(async event => {
       run('INSERT INTO team_repos (team_id, repo_id) VALUES (?, ?)', id, r.id)
     return id
   })
+  audit(event, input.id ? 'org.team_changed' : 'org.team_created', { type: 'org', id: org.id, name: org.name }, { team: input.name, role: input.role })
   return { id }
 })

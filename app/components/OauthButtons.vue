@@ -5,6 +5,9 @@ import { mdiGithub, mdiGoogle, mdiShieldAccountOutline } from '@mdi/js'
 // the server sends the browser on to the provider.
 // `invite`: an invite's token, taken up with that account.
 const props = defineProps<{ next?: string, invite?: string }>()
+
+const { t } = useI18n({ useScope: 'local' })
+
 const site = useSite()
 const ICONS: Record<string, string> = { github: mdiGithub, google: mdiGoogle }
 function href(id: string) {
@@ -16,11 +19,24 @@ function href(id: string) {
 <template>
   <template v-if="site.oauth?.length">
     <div class="flex items-center gap-3 text-body-small text-medium-emphasis">
-      <v-divider />or<v-divider />
+      <v-divider />{{ t('or') }}<v-divider />
     </div>
     <v-btn
       v-for="p in site.oauth" :key="p.id" :href="href(p.id)" :prepend-icon="ICONS[p.id] ?? mdiShieldAccountOutline" variant="outlined"
-      size="large" :text="`Continue with ${p.name}`"
+      size="large" :text="t('Continue with {name}', { name: p.name })"
     />
   </template>
 </template>
+
+<i18n lang="json">
+{
+  "en": {
+    "Continue with {name}": "Continue with {name}",
+    "or": "or"
+  },
+  "sl": {
+    "Continue with {name}": "Nadaljuj z {name}",
+    "or": "ali"
+  }
+}
+</i18n>

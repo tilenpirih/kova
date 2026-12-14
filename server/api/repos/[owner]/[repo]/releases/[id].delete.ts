@@ -7,6 +7,6 @@ export default defineEventHandler(async event => {
   const id = Number(getRouterParam(event, 'id'))
   const assets = all<{ id: number }>('SELECT a.id FROM release_assets a JOIN releases r ON r.id = a.release_id WHERE r.id = ? AND r.repo_id = ?', id, repo.id)
   run('DELETE FROM releases WHERE id = ? AND repo_id = ?', id, repo.id)
-  await Promise.all(assets.map(a => rm(assetPath(event, repo.id, a.id), { force: true })))
+  await Promise.all(assets.map(a => rm(assetPath(repo.id, a.id), { force: true })))
   return { ok: true }
 })

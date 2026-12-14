@@ -1,6 +1,10 @@
 /** Unprotects a branch or pattern. */
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event, 'maintain')
-  run('DELETE FROM protected_branches WHERE id = ? AND repo_id = ?', Number(getRouterParam(event, 'id')), repo.id)
+  const rule = one<{ id: number, pattern: string }>('SELECT id, pattern FROM protected_branches WHERE id = ? AND repo_id = ?', Number(getRouterParam(event, 'id')), repo.id)
+  if (rule) {
+    run('DELETE FROM protected_branches WHERE id = ?', rule.id)
+    audit(event, 'repo.protection', repoTarget(repo), { pattern: rule.pattern, removed: true })
+  }
   return { ok: true }
 })

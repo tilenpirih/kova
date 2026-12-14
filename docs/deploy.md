@@ -136,16 +136,16 @@ at once, as fast as they're answered:
 
 |                                    | 1 process (default) | `KOVA_WORKERS: 4` |
 | ---------------------------------- | ------------------- | ----------------- |
-| Repository home pages a second     | 63 (p99 307 ms)     | 135 (p99 194 ms)  |
-| File pages a second                | 52 (p99 374 ms)     | 110 (p99 228 ms)  |
-| Raw files a second                 | 579                 | 1,121             |
-| Fetches, pushes a second           | 263, 31             | 273, 33           |
-| RAM idle, after use, at the most   | 51, 76, 285 MB      | 173, 297, 788 MB  |
-| People browsing at the same moment | ~500                | ~1,100            |
-| People, by GitLab's sizing         | ~11,000             | ~16,000           |
+| Repository home pages a second     | 61 (p99 350 ms)     | 128 (p99 210 ms)  |
+| File pages a second                | 49 (p99 415 ms)     | 101 (p99 261 ms)  |
+| Raw files a second                 | 500                 | 1,027             |
+| Fetches, pushes a second           | 208, 31             | 204, 25           |
+| RAM idle, after use, at the most   | 49, 77, 267 MB      | 163, 295, 789 MB  |
+| People browsing at the same moment | ~490                | ~1,000            |
+| People, by GitLab's sizing         | ~11,000             | ~13,000           |
 
-*At the same moment*: someone reading code opens a page every ten seconds or so, so 52 file pages a second (the
-heaviest of the everyday pages) is about 500 people doing it at once. *By GitLab's sizing*: GitLab plans an install
+*At the same moment*: someone reading code opens a page every ten seconds or so, so 49 file pages a second (the
+heaviest of the everyday pages) is about 490 people doing it at once. *By GitLab's sizing*: GitLab plans an install
 by its peak requests a second, 20 API, 2 page, 2 git fetch and 1 push per 1,000 users, CI included
 ([reference architectures](https://docs.gitlab.com/administration/reference_architectures/)); each kind measured on
 its own, then added up. Both are ceilings from one repository, warm caches and nobody signed in, so leave room: real

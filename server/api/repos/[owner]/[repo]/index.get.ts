@@ -31,6 +31,9 @@ export default defineEventHandler(async (event): Promise<Repo> => {
   const { repo, access, dir } = await openRepo(event)
   const user = event.context.user
   const refs = await listRefs(dir)
+  const forkedFrom = repo.forkId ? repoById(repo.forkId) : undefined
+  const upstream = forkedFrom && accessTo(forkedFrom, user) ? forkedFrom : undefined
+  const upDir = upstream && repoDir(useRuntimeConfig().dataDir, upstream.owner, upstream.name)
   return {
     owner: repo.owner,
     name: repo.name,
@@ -47,5 +50,7 @@ export default defineEventHandler(async (event): Promise<Repo> => {
     watching: !!user && !!one('SELECT 1 FROM watches WHERE user_id = ? AND repo_id = ?', user.id, repo.id),
     archived: !!repo.archivedAt,
     mirror: repo.mirrorUrl ? { url: repo.mirrorUrl, syncedAt: repo.mirrorSyncedAt, error: repo.mirrorError } : null,
+    fork: upDir ? { owner: upstream.owner, name: upstream.name, defaultBranch: await defaultBranch(upDir, await listRefs(upDir)) } : null,
+    forks: forkCount(repo.id, user),
   }
 })

@@ -52,6 +52,7 @@ export default defineEventHandler(async event => {
     const token = randomBytes(20).toString('hex')
     const labels = req.labels.length ? req.labels : [...req.agentLabels, ...req.customLabels]
     const id = insert('INSERT INTO action_runners (uuid, token_hash, name, labels, version) VALUES (?, ?, ?, ?, ?)', randomUUID(), hashToken(token), String(req.name || 'runner').slice(0, 100), JSON.stringify(labels), String(req.version ?? ''))
+    audit(event, 'runner.registered', { type: 'runner', id, name: String(req.name || 'runner').slice(0, 100) }, { labels })
     res = runnerMessage(one<RunnerRow>('SELECT id, uuid, name, labels, version FROM action_runners WHERE id = ?', id)!, token)
   }
   else {

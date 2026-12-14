@@ -26,7 +26,7 @@ export default defineEventHandler(async event => {
   const advertise = action === 'info/refs'
   const service = advertise ? String(getQuery(event).service) : action
   if (service !== 'git-upload-pack' && service !== 'git-receive-pack')
-    throw createError({ statusCode: 403, statusMessage: 'Only git\'s smart HTTP protocol is served' })
+    throw createError({ statusCode: 403, message: $t('Only git\'s smart HTTP protocol is served') })
   if (event.method !== (advertise ? 'GET' : 'POST'))
     throw createError({ statusCode: 405 })
   const push = service === 'git-receive-pack'
@@ -37,9 +37,9 @@ export default defineEventHandler(async event => {
     if (!found || push) {
       if (!user && !found) {
         setHeader(event, 'WWW-Authenticate', `Basic realm="${event.context.site.name.replace(/"/g, '')}"`)
-        throw createError({ statusCode: 401, statusMessage: 'Sign in with your username and a password or access token' })
+        throw createError({ statusCode: 401, message: $t('Sign in with your username and a password or access token') })
       }
-      throw createError({ statusCode: found ? 403 : 404, statusMessage: found ? 'A snippet changes in the browser, not by push' : 'No such snippet' })
+      throw createError({ statusCode: found ? 403 : 404, statusMessage: found ? 'A snippet changes in the browser, not by push' : 'No such snippet' }) // i18n: for git, in the status line (ASCII only)
     }
     return serveGit(event, service, advertise, snippetDir(found.id), ['-c', 'uploadpack.allowFilter=true'], {})
   }
@@ -56,9 +56,9 @@ export default defineEventHandler(async event => {
     // No credentials yet: git asks for them (or its credential helper answers) and tries again.
     if (!user) {
       setHeader(event, 'WWW-Authenticate', `Basic realm="${event.context.site.name.replace(/"/g, '')}"`)
-      throw createError({ statusCode: 401, statusMessage: 'Sign in with your username and a password or access token' })
+      throw createError({ statusCode: 401, message: $t('Sign in with your username and a password or access token') })
     }
-    throw createError({ statusCode: access ? 403 : 404, statusMessage: access ? 'You can\'t push to this repository' : 'Repository not found' })
+    throw createError({ statusCode: access ? 403 : 404, statusMessage: access ? 'You can\'t push to this repository' : 'Repository not found' }) // i18n: for git, in the status line (ASCII only)
   }
 
   // An old address (renamed or transferred): git follows a redirect of its first request, says "redirecting to …",
@@ -69,13 +69,13 @@ export default defineEventHandler(async event => {
     return sendRedirect(event, `/${repo!.owner}/${repo!.name}${target!.wiki ? '.wiki' : ''}.git/info/refs${query}`, 301)
   }
   if (target!.wiki && !await isRepo(target!.dir))
-    throw createError({ statusCode: 404, statusMessage: 'This wiki has no pages yet: make the first one in the browser' })
+    throw createError({ statusCode: 404, message: $t('This wiki has no pages yet: make the first one in the browser') })
   if (push && !target!.wiki && repo!.mirrorUrl)
-    throw createError({ statusCode: 403, statusMessage: `A mirror of ${repo!.mirrorUrl}: push there` })
+    throw createError({ statusCode: 403, statusMessage: `A mirror of ${repo!.mirrorUrl}: push there` }) // i18n: for git, in the status line (ASCII only)
 
   const dir = target!.dir
   // Partial clones (--filter=blob:none) for big repos; a push goes through the branch protection hook.
-  const hook = push && !target!.wiki ? receivePackHook(useRuntimeConfig(event).dataDir, repo!.id, access!) : undefined
+  const hook = push && !target!.wiki ? receivePackHook(useRuntimeConfig().dataDir, repo!.id, access!) : undefined
   return serveGit(event, service, advertise, dir, hook?.args ?? ['-c', 'uploadpack.allowFilter=true'], hook?.env ?? {}, hook && !advertise
     ? code => code === 0 && afterPush(dir, repo!, user?.id ?? null, hook.pushed, { ci })
     : undefined)

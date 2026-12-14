@@ -894,4 +894,88 @@ export const MIGRATIONS = [
   );
   CREATE INDEX repo_redirects_repo ON repo_redirects (repo_id);
   `,
+
+  // 44: each person's language (i18n/i18n.locales.json codes); null follows the browser.
+  `
+  ALTER TABLE users ADD COLUMN locale TEXT;
+  `,
+
+  // 45: the audit log (server/utils/audit.ts): sign-ins and security changes, and what admins and owners change. The
+  // names are kept beside the ids, so an entry still reads right once its account, repo or organization is gone.
+  `
+  CREATE TABLE audit_log (
+    id INTEGER PRIMARY KEY,
+    action TEXT NOT NULL,
+    actor_id INTEGER REFERENCES users ON DELETE SET NULL,
+    actor_name TEXT,
+    target_type TEXT,
+    target_id INTEGER,
+    target_name TEXT,
+    details TEXT NOT NULL DEFAULT '{}',
+    ip TEXT,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX audit_log_actor ON audit_log (actor_id, id);
+  CREATE INDEX audit_log_target ON audit_log (target_type, target_id, id);
+  `,
+
+  // 46: passkeys (WebAuthn, server/utils/passkeys.ts): a sign-in with no password, the device's PIN or fingerprint
+  // standing in for the second factor. The public key as WebAuthn gives it (COSE), the counter to spot a cloned key.
+  `
+  CREATE TABLE passkeys (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    credential_id TEXT NOT NULL UNIQUE,
+    public_key BLOB NOT NULL,
+    counter INTEGER NOT NULL DEFAULT 0,
+    transports TEXT NOT NULL DEFAULT '[]',
+    name TEXT NOT NULL,
+    backed_up INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    last_used_at TEXT
+  );
+  CREATE INDEX passkeys_user ON passkeys (user_id);
+  `,
+
+  // 47: the crons of each repo's default branch head (actions.ts refreshSchedules), kept as that branch moves, so the
+  // scheduler reads one table each minute instead of every repo's refs.
+  `
+  CREATE TABLE action_schedules (
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    workflow TEXT NOT NULL,
+    cron TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    sha TEXT NOT NULL,
+    PRIMARY KEY (repo_id, workflow, cron)
+  );
+  `,
+
+  // 48: what CI jobs keep (actions/upload-artifact; server/utils/artifacts.ts): its files in uploads/repos/<id>/actions/
+  // artifacts/<id>, a folder (v3) or one zip (v4). `done` once its upload finished; gone after expires_at.
+  `
+  CREATE TABLE action_artifacts (
+    id INTEGER PRIMARY KEY,
+    run_id INTEGER NOT NULL REFERENCES action_runs ON DELETE CASCADE,
+    job_id INTEGER REFERENCES action_jobs ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    size INTEGER NOT NULL DEFAULT 0,
+    done INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    expires_at TEXT NOT NULL,
+    UNIQUE (run_id, name)
+  );
+  CREATE INDEX action_artifacts_expires ON action_artifacts (expires_at);
+  `,
+
+  // 49: forks (server/utils/forks.ts). fork_id: the repo it was copied from (null once that's gone). A pull request
+  // from a fork: head is the fork's branch, head_repo_id the fork (null once it's deleted), head_owner its owner's name
+  // then, so the pull request still reads "owner:branch" and is never taken for one of the upstream's own branches.
+  `
+  ALTER TABLE repos ADD COLUMN fork_id INTEGER REFERENCES repos ON DELETE SET NULL;
+  CREATE INDEX repos_fork ON repos (fork_id);
+  ALTER TABLE pull_requests ADD COLUMN head_repo_id INTEGER REFERENCES repos ON DELETE SET NULL;
+  ALTER TABLE pull_requests ADD COLUMN head_owner TEXT;
+  CREATE INDEX pull_requests_head_repo ON pull_requests (head_repo_id);
+  `,
 ]

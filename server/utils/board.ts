@@ -3,7 +3,8 @@ import type { BoardColumn, IssueSummary } from '#shared/types/issues'
 import type { SessionUser } from '#shared/types/site'
 import type { RepoRow } from './repo'
 
-const DEFAULT_COLUMNS = ['Backlog', 'To do', 'In progress', 'Review', 'Done']
+// In the language of whoever opens the board first.
+const defaultColumns = () => [$t('Backlog'), $t('To do'), $t('In progress'), $t('Review'), $t('Done')]
 
 /** A column shows this many cards at first; scrolling to its end loads as many more. */
 export const BOARD_PAGE = 50
@@ -15,7 +16,7 @@ export type BoardCard = Omit<IssueSummary, 'id'>
 export function boardColumns(repo: RepoRow, canWrite: boolean) {
   let columns = all<BoardColumn>('SELECT id, name, position FROM board_columns WHERE repo_id = ? ORDER BY position', repo.id)
   if (!columns.length && canWrite) {
-    transaction(() => DEFAULT_COLUMNS.forEach((name, i) => run('INSERT INTO board_columns (repo_id, name, position) VALUES (?, ?, ?)', repo.id, name, i)))
+    transaction(() => defaultColumns().forEach((name, i) => run('INSERT INTO board_columns (repo_id, name, position) VALUES (?, ?, ?)', repo.id, name, i)))
     columns = all<BoardColumn>('SELECT id, name, position FROM board_columns WHERE repo_id = ? ORDER BY position', repo.id)
   }
   return columns

@@ -8,7 +8,7 @@ export default defineEventHandler(event => {
   )
   const repo = entry && findRepo(entry.owner, entry.repo)
   if (!entry || !repo || (entry.userId !== user.id && !hasAccess(accessTo(repo, user), 'admin')))
-    throw createError({ statusCode: 404, statusMessage: 'No such time entry' })
+    throw createError({ statusCode: 404, message: $t('No such time entry') })
   run('DELETE FROM time_entries WHERE id = ?', entry.id)
   return { ok: true }
 })

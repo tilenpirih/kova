@@ -6,7 +6,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { cloneBare, commitFiles, commitTree, defaultBranch, deleteRef, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, lastCommits, listRefs, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
+import { cloneBare, cloneLocal, commitFiles, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, lastCommits, listRefs, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
 after(() => rmSync(work, { recursive: true, force: true }))
@@ -375,4 +375,31 @@ it('lastCommits: through a merge as `git log -1 -- path` answers it', async () =
   assert.deepEqual(Object.fromEntries(Object.entries(last).map(([name, c]) => [name, c.sha])), { 'kept.txt': kept, 'both.txt': merge, 'dropped.txt': first })
   for (const name of ['kept.txt', 'both.txt', 'dropped.txt'])
     assert.equal(last[name]!.sha, run('log', '-1', '--format=%H', '--', name))
+})
+
+it('forks: a local clone of branches and tags with no remote, a fork\'s branch fetched into its upstream, either deletable', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'fork-'))
+  const upstream = join(root, 'up.git')
+  const fork = join(root, 'fork.git')
+  execFileSync('git', ['clone', '--bare', '-q', dir, upstream])
+  await git(upstream, ['update-ref', 'refs/pull/1/head', head])
+  await cloneLocal(upstream, fork)
+  const refs = (await git(fork, ['for-each-ref', '--format=%(refname)'])).trim().split('\n')
+  assert.ok(refs.includes('refs/heads/main') && refs.includes('refs/tags/feature'))
+  assert.ok(!refs.some(r => r.startsWith('refs/pull/')), 'pull request refs stay upstream')
+  assert.equal((await git(fork, ['remote'])).trim(), '')
+  // A commit only the fork has, then into the upstream: first with no ref, then as a pull request's head.
+  const tree = (await git(fork, ['rev-parse', 'main^{tree}'])).trim()
+  const sha = await commitTree(fork, tree, [head], 'In the fork', { name: 'F', email: 'f@x' })
+  await git(fork, ['update-ref', 'refs/heads/topic', sha])
+  await assert.rejects(git(upstream, ['cat-file', '-e', sha]))
+  await fetchLocal(upstream, fork, 'topic')
+  await git(upstream, ['cat-file', '-e', sha])
+  assert.ok(!(await git(upstream, ['for-each-ref', '--format=%(refname)'])).includes('topic'), 'no ref for a comparison')
+  await fetchLocal(upstream, fork, 'topic', 'refs/pull/2/head')
+  assert.equal((await git(upstream, ['rev-parse', 'refs/pull/2/head'])).trim(), sha)
+  // Hardlinked, not borrowed: the fork outlives its upstream.
+  rmSync(upstream, { recursive: true, force: true })
+  assert.equal((await git(fork, ['fsck', '--no-progress', '--no-dangling'])).trim(), '')
+  rmSync(root, { recursive: true, force: true })
 })

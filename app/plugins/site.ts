@@ -13,6 +13,9 @@ export default defineNuxtPlugin(async nuxtApp => {
     // Imported here, not at the top: a static import keeps the library in the browser's bundle, unused or not.
     const { brandColors } = await import('~/utils/theme')
     brand.value = brandColors(site.value, user.value?.theme)
+    // Their language from their profile, whichever device this is (the cookie follows it).
+    if (user.value?.locale && user.value.locale !== nuxtApp.$i18n.locale.value)
+      await nuxtApp.$i18n.setLocale(user.value.locale as typeof nuxtApp.$i18n.locale.value)
   }
   nuxtApp.hook('vuetify:ready', vuetify => {
     for (const mode of ['light', 'dark'] as const)

@@ -70,9 +70,9 @@ export function renderWiki(source: string, repo: { owner: string, name: string }
 export async function saveWiki(event: H3Event, dir: string, head: string | null, changes: FileChange[], message: string) {
   const user = requireUser(event)
   const sha = await commitFiles(dir, head, changes, message, { name: user.fullName || user.name, email: user.email }).catch((error: Error) => {
-    throw createError({ statusCode: 400, statusMessage: error.message })
+    throw createError({ statusCode: 400, message: error.message })
   })
   await updateRef(dir, WIKI_REF, sha, head ?? '').catch(() => {
-    throw createError({ statusCode: 409, statusMessage: 'The wiki changed meanwhile: reload and try again' })
+    throw createError({ statusCode: 409, message: $t('The wiki changed meanwhile: reload and try again') })
   })
 }

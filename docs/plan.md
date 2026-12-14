@@ -15,7 +15,7 @@ Built module by module with AI assistance. Each phase below ships something usab
   bare repo in and it shows up.
 - **One container** to deploy, one volume (`/data`) to back up.
 
-Not goals (for now): GitLab-scale features (multi-node, LDAP/SAML, runner fleets), federation, package registries.
+Not goals (for now): GitLab-scale features (multi-node, SAML, runner fleets), federation, package registries.
 
 ## Stack
 
@@ -535,6 +535,14 @@ Most worth it first. Performance (the second round, 2026-12-02; benchmark on 4 c
       image (its npm, corepack and headers, 23 MB, can't be deleted in a later layer), the server bundle 34 → 16 MB. The
       binary itself is 139 MB of it (Bun's whole image is 158 MB)
 - [ ] The first blame of a file is still git's ~400 ms; kept after that
+- [x] After languages, passkeys, LDAP and forks (2026-12-14), A/B against the 0.2.0 image on the same data: API calls
+      had lost a quarter (commits 3,950 → 2,920 a second). `useRuntimeConfig(event)` deep-copies the runtime config and
+      reads an env var per key on every request; i18n's config made that 24 % of an API call's CPU. The shared
+      `useRuntimeConfig()` instead (CLAUDE.md): back to 0.2.0's or better (repo API 3,940 → 4,470). ldapts and
+      nodemailer load on first use (12 MB and 40 ms of every start), Material's schemes are kept (2–3 % of a render).
+      What i18n costs and keeps: ~40 KB of JavaScript a page (vue-i18n 17 KB, the components' messages in both
+      languages, compiled to ASTs), 1–3 ms of a render, ~10 MB at rest. The file page's "first visit" in the benchmark
+      is 300 or 1,000 ms by chance: the code shows at ~290 ms each time, but Playwright looks again only every 500 ms
 
 Features the others have and Kova doesn't (from the table):
 
@@ -543,7 +551,10 @@ Features the others have and Kova doesn't (from the table):
       again (server/utils/metadata.ts, tested): JPEG keeps its orientation, all keep their colour profile.
       Recompressing to save space was left out: pictures are mostly screenshots of text, which lossy encoding
       blurs, an encoder means an image library on the server, and they're small next to the repos
-- [ ] Passkeys and security keys (WebAuthn): Gitea, Forgejo, GitLab and GitHub all have them
+- [x] Passkeys and security keys (WebAuthn, @simplewebauthn; migration 46, server/utils/passkeys.ts): added in
+      Settings → Security, then "Sign in with a passkey" with no password. User verification is required, so a passkey
+      is both factors and skips the two-factor code, as on GitHub. The challenge waits in a signed cookie, so any
+      worker can check it; the relying party is the host the site is opened at
 - [x] Old URLs redirect after a rename or transfer (Gitea, Forgejo, GitLab; migration 43, `repo_redirects`): a repo's
       earlier addresses, its organization's renames and moves included, lead to it until a repo or subgroup takes
       the name. Pages answer 301 with the rest of the path kept (in the browser, a replace), git over HTTP a 301 on
@@ -557,9 +568,30 @@ Features the others have and Kova doesn't (from the table):
       them. The lead worker looks once a minute (plugins/actions.ts; a late timer catches up a few minutes, downtime
       isn't made up); each repo's scheduled workflows are kept by its head's SHA, so a quiet repo costs no git.
       `cronMatches` in workflows.ts, tested
-- [ ] CI artifacts: what keeps CI at "partly"
-- [ ] LDAP sign-in (Gitea, Forgejo, GitLab); an audit log (Gitea 28, GitLab's paid tiers)
-- [ ] Languages: every other forge has them (@nuxtjs/i18n, as TIM)
+- [x] CI artifacts (migration 48, server/utils/artifacts.ts): actions/upload-artifact@v3 through act_runner's
+      ACTIONS_RUNTIME_URL, and v4 through Twirp with signed upload URLs, as Gitea and Forgejo speak them (the official
+      v4 refuses any host but GitHub's: christopherhx/gitea-upload-artifact@v4 or forgejo's). download-artifact in
+      later jobs, a list with downloads on the run's page (a v3 folder zipped on the fly), gone after their days
+      (90 at most)
+- [x] LDAP sign-in (ldapts, server/utils/ldap.ts), as Gitea's "LDAP via BindDN": NUXT_LDAP_URL and NUXT_LDAP_BASE turn
+      it on, a search account finds the person, their own password binds as them; the first sign-in makes the
+      account (sign-up open or not). StartTLS and ldaps://, tested against OpenLDAP
+- [x] Audit log (migration 45, server/utils/audit.ts): sign-ins and how, failed ones, security changes, and what admins
+      and owners change, names kept beside ids. Site administration → Audit log, and each person's own in
+      Settings → Security
+- [x] Scheduled workflows read one table (migration 47): each repo's crons are kept as its default branch moves,
+      instead of the lead worker reading every repo's refs each minute
+- [x] Languages (@nuxtjs/i18n, as TIM): English and Slovenian, picked in the account menu and Settings (migration 44),
+      else the browser's. The English text is the key; `pnpm i18n:extract` keeps each component's `<i18n>` block
+      and the shared catalog (a key three components use) in step, `i18n:export`/`import` round-trip what's left to
+      translate. The server answers in the request's language (`$t`), a background job (an import) in its owner's.
+      test/i18n.test.ts fails on text outside `t()` and on a translation that drops a placeholder
+- [x] Forks (migration 49, server/utils/forks.ts): a local clone, its objects (and LFS's) hardlinked, under you or an
+      organization, one per owner. A pull request from a fork names its head `owner:branch`; the branch is kept in the
+      upstream's refs/pull/<n>/head, following the fork's pushes (`forkMoved`, from refMoved) and caught up when looked
+      at. Nobody but the fork's owner touches its branch: no conflict resolving, suggestions or branch deletion from
+      upstream. ponytail: their pull requests run no CI (a fork's workflow would get the upstream's secrets); approved
+      runs without secrets, as GitHub's, are the way up
 
 ### Before release: every feature by hand (2026-12-03)
 

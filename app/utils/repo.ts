@@ -15,3 +15,18 @@ export function followLink(e: MouseEvent) {
   e.preventDefault()
   navigateTo(a.getAttribute('href')!)
 }
+
+/** A pull request's head as people read it: its branch, or owner:branch when it's on a fork. */
+export const pullHead = (pull: { head: string, headOwner: string | null }) => pull.headOwner ? `${pull.headOwner}:${pull.head}` : pull.head
+
+/** Where a pull request's head branch is browsed: this repo, the fork it's on, or nowhere once that fork is gone. */
+export function pullHeadPath(owner: string, name: string, pull: { head: string, headOwner: string | null, headRepo: string | null }) {
+  // An imported pull request from a fork elsewhere is named owner:branch, with no branch here to show.
+  if (!pull.headOwner)
+    return pull.head.includes(':') ? undefined : repoPath(owner, name, 'tree', pull.head)
+  if (!pull.headRepo)
+    return undefined
+  // An owner's name may be a path (acme/platform): the repo is the last part.
+  const at = pull.headRepo.lastIndexOf('/')
+  return repoPath(pull.headRepo.slice(0, at), pull.headRepo.slice(at + 1), 'tree', pull.head)
+}

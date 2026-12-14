@@ -1,6 +1,7 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import { copyFileSync } from 'node:fs'
 import { join } from 'node:path'
+import i18nLocales from './i18n/i18n.locales.json'
 import pkg from './package.json'
 import vuetifyConfig from './vuetify.config'
 
@@ -26,11 +27,21 @@ export default defineNuxtConfig({
     '@vueuse/nuxt',
     '@pinia/nuxt',
     'dayjs-nuxt',
+    '@nuxtjs/i18n',
   ],
+  // Languages (i18n/): keys are the English text, written as t('…') and sorted into each component's <i18n> block or
+  // the shared catalog by `pnpm i18n:extract` (scripts/i18n-extract.ts). The language isn't in the URL (a user could be
+  // named "sl"): a signed-in person's choice (users.locale), else the kova_locale cookie, else the browser's languages.
+  i18n: {
+    defaultLocale: i18nLocales.defaultLocale,
+    locales: i18nLocales.locales,
+    strategy: 'no_prefix',
+    detectBrowserLanguage: { useCookie: true, cookieKey: 'kova_locale', cookieCrossOrigin: false, fallbackLocale: 'en' },
+  },
   // Dates as in DAS-PDR: stored in UTC, shown in the user's (or the browser's) time zone and formats (stores/dates.ts).
   // No timezone plugin: zones through Intl (shared/utils/zoneOffset.ts), faster and right on the days clocks change.
   dayjs: {
-    locales: ['en'],
+    locales: ['en', 'sl'],
     plugins: ['relativeTime', 'utc', 'localizedFormat'],
     defaultLocale: 'en',
   },
@@ -38,7 +49,7 @@ export default defineNuxtConfig({
     // Pre-bundled up front, or dev bundles them the first time a page meets them and loads a second copy of Vue: dayjs
     // and its plugins (CommonJS), and the lazily loaded cropper.
     optimizeDeps: {
-      include: ['dayjs', 'dayjs/plugin/relativeTime', 'dayjs/plugin/utc', 'dayjs/plugin/localizedFormat', 'dayjs/locale/en', 'vue-advanced-cropper'],
+      include: ['dayjs', 'dayjs/plugin/relativeTime', 'dayjs/plugin/utc', 'dayjs/plugin/localizedFormat', 'dayjs/locale/en', 'dayjs/locale/sl', 'vue-advanced-cropper'],
     },
   },
   // The families are named in layers.css (--font-ui, --font-code), self-hosted at build time.
@@ -58,7 +69,8 @@ export default defineNuxtConfig({
     // The built JS and CSS also as .br and .gz, served to browsers that take them (1.7 MB of JS is ~0.5 MB brotli'd).
     // Pages and JSON are compressed as they go out (server/plugins/compress.ts).
     compressPublicAssets: { gzip: true, brotli: true },
-    experimental: { openAPI: true },
+    // useEvent() in any server code during a request: $t (server/utils/i18n.ts) answers in the asker's language.
+    experimental: { openAPI: true, asyncContext: true },
     openAPI: {
       meta: { title: 'Kova API', description: 'The JSON API behind Kova\'s pages, for scripts and tools: a personal access token (Settings → Tokens) as Authorization: Bearer <token>.', version: pkg.version },
       route: '/api/openapi.json',
@@ -88,6 +100,23 @@ export default defineNuxtConfig({
     // OAuth client ID, a web application); any OpenID Connect provider (GitLab, Microsoft, Keycloak, Authentik …):
     // NUXT_OAUTH_OIDC_ISSUER, _ID, _SECRET, and _NAME for its button.
     oauth: { githubId: '', githubSecret: '', googleId: '', googleSecret: '', oidcIssuer: '', oidcId: '', oidcSecret: '', oidcName: '' },
+    // Sign in with a directory's username and password (server/utils/ldap.ts): NUXT_LDAP_URL (ldap:// or ldaps://) and
+    // NUXT_LDAP_BASE (where people are, e.g. ou=people,dc=example,dc=com) turn it on. NUXT_LDAP_BIND_DN and
+    // _BIND_PASSWORD: the account that searches (else anonymous). NUXT_LDAP_FILTER finds someone by what they typed
+    // ({login}); narrow it to a group with (memberOf=…). The attributes: their username, email and full name. Active
+    // Directory: filter (&(objectClass=user)(|(sAMAccountName={login})(mail={login}))), username sAMAccountName, name
+    // displayName. NUXT_LDAP_START_TLS=true upgrades ldap://; a private CA goes in NODE_EXTRA_CA_CERTS.
+    ldap: {
+      url: '',
+      base: '',
+      bindDn: '',
+      bindPassword: '',
+      filter: '(|(uid={login})(mail={login}))',
+      usernameAttribute: 'uid',
+      emailAttribute: 'mail',
+      nameAttribute: 'cn',
+      startTls: false,
+    },
     public: {
       // package.json's, or the image's tag (KOVA_VERSION when it's built): shown in Site administration and /api/health.
       version: process.env.KOVA_VERSION || pkg.version,
