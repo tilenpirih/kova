@@ -317,27 +317,27 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
   const mergeLevel = rule?.mergeLevel ?? 'write'
   const base = pull.base
   const blocked = !user
-    ? $t('Sign in to merge')
+    ? t('Sign in to merge')
     : repo.mirrorUrl
-      ? $t('A mirror: its branches come from {url}', { url: repo.mirrorUrl })
+      ? t('A mirror: its branches come from {url}', { url: repo.mirrorUrl })
       : !hasAccess(access, mergeLevel)
-          ? { write: $t('Only people with write access can merge into {base}', { base }), maintain: $t('Only maintainers can merge into {base}', { base }), admin: $t('Only admins can merge into {base}', { base }) }[mergeLevel]
+          ? { write: t('Only people with write access can merge into {base}', { base }), maintain: t('Only maintainers can merge into {base}', { base }), admin: t('Only admins can merge into {base}', { base }) }[mergeLevel]
           : state === 'conflicts'
-            ? $t('It has conflicts with the base branch')
+            ? t('It has conflicts with the base branch')
             : state === 'gone'
-              ? $t('A branch it needs was deleted')
+              ? t('A branch it needs was deleted')
               : state === 'empty'
-                ? $t('Nothing to merge: the base already has these commits')
+                ? t('Nothing to merge: the base already has these commits')
                 : state === 'merged'
-                  ? $t('It\'s merged')
+                  ? t('It\'s merged')
                   : state === 'closed'
-                    ? $t('It\'s closed')
+                    ? t('It\'s closed')
                     : pull.draft
-                      ? $t('It\'s still a draft')
+                      ? t('It\'s still a draft')
                       : requiredApprovals && changesRequested.length
-                        ? $t('{people} asked for changes', { people: listOf(changesRequested) })
+                        ? t('{people} asked for changes', { people: listOf(changesRequested) })
                         : approvals.length < requiredApprovals
-                          ? $t('It needs {count} more approval | It needs {count} more approvals', { count: requiredApprovals - approvals.length })
+                          ? t('It needs {count} more approval | It needs {count} more approvals', { count: requiredApprovals - approvals.length })
                           : checksBlock(checks, requiredChecks)
   const headRule = ruleFor(rules, pull.head)
   const defaultBranchName = await defaultBranch(dir, await listRefs(dir))
@@ -387,7 +387,7 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
   if (method === 'rebase') {
     sha = await rebaseOnto(dir, pull.base, mergeBase, head, me)
     if (!sha)
-      throw createError({ statusCode: 409, message: $t('Its commits don\'t apply on the base one by one: merge or squash instead') })
+      throw createError({ statusCode: 409, message: t('Its commits don\'t apply on the base one by one: merge or squash instead') })
   }
   else {
     const { tree } = await mergeTree(dir, base, head)
@@ -401,7 +401,7 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
     }
   }
   await updateRef(dir, `refs/heads/${pull.base}`, sha, base).catch(() => {
-    throw createError({ statusCode: 409, message: $t('{base} moved while merging: try again', { base: pull.base }) })
+    throw createError({ statusCode: 409, message: t('{base} moved while merging: try again', { base: pull.base }) })
   })
 
   const messages = await git(dir, ['log', '--format=%B', `${mergeBase}..${head}`]).catch(() => '')
@@ -436,7 +436,7 @@ export async function openPull(event: H3Event, need: Access = 'read') {
   const opened = await openIssue(event, need)
   const pull = findPull(opened.issue.id)
   if (!pull)
-    throw createError({ statusCode: 404, message: $t('No such pull request') })
+    throw createError({ statusCode: 404, message: t('No such pull request') })
   const { dir, repo, access, issue } = opened
   return { ...opened, pull, context: { dir, repo, access, issue, pull, user: event.context.user } as PullContext }
 }
@@ -445,7 +445,7 @@ export async function openPull(event: H3Event, need: Access = 'read') {
 export async function openBranch(dir: string, name: string) {
   const ref = (await listRefs(dir)).find(r => r.kind === 'branch' && r.name === name)
   if (!ref)
-    throw createError({ statusCode: 404, message: $t('No branch {name}', { name }) })
+    throw createError({ statusCode: 404, message: t('No branch {name}', { name }) })
   return ref
 }
 

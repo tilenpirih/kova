@@ -5,8 +5,6 @@ import type { IssueDetail, Label, Milestone } from '#shared/types/issues'
 import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiDeleteOutline, mdiFileDocumentMultipleOutline, mdiHistory, mdiLockOutline, mdiPencilOutline, mdiPlay, mdiPlus, mdiRepeat, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiStop, mdiTimerOutline, mdiTruckDeliveryOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 // An issue, or a pull request (an issue with branches: /pull/<n> is this page too, with its commits, files and merge
 // box). Each URL sends to the other when it's the other kind, so old links keep working.
@@ -23,7 +21,7 @@ if (error.value)
 const pull = computed(() => issue.value?.pullDetail)
 if (issue.value && !!pull.value !== route.path.includes('/pull/'))
   await navigateTo({ path: repoPath(owner, name, pull.value ? 'pull' : 'issues', number.value), query: route.query }, { replace: true })
-useHead({ title: () => `${issue.value?.title} · ${pull.value ? t('Pull request') : tg('Issue')} #${number.value}` })
+useHead({ title: () => `${issue.value?.title} · ${pull.value ? t('Pull request') : t('Issue')} #${number.value}` })
 
 // A pull request's tabs, in the URL: ?tab=commits, ?tab=files.
 const router = useRouter()
@@ -34,11 +32,11 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
 const stateChip = computed(() => {
   const p = pull.value
   if (p?.mergedAt)
-    return { icon: mdiSourceMerge, color: 'tertiary', text: tg('Merged') }
+    return { icon: mdiSourceMerge, color: 'tertiary', text: t('Merged') }
   if (issue.value?.state === 'closed')
-    return { icon: p ? mdiCloseCircle : mdiCheckCircleOutline, color: p ? 'error' : 'tertiary', text: tg('Closed') }
+    return { icon: p ? mdiCloseCircle : mdiCheckCircleOutline, color: p ? 'error' : 'tertiary', text: t('Closed') }
   if (p?.draft)
-    return { icon: mdiSourcePull, color: undefined, text: tg('Draft') }
+    return { icon: mdiSourcePull, color: undefined, text: t('Draft') }
   return { icon: p ? mdiSourcePull : mdiAlertCircleOutline, color: 'success', text: t('Open') }
 })
 const { data: labels } = await useFetch<Label[]>(`/api/repos/${owner}/${name}/labels`, { immediate: !!issue.value?.canWrite })
@@ -253,33 +251,33 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
     <div class="page-container py-6 flex flex-col gap-4" :class="{ '!max-w-none': pull && pullTab === 'files' }">
       <header class="flex flex-col gap-2 hairline-b pb-4">
         <div v-if="editing" class="flex gap-2">
-          <v-text-field v-model="draft.title" :label="tg('Title')" hide-details />
+          <v-text-field v-model="draft.title" :label="t('Title')" hide-details />
         </div>
         <h1 v-else class="text-headline-small flex flex-wrap items-center gap-2">
           {{ issue.title }} <span class="text-medium-emphasis font-400">#{{ issue.number }}</span>
           <v-spacer />
-          <v-btn v-if="issue.canEdit" :prepend-icon="mdiPencilOutline" variant="outlined" size="small" :text="tg('Edit')" @click="edit" />
+          <v-btn v-if="issue.canEdit" :prepend-icon="mdiPencilOutline" variant="outlined" size="small" :text="t('Edit')" @click="edit" />
           <issue-menu :issue="issue" :owner="owner" :name="name" @changed="refresh" />
         </h1>
         <div class="flex flex-wrap items-center gap-2 text-body-medium">
           <v-chip :prepend-icon="stateChip.icon" :color="stateChip.color" variant="flat" :text="stateChip.text" />
           <v-chip
-            v-if="issue.confidential" :prepend-icon="mdiLockOutline" color="warning" variant="tonal" :text="tg('Confidential')"
+            v-if="issue.confidential" :prepend-icon="mdiLockOutline" color="warning" variant="tonal" :text="t('Confidential')"
             :title="t('Only its author, the people on it and those who can write see it')"
           />
           <span v-if="pull" class="text-medium-emphasis flex flex-wrap items-center gap-1">
 
-            <i18n-t v-if="pull.mergedAt" tag="span" scope="global" keypath="{name} merged {count} commit into {base} | {name} merged {count} commits into {base}" :plural="pull.ahead">
+            <i18n-t v-if="pull.mergedAt" tag="span" keypath="{name} merged {count} commit into {base} | {name} merged {count} commits into {base}" :plural="pull.ahead">
               <template #name>
-                <b>{{ pull.mergedBy ?? tg('Someone') }}</b>
+                <b>{{ pull.mergedBy ?? t('Someone') }}</b>
               </template>
               <template #base>
                 <nuxt-link :to="repoPath(owner, name, 'tree', pull.base)" class="branch-chip">{{ pull.base }}</nuxt-link>
               </template>
             </i18n-t>
-            <i18n-t v-else tag="span" scope="global" keypath="{name} wants to merge {count} commit into {base} | {name} wants to merge {count} commits into {base}" :plural="pull.ahead">
+            <i18n-t v-else tag="span" keypath="{name} wants to merge {count} commit into {base} | {name} wants to merge {count} commits into {base}" :plural="pull.ahead">
               <template #name>
-                <b>{{ issue.author ?? tg('Someone') }}</b>
+                <b>{{ issue.author ?? t('Someone') }}</b>
               </template>
               <template #base>
                 <nuxt-link :to="repoPath(owner, name, 'tree', pull.base)" class="branch-chip">{{ pull.base }}</nuxt-link>
@@ -289,9 +287,9 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             <nuxt-link v-if="pullHeadPath(owner, name, pull)" :to="pullHeadPath(owner, name, pull)" class="branch-chip">{{ pullHead(pull) }}</nuxt-link>
             <span v-else class="branch-chip">{{ pullHead(pull) }}</span>
           </span>
-          <i18n-t v-else scope="global" keypath="{name} opened this {when}" tag="span" class="text-medium-emphasis">
+          <i18n-t v-else keypath="{name} opened this {when}" tag="span" class="text-medium-emphasis">
             <template #name>
-              <b>{{ issue.author ?? tg('Someone') }}</b>
+              <b>{{ issue.author ?? t('Someone') }}</b>
             </template>
             <template #when>
               {{ timeAgo(issue.createdAt) }}
@@ -300,7 +298,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
         </div>
         <v-tabs v-if="pull" v-model="pullTab" density="compact" color="primary" class="-mb-4 mt-1">
           <v-tab value="conversation" :prepend-icon="mdiCommentTextMultipleOutline" :text="t('Conversation')" />
-          <v-tab value="commits" :prepend-icon="mdiHistory" :text="`${tg('Commits')} ${pull.ahead}`" />
+          <v-tab value="commits" :prepend-icon="mdiHistory" :text="`${t('Commits')} ${pull.ahead}`" />
           <v-tab value="files" :prepend-icon="mdiFileDocumentMultipleOutline" :text="t('Files changed')" />
           <v-tab v-if="pull.state === 'conflicts'" value="conflicts" :prepend-icon="mdiSourceBranchSync" :text="t('Conflicts')" base-color="warning" />
         </v-tabs>
@@ -329,12 +327,12 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
       <div v-else-if="pull && pullTab === 'files'" class="flex flex-col gap-2 -mx-4 sm:-mx-6 lg:-mx-8">
         <div class="flex justify-end gap-2 px-4">
           <v-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
-            <v-btn value="split" :text="tg('Split')" size="small" />
-            <v-btn value="unified" :text="tg('Unified')" size="small" />
+            <v-btn value="split" :text="t('Split')" size="small" />
+            <v-btn value="unified" :text="t('Unified')" size="small" />
           </v-btn-toggle>
           <v-menu v-if="user && issue.state === 'open' && !pull.mergedAt" v-model="reviewMenu" :close-on-content-click="false" location="bottom end">
             <template #activator="{ props: menu }">
-              <v-btn v-bind="menu" color="primary" size="small" :text="pending.length ? t('Finish review · {length}', { length: pending.length }) : tg('Review')" />
+              <v-btn v-bind="menu" color="primary" size="small" :text="pending.length ? t('Finish review · {length}', { length: pending.length }) : t('Review')" />
             </template>
             <v-card class="w-[min(26rem,calc(100vw-2rem))]">
               <div class="flex flex-col gap-2 p-4">
@@ -366,13 +364,13 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           <v-card variant="outlined" class="border-outline-variant">
             <div class="flex items-center gap-2 px-4 py-2 bg-surface-container-low text-body-small hairline-b">
               <user-avatar v-if="issue.author" :name="issue.author" :size="22" />
-              <b>{{ issue.author ?? tg('Someone') }}</b> <span class="text-medium-emphasis" :title="fullDate(issue.createdAt)">{{ timeAgo(issue.createdAt) }}</span>
+              <b>{{ issue.author ?? t('Someone') }}</b> <span class="text-medium-emphasis" :title="fullDate(issue.createdAt)">{{ timeAgo(issue.createdAt) }}</span>
             </div>
             <div v-if="editing" class="p-3 flex flex-col gap-2">
               <markdown-editor v-model="draft.body" :owner="owner" :repo="name" :rows="8" autofocus @submit="saveEdit" />
               <div class="flex gap-2 justify-end">
-                <v-btn variant="text" :text="tg('Cancel')" @click="editing = false" />
-                <v-btn color="primary" :text="tg('Save')" @click="saveEdit" />
+                <v-btn variant="text" :text="t('Cancel')" @click="editing = false" />
+                <v-btn color="primary" :text="t('Save')" @click="saveEdit" />
               </div>
             </div>
             <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
@@ -384,7 +382,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
               <!-- Wraps phrase by phrase on a phone, rather than squeezing "approved these changes" into a column. -->
               <div class="flex flex-wrap items-center gap-x-2 px-4 py-1 bg-surface-container-low text-body-small hairline-b whitespace-nowrap">
                 <user-avatar v-if="c.author" :name="c.author" :size="22" />
-                <b>{{ c.author ?? tg('Someone') }}</b>
+                <b>{{ c.author ?? t('Someone') }}</b>
                 <span v-if="c.kind === 'approved'" class="flex items-center gap-1 text-success"><v-icon :icon="mdiCheckCircle" size="16" />{{ t('approved these changes') }}</span>
                 <span v-else-if="c.kind === 'changes_requested'" class="flex items-center gap-1 text-error"><v-icon :icon="mdiCloseCircle" size="16" />{{ t('asked for changes') }}</span>
                 <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
@@ -406,8 +404,8 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
               <div v-if="editingComment === c.id" class="p-3 flex flex-col gap-2">
                 <markdown-editor v-model="commentDraft" :owner="owner" :repo="name" :rows="4" autofocus @submit="commentDraft.trim() && saveComment()" />
                 <div class="flex gap-2 justify-end">
-                  <v-btn variant="text" :text="tg('Cancel')" @click="editingComment = undefined" />
-                  <v-btn color="primary" :disabled="!commentDraft.trim()" :text="tg('Save')" @click="saveComment" />
+                  <v-btn variant="text" :text="t('Cancel')" @click="editingComment = undefined" />
+                  <v-btn color="primary" :disabled="!commentDraft.trim()" :text="t('Save')" @click="saveComment" />
                 </div>
               </div>
               <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server -->
@@ -418,7 +416,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
                 :icon="c.kind === 'merged' ? mdiSourceMerge : c.kind.startsWith('moved') ? mdiTruckDeliveryOutline : c.kind === 'closed' ? mdiCheckCircleOutline : mdiAlertCircleOutline"
                 :color="c.kind === 'reopened' ? 'success' : 'tertiary'" size="18"
               />
-              <b>{{ c.author ?? tg('Someone') }}</b>
+              <b>{{ c.author ?? t('Someone') }}</b>
               <template v-if="c.kind.startsWith('moved') && c.source">
                 {{ c.kind === 'moved_to' ? t('moved this to') : t('moved this here from') }}
                 <nuxt-link :to="movedLink(c.source)" class="text-primary">{{ c.source }}</nuxt-link>
@@ -461,10 +459,10 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             </div>
           </div>
           <v-alert v-else type="info" variant="tonal" density="compact">
-            <i18n-t tag="span" scope="global" keypath="{signIn} to comment.">
+            <i18n-t tag="span" keypath="{signIn} to comment.">
               <template #signIn>
                 <nuxt-link :to="{ path: '/login', query: { next: route.fullPath } }" class="text-primary">
-                  {{ tg('Sign in') }}
+                  {{ t('Sign in') }}
                 </nuxt-link>
               </template>
             </i18n-t>
@@ -497,10 +495,10 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             </div>
           </div>
           <div class="flex flex-col gap-1">
-            <span class="text-label-large text-medium-emphasis">{{ tg('Labels') }}</span>
+            <span class="text-label-large text-medium-emphasis">{{ t('Labels') }}</span>
             <v-select
               v-if="issue.canWrite" :model-value="issue.labels.map(l => l.id)" :items="labels ?? []" item-title="name" item-value="id" multiple
-              :placeholder="tg('None')" density="compact" hide-details @update:model-value="(ids: number[]) => patch({ labels: ids })"
+              :placeholder="t('None')" density="compact" hide-details @update:model-value="(ids: number[]) => patch({ labels: ids })"
             >
               <template #selection="{ item }">
                 <issue-label :name="item.name" :color="item.color" size="small" class="mr-1" />
@@ -508,7 +506,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             </v-select>
             <div v-else class="flex flex-wrap gap-1">
               <issue-label v-for="l in issue.labels" :key="l.id" :name="l.name" :color="l.color" />
-              <span v-if="!issue.labels.length" class="text-body-medium">{{ tg('None') }}</span>
+              <span v-if="!issue.labels.length" class="text-body-medium">{{ t('None') }}</span>
             </div>
           </div>
 
@@ -530,7 +528,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             <v-select
               v-if="issue.canWrite" :model-value="issue.milestone?.id ?? null"
               :items="[...(milestones ?? []), ...(issue.milestone && !milestones?.some(m => m.id === issue!.milestone!.id) ? [issue.milestone] : [])]"
-              item-title="title" item-value="id" :placeholder="tg('None')" density="compact" hide-details clearable
+              item-title="title" item-value="id" :placeholder="t('None')" density="compact" hide-details clearable
               @update:model-value="(milestone: number | null) => patch({ milestone })"
             />
             <nuxt-link v-else :to="{ path: repoPath(owner, name, 'issues'), query: { milestone: issue.milestone!.id, state: 'all' } }" class="text-body-medium text-primary no-underline">
@@ -541,7 +539,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           <v-card v-if="issue.canWrite" variant="outlined" class="border-outline-variant">
             <div class="flex items-center gap-2 px-4 pt-3">
               <v-icon :icon="mdiTimerOutline" />
-              <span class="text-title-small">{{ tg('Time tracking') }}</span>
+              <span class="text-title-small">{{ t('Time tracking') }}</span>
             </div>
             <div class="flex flex-col gap-3 p-4">
               <v-btn
@@ -601,138 +599,3 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
     <time-entry-dialog v-model="editOpen" :entry="editingEntry && { ...editingEntry, issue: { owner, repo: name, number: issue.number, title: issue.title } }" @saved="refresh" />
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Add time worked": "Add time worked",
-    "Applied: a commit on the branch": "Applied: a commit on the branch",
-    "Approve": "Approve",
-    "Ask for changes": "Ask for changes",
-    "Assignees": "Assignees",
-    "Branches": "Branches",
-    "Close issue": "Close issue",
-    "Close pull request": "Close pull request",
-    "Close with comment": "Close with comment",
-    "Comment": "Comment",
-    "Conflicts": "Conflicts",
-    "Conversation": "Conversation",
-    "Delete comment": "Delete comment",
-    "Delete entry": "Delete entry",
-    "Discard": "Discard",
-    "Edit comment": "Edit comment",
-    "Edit entry": "Edit entry",
-    "Estimate": "Estimate",
-    "Every day": "Every day",
-    "Every month": "Every month",
-    "Every week": "Every week",
-    "Files changed": "Files changed",
-    "Finish review · {length}": "Finish review · {length}",
-    "Leave a comment": "Leave a comment",
-    "Leave a comment (optional)": "Leave a comment (optional)",
-    "Milestone": "Milestone",
-    "No description.": "No description.",
-    "No one": "No one",
-    "Only its author, the people on it and those who can write see it": "Only its author, the people on it and those who can write see it",
-    "Open": "Open",
-    "Outdated": "Outdated",
-    "Pending": "Pending",
-    "Pull request": "Pull request",
-    "Reopen": "Reopen",
-    "Repeats": "Repeats",
-    "Resolved by {name}": "Resolved by {name}",
-    "Review sent": "Review sent",
-    "Send review": "Send review",
-    "Spent": "Spent",
-    "Start timer": "Start timer",
-    "Stop": "Stop",
-    "Submit review": "Submit review",
-    "The lines it was on have changed since": "The lines it was on have changed since",
-    "The text changed meanwhile: reload to see it": "The text changed meanwhile: reload to see it",
-    "Your review": "Your review",
-    "Your review: {count} comment waiting | Your review: {count} comments waiting": "Your review: {count} comment waiting | Your review: {count} comments waiting",
-    "approved these changes": "approved these changes",
-    "asked for changes": "asked for changes",
-    "closed this": "closed this",
-    "in": "in",
-    "merge commit": "merge commit",
-    "merged this": "merged this",
-    "moved this here from": "moved this here from",
-    "moved this to": "moved this to",
-    "rebased": "rebased",
-    "reopened this": "reopened this",
-    "running": "running",
-    "squashed": "squashed",
-    "{count} entry | {count} entries": "{count} entry | {count} entries",
-    "{count} line comment waits in your review: only you see it until you send your review. | {count} line comments wait in your review: only you see them until you send your review.": "{count} line comment waits in your review: only you see it until you send your review. | {count} line comments wait in your review: only you see them until you send your review.",
-    "{every}, next on {date}": "{every}, next on {date}",
-    "{time} tracked": "{time} tracked",
-    "· edited": "· edited"
-  },
-  "sl": {
-    "Add time worked": "Dodaj opravljeni čas",
-    "Applied: a commit on the branch": "Uveljavljeno: commit na veji",
-    "Approve": "Odobri",
-    "Ask for changes": "Zahtevaj spremembe",
-    "Assignees": "Dodeljeni",
-    "Branches": "Veje",
-    "Close issue": "Zapri zadevo",
-    "Close pull request": "Zapri zahtevo za združitev",
-    "Close with comment": "Zapri s komentarjem",
-    "Comment": "Komentiraj",
-    "Conflicts": "Konflikti",
-    "Conversation": "Pogovor",
-    "Delete comment": "Izbriši komentar",
-    "Delete entry": "Izbriši vnos",
-    "Discard": "Zavrzi",
-    "Edit comment": "Uredi komentar",
-    "Edit entry": "Uredi vnos",
-    "Estimate": "Ocena",
-    "Every day": "Vsak dan",
-    "Every month": "Vsak mesec",
-    "Every week": "Vsak teden",
-    "Files changed": "Spremenjene datoteke",
-    "Finish review · {length}": "Zaključi pregled · {length}",
-    "Leave a comment": "Napišite komentar",
-    "Leave a comment (optional)": "Napišite komentar (neobvezno)",
-    "Milestone": "Mejnik",
-    "No description.": "Brez opisa.",
-    "No one": "Nihče",
-    "Only its author, the people on it and those who can write see it": "Vidijo jo samo avtor, ljudje na njej in tisti, ki lahko pišejo",
-    "Open": "Odprto",
-    "Outdated": "Zastarelo",
-    "Pending": "Na čakanju",
-    "Pull request": "Zahteva za združitev",
-    "Reopen": "Znova odpri",
-    "Repeats": "Se ponavlja",
-    "Resolved by {name}": "Razrešil/-a {name}",
-    "Review sent": "Pregled poslan",
-    "Send review": "Pošlji pregled",
-    "Spent": "Porabljeno",
-    "Start timer": "Zaženi štoparico",
-    "Stop": "Ustavi",
-    "Submit review": "Oddaj pregled",
-    "The lines it was on have changed since": "Vrstice, na katerih je bil, so se medtem spremenile",
-    "The text changed meanwhile: reload to see it": "Besedilo se je medtem spremenilo: znova naložite, da ga vidite",
-    "Your review": "Vaš pregled",
-    "Your review: {count} comment waiting | Your review: {count} comments waiting": "Vaš pregled: čaka {count} komentar | Vaš pregled: čakata {count} komentarja | Vaš pregled: čakajo {count} komentarji | Vaš pregled: čaka {count} komentarjev",
-    "approved these changes": "je odobril/-a te spremembe",
-    "asked for changes": "je zahteval/-a spremembe",
-    "closed this": "je zaprl/-a to",
-    "in": "v",
-    "merge commit": "commit združitve",
-    "merged this": "je združil/-a to",
-    "moved this here from": "je to premaknil/-a sem iz",
-    "moved this to": "je to premaknil/-a v",
-    "rebased": "prestavljeno",
-    "reopened this": "je to znova odprl/-a",
-    "running": "teče",
-    "squashed": "stisnjeno",
-    "{count} entry | {count} entries": "{count} vnos | {count} vnosa | {count} vnosi | {count} vnosov",
-    "{count} line comment waits in your review: only you see it until you send your review. | {count} line comments wait in your review: only you see them until you send your review.": "V vašem pregledu čaka {count} komentar vrstice: vidite ga samo vi, dokler ne pošljete pregleda. | V vašem pregledu čakata {count} komentarja vrstic: vidite ju samo vi, dokler ne pošljete pregleda. | V vašem pregledu čakajo {count} komentarji vrstic: vidite jih samo vi, dokler ne pošljete pregleda. | V vašem pregledu čaka {count} komentarjev vrstic: vidite jih samo vi, dokler ne pošljete pregleda.",
-    "{every}, next on {date}": "{every}, naslednjič {date}",
-    "{time} tracked": "beleženo: {time}",
-    "· edited": "· urejeno"
-  }
-}
-</i18n>

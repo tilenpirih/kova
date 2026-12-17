@@ -27,8 +27,6 @@ const props = defineProps<{
   reviewing: () => boolean
 }>()
 const emit = defineEmits<{ reply: [], cancel: [], resolve: [resolved: boolean], apply: [comment: number], remove: [comment: number] }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 const text = ref('')
 const busy = ref(false)
@@ -58,7 +56,7 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
     <button v-if="resolvedBy && !open" type="button" class="resolved-bar flex items-center gap-2 w-full px-3 py-2 text-body-small text-medium-emphasis" @click="open = true">
       <v-icon :icon="mdiCheckCircleOutline" color="success" size="16" />
 
-      <i18n-t tag="span" scope="global" keypath="Resolved by {name} · {count} comment | Resolved by {name} · {count} comments" :plural="comments().length">
+      <i18n-t tag="span" keypath="Resolved by {name} · {count} comment | Resolved by {name} · {count} comments" :plural="comments().length">
         <template #name>
           <b>{{ resolvedBy }}</b>
         </template>
@@ -73,7 +71,7 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
       <div v-for="c in comments()" :key="c.id" class="flex flex-col gap-1 px-3 py-2 hairline-b">
         <div class="flex items-center gap-2 text-body-small">
           <user-avatar v-if="c.author" :name="c.author" :size="20" />
-          <b>{{ c.author ?? tg('Someone') }}</b>
+          <b>{{ c.author ?? t('Someone') }}</b>
           <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
           <span v-if="c.startLine" class="text-medium-emphasis">{{ t('lines {startLine}–{line}', { startLine: c.startLine, line: c.line }) }}</span>
           <v-chip v-if="outdated(c)" size="x-small" variant="outlined" :text="t('Outdated')" />
@@ -114,7 +112,7 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
             :title="t('Propose new text for this line; the author can apply it with one click')" @click="suggest"
           />
           <v-spacer />
-          <v-btn variant="text" size="small" :text="tg('Cancel')" @click="emit('cancel')" />
+          <v-btn variant="text" size="small" :text="t('Cancel')" @click="emit('cancel')" />
           <template v-if="review">
             <v-btn
               :variant="reviewing() ? 'outlined' : 'flat'" :color="reviewing() ? undefined : 'primary'" size="small" :disabled="busy || !text.trim()"
@@ -181,58 +179,3 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
   content: '+';
 }
 </style>
-
-<i18n lang="json">
-{
-  "en": {
-    "Add single comment": "Add single comment",
-    "Add to review": "Add to review",
-    "Apply": "Apply",
-    "Comment": "Comment",
-    "Comment on lines {lines} (markdown)": "Comment on lines {lines} (markdown)",
-    "Comment on this line (markdown)": "Comment on this line (markdown)",
-    "Commit this change to the branch": "Commit this change to the branch",
-    "Delete comment": "Delete comment",
-    "Delete this line.": "Delete this line.",
-    "Fold": "Fold",
-    "Kept until you submit your review, then sent at once": "Kept until you submit your review, then sent at once",
-    "Only you see it until you submit your review": "Only you see it until you submit your review",
-    "Outdated": "Outdated",
-    "Pending": "Pending",
-    "Propose new text for this line; the author can apply it with one click": "Propose new text for this line; the author can apply it with one click",
-    "Reply": "Reply",
-    "Resolve": "Resolve",
-    "Start a review": "Start a review",
-    "Suggest a change": "Suggest a change",
-    "Suggested change": "Suggested change",
-    "The branch changed since: it may not fit any more": "The branch changed since: it may not fit any more",
-    "Unresolve": "Unresolve",
-    "lines {startLine}–{line}": "lines {startLine}–{line}"
-  },
-  "sl": {
-    "Add single comment": "Dodaj posamezen komentar",
-    "Add to review": "Dodaj v pregled",
-    "Apply": "Uveljavi",
-    "Comment": "Komentiraj",
-    "Comment on lines {lines} (markdown)": "Komentar k vrsticam {lines} (markdown)",
-    "Comment on this line (markdown)": "Komentar k tej vrstici (markdown)",
-    "Commit this change to the branch": "Shrani to spremembo v vejo",
-    "Delete comment": "Izbriši komentar",
-    "Delete this line.": "Izbriši to vrstico.",
-    "Fold": "Zloži",
-    "Kept until you submit your review, then sent at once": "Shranjeno, dokler ne oddate pregleda, nato poslano naenkrat",
-    "Only you see it until you submit your review": "Vidite ga samo vi, dokler ne oddate pregleda",
-    "Outdated": "Zastarelo",
-    "Pending": "Na čakanju",
-    "Propose new text for this line; the author can apply it with one click": "Predlagajte novo besedilo za to vrstico; avtor ga lahko uveljavi z enim klikom",
-    "Reply": "Odgovori",
-    "Resolve": "Razreši",
-    "Start a review": "Začni pregled",
-    "Suggest a change": "Predlagaj spremembo",
-    "Suggested change": "Predlagana sprememba",
-    "The branch changed since: it may not fit any more": "Veja se je medtem spremenila: morda ne ustreza več",
-    "Unresolve": "Ponovno odpri",
-    "lines {startLine}–{line}": "vrstice {startLine}–{line}"
-  }
-}
-</i18n>

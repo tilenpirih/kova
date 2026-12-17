@@ -10,8 +10,6 @@ const props = defineProps<{
   entry?: TimeEntry
 }>()
 const emit = defineEmits<{ saved: [] }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 const open = defineModel<boolean>({ default: false })
 const dates = useDates()
@@ -71,11 +69,11 @@ async function save() {
         <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
         <v-autocomplete
           v-if="!issue && !entry" v-model="picked" v-model:search="search" :items="found" :item-title="(i: { repo: string, number: number, title: string }) => `${i.repo}#${i.number} ${i.title}`"
-          return-object :prepend-inner-icon="mdiMagnify" :label="tg('Issue')" :placeholder="t('Search by title or #number')" no-filter hide-details
+          return-object :prepend-inner-icon="mdiMagnify" :label="t('Issue')" :placeholder="t('Search by title or #number')" no-filter hide-details
         />
         <date-field v-model="form.day" :label="t('Day')" hide-details />
         <div class="flex items-start gap-2">
-          <time-field v-model="form.from" :label="tg('From')" hide-details />
+          <time-field v-model="form.from" :label="t('From')" hide-details />
           <span class="text-medium-emphasis pt-4">–</span>
           <time-field v-model="form.to" :label="t('To')" hide-details />
         </div>
@@ -88,37 +86,10 @@ async function save() {
         </p>
         <v-text-field v-model="form.note" :label="t('What was done (optional)')" hide-details />
         <div class="flex justify-end gap-2">
-          <v-btn variant="text" :text="tg('Cancel')" @click="open = false" />
-          <v-btn type="submit" color="primary" :disabled="!valid" :text="tg('Save')" />
+          <v-btn variant="text" :text="t('Cancel')" @click="open = false" />
+          <v-btn type="submit" color="primary" :disabled="!valid" :text="t('Save')" />
         </div>
       </v-form>
     </v-card>
   </v-dialog>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Add time worked": "Add time worked",
-    "Day": "Day",
-    "Edit time": "Edit time",
-    "Enter from–to, or how long": "Enter from–to, or how long",
-    "Or how long": "Or how long",
-    "Search by title or #number": "Search by title or #number",
-    "To": "To",
-    "What was done (optional)": "What was done (optional)",
-    "times in {zone}": "times in {zone}"
-  },
-  "sl": {
-    "Add time worked": "Dodaj opravljeni čas",
-    "Day": "Dan",
-    "Edit time": "Uredi čas",
-    "Enter from–to, or how long": "Vnesite od–do ali koliko časa",
-    "Or how long": "Ali koliko časa",
-    "Search by title or #number": "Iskanje po naslovu ali #številki",
-    "To": "Do",
-    "What was done (optional)": "Kaj je bilo narejeno (neobvezno)",
-    "times in {zone}": "časi v {zone}"
-  }
-}
-</i18n>

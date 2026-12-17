@@ -51,7 +51,7 @@ export async function forkRepo(event: H3Event, user: SessionUser, upstream: Repo
   if (existing)
     return { owner: existing.owner, name: existing.name, existing: true }
   if (findRepo(owner.name, name))
-    throw createError({ statusCode: 409, message: $t('{name}/{name2} exists', { name: owner.name, name2: name }) })
+    throw createError({ statusCode: 409, message: t('{name}/{name2} exists', { name: owner.name, name2: name }) })
   assertRepoName(owner, name)
   const dir = repoDir(dataDir(), owner.name, name)!
   await mkdir(dirname(dir), { recursive: true })
@@ -85,7 +85,7 @@ export async function openHead(event: H3Event, repo: RepoRow, dir: string, spec:
   const owner = spec.slice(0, colon)
   const fork = forkOf(repo.id, owner)
   if (!fork || !accessTo(fork, event.context.user))
-    throw createError({ statusCode: 404, message: $t('{owner} has no fork of this repository', { owner }) })
+    throw createError({ statusCode: 404, message: t('{owner} has no fork of this repository', { owner }) })
   const forkDir = repoDir(dataDir(), fork.owner, fork.name)!
   const branch = await openBranch(forkDir, spec.slice(colon + 1))
   if (!await hasCommit(dir, branch.commit))

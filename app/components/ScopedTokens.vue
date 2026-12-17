@@ -5,8 +5,6 @@ import { mdiCheckboxMarkedCircleOutline, mdiContentCopy, mdiDeleteOutline, mdiKe
 // Access tokens of a repo or an organization (server/utils/bots.ts): each a bot with a role there, for scripts, a CI
 // elsewhere, a deploy. Folded until opened, as few need them. `api`: the repo's or organization's API path.
 const props = defineProps<{ api: string, subtitle: string }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 const ROLES = repoRoles()
 
 interface Bot { id: number, login: string, name: string, role: Access, createdAt: string, lastUsedAt: string | null, createdBy: string | null }
@@ -48,7 +46,7 @@ function botLine(b: Bot) {
     <div v-if="open" class="flex flex-col gap-3 px-4 pb-4">
       <v-alert v-if="made" type="success" variant="tonal" density="compact" closable @click:close="made = undefined">
         <div class="flex flex-col gap-1">
-          <i18n-t tag="span" scope="global" keypath="The token of {login}, shown this once: as {header}, or as the password with that name for git.">
+          <i18n-t tag="span" keypath="The token of {login}, shown this once: as {header}, or as the password with that name for git.">
             <template #login>
               <b>{{ made.login }}</b>
             </template>
@@ -74,44 +72,9 @@ function botLine(b: Bot) {
       </v-list>
       <v-form class="flex flex-wrap gap-2" @submit.prevent="create">
         <v-text-field v-model="form.name" :label="t('What it\'s for')" :placeholder="t('deploy, nightly backup')" density="compact" hide-details class="min-w-48 flex-1" />
-        <v-select v-model="form.role" :items="ROLES" :label="tg('Role')" density="compact" hide-details class="w-40" />
+        <v-select v-model="form.role" :items="ROLES" :label="t('Role')" density="compact" hide-details class="w-40" />
         <v-btn type="submit" color="primary" :disabled="!form.name.trim()" :text="t('Make token')" />
       </v-form>
     </div>
   </v-card>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Access tokens": "Access tokens",
-    "Copy token": "Copy token",
-    "Hide": "Hide",
-    "Make token": "Make token",
-    "Revoke {name}": "Revoke {name}",
-    "Show": "Show",
-    "What it's for": "What it's for",
-    "deploy, nightly backup": "deploy, nightly backup",
-    "made {when}": "made {when}",
-    "made {when} by {name}": "made {when} by {name}",
-    "never used": "never used",
-    "used {when}": "used {when}",
-    "{name} revoked": "{name} revoked"
-  },
-  "sl": {
-    "Access tokens": "Žetoni za dostop",
-    "Copy token": "Kopiraj žeton",
-    "Hide": "Skrij",
-    "Make token": "Ustvari žeton",
-    "Revoke {name}": "Prekliči {name}",
-    "Show": "Pokaži",
-    "What it's for": "Čemu je namenjen",
-    "deploy, nightly backup": "namestitev, nočna varnostna kopija",
-    "made {when}": "ustvarjen {when}",
-    "made {when} by {name}": "ustvaril/-a {name} {when}",
-    "never used": "nikoli uporabljen",
-    "used {when}": "uporabljen {when}",
-    "{name} revoked": "{name} preklican"
-  }
-}
-</i18n>

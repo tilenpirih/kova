@@ -6,8 +6,6 @@ import { mdiDeleteOutline, mdiDownload, mdiPencilOutline, mdiPlus } from '@mdi/j
 // Who worked how long on what: tracked time filtered by organization or repo, person and days, summed by person,
 // issue, repository or day, and exported as CSV for payroll or invoices. Your own entries can be corrected here.
 const props = defineProps<{ repo?: string }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 const user = useUser()
 const dates = useDates()
@@ -106,7 +104,7 @@ async function remove(id: number) {
 function exportCsv() {
   const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
   const rows = [
-    [t('Date'), t('Start'), t('Person'), tg('Repository'), tg('Issue'), tg('Title'), t('Hours'), ...(rate.value ? [t('Amount ({currency})', { currency: currency.value })] : []), t('Note')],
+    [t('Date'), t('Start'), t('Person'), t('Repository'), t('Issue'), t('Title'), t('Hours'), ...(rate.value ? [t('Amount ({currency})', { currency: currency.value })] : []), t('Note')],
     ...entries.value.map(e => [
       dates.day(e.startedAt),
       dates.local(e.startedAt).format('HH:mm'),
@@ -133,7 +131,7 @@ function exportCsv() {
     </v-chip-group>
     <!-- Fields at their own width, wrapping to a new line rather than squeezing until a date doesn't fit. -->
     <div class="grid gap-2 grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
-      <date-field :model-value="filters.from" :label="tg('From')" density="compact" hide-details class="sm:flex-none sm:w-44" @update:model-value="(from?: string | null) => setFilters({ from })" />
+      <date-field :model-value="filters.from" :label="t('From')" density="compact" hide-details class="sm:flex-none sm:w-44" @update:model-value="(from?: string | null) => setFilters({ from })" />
       <date-field :model-value="filters.to" :label="t('To')" density="compact" hide-details class="sm:flex-none sm:w-44" @update:model-value="(to?: string | null) => setFilters({ to })" />
       <v-select
         v-if="!repo" :model-value="filters.owner" :items="[user!.name, ...orgs.map(o => o.name)]" :label="t('Organization')" clearable
@@ -145,7 +143,7 @@ function exportCsv() {
       />
       <v-btn-toggle v-model="group" mandatory density="compact" variant="outlined" divided color="primary" class="col-span-2 overflow-x-auto">
         <v-btn value="user" :text="t('Person')" />
-        <v-btn value="issue" :text="tg('Issue')" />
+        <v-btn value="issue" :text="t('Issue')" />
         <v-btn v-if="!repo" value="repo" :text="t('Repo')" />
         <v-btn value="day" :text="t('Day')" />
       </v-btn-toggle>
@@ -183,7 +181,7 @@ function exportCsv() {
             <div class="flex w-full items-center gap-3 pr-2 min-w-0">
               <user-avatar v-if="group === 'user'" :name="key" :size="26" />
               <span class="flex-1 truncate">{{ group === 'day' ? dates.long(dates.toUtc(key, '12:00')) : key }}</span>
-              <span class="hidden sm:inline text-body-small text-medium-emphasis">{{ g.entries.length }} {{ g.entries.length === 1 ? 'entry' : 'entries' }}</span>
+              <span class="hidden sm:inline text-body-small text-medium-emphasis">{{ t('{count} entry | {count} entries', g.entries.length) }}</span>
               <v-progress-linear :model-value="g.seconds / total * 100" color="primary" rounded height="6" class="hidden sm:block max-w-32" />
               <span class="text-right whitespace-nowrap">
                 <b>{{ formatDuration(g.seconds) }}</b>
@@ -255,60 +253,3 @@ function exportCsv() {
   }
 }
 </style>
-
-<i18n lang="json">
-{
-  "en": {
-    "Add time": "Add time",
-    "Amount ({currency})": "Amount ({currency})",
-    "Currency": "Currency",
-    "Date": "Date",
-    "Day": "Day",
-    "Delete entry": "Delete entry",
-    "Edit entry": "Edit entry",
-    "Hourly rate": "Hourly rate",
-    "Hours": "Hours",
-    "Last 30 days": "Last 30 days",
-    "Last month": "Last month",
-    "Last week": "Last week",
-    "No time tracked in these days. Start the timer on an issue, or add time worked.": "No time tracked in these days. Start the timer on an issue, or add time worked.",
-    "Note": "Note",
-    "Organization": "Organization",
-    "Person": "Person",
-    "Rate": "Rate",
-    "Repo": "Repo",
-    "Start": "Start",
-    "This month": "This month",
-    "This week": "This week",
-    "This year": "This year",
-    "To": "To",
-    "Total": "Total"
-  },
-  "sl": {
-    "Add time": "Dodaj čas",
-    "Amount ({currency})": "Znesek ({currency})",
-    "Currency": "Valuta",
-    "Date": "Datum",
-    "Day": "Dan",
-    "Delete entry": "Izbriši vnos",
-    "Edit entry": "Uredi vnos",
-    "Hourly rate": "Urna postavka",
-    "Hours": "Ure",
-    "Last 30 days": "Zadnjih 30 dni",
-    "Last month": "Prejšnji mesec",
-    "Last week": "Prejšnji teden",
-    "No time tracked in these days. Start the timer on an issue, or add time worked.": "V teh dneh ni beleženega časa. Zaženite štoparico na zadevi ali dodajte opravljeni čas.",
-    "Note": "Opomba",
-    "Organization": "Organizacija",
-    "Person": "Oseba",
-    "Rate": "Postavka",
-    "Repo": "Repozitorij",
-    "Start": "Začetek",
-    "This month": "Ta mesec",
-    "This week": "Ta teden",
-    "This year": "Letos",
-    "To": "Do",
-    "Total": "Skupaj"
-  }
-}
-</i18n>

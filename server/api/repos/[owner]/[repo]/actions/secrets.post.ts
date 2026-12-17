@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 const body = z.object({
   // GitHub's rule: letters, digits and _, not starting with a digit or GITHUB_.
-  name: z.string().trim().toUpperCase().regex(/^[A-Z_][A-Z0-9_]*$/, { error: () => $t('Letters, digits and _, not starting with a digit') }).max(100).refine(n => !/^(?:GITHUB|GITEA|FORGEJO)_/.test(n), { error: () => $t('GITHUB_, GITEA_ and FORGEJO_ are taken') }),
+  name: z.string().trim().toUpperCase().regex(/^[A-Z_][A-Z0-9_]*$/, { error: () => t('Letters, digits and _, not starting with a digit') }).max(100).refine(n => !/^(?:GITHUB|GITEA|FORGEJO)_/.test(n), { error: () => t('GITHUB_, GITEA_ and FORGEJO_ are taken') }),
   value: z.string().max(64 * 1024),
   secret: z.boolean(),
 })

@@ -4,8 +4,7 @@ import type { Commit, Repo, RepoView } from '#shared/types/git'
 import { mdiAccountDetailsOutline, mdiCodeTags, mdiContentCopy, mdiDeleteOutline, mdiDotsVertical, mdiDownload, mdiFileOutline, mdiFilePlusOutline, mdiHistory, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiRenameOutline, mdiSourceBranch, mdiSourceRepository, mdiTagOutline, mdiUpload } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
-const { t: tg } = useI18n({ useScope: 'global' })
-const { t, locale } = useI18n({ useScope: 'local' })
+const { locale } = useI18n()
 
 // The code: /owner/repo (the default branch), /owner/repo/tree/<ref>/<path> and /blob/<ref>/<path>. Either prefix
 // opens files and directories alike; the path decides. /blame/<ref>/<path> shows a file's lines with their commits.
@@ -119,10 +118,10 @@ function treeMenu(item: { kind: 'file' | 'directory', path: string }) {
   const edit = !canEdit.value
     ? []
     : item.kind === 'file'
-      ? [{ title: tg('Edit'), icon: mdiPencilOutline, action: 'edit' }]
+      ? [{ title: t('Edit'), icon: mdiPencilOutline, action: 'edit' }]
       : [{ title: t('New file'), icon: mdiFilePlusOutline, action: 'new' }, { title: t('Upload'), icon: mdiUpload, action: 'upload' }]
   const change = canEdit.value ? [{ title: t('Rename…'), icon: mdiRenameOutline, action: 'rename' }, { title: t('Delete…'), icon: mdiDeleteOutline, action: 'delete', danger: true }] : []
-  return [...edit, { title: t('Copy path'), icon: mdiContentCopy, action: 'copy' }, { title: tg('History'), icon: mdiHistory, action: 'history' }, ...change]
+  return [...edit, { title: t('Copy path'), icon: mdiContentCopy, action: 'copy' }, { title: t('History'), icon: mdiHistory, action: 'history' }, ...change]
 }
 // move: dragged in the tree, `items` into the folder `to`.
 const treeChange = ref<{ action: 'rename' | 'delete' | 'move', path: string, dir: boolean, to: string, items?: { path: string, dir: boolean }[] }>()
@@ -219,11 +218,11 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
         <!-- One group, right of the path or under it as a whole; on phones a file's rarer actions are in its menu. -->
         <div v-if="blob" class="flex items-center gap-1 ml-auto">
           <span class="text-body-small text-medium-emphasis">{{ formatBytes(blob.size) }}</span>
-          <v-btn v-if="blaming" :to="link('blob', view?.path)" :prepend-icon="mdiCodeTags" size="small" variant="text" :text="tg('Code')" />
+          <v-btn v-if="blaming" :to="link('blob', view?.path)" :prepend-icon="mdiCodeTags" size="small" variant="text" :text="t('Code')" />
           <v-btn v-else-if="blob.content != null" :to="link('blame', view?.path)" :prepend-icon="mdiAccountDetailsOutline" size="small" variant="text" :text="t('Blame')" />
           <v-btn v-if="canEdit && !blaming && blob.content != null" :to="link('edit', view?.path)" :icon="mdiPencilOutline" size="small" variant="text" :aria-label="t('Edit this file')" :title="t('Edit this file')" />
           <v-btn v-if="canEdit && !blaming" :icon="mdiDeleteOutline" size="small" variant="text" class="hidden sm:flex" :aria-label="t('Delete this file')" :title="t('Delete this file')" @click="deleting = true" />
-          <v-btn :to="link('commits', view?.path)" :prepend-icon="mdiHistory" size="small" variant="text" class="hidden sm:flex" :text="tg('History')" />
+          <v-btn :to="link('commits', view?.path)" :prepend-icon="mdiHistory" size="small" variant="text" class="hidden sm:flex" :text="t('History')" />
           <v-btn :href="link('raw', view?.path)" target="_blank" size="small" variant="text" class="hidden sm:flex" :text="t('Raw')" />
           <v-btn :href="`${link('raw', view?.path)}?download`" :icon="mdiDownload" size="small" variant="text" class="hidden sm:flex" :aria-label="t('Download')" :title="t('Download')" />
           <v-menu location="bottom end">
@@ -231,7 +230,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
               <v-btn v-bind="menu" :icon="mdiDotsVertical" size="small" variant="text" class="sm:hidden" :aria-label="t('More')" :title="t('More')" />
             </template>
             <v-list density="compact" slim>
-              <v-list-item :to="link('commits', view?.path)" :prepend-icon="mdiHistory" :title="tg('History')" />
+              <v-list-item :to="link('commits', view?.path)" :prepend-icon="mdiHistory" :title="t('History')" />
               <v-list-item :href="link('raw', view?.path)" target="_blank" :prepend-icon="mdiFileOutline" :title="t('Raw')" />
               <v-list-item :href="`${link('raw', view?.path)}?download`" :prepend-icon="mdiDownload" :title="t('Download')" />
               <v-list-item v-if="canEdit && !blaming" :prepend-icon="mdiDeleteOutline" base-color="error" :title="t('Delete this file')" @click="deleting = true" />
@@ -250,7 +249,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
           </v-menu>
           <v-btn :to="{ path: repoPath(owner, name, 'search'), query: { ref: view.ref } }" :icon="mdiMagnify" size="small" variant="text" :aria-label="t('Search the code')" :title="t('Search the code')" />
           <v-btn :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" size="small" variant="text" :text="String(repo.branches.length)" :aria-label="t('{count} branch | {count} branches', repo.branches.length)" :title="t('{count} branch | {count} branches', repo.branches.length)" />
-          <v-btn :to="repoPath(owner, name, 'releases')" :icon="mdiPackageVariantClosed" size="small" variant="text" :aria-label="tg('Releases')" :title="tg('Releases')" />
+          <v-btn :to="repoPath(owner, name, 'releases')" :icon="mdiPackageVariantClosed" size="small" variant="text" :aria-label="t('Releases')" :title="t('Releases')" />
           <v-btn :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" size="small" variant="text" :text="String(repo.tags.length)" :aria-label="t('{count} tag | {count} tags', repo.tags.length)" :title="t('{count} tag | {count} tags', repo.tags.length)" />
           <v-menu location="bottom end">
             <template #activator="{ props: menu }">
@@ -322,7 +321,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
           <aside v-if="home && about" class="about flex flex-col gap-6 p-4 text-body-medium">
             <section v-if="about.releases" class="flex flex-col gap-2">
               <nuxt-link :to="repoPath(owner, name, 'releases')" class="text-title-small text-on-surface no-underline hover:text-primary">
-                {{ tg('Releases') }} <span class="text-medium-emphasis">{{ about.releases.count }}</span>
+                {{ t('Releases') }} <span class="text-medium-emphasis">{{ about.releases.count }}</span>
               </nuxt-link>
               <nuxt-link :to="repoPath(owner, name, 'releases')" class="flex items-start gap-2 no-underline text-on-surface group">
                 <i class="i-mdiTagOutline size-5 text-success mt-0.5 flex-none" />
@@ -354,7 +353,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
     <template v-if="canEdit && view">
       <commit-dialog
         v-if="blob" v-model="deleting" :repo="repo" :branch="view.ref" :parent="view.commit" :title="t('Delete this file')"
-        :default-message="tg('Delete {name}', { name: view.path.split('/').at(-1) })" :changes="() => [{ path: view!.path, content: null }]"
+        :default-message="t('Delete {name}', { name: view.path.split('/').at(-1) })" :changes="() => [{ path: view!.path, content: null }]"
         @done="(to, isNew) => committed(to, isNew, view!.path.split('/').slice(0, -1).join('/'))"
       />
       <commit-dialog
@@ -362,7 +361,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
         :default-message="uploads.length === 1 ? t('Add {name}', { name: uploads[0]!.name }) : t('Add files')" :changes="uploadChanges"
         @done="(to, isNew) => committed(to, isNew, uploadInto)"
       >
-        <v-file-input v-model="uploads" multiple chips :label="t('Into {folder}', { folder: uploadInto || t('the top folder') })" prepend-icon="" :prepend-inner-icon="mdiUpload" :hint="tg('Up to 25 MB at a time')" persistent-hint />
+        <v-file-input v-model="uploads" multiple chips :label="t('Into {folder}', { folder: uploadInto || t('the top folder') })" prepend-icon="" :prepend-inner-icon="mdiUpload" :hint="t('Up to 25 MB at a time')" persistent-hint />
       </commit-dialog>
       <commit-dialog
         v-if="treeChange" v-model="changing" :repo="repo" :branch="view.ref" :parent="view.commit"
@@ -429,108 +428,3 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
   background: rgba(var(--v-theme-surface), 0.85);
 }
 </style>
-
-<i18n lang="json">
-{
-  "en": {
-    "A / makes folders": "A / makes folders",
-    "Add a file": "Add a file",
-    "Add files": "Add files",
-    "Add {name}": "Add {name}",
-    "Binary file": "Binary file",
-    "Blame": "Blame",
-    "Copy path": "Copy path",
-    "Delete this file": "Delete this file",
-    "Delete this folder": "Delete this folder",
-    "Delete {path}": "Delete {path}",
-    "Delete…": "Delete…",
-    "Download": "Download",
-    "Download {ref}": "Download {ref}",
-    "Drop to upload into {folder}": "Drop to upload into {folder}",
-    "Edit this file": "Edit this file",
-    "File too big to show": "File too big to show",
-    "Into {folder}": "Into {folder}",
-    "Languages": "Languages",
-    "More": "More",
-    "Move into {folder}": "Move into {folder}",
-    "Move {path} to {to}": "Move {path} to {to}",
-    "Move {what} to {folder}": "Move {what} to {folder}",
-    "New file": "New file",
-    "New path": "New path",
-    "Path": "Path",
-    "Path copied": "Path copied",
-    "Push a branch to it and its files show up here.": "Push a branch to it and its files show up here.",
-    "Raw": "Raw",
-    "Rename or move this file": "Rename or move this file",
-    "Rename or move this folder": "Rename or move this folder",
-    "Rename…": "Rename…",
-    "Search the code": "Search the code",
-    "This repository is empty": "This repository is empty",
-    "Upload": "Upload",
-    "Upload files": "Upload files",
-    "ZIP": "ZIP",
-    "tar.gz": "tar.gz",
-    "the top folder": "the top folder",
-    "{count} branch | {count} branches": "{count} branch | {count} branches",
-    "{count} commit | {count} commits": "{count} commit | {count} commits",
-    "{count} file in {path} goes, in one commit. | {count} files in {path} go, in one commit.": "{count} file in {path} goes, in one commit. | {count} files in {path} go, in one commit.",
-    "{count} file moves with it | {count} files move with it": "{count} file moves with it | {count} files move with it",
-    "{count} file | {count} files": "{count} file | {count} files",
-    "{count} tag | {count} tags": "{count} tag | {count} tags",
-    "{name} and {count} more": "{name} and {count} more",
-    "{path} goes, in one commit.": "{path} goes, in one commit.",
-    "{size}. Download it, or open it raw.": "{size}. Download it, or open it raw.",
-    "{tag} · latest · {createdAt}": "{tag} · latest · {createdAt}"
-  },
-  "sl": {
-    "A / makes folders": "Znak / ustvari mape",
-    "Add a file": "Dodaj datoteko",
-    "Add files": "Dodaj datoteke",
-    "Add {name}": "Dodaj {name}",
-    "Binary file": "Binarna datoteka",
-    "Blame": "Avtorstvo",
-    "Copy path": "Kopiraj pot",
-    "Delete this file": "Izbriši to datoteko",
-    "Delete this folder": "Izbriši to mapo",
-    "Delete {path}": "Izbriši {path}",
-    "Delete…": "Izbriši …",
-    "Download": "Prenesi",
-    "Download {ref}": "Prenesi {ref}",
-    "Drop to upload into {folder}": "Spustite za nalaganje v {folder}",
-    "Edit this file": "Uredi to datoteko",
-    "File too big to show": "Datoteka je prevelika za prikaz",
-    "Into {folder}": "V {folder}",
-    "Languages": "Jeziki",
-    "More": "Več",
-    "Move into {folder}": "Premakni v {folder}",
-    "Move {path} to {to}": "Premakni {path} v {to}",
-    "Move {what} to {folder}": "Premakni {what} v {folder}",
-    "New file": "Nova datoteka",
-    "New path": "Nova pot",
-    "Path": "Pot",
-    "Path copied": "Pot kopirana",
-    "Push a branch to it and its files show up here.": "Potisnite vanj vejo in njene datoteke se prikažejo tukaj.",
-    "Raw": "Surovo",
-    "Rename or move this file": "Preimenuj ali premakni to datoteko",
-    "Rename or move this folder": "Preimenuj ali premakni to mapo",
-    "Rename…": "Preimenuj …",
-    "Search the code": "Išči po kodi",
-    "This repository is empty": "Ta repozitorij je prazen",
-    "Upload": "Naloži",
-    "Upload files": "Naloži datoteke",
-    "ZIP": "ZIP",
-    "tar.gz": "tar.gz",
-    "the top folder": "vrhnjo mapo",
-    "{count} branch | {count} branches": "{count} veja | {count} veji | {count} veje | {count} vej",
-    "{count} commit | {count} commits": "{count} commit | {count} commita | {count} commiti | {count} commitov",
-    "{count} file in {path} goes, in one commit. | {count} files in {path} go, in one commit.": "Izbriše se {count} datoteka v {path}, v enem commitu. | Izbrišeta se {count} datoteki v {path}, v enem commitu. | Izbrišejo se {count} datoteke v {path}, v enem commitu. | Izbriše se {count} datotek v {path}, v enem commitu.",
-    "{count} file moves with it | {count} files move with it": "Z njo se premakne {count} datoteka | Z njo se premakneta {count} datoteki | Z njo se premaknejo {count} datoteke | Z njo se premakne {count} datotek",
-    "{count} file | {count} files": "{count} datoteka | {count} datoteki | {count} datoteke | {count} datotek",
-    "{count} tag | {count} tags": "{count} značka | {count} znački | {count} značke | {count} značk",
-    "{name} and {count} more": "{name} in še {count}",
-    "{path} goes, in one commit.": "{path} se izbriše v enem commitu.",
-    "{size}. Download it, or open it raw.": "{size}. Prenesite jo ali jo odprite surovo.",
-    "{tag} · latest · {createdAt}": "{tag} · najnovejša · {createdAt}"
-  }
-}
-</i18n>

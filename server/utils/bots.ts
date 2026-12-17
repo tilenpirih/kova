@@ -39,7 +39,7 @@ export function createBot(scope: BotScope, base: string, name: string, role: Acc
 export function revokeBot(scope: BotScope, botId: number) {
   const [sql, id] = where(scope)
   if (!one(`SELECT 1 FROM bots b WHERE b.user_id = ? AND ${sql}`, botId, id))
-    throw createError({ statusCode: 404, message: $t('No such token') })
+    throw createError({ statusCode: 404, message: t('No such token') })
   transaction(() => {
     run('DELETE FROM tokens WHERE user_id = ?', botId)
     run('UPDATE users SET disabled_at = ? WHERE id = ?', now(), botId)

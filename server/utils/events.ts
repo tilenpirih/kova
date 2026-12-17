@@ -17,40 +17,40 @@ const ids = (sql: string, ...params: (string | number)[]) => all<{ id: number }>
 // the language of their last visit if that bothers anyone.
 
 /** Why a notification came: "you were mentioned". */
-function why(reason: string, locale: string | null) {
+function why(reason: string) {
   switch (reason) {
-    case 'mention': return $t('you were mentioned', {}, locale)
-    case 'assigned': return $t('it\'s assigned to you', {}, locale)
-    case 'author': return $t('you opened it', {}, locale)
-    case 'commit_author': return $t('it\'s your commit', {}, locale)
-    case 'participating': return $t('you commented on it', {}, locale)
-    case 'subscribed': return $t('you subscribed to it', {}, locale)
-    case 'watching': return $t('you watch this repository', {}, locale)
+    case 'mention': return t('you were mentioned')
+    case 'assigned': return t('it\'s assigned to you')
+    case 'author': return t('you opened it')
+    case 'commit_author': return t('it\'s your commit')
+    case 'participating': return t('you commented on it')
+    case 'subscribed': return t('you subscribed to it')
+    case 'watching': return t('you watch this repository')
   }
   return reason
 }
 
 /** What someone did, as a sentence: "mira closed it". */
-function did(kind: string, review: string | null, actor: string | null, locale: string | null) {
-  const p = { actor: actor ?? $t('Someone', {}, locale) }
+function did(kind: string, review: string | null, actor: string | null) {
+  const p = { actor: actor ?? t('Someone') }
   switch (kind) {
-    case 'issue_opened': return $t('{actor} opened this issue', p, locale)
-    case 'pull_opened': return $t('{actor} opened this pull request', p, locale)
+    case 'issue_opened': return t('{actor} opened this issue', p)
+    case 'pull_opened': return t('{actor} opened this pull request', p)
     case 'issue_closed':
-    case 'pull_closed': return $t('{actor} closed it', p, locale)
-    case 'pull_merged': return $t('{actor} merged it', p, locale)
+    case 'pull_closed': return t('{actor} closed it', p)
+    case 'pull_merged': return t('{actor} merged it', p)
     case 'issue_reopened':
-    case 'pull_reopened': return $t('{actor} reopened it', p, locale)
-    case 'comment': return $t('{actor} commented', p, locale)
-    case 'review': return review === 'approved' ? $t('{actor} approved these changes', p, locale) : $t('{actor} asked for changes', p, locale)
-    case 'assigned': return $t('{actor} assigned you', p, locale)
+    case 'pull_reopened': return t('{actor} reopened it', p)
+    case 'comment': return t('{actor} commented', p)
+    case 'review': return review === 'approved' ? t('{actor} approved these changes', p) : t('{actor} asked for changes', p)
+    case 'assigned': return t('{actor} assigned you', p)
   }
   return `${p.actor} ${kind}`
 }
 
 /** An email's last lines: why it came, and where to turn them off. */
-function footer(reason: string, site: string, locale: string | null) {
-  return `--\n${$t('You\'re getting this because {why}. Emails off: {url}', { why: why(reason, locale), url: `${site}/settings` }, locale)}`
+function footer(reason: string, site: string) {
+  return `--\n${t('You\'re getting this because {why}. Emails off: {url}', { why: why(reason), url: `${site}/settings` })}`
 }
 
 /** An issue or pull request opened, closed (a merged pull request says so), or reopened. */
@@ -117,16 +117,18 @@ export function commitCommentEvent(repo: RepoRow, commit: { sha: string, subject
     const user = userById(id)
     if (!user || !accessTo(repo, user))
       continue
-    const who = actor ?? $t('Someone', {}, user.locale)
-    pushTo(id, { title: `${repo.owner}/${repo.name} ${commit.sha.slice(0, 7)}`, body: $t('{actor} commented: {text}', { actor: who, text: text.slice(0, 140) }, user.locale), url: `/${repo.owner}/${repo.name}/commit/${commit.sha}` })
-    if (user.emailNotifications) {
-      sendMail(
-        user.email,
-        `[${repo.owner}/${repo.name}] ${commit.subject} (${commit.sha.slice(0, 7)})`,
-        `${$t('{actor} commented on {commit}.', { actor: who, commit: commit.sha.slice(0, 7) }, user.locale)}\n\n${text}\n\n${site}/${repo.owner}/${repo.name}/commit/${commit.sha}\n\n${footer(reason === 'author' ? 'commit_author' : reason, site, user.locale)}`,
-        { 'List-ID': `${repo.owner}/${repo.name} <${repo.name}.${repo.owner.replaceAll('/', '.')}.${new URL(site).hostname}>` },
-      )
-    }
+    withLocale(user.locale, () => {
+      const who = actor ?? t('Someone')
+      pushTo(id, { title: `${repo.owner}/${repo.name} ${commit.sha.slice(0, 7)}`, body: t('{actor} commented: {text}', { actor: who, text: text.slice(0, 140) }), url: `/${repo.owner}/${repo.name}/commit/${commit.sha}` })
+      if (user.emailNotifications) {
+        sendMail(
+          user.email,
+          `[${repo.owner}/${repo.name}] ${commit.subject} (${commit.sha.slice(0, 7)})`,
+          `${t('{actor} commented on {commit}.', { actor: who, commit: commit.sha.slice(0, 7) })}\n\n${text}\n\n${site}/${repo.owner}/${repo.name}/commit/${commit.sha}\n\n${footer(reason === 'author' ? 'commit_author' : reason, site)}`,
+          { 'List-ID': `${repo.owner}/${repo.name} <${repo.name}.${repo.owner.replaceAll('/', '.')}.${new URL(site).hostname}>` },
+        )
+      }
+    })
     run(
       `INSERT INTO notifications (user_id, repo_id, sha, reason, activity_id, read_at, updated_at) VALUES (?, ?, ?, ?, ?, NULL, ?)
        ON CONFLICT (user_id, repo_id, sha) DO UPDATE SET reason = excluded.reason, activity_id = excluded.activity_id, read_at = NULL, updated_at = excluded.updated_at`,
@@ -188,9 +190,11 @@ function upsert(repo: RepoRow, userId: number, issueId: number, reason: string, 
   const user = userById(userId)
   if (!user || !accessTo(repo, user) || !canSeeConfidential(user, issueId))
     return
-  if (user.emailNotifications)
-    email(repo, user.email, issueId, reason, activityId, user.locale)
-  push(repo, userId, issueId, activityId, user.locale)
+  withLocale(user.locale, () => {
+    if (user.emailNotifications)
+      email(repo, user.email, issueId, reason, activityId)
+    push(repo, userId, issueId, activityId)
+  })
   run(
     `INSERT INTO notifications (user_id, issue_id, reason, activity_id, read_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?)
      ON CONFLICT (user_id, issue_id) DO UPDATE SET reason = excluded.reason, activity_id = excluded.activity_id, read_at = NULL, updated_at = excluded.updated_at`,
@@ -203,7 +207,7 @@ function upsert(repo: RepoRow, userId: number, issueId: number, reason: string, 
 }
 
 /** The notification as a push to their browsers (push.ts), if they turned that on: who did what, and the link. */
-function push(repo: RepoRow, userId: number, issueId: number, activityId: number, locale: string | null) {
+function push(repo: RepoRow, userId: number, issueId: number, activityId: number) {
   const issue = one<{ number: number, title: string, isPull: number }>('SELECT i.number, i.title, p.issue_id IS NOT NULL AS isPull FROM issues i LEFT JOIN pull_requests p ON p.issue_id = i.id WHERE i.id = ?', issueId)
   const a = one<{ kind: string, actor: string | null, review: string | null }>(
     `SELECT a.kind, u.name AS actor, json_extract(a.data, '$.review') AS review FROM activity a LEFT JOIN users u ON u.id = a.actor_id WHERE a.id = ?`,
@@ -213,13 +217,13 @@ function push(repo: RepoRow, userId: number, issueId: number, activityId: number
     return
   pushTo(userId, {
     title: `${issue.title} (#${issue.number})`,
-    body: `${repo.owner}/${repo.name}: ${did(a.kind, a.review, a.actor, locale)}`,
+    body: `${repo.owner}/${repo.name}: ${did(a.kind, a.review, a.actor)}`,
     url: `/${repo.owner}/${repo.name}/${issue.isPull ? 'pull' : 'issues'}/${issue.number}`,
   })
 }
 
 /** The notification by email (mail.ts: only with SMTP): what happened, the text, a link, and why it came. */
-function email(repo: RepoRow, to: string, issueId: number, reason: string, activityId: number, locale: string | null) {
+function email(repo: RepoRow, to: string, issueId: number, reason: string, activityId: number) {
   const issue = one<{ number: number, title: string, body: string, isPull: number }>(
     'SELECT i.number, i.title, i.body, p.issue_id IS NOT NULL AS isPull FROM issues i LEFT JOIN pull_requests p ON p.issue_id = i.id WHERE i.id = ?',
     issueId,
@@ -237,7 +241,7 @@ function email(repo: RepoRow, to: string, issueId: number, reason: string, activ
   sendMail(
     to,
     `[${repo.owner}/${repo.name}] ${issue.title} (#${issue.number})`,
-    `${did(a.kind, a.review, a.actor, locale)}.${text ? `\n\n${text}` : ''}\n\n${url}\n\n${footer(reason, site, locale)}`,
+    `${did(a.kind, a.review, a.actor)}.${text ? `\n\n${text}` : ''}\n\n${url}\n\n${footer(reason, site)}`,
     { 'List-ID': `${repo.owner}/${repo.name} <${repo.name}.${repo.owner.replaceAll('/', '.')}.${new URL(site).hostname}>` },
   )
 }

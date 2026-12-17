@@ -8,8 +8,6 @@ import { mdiArrowDown, mdiArrowRight, mdiArrowUp, mdiDotsVertical, mdiTimerOutli
 withDefaults(defineProps<{ issue: IssueSummary, canWrite: boolean, targets: { key: string, name: string }[], showRepo?: boolean, sortable?: boolean }>(), { sortable: true })
 
 const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
-
-const { t } = useI18n({ useScope: 'local' })
 </script>
 
 <template>
@@ -113,20 +111,3 @@ const { t } = useI18n({ useScope: 'local' })
   }
 }
 </style>
-
-<i18n lang="json">
-{
-  "en": {
-    "Move #{number}": "Move #{number}",
-    "Move down": "Move down",
-    "Move to": "Move to",
-    "Move up": "Move up"
-  },
-  "sl": {
-    "Move #{number}": "Premakni #{number}",
-    "Move down": "Premakni navzdol",
-    "Move to": "Premakni v",
-    "Move up": "Premakni navzgor"
-  }
-}
-</i18n>

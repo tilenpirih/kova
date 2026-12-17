@@ -4,8 +4,6 @@ import type { IssueComment } from '#shared/types/issues'
 import { mdiFileTreeOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 const route = useRoute()
 const { owner, name } = props.repo
@@ -47,7 +45,7 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
       <pre v-if="commit.body" class="font-body text-body-medium whitespace-pre-wrap m-0">{{ commit.body }}</pre>
       <commit-checks v-if="status?.checks.length" :checks="status.checks" />
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-body-small text-medium-emphasis">
-        <i18n-t tag="span" scope="global" keypath="{name} committed {when}">
+        <i18n-t tag="span" keypath="{name} committed {when}">
           <template #name>
             <span class="font-500 text-high-emphasis">{{ commit.author }}</span>
           </template>
@@ -55,7 +53,7 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
             <span :title="fullDate(commit.date)">{{ timeAgo(commit.date) }}</span>
           </template>
         </i18n-t>
-        <i18n-t v-for="p in commit.parents" :key="p" tag="span" scope="global" keypath="parent {sha}">
+        <i18n-t v-for="p in commit.parents" :key="p" tag="span" keypath="parent {sha}">
           <template #sha>
             <nuxt-link :to="repoPath(owner, name, 'commit', p)" class="font-code text-primary">{{ p.slice(0, 7) }}</nuxt-link>
           </template>
@@ -63,8 +61,8 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
         <code class="font-code">{{ commit.sha }}</code>
         <v-spacer />
         <v-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
-          <v-btn value="split" :text="tg('Split')" size="small" />
-          <v-btn value="unified" :text="tg('Unified')" size="small" />
+          <v-btn value="split" :text="t('Split')" size="small" />
+          <v-btn value="unified" :text="t('Unified')" size="small" />
         </v-btn-toggle>
         <v-btn :to="repoPath(owner, name, 'tree', commit.sha)" :prepend-icon="mdiFileTreeOutline" size="small" variant="outlined" :text="t('Browse files')" />
       </div>
@@ -75,14 +73,3 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
     />
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Browse files": "Browse files"
-  },
-  "sl": {
-    "Browse files": "Brskaj po datotekah"
-  }
-}
-</i18n>

@@ -121,7 +121,7 @@ export default defineEventHandler(async event => {
   const author = issue.authorId === user.id
   const metadata = ['labels', 'assignees', 'milestone', 'estimateMinutes', 'columnId', 'position', 'repeat'].some(k => k in input)
   if ((!writer && !author) || (!writer && metadata))
-    throw createError({ statusCode: 403, message: $t('You need write access to this repository') })
+    throw createError({ statusCode: 403, message: t('You need write access to this repository') })
 
   let added: number[] = []
   const changed = transaction(() => {

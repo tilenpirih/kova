@@ -10,8 +10,6 @@ const props = defineProps<{ file: File, title: string, logo?: boolean, loading?:
 
 const emit = defineEmits<{ save: [picture: Blob], cancel: [] }>()
 
-const { t: tg } = useI18n({ useScope: 'global' })
-
 const src = useObjectUrl(() => props.file)
 const cropper = useTemplateRef<{ getResult: () => CropperResult }>('cropper')
 
@@ -37,8 +35,8 @@ function save() {
       />
       <v-card-actions>
         <v-spacer />
-        <v-btn :text="tg('Cancel')" @click="emit('cancel')" />
-        <v-btn color="primary" variant="flat" :loading="loading" :text="tg('Save')" @click="save" />
+        <v-btn :text="t('Cancel')" @click="emit('cancel')" />
+        <v-btn color="primary" variant="flat" :loading="loading" :text="t('Save')" @click="save" />
       </v-card-actions>
     </v-card>
   </v-dialog>

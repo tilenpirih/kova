@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { mdiStop, mdiTimerOutline } from '@mdi/js'
 
-const { t } = useI18n({ useScope: 'local' })
-
 // The header's stopwatch chip: what's being timed and for how long, with a stop button.
 const { data: timer } = await useTimer()
 const elapsed = useElapsed(() => timer.value?.startedAt)
@@ -24,14 +22,3 @@ async function stop() {
     <v-btn :icon="mdiStop" size="small" variant="text" color="error" :aria-label="t('Stop the timer')" @click="stop" />
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Stop the timer": "Stop the timer"
-  },
-  "sl": {
-    "Stop the timer": "Ustavi štoparico"
-  }
-}
-</i18n>

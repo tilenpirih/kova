@@ -4,7 +4,7 @@ const body = z.object({
   description: z.string().trim().max(500).optional(),
   private: z.boolean().optional(),
   // GitHub's rule: lowercase letters, digits and hyphens, up to 35 characters, 20 at most.
-  topics: z.array(z.string().trim().toLowerCase().regex(/^[a-z\d][a-z\d-]{0,34}$/, { error: () => $t('Topics: letters, digits and hyphens') })).max(20).optional(),
+  topics: z.array(z.string().trim().toLowerCase().regex(/^[a-z\d][a-z\d-]{0,34}$/, { error: () => t('Topics: letters, digits and hyphens') })).max(20).optional(),
   archived: z.boolean().optional(),
 })
 

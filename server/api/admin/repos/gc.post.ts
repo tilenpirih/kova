@@ -8,7 +8,7 @@ export default defineEventHandler(async event => {
   const input = await readValidatedBody(event, body.parse)
   const dir = findRepo(input.owner, input.name) && repoDir(useRuntimeConfig().dataDir, input.owner, input.name)
   if (!dir)
-    throw createError({ statusCode: 404, message: $t('Repository not found') })
+    throw createError({ statusCode: 404, message: t('Repository not found') })
   const before = await repoSize(dir)
   await git(dir, ['gc', '--quiet'], { timeout: 10 * 60_000 })
   return { before, after: await repoSize(dir) }

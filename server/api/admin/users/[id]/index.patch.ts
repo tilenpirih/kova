@@ -8,10 +8,10 @@ export default defineEventHandler(async event => {
   const id = Number(getRouterParam(event, 'id'))
   const { isAdmin, disabled } = await readValidatedBody(event, body.parse)
   if (id === admin.id && (isAdmin === false || disabled))
-    throw createError({ statusCode: 400, message: $t('Not on your own account') })
+    throw createError({ statusCode: 400, message: t('Not on your own account') })
   const user = one<{ id: number, name: string }>(`SELECT id, name FROM users WHERE id = ? AND kind = 'user'`, id)
   if (!user)
-    throw createError({ statusCode: 404, message: $t('No such user') })
+    throw createError({ statusCode: 404, message: t('No such user') })
   transaction(() => {
     if (isAdmin !== undefined)
       run(`UPDATE users SET is_admin = ? WHERE id = ? AND kind = 'user'`, Number(isAdmin), id)

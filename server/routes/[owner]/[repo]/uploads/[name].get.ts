@@ -10,7 +10,7 @@ export default defineEventHandler(async event => {
   const path = join(uploadsDir(repo.id), name)
   const size = type && (await stat(path).catch(() => null))?.size
   if (!size)
-    throw createError({ statusCode: 404, message: $t('No such picture') })
+    throw createError({ statusCode: 404, message: t('No such picture') })
   setHeaders(event, {
     'Content-Type': type,
     'Content-Length': String(size),

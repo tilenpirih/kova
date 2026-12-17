@@ -16,7 +16,7 @@ export default defineEventHandler(async event => {
   )
   const repo = entry && findRepo(entry.owner, entry.repo)
   if (!entry || !repo || (entry.userId !== user.id && !hasAccess(accessTo(repo, user), 'admin')))
-    throw createError({ statusCode: 404, message: $t('No such time entry') })
+    throw createError({ statusCode: 404, message: t('No such time entry') })
   const input = await readValidatedBody(event, body.parse)
   run(
     'UPDATE time_entries SET started_at = coalesce(?, started_at), seconds = coalesce(?, seconds), note = coalesce(?, note) WHERE id = ?',

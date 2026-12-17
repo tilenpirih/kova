@@ -9,5 +9,5 @@ export default defineNitroPlugin(() => {
     `SELECT i.id, u.locale FROM imports i LEFT JOIN users u ON u.id = i.user_id WHERE i.status IN ('queued', 'running')`,
   )
   for (const job of cut)
-    run('UPDATE imports SET status = \'failed\', error = ?, finished_at = ? WHERE id = ?', $t('The server restarted: delete what it left, if anything, and start again', {}, job.locale), now(), job.id)
+    run('UPDATE imports SET status = \'failed\', error = ?, finished_at = ? WHERE id = ?', withLocale(job.locale, () => t('The server restarted: delete what it left, if anything, and start again')), now(), job.id)
 })

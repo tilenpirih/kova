@@ -8,10 +8,10 @@ export default defineEventHandler(async event => {
   const commit = String(query.commit ?? '')
   const path = String(query.path ?? '').replace(/^\/+|\/+$/g, '')
   if (!/^[0-9a-f]{40,64}$/.test(commit))
-    throw createError({ statusCode: 400, message: $t('commit must be a full SHA') })
+    throw createError({ statusCode: 400, message: t('commit must be a full SHA') })
   const entries = await git(dir, ['ls-tree', '-z', '--name-only', path ? `${commit}:${path}` : commit]).catch(() => null)
   if (entries === null)
-    throw createError({ statusCode: 404, message: $t('No such folder') })
+    throw createError({ statusCode: 404, message: t('No such folder') })
   // Which folder it's for: the page may have moved on to another by the time this comes back.
   return { commit, path, entries: await lastCommits(dir, commit, path, entries.split('\0').filter(Boolean)) }
 })

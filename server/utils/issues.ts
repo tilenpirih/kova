@@ -25,7 +25,7 @@ export async function openIssue(event: H3Event, need: Access = 'read') {
   )
   // A confidential one is as if it weren't there, to those who may not see it.
   if (!issue || (issue.confidential && !canSeeConfidential(event.context.user, issue.id)))
-    throw createError({ statusCode: 404, message: $t('No such issue') })
+    throw createError({ statusCode: 404, message: t('No such issue') })
   return { ...opened, issue }
 }
 
@@ -95,7 +95,7 @@ export function openRepeats(at = now()) {
 /** Throws unless the user may change labels, assignees, state and the board: write access. */
 export function requireWrite(access: Access) {
   if (!hasAccess(access, 'write'))
-    throw createError({ statusCode: 403, message: $t('You need write access to this repository') })
+    throw createError({ statusCode: 403, message: t('You need write access to this repository') })
 }
 
 const ISSUE_COLUMNS = `i.id, ro.name AS owner, r.name AS repo, i.number, i.title, i.closed_at AS closedAt, i.created_at AS createdAt, i.updated_at AS updatedAt, i.confidential,
@@ -230,7 +230,7 @@ export function setLabels(issueId: number, repoId: number, labelIds: number[]) {
 export function userId(name: string) {
   const id = one<{ id: number }>(`SELECT id FROM users WHERE kind = 'user' AND name = ?`, name)?.id
   if (!id)
-    throw createError({ statusCode: 400, message: $t('No user {name}', { name }) })
+    throw createError({ statusCode: 400, message: t('No user {name}', { name }) })
   return id
 }
 

@@ -7,8 +7,6 @@ const props = defineProps<{ repo: Repo, current?: string }>()
 
 const emit = defineEmits<{ change: [ref: string] }>()
 
-const { t } = useI18n({ useScope: 'local' })
-
 // The list only once it's focused: a repo with a thousand tags made each page's render go through all of them for a
 // closed menu. The current one shows as typed until then, as a SHA does.
 const focused = ref(false)
@@ -30,14 +28,3 @@ const items = computed(() => focused.value
     </template>
   </v-autocomplete>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Branch or tag": "Branch or tag"
-  },
-  "sl": {
-    "Branch or tag": "Veja ali značka"
-  }
-}
-</i18n>

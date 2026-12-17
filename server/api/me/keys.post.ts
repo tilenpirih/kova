@@ -8,9 +8,9 @@ export default defineEventHandler(async event => {
   const input = await readValidatedBody(event, body.parse)
   const key = parsePublicKey(input.key)
   if (!key)
-    throw createError({ statusCode: 400, message: $t('That isn\'t a public key: paste the line from a .pub file (ssh-ed25519 AAAA…)') })
+    throw createError({ statusCode: 400, message: t('That isn\'t a public key: paste the line from a .pub file (ssh-ed25519 AAAA…)') })
   if (one('SELECT 1 FROM ssh_keys WHERE fingerprint = ?', key.fingerprint))
-    throw createError({ statusCode: 409, message: $t('This key is already in use') })
+    throw createError({ statusCode: 409, message: t('This key is already in use') })
   const name = input.name || input.key.split(/\s+/).slice(2).join(' ') || key.type
   const id = insert('INSERT INTO ssh_keys (user_id, name, public_key, fingerprint) VALUES (?, ?, ?, ?)', user.id, name.slice(0, 100), key.publicKey, key.fingerprint)
   audit(event, 'auth.ssh_key_added', userTarget(user), { name: name.slice(0, 100), fingerprint: key.fingerprint })

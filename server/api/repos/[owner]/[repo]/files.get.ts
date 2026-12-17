@@ -10,12 +10,12 @@ export default defineEventHandler(async event => {
     commit = (await openSpec(dir, spec)).commit
   }
   else if (!/^[0-9a-f]{40,64}$/.test(commit)) {
-    throw createError({ statusCode: 400, message: $t('commit must be a full SHA') })
+    throw createError({ statusCode: 400, message: t('commit must be a full SHA') })
   }
   // ponytail: the whole repo at once (a 100k-file repo is ~5 MB of JSON); load per directory if that gets too slow.
   const out = await git(dir, ['ls-tree', '-r', '-z', '--name-only', commit], { maxBuffer: 64 * 1024 * 1024 }).catch(() => null)
   if (out == null)
-    throw createError({ statusCode: 404, message: $t('Commit not found') })
+    throw createError({ statusCode: 404, message: t('Commit not found') })
   // A commit's files never change; a branch's do.
   if (query.ref === undefined)
     setHeader(event, 'Cache-Control', 'private, max-age=31536000, immutable')

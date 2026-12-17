@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { mdiAlertCircleOutline, mdiArchiveOutline, mdiBookOpenPageVariantOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiEye, mdiEyeOutline, mdiHistory, mdiLockOutline, mdiPlayCircleOutline, mdiSourceFork, mdiSourcePull, mdiSourceRepository, mdiStar, mdiStarOutline, mdiSync, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 // A repo's header and tabs; the tab's page fills the rest of the window and scrolls inside itself.
 const route = useRoute()
 const owner = computed(() => String(route.params.owner))
@@ -72,9 +69,9 @@ async function watchRepo() {
           </template>
           <nuxt-link :to="repoPath(owner, name)" class="text-on-surface no-underline truncate">{{ name }}</nuxt-link>
         </span>
-        <v-chip v-if="repo.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" class="shrink-0 hidden sm:flex" :text="tg('Private')" />
-        <v-icon v-if="repo.private" :icon="mdiLockOutline" size="16" class="sm:hidden text-medium-emphasis shrink-0" :aria-label="tg('Private')" />
-        <v-chip v-if="repo.archived" :prepend-icon="mdiArchiveOutline" size="small" variant="tonal" color="warning" class="shrink-0" :text="tg('Archived')" />
+        <v-chip v-if="repo.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" class="shrink-0 hidden sm:flex" :text="t('Private')" />
+        <v-icon v-if="repo.private" :icon="mdiLockOutline" size="16" class="sm:hidden text-medium-emphasis shrink-0" :aria-label="t('Private')" />
+        <v-chip v-if="repo.archived" :prepend-icon="mdiArchiveOutline" size="small" variant="tonal" color="warning" class="shrink-0" :text="t('Archived')" />
         <v-chip
           v-if="repo.mirror" :prepend-icon="mdiSync" size="small" variant="tonal" color="secondary" class="shrink-0" :text="t('Mirror')"
           :title="t('A mirror of {url}', { url: repo.mirror.url })" :href="repo.mirror.url" target="_blank" rel="noopener noreferrer"
@@ -108,7 +105,7 @@ async function watchRepo() {
               </v-btn-toggle>
             </template>
             <v-card-subtitle class="pb-2">
-              <i18n-t v-if="cloneWith === 'ssh' && sshPort" tag="span" scope="global" keypath="With an {key} of yours.">
+              <i18n-t v-if="cloneWith === 'ssh' && sshPort" tag="span" keypath="With an {key} of yours.">
                 <template #key>
                   <nuxt-link to="/settings?tab=keys" class="text-primary">{{ t('SSH key') }}</nuxt-link>
                 </template>
@@ -125,7 +122,7 @@ async function watchRepo() {
         </v-menu>
       </div>
       <p v-if="repo.fork" class="text-body-small text-medium-emphasis truncate">
-        <i18n-t scope="global" tag="span" keypath="Forked from {repo}">
+        <i18n-t tag="span" keypath="Forked from {repo}">
           <template #repo>
             <nuxt-link :to="repoPath(repo.fork.owner, repo.fork.name)" class="text-medium-emphasis">{{ repo.fork.owner }}/{{ repo.fork.name }}</nuxt-link>
           </template>
@@ -146,63 +143,18 @@ async function watchRepo() {
       </div>
       <v-tabs :model-value="tab" density="compact" color="primary" class="self-start max-w-full -mb-px">
         <!-- exact: the repo's home is an empty child path, which vue-router counts as active on every page of the repo. -->
-        <v-tab value="code" :to="repoPath(owner, name)" exact :prepend-icon="mdiCodeTags" :text="tg('Code')" />
-        <v-tab value="issues" :to="repoPath(owner, name, 'issues')" :prepend-icon="mdiAlertCircleOutline" :text="tg('Issues')" />
-        <v-tab value="pulls" :to="repoPath(owner, name, 'pulls')" :prepend-icon="mdiSourcePull" :text="tg('Pull requests')" />
-        <v-tab value="board" :to="repoPath(owner, name, 'board')" :prepend-icon="mdiViewColumnOutline" :text="tg('Board')" />
-        <v-tab v-if="repo.access !== 'read'" value="time" :to="repoPath(owner, name, 'time')" :prepend-icon="mdiTimerOutline" :text="tg('Time')" />
-        <v-tab value="commits" :to="repoPath(owner, name, 'commits')" :prepend-icon="mdiHistory" :text="tg('Commits')" />
+        <v-tab value="code" :to="repoPath(owner, name)" exact :prepend-icon="mdiCodeTags" :text="t('Code')" />
+        <v-tab value="issues" :to="repoPath(owner, name, 'issues')" :prepend-icon="mdiAlertCircleOutline" :text="t('Issues')" />
+        <v-tab value="pulls" :to="repoPath(owner, name, 'pulls')" :prepend-icon="mdiSourcePull" :text="t('Pull requests')" />
+        <v-tab value="board" :to="repoPath(owner, name, 'board')" :prepend-icon="mdiViewColumnOutline" :text="t('Board')" />
+        <v-tab v-if="repo.access !== 'read'" value="time" :to="repoPath(owner, name, 'time')" :prepend-icon="mdiTimerOutline" :text="t('Time')" />
+        <v-tab value="commits" :to="repoPath(owner, name, 'commits')" :prepend-icon="mdiHistory" :text="t('Commits')" />
         <v-tab value="actions" :to="repoPath(owner, name, 'actions')" :prepend-icon="mdiPlayCircleOutline" :text="t('Actions')" />
-        <v-tab value="wiki" :to="repoPath(owner, name, 'wiki')" :prepend-icon="mdiBookOpenPageVariantOutline" :text="tg('Wiki')" />
-        <v-tab v-if="repo.access === 'admin' || repo.access === 'maintain'" value="settings" :to="repoPath(owner, name, 'settings')" :prepend-icon="mdiCogOutline" :text="tg('Settings')" />
+        <v-tab value="wiki" :to="repoPath(owner, name, 'wiki')" :prepend-icon="mdiBookOpenPageVariantOutline" :text="t('Wiki')" />
+        <v-tab v-if="repo.access === 'admin' || repo.access === 'maintain'" value="settings" :to="repoPath(owner, name, 'settings')" :prepend-icon="mdiCogOutline" :text="t('Settings')" />
       </v-tabs>
     </header>
     <lazy-fork-dialog v-if="forking" v-model="forking" :repo="repo" />
     <nuxt-page :repo="repo" class="flex-1 min-h-0" />
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "A mirror of {url}": "A mirror of {url}",
-    "Actions": "Actions",
-    "Clone": "Clone",
-    "Copy clone URL": "Copy clone URL",
-    "Fork ({count})": "Fork ({count})",
-    "Fork: your own copy, to change and offer back": "Fork: your own copy, to change and offer back",
-    "Mirror": "Mirror",
-    "Not watching: only what you take part in notifies you": "Not watching: only what you take part in notifies you",
-    "Offer changes back": "Offer changes back",
-    "SSH key": "SSH key",
-    "Sign in with your username and password, or an access token.": "Sign in with your username and password, or an access token.",
-    "Star ({count})": "Star ({count})",
-    "Stop watching": "Stop watching",
-    "Unstar ({count})": "Unstar ({count})",
-    "Watch": "Watch",
-    "Watch: hear about every issue and pull request": "Watch: hear about every issue and pull request",
-    "Watching: click to stop": "Watching: click to stop",
-    "Watching: its issues and pull requests notify you": "Watching: its issues and pull requests notify you"
-  },
-  "sl": {
-    "A mirror of {url}": "Zrcalo {url}",
-    "Actions": "Akcije",
-    "Clone": "Kloniraj",
-    "Copy clone URL": "Kopiraj URL za kloniranje",
-    "Fork ({count})": "Razcepi ({count})",
-    "Fork: your own copy, to change and offer back": "Razcepi: lastna kopija, ki jo spreminjate in spremembe ponudite nazaj",
-    "Mirror": "Zrcalo",
-    "Not watching: only what you take part in notifies you": "Ne spremljate: obvestila dobite samo o tem, pri čemer sodelujete",
-    "Offer changes back": "Ponudi spremembe nazaj",
-    "SSH key": "Ključ SSH",
-    "Sign in with your username and password, or an access token.": "Prijavite se z uporabniškim imenom in geslom ali z žetonom za dostop.",
-    "Star ({count})": "Dodaj zvezdico ({count})",
-    "Stop watching": "Prenehaj spremljati",
-    "Unstar ({count})": "Odstrani zvezdico ({count})",
-    "Watch": "Spremljaj",
-    "Watch: hear about every issue and pull request": "Spremljaj: obveščeni boste o vsaki zadevi in zahtevi za združitev",
-    "Watching: click to stop": "Spremljate: kliknite za prenehanje",
-    "Watching: its issues and pull requests notify you": "Spremljate: o njegovih zadevah in zahtevah za združitev prejemate obvestila"
-  }
-}
-</i18n>

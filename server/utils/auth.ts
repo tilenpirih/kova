@@ -175,14 +175,14 @@ export async function basicAuthUser(event: H3Event) {
 
 export function requireUser(event: H3Event) {
   if (!event.context.user)
-    throw createError({ statusCode: 401, message: $t('Sign in first') })
+    throw createError({ statusCode: 401, message: t('Sign in first') })
   return event.context.user
 }
 
 export function requireAdmin(event: H3Event) {
   const user = requireUser(event)
   if (!user.isAdmin)
-    throw createError({ statusCode: 403, message: $t('Only site admins can do this') })
+    throw createError({ statusCode: 403, message: t('Only site admins can do this') })
   return user
 }
 
@@ -192,7 +192,7 @@ const RESERVED = new Set(['admin', 'api', 'assets', 'avatars', 'compare', 'snipp
 /** Throws unless `name` can be a new user's or organization's. */
 export function assertFreeName(name: string) {
   if (RESERVED.has(name.toLowerCase()) || name.toLowerCase().endsWith('.git'))
-    throw createError({ statusCode: 400, message: $t('"{name}" is reserved', { name }) })
+    throw createError({ statusCode: 400, message: t('"{name}" is reserved', { name }) })
   if (one('SELECT 1 FROM users WHERE name = ?', name))
-    throw createError({ statusCode: 409, message: $t('"{name}" is taken', { name }) })
+    throw createError({ statusCode: 409, message: t('"{name}" is taken', { name }) })
 }

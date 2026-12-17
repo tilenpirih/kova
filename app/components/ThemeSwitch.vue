@@ -2,8 +2,6 @@
 import type { SchemeChoice } from '~/composables/useColorScheme'
 import { mdiThemeLightDark, mdiWeatherNight, mdiWhiteBalanceSunny } from '@mdi/js'
 
-const { t } = useI18n({ useScope: 'local' })
-
 // From TIM: light, automatic (as the device is set) or dark, as three icons.
 const { choice, set } = useColorScheme()
 const OPTIONS = [
@@ -27,20 +25,3 @@ const OPTIONS = [
     </v-tooltip>
   </v-btn-toggle>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Appearance": "Appearance",
-    "Automatic, as the device": "Automatic, as the device",
-    "Dark": "Dark",
-    "Light": "Light"
-  },
-  "sl": {
-    "Appearance": "Videz",
-    "Automatic, as the device": "Samodejno, kot naprava",
-    "Dark": "Temna",
-    "Light": "Svetla"
-  }
-}
-</i18n>

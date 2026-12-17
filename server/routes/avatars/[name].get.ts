@@ -8,7 +8,7 @@ export default defineEventHandler(event => {
   const row = one<{ id: number, avatar: string | null }>(`SELECT id, avatar FROM users WHERE kind = 'user' AND name = ?`, getRouterParam(event, 'name') ?? '')
   const [ext, version] = row?.avatar?.split(':') ?? []
   if (!row || !ext || !TYPES[ext])
-    throw createError({ statusCode: 404, message: $t('No picture') })
+    throw createError({ statusCode: 404, message: t('No picture') })
   setHeaders(event, {
     'Content-Type': TYPES[ext],
     // The URL carries the version: a new picture gets a new URL.

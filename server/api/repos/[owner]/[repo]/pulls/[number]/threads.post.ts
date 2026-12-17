@@ -15,11 +15,11 @@ export default defineEventHandler(async event => {
   const user = requireUser(event)
   const { issue, access } = await openPull(event)
   if (!hasAccess(access, 'write') && issue.authorId !== user.id)
-    throw createError({ statusCode: 403, message: $t('Only its author and people with write access resolve threads') })
+    throw createError({ statusCode: 403, message: t('Only its author and people with write access resolve threads') })
   const input = await readValidatedBody(event, body.parse)
   const thread = [issue.id, input.path, input.side, input.line, input.commitSha ?? '']
   if (!one('SELECT 1 FROM comments WHERE issue_id = ? AND path = ? AND side = ? AND line = ? AND coalesce(commit_sha, \'\') = ?', ...thread))
-    throw createError({ statusCode: 404, message: $t('No thread there') })
+    throw createError({ statusCode: 404, message: t('No thread there') })
   if (input.resolved)
     run('INSERT OR REPLACE INTO resolved_threads (issue_id, path, side, line, commit_sha, user_id) VALUES (?, ?, ?, ?, ?, ?)', ...thread, user.id)
   else

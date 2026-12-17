@@ -3,9 +3,7 @@ import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/brow
 import { mdiFingerprint } from '@mdi/js'
 import { browserSupportsWebAuthn, browserSupportsWebAuthnAutofill, startAuthentication, WebAuthnAbortService } from '@simplewebauthn/browser'
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-useHead({ title: tg('Sign in') })
+useHead({ title: t('Sign in') })
 const route = useRoute()
 const site = useSite()
 const form = reactive({ login: '', password: '', code: '' })
@@ -113,14 +111,14 @@ onBeforeUnmount(() => WebAuthnAbortService.cancelCeremony())
         <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
         <template v-if="!needsCode">
           <v-text-field v-model="form.login" :label="t('Username or email')" autocomplete="username webauthn" autofocus />
-          <v-password-input v-model="form.password" :label="tg('Password')" autocomplete="current-password" />
+          <v-password-input v-model="form.password" :label="t('Password')" autocomplete="current-password" />
           <v-btn variant="text" size="small" class="self-end -mt-2" :text="t('Forgot password?')" @click="forgot = true; error = ''" />
         </template>
         <v-text-field
           v-else v-model="form.code" :label="t('Code from your authenticator app')" inputmode="numeric" autocomplete="one-time-code"
           autofocus maxlength="6"
         />
-        <v-btn type="submit" color="primary" size="large" :loading="busy" :text="tg('Sign in')" />
+        <v-btn type="submit" color="primary" size="large" :loading="busy" :text="t('Sign in')" />
         <v-btn v-if="passkeys && !needsCode" :prepend-icon="mdiFingerprint" variant="outlined" size="large" :disabled="busy" :text="t('Sign in with a passkey')" @click="signInWithPasskey()" />
         <oauth-buttons v-if="!needsCode" :next="next" />
         <p v-if="site.registration === 'open'" class="text-body-medium text-center">
@@ -132,36 +130,3 @@ onBeforeUnmount(() => WebAuthnAbortService.cancelCeremony())
     </v-card>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Ask an admin: they can send you a link to set a new password.": "Ask an admin: they can send you a link to set a new password.",
-    "Back to sign in": "Back to sign in",
-    "Code from your authenticator app": "Code from your authenticator app",
-    "Create an account": "Create an account",
-    "Email me a link": "Email me a link",
-    "Forgot password?": "Forgot password?",
-    "If there's an account for that, a link to set a new password is on its way to its email.": "If there's an account for that, a link to set a new password is on its way to its email.",
-    "New here?": "New here?",
-    "Password saved: sign in with it.": "Password saved: sign in with it.",
-    "Sign in to {name}": "Sign in to {name}",
-    "Sign in with a passkey": "Sign in with a passkey",
-    "Username or email": "Username or email"
-  },
-  "sl": {
-    "Ask an admin: they can send you a link to set a new password.": "Obrnite se na skrbnika: lahko vam pošlje povezavo za nastavitev novega gesla.",
-    "Back to sign in": "Nazaj na prijavo",
-    "Code from your authenticator app": "Koda iz vaše aplikacije za preverjanje pristnosti",
-    "Create an account": "Ustvarite račun",
-    "Email me a link": "Pošlji mi povezavo po e-pošti",
-    "Forgot password?": "Ste pozabili geslo?",
-    "If there's an account for that, a link to set a new password is on its way to its email.": "Če tak račun obstaja, je povezava za nastavitev novega gesla na poti na njegov e-poštni naslov.",
-    "New here?": "Ste novi tukaj?",
-    "Password saved: sign in with it.": "Geslo shranjeno: prijavite se z njim.",
-    "Sign in to {name}": "Prijava v {name}",
-    "Sign in with a passkey": "Prijava s ključem za dostop",
-    "Username or email": "Uporabniško ime ali e-pošta"
-  }
-}
-</i18n>

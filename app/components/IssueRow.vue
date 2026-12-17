@@ -4,8 +4,6 @@ import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiCloseCircleOutline, md
 
 // One issue or pull request in a list: a repo's, or yours across repos (`showRepo`), which names its repo.
 const props = defineProps<{ issue: IssueSummary, showRepo?: boolean }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 const look = computed(() => {
   const { pull, state } = props.issue
@@ -24,8 +22,8 @@ const look = computed(() => {
     </template>
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-title-small">{{ issue.title }}</span>
-      <v-icon v-if="issue.confidential" :icon="mdiLockOutline" size="14" color="warning" :aria-label="tg('Confidential')" :title="tg('Confidential')" />
-      <v-chip v-if="issue.pull?.draft && issue.state === 'open'" size="x-small" variant="outlined" :text="tg('Draft')" />
+      <v-icon v-if="issue.confidential" :icon="mdiLockOutline" size="14" color="warning" :aria-label="t('Confidential')" :title="t('Confidential')" />
+      <v-chip v-if="issue.pull?.draft && issue.state === 'open'" size="x-small" variant="outlined" :text="t('Draft')" />
       <issue-label v-for="l in issue.labels" :key="l.id" :name="l.name" :color="l.color" size="small" />
     </div>
     <div class="text-body-small text-medium-emphasis mt-1">
@@ -48,20 +46,3 @@ const look = computed(() => {
     </template>
   </v-list-item>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Time tracked": "Time tracked",
-    "merged {when} by {name}": "merged {when} by {name}",
-    "opened {when} by {name}": "opened {when} by {name}",
-    "someone": "someone"
-  },
-  "sl": {
-    "Time tracked": "Beleženi čas",
-    "merged {when} by {name}": "združil/-a {name} {when}",
-    "opened {when} by {name}": "odprl/-a {name} {when}",
-    "someone": "nekdo"
-  }
-}
-</i18n>

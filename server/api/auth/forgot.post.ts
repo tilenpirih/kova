@@ -10,7 +10,7 @@ export default defineEventHandler(async event => {
   rateLimit(event, `forgot:${clientIp(event)}`, 5, 15)
   const { login } = await readValidatedBody(event, body.parse)
   if (!canMail())
-    throw createError({ statusCode: 400, message: $t('This server sends no email: ask an admin for a link to set a new password') })
+    throw createError({ statusCode: 400, message: t('This server sends no email: ask an admin for a link to set a new password') })
   const user = one<{ id: number, email: string, name: string, locale: string | null }>(
     `SELECT id, email, name, locale FROM users WHERE kind = 'user' AND disabled_at IS NULL AND email IS NOT NULL AND (name = ? OR email = ?)`,
     login,
@@ -20,11 +20,11 @@ export default defineEventHandler(async event => {
     const url = createLink('reset', user.email, { userId: user.id })
     // In their language if they chose one; else in the one they asked in.
     const site = event.context.site.name
-    sendMail(
+    withLocale(user.locale ?? getLocale(), () => sendMail(
       user.email,
-      $t('A new password for {site}', { site }, user.locale),
-      `${$t('Someone (hopefully you) asked to set a new password for {name}. The link works for a day:', { name: user.name }, user.locale)}\n${url}\n\n${$t('If it wasn\'t you, ignore this email: nothing changes.', {}, user.locale)}\n`,
-    )
+      t('A new password for {site}', { site }),
+      `${t('Someone (hopefully you) asked to set a new password for {name}. The link works for a day:', { name: user.name })}\n${url}\n\n${t('If it wasn\'t you, ignore this email: nothing changes.')}\n`,
+    ))
   }
   return { ok: true }
 })

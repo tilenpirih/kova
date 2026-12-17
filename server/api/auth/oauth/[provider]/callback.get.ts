@@ -16,24 +16,24 @@ export default defineEventHandler(async event => {
   const fail = (message: string) => sendRedirect(event, `${saved?.link ? '/settings?tab=security&' : '/login?'}error=${encodeURIComponent(message)}`)
 
   if (query.error)
-    return fail($t('{provider} said: {error}', { provider: provider.name, error: String(query.error_description || query.error) }))
+    return fail(t('{provider} said: {error}', { provider: provider.name, error: String(query.error_description || query.error) }))
   if (!saved || saved.provider !== provider.id || !query.state || saved.state !== query.state || !query.code)
-    return fail($t('That sign-in expired or didn\'t start here. Try again.'))
+    return fail(t('That sign-in expired or didn\'t start here. Try again.'))
   let profile: Profile
   try {
     profile = await oauthProfile(provider, String(query.code), saved.verifier)
   }
   catch (e) {
-    return fail($t('Couldn\'t sign in with {provider}: {error}', { provider: provider.name, error: (e as Error).message }))
+    return fail(t('Couldn\'t sign in with {provider}: {error}', { provider: provider.name, error: (e as Error).message }))
   }
   const linked = one<{ userId: number }>('SELECT user_id AS userId FROM user_identities WHERE provider = ? AND subject = ?', provider.key, profile.subject)
 
   if (saved.link) {
     const user = event.context.user
     if (!user)
-      return fail($t('Sign in first'))
+      return fail(t('Sign in first'))
     if (linked && linked.userId !== user.id)
-      return fail($t('That {provider} account is connected to someone else here', { provider: provider.name }))
+      return fail(t('That {provider} account is connected to someone else here', { provider: provider.name }))
     run('INSERT OR IGNORE INTO user_identities (provider, subject, user_id, login) VALUES (?, ?, ?, ?)', provider.key, profile.subject, user.id, profile.login)
     return sendRedirect(event, '/settings?tab=security')
   }
@@ -41,7 +41,7 @@ export default defineEventHandler(async event => {
   let userId = linked?.userId
   if (linked && one('SELECT 1 FROM users WHERE id = ? AND disabled_at IS NOT NULL', linked.userId)) {
     auditFailedSignIn(event, one<{ name: string }>('SELECT name FROM users WHERE id = ?', linked.userId)!.name, 'disabled')
-    return fail($t('This account is turned off. Ask an admin.'))
+    return fail(t('This account is turned off. Ask an admin.'))
   }
   if (!userId) {
     // An invite makes the account with the address it was sent to, sign-up open or not.
@@ -50,16 +50,16 @@ export default defineEventHandler(async event => {
       invite = saved.invite ? openLink(saved.invite, 'invite') : undefined
     }
     catch {
-      return fail($t('That invite has expired or was already used. Ask for a new one.'))
+      return fail(t('That invite has expired or was already used. Ask for a new one.'))
     }
     const email = invite?.email ?? profile.email
     if (!email)
-      return fail($t('Your {provider} account has no verified email address', { provider: provider.name }))
+      return fail(t('Your {provider} account has no verified email address', { provider: provider.name }))
     if (one('SELECT 1 FROM users WHERE email = ?', email))
-      return fail($t('An account with your email address exists. Sign in with its password, then connect {provider} in Settings → Security.', { provider: provider.name }))
+      return fail(t('An account with your email address exists. Sign in with its password, then connect {provider} in Settings → Security.', { provider: provider.name }))
     const first = !one(`SELECT 1 FROM users WHERE kind = 'user' LIMIT 1`)
     if (!first && !invite && event.context.site.registration !== 'open')
-      return fail($t('Registration is closed. Ask an admin for an invite or an account, then connect {provider} to it in Settings → Security.', { provider: provider.name }))
+      return fail(t('Registration is closed. Ask an admin for an invite or an account, then connect {provider} to it in Settings → Security.', { provider: provider.name }))
     userId = transaction(() => {
       if (invite)
         markLinkUsed(invite.id)

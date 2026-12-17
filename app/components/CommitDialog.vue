@@ -4,8 +4,6 @@ import { mdiSourceBranch } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo, branch: string, parent: string, defaultMessage: string, changes: () => Change[] | Promise<Change[]>, title?: string }>()
 const emit = defineEmits<{ done: [branch: string, isNew: boolean] }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 // "Commit changes" for edits made in the browser: a message, and straight to the branch (if its protection allows) or
 // to a new branch to open a pull request from. Emits where the commit went.
@@ -62,7 +60,7 @@ async function commit() {
             <template #label>
               <span>
 
-                <i18n-t tag="span" scope="global" keypath="Straight to {branch}">
+                <i18n-t tag="span" keypath="Straight to {branch}">
                   <template #branch>
                     <b>{{ branch }}</b>
                   </template>
@@ -75,31 +73,10 @@ async function commit() {
         </v-radio-group>
         <v-text-field v-if="target === 'new'" v-model="newBranch" :label="t('New branch')" :prepend-inner-icon="mdiSourceBranch" class="font-code" />
         <div class="flex gap-2 justify-end">
-          <v-btn variant="text" :text="tg('Cancel')" @click="open = false" />
+          <v-btn variant="text" :text="t('Cancel')" @click="open = false" />
           <v-btn type="submit" color="primary" :loading="saving" :text="t('Commit')" />
         </div>
       </v-form>
     </v-card>
   </v-dialog>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "(protected: changes go in through pull requests)": "(protected: changes go in through pull requests)",
-    "Commit": "Commit",
-    "Commit changes": "Commit changes",
-    "Message": "Message",
-    "New branch": "New branch",
-    "To a new branch, and open a pull request": "To a new branch, and open a pull request"
-  },
-  "sl": {
-    "(protected: changes go in through pull requests)": "(zaščitena: spremembe pridejo vanjo prek zahtev za združitev)",
-    "Commit": "Shrani",
-    "Commit changes": "Shrani spremembe",
-    "Message": "Sporočilo",
-    "New branch": "Nova veja",
-    "To a new branch, and open a pull request": "V novo vejo in odpri zahtevo za združitev"
-  }
-}
-</i18n>

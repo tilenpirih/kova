@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { mdiCheck, mdiContentCopy, mdiDeleteOutline, mdiRefresh, mdiRunFast } from '@mdi/js'
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 // Site administration → Runners: the machines that run CI jobs (act_runner or Forgejo's runner), the token a new one
 // registers with, and the command that starts one in Docker.
 const dates = useDates()
@@ -28,7 +25,7 @@ async function remove(id: number) {
 // Which runners jobs go to first: a fast machine preferred, a shared one as the fallback.
 const PRIORITIES = [{ title: t('Preferred'), value: 1 }, { title: t('Normal'), value: 0 }, { title: t('Fallback'), value: -1 }]
 async function setPriority(id: number, priority: number) {
-  await $fetch(`/api/admin/runners/${id}`, { method: 'PATCH', body: { priority } }).then(() => toast.success(tg('Saved')), toast.error)
+  await $fetch(`/api/admin/runners/${id}`, { method: 'PATCH', body: { priority } }).then(() => toast.success(t('Saved')), toast.error)
   await refresh()
 }
 // A runner asks for work every few seconds and is marked seen at most every half minute.
@@ -44,7 +41,7 @@ const online = (seenAt: string | null) => !!seenAt && Date.now() - Date.parse(se
           <v-btn :icon="copied ? mdiCheck : mdiContentCopy" variant="text" size="small" class="absolute top-1 right-1" :aria-label="t('Copy the command')" @click="copy(command)" />
         </div>
 
-        <i18n-t scope="global" keypath="Labels say which jobs a runner takes ({runsOn}). act_runner's own are ubuntu-latest, ubuntu-24.04 and ubuntu-22.04, each a Gitea runner image; give others with {variable}. Forgejo's runner registers with the same token." tag="p" class="text-body-small text-medium-emphasis">
+        <i18n-t keypath="Labels say which jobs a runner takes ({runsOn}). act_runner's own are ubuntu-latest, ubuntu-24.04 and ubuntu-22.04, each a Gitea runner image; give others with {variable}. Forgejo's runner registers with the same token." tag="p" class="text-body-small text-medium-emphasis">
           <template #runsOn>
             <code>runs-on</code>
           </template>
@@ -79,51 +76,10 @@ const online = (seenAt: string | null) => !!seenAt && Date.now() - Date.parse(se
               :title="t('A job waits half a minute for an idle runner ranked higher before a lower one takes it')"
               @update:model-value="(priority: number) => setPriority(r.id, priority)"
             />
-            <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="tg('Remove {name}', { name: r.name })" @click="remove(r.id)" />
+            <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Remove {name}', { name: r.name })" @click="remove(r.id)" />
           </template>
         </v-list-item>
       </v-list>
     </v-card>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "A job waits half a minute for an idle runner ranked higher before a lower one takes it": "A job waits half a minute for an idle runner ranked higher before a lower one takes it",
-    "A machine with Docker runs the jobs of every repository's workflows (.forgejo, .gitea or .github/workflows), each in a container.": "A machine with Docker runs the jobs of every repository's workflows (.forgejo, .gitea or .github/workflows), each in a container.",
-    "Add a runner": "Add a runner",
-    "Copy the command": "Copy the command",
-    "Fallback": "Fallback",
-    "New token": "New token",
-    "New token: runners registered before keep working": "New token: runners registered before keep working",
-    "No runners yet": "No runners yet",
-    "Normal": "Normal",
-    "Preferred": "Preferred",
-    "Priority": "Priority",
-    "Registration token": "Registration token",
-    "Until one registers, workflows don't start.": "Until one registers, workflows don't start.",
-    "never seen": "never seen",
-    "seen {when}": "seen {when}",
-    "{count} running": "{count} running"
-  },
-  "sl": {
-    "A job waits half a minute for an idle runner ranked higher before a lower one takes it": "Opravilo pol minute čaka na prostega višje uvrščenega izvajalca, preden ga prevzame nižje uvrščeni",
-    "A machine with Docker runs the jobs of every repository's workflows (.forgejo, .gitea or .github/workflows), each in a container.": "Računalnik z Dockerjem izvaja opravila delovnih tokov vseh repozitorijev (.forgejo, .gitea ali .github/workflows), vsako v svojem vsebniku.",
-    "Add a runner": "Dodaj izvajalca",
-    "Copy the command": "Kopiraj ukaz",
-    "Fallback": "Rezervni",
-    "New token": "Nov žeton",
-    "New token: runners registered before keep working": "Nov žeton: prej registrirani izvajalci delujejo še naprej",
-    "No runners yet": "Še ni izvajalcev",
-    "Normal": "Običajni",
-    "Preferred": "Prednostni",
-    "Priority": "Prioriteta",
-    "Registration token": "Registracijski žeton",
-    "Until one registers, workflows don't start.": "Dokler se kateri ne registrira, se delovni tokovi ne začnejo.",
-    "never seen": "še ni bil viden",
-    "seen {when}": "viden {when}",
-    "{count} running": "teče: {count}"
-  }
-}
-</i18n>

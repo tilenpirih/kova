@@ -4,9 +4,6 @@ import { mdiDeleteOutline, mdiRestore, mdiUpload } from '@mdi/js'
 import { themeColors } from '~~/vuetify.config'
 import { KOVA_BLUE, siteTheme } from '#shared/themes'
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 definePageMeta({ middleware: 'admin' })
 useHead({ title: t('Site administration') })
 
@@ -64,7 +61,7 @@ async function save() {
   saving.value = true
   try {
     site.value = { ...site.value, ...await $fetch<Site>('/api/admin/site', { method: 'PUT', body: draft }) }
-    toast.success(tg('Saved'))
+    toast.success(t('Saved'))
   }
   catch (e) {
     toast.error(e)
@@ -119,7 +116,7 @@ async function removeLogo() {
     <v-tabs v-model="tab" density="compact" color="primary" class="hairline-b">
       <v-tab value="branding" :text="t('Branding')" />
       <v-tab value="users" :text="t('Users')" />
-      <v-tab value="repos" :text="tg('Repositories')" />
+      <v-tab value="repos" :text="t('Repositories')" />
       <v-tab value="runners" :text="t('Runners')" />
       <v-tab value="audit" :text="t('Audit log')" />
     </v-tabs>
@@ -178,12 +175,12 @@ async function removeLogo() {
                   <div class="flex flex-wrap gap-2">
                     <v-chip color="secondary" variant="flat" :text="t('Secondary')" />
                     <v-chip color="tertiary" variant="flat" :text="t('Tertiary')" />
-                    <v-chip color="success" variant="tonal" :text="tg('Merged')" />
+                    <v-chip color="success" variant="tonal" :text="t('Merged')" />
                     <v-chip color="warning" variant="tonal" :text="t('Conflict')" />
-                    <v-chip color="error" variant="tonal" :text="tg('Closed')" />
+                    <v-chip color="error" variant="tonal" :text="t('Closed')" />
                   </div>
 
-                  <i18n-t scope="global" keypath="A card on {surface}, {quiet}." tag="div" class="p-3 rounded-lg bg-surface-container text-body-medium">
+                  <i18n-t keypath="A card on {surface}, {quiet}." tag="div" class="p-3 rounded-lg bg-surface-container text-body-medium">
                     <template #surface>
                       <b>surface-container</b>
                     </template>
@@ -258,92 +255,3 @@ async function removeLogo() {
     </v-window>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Also the favicon. A picture is cropped square; SVG and ICO are used as they are.": "Also the favicon. A picture is cropped square; SVG and ICO are used as they are.",
-    "Anyone can create an account": "Anyone can create an account",
-    "Audit log": "Audit log",
-    "Back to the scheme's": "Back to the scheme's",
-    "Branding": "Branding",
-    "Built-in logo": "Built-in logo",
-    "Conflict": "Conflict",
-    "Current logo": "Current logo",
-    "Dark": "Dark",
-    "Every colour": "Every colour",
-    "Everyone's, unless they pick their own in Settings. Each has a light and a dark side; the page shows it as you pick.": "Everyone's, unless they pick their own in Settings. Each has a light and a dark side; the page shows it as you pick.",
-    "Expressive": "Expressive",
-    "Fidelity (close to the colour)": "Fidelity (close to the colour)",
-    "In the header and the browser tab": "In the header and the browser tab",
-    "Light": "Light",
-    "Logo": "Logo",
-    "Logo saved": "Logo saved",
-    "Monochrome": "Monochrome",
-    "Name and sign-up": "Name and sign-up",
-    "Neutral": "Neutral",
-    "One set by hand (in bold) stays whatever the colour above.": "One set by hand (in bold) stays whatever the colour above.",
-    "Outlined": "Outlined",
-    "Primary": "Primary",
-    "Runners": "Runners",
-    "Save branding": "Save branding",
-    "Secondary": "Secondary",
-    "Site administration": "Site administration",
-    "Site name": "Site name",
-    "Style": "Style",
-    "Surfaces, text and lines": "Surfaces, text and lines",
-    "Tertiary": "Tertiary",
-    "The logo": "The logo",
-    "Theme": "Theme",
-    "Tonal": "Tonal",
-    "Tonal spot (calm, Material default)": "Tonal spot (calm, Material default)",
-    "Undo {handSet} set by hand": "Undo {handSet} set by hand",
-    "Upload logo": "Upload logo",
-    "Users": "Users",
-    "Vibrant": "Vibrant",
-    "with quieter text": "with quieter text"
-  },
-  "sl": {
-    "Also the favicon. A picture is cropped square; SVG and ICO are used as they are.": "Tudi ikona strani. Slika se obreže v kvadrat; SVG in ICO se uporabita takšna, kot sta.",
-    "Anyone can create an account": "Račun lahko ustvari vsak",
-    "Audit log": "Revizijski dnevnik",
-    "Back to the scheme's": "Povrni na barvo sheme",
-    "Branding": "Celostna podoba",
-    "Built-in logo": "Vgrajeni logotip",
-    "Conflict": "Konflikt",
-    "Current logo": "Trenutni logotip",
-    "Dark": "Temna",
-    "Every colour": "Vse barve",
-    "Everyone's, unless they pick their own in Settings. Each has a light and a dark side; the page shows it as you pick.": "Za vse, razen če si v Nastavitvah izberejo svojo. Vsaka ima svetlo in temno različico; stran jo prikaže, ko jo izberete.",
-    "Expressive": "Izrazna",
-    "Fidelity (close to the colour)": "Zvestoba (blizu barvi)",
-    "In the header and the browser tab": "V glavi in zavihku brskalnika",
-    "Light": "Svetla",
-    "Logo": "Logotip",
-    "Logo saved": "Logotip shranjen",
-    "Monochrome": "Enobarvna",
-    "Name and sign-up": "Ime in registracija",
-    "Neutral": "Nevtralna",
-    "One set by hand (in bold) stays whatever the colour above.": "Ročno nastavljena (krepko) ostane ne glede na barvo zgoraj.",
-    "Outlined": "Obrobljena",
-    "Primary": "Primarna",
-    "Runners": "Izvajalci",
-    "Save branding": "Shrani celostno podobo",
-    "Secondary": "Sekundarna",
-    "Site administration": "Skrbništvo strani",
-    "Site name": "Ime strani",
-    "Style": "Slog",
-    "Surfaces, text and lines": "Površine, besedilo in črte",
-    "Tertiary": "Terciarna",
-    "The logo": "Logotip",
-    "Theme": "Tema",
-    "Tonal": "Tonska",
-    "Tonal spot (calm, Material default)": "Tonska točka (umirjena, privzeta za Material)",
-    "Undo {handSet} set by hand": "Razveljavi ročno nastavljene: {handSet}",
-    "Upload logo": "Naloži logotip",
-    "Users": "Uporabniki",
-    "Vibrant": "Živahna",
-    "with quieter text": "z manj izrazitim besedilom"
-  }
-}
-</i18n>

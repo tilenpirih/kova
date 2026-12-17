@@ -134,7 +134,7 @@ export async function scheduledRuns(at: Date) {
         at,
         payload: await fullPayload(repo, { schedule: s.cron }, null),
         actorId: null,
-        title: $t('Scheduled ({cron})', { cron: s.cron }),
+        title: t('Scheduled ({cron})', { cron: s.cron }),
         workflow: s.workflow,
       })
     }
@@ -525,7 +525,7 @@ async function pullRuns(dir: string, repo: RepoRow, issueId: number, action: str
 export async function dispatchWorkflow(repo: RepoRow, dir: string, workflow: string, branch: string, inputs: Record<string, string>, actorId: number) {
   const sha = (await git(dir, ['rev-parse', '--verify', '--quiet', '--end-of-options', `refs/heads/${branch}`]).catch(() => '')).trim()
   if (!sha)
-    throw createError({ statusCode: 404, message: $t('No branch {branch}', { branch }) })
+    throw createError({ statusCode: 404, message: t('No branch {branch}', { branch }) })
   const [id] = await startRuns(repo, dir, {
     event: 'workflow_dispatch',
     ref: `refs/heads/${branch}`,
@@ -533,7 +533,7 @@ export async function dispatchWorkflow(repo: RepoRow, dir: string, workflow: str
     sha,
     payload: await fullPayload(repo, { inputs, ref: `refs/heads/${branch}`, workflow }, actorId),
     actorId,
-    title: $t('Run by hand on {branch}', { branch }),
+    title: t('Run by hand on {branch}', { branch }),
     workflow,
   })
   return id

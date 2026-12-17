@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 const body = z.object({
-  name: z.string().trim().regex(/^[\w-][\w.-]*$/, { error: () => $t('Letters, digits, - _ and . only') }).max(39),
+  name: z.string().trim().regex(/^[\w-][\w.-]*$/, { error: () => t('Letters, digits, - _ and . only') }).max(39),
   fullName: z.string().trim().max(100).default(''),
   description: z.string().trim().max(500).default(''),
   /** A subgroup of this organization (its whole name), for its owners. */
@@ -14,7 +14,7 @@ export default defineEventHandler(async event => {
   const input = await readValidatedBody(event, body.parse)
   const parent = input.parent ? findOwner(input.parent) : undefined
   if (input.parent && (parent?.kind !== 'org' || (!user.isAdmin && orgRole(parent.id, user.id) !== 'owner')))
-    throw createError({ statusCode: 403, message: $t('Only the owners of {parent} make subgroups in it', { parent: input.parent }) })
+    throw createError({ statusCode: 403, message: t('Only the owners of {parent} make subgroups in it', { parent: input.parent }) })
   if (parent)
     assertGroupName(parent, input.name)
   else

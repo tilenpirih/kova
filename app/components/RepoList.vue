@@ -3,8 +3,6 @@ import type { RepoSummary } from '#shared/types/git'
 import { mdiLockOutline, mdiSourceRepository, mdiStarOutline } from '@mdi/js'
 
 defineProps<{ repos: RepoSummary[], hideOwner?: boolean }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 </script>
 
 <template>
@@ -14,8 +12,8 @@ const { t: tg } = useI18n({ useScope: 'global' })
         <template #title>
           <span class="flex items-center gap-2 min-w-0">
             <span class="truncate">{{ hideOwner ? r.name : `${r.owner}/${r.name}` }}</span>
-            <v-icon v-if="r.private" :icon="mdiLockOutline" size="14" class="text-medium-emphasis shrink-0" :aria-label="tg('Private')" />
-            <v-chip v-if="r.archived" size="x-small" variant="tonal" color="warning" class="shrink-0" :text="tg('Archived')" />
+            <v-icon v-if="r.private" :icon="mdiLockOutline" size="14" class="text-medium-emphasis shrink-0" :aria-label="t('Private')" />
+            <v-chip v-if="r.archived" size="x-small" variant="tonal" color="warning" class="shrink-0" :text="t('Archived')" />
           </span>
         </template>
         <template #subtitle>
@@ -36,16 +34,3 @@ const { t: tg } = useI18n({ useScope: 'global' })
     </v-list>
   </v-card>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Updated {updatedAt}": "Updated {updatedAt}",
-    "{stars} stars": "{stars} stars"
-  },
-  "sl": {
-    "Updated {updatedAt}": "Posodobljeno {updatedAt}",
-    "{stars} stars": "Zvezdice: {stars}"
-  }
-}
-</i18n>

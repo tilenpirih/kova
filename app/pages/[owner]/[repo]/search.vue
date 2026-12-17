@@ -4,8 +4,6 @@ import { mdiFileSearchOutline, mdiMagnify } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
-const { t } = useI18n({ useScope: 'local' })
-
 // /owner/repo/search?q=…&ref=…: lines of code with the text, at a branch, tag or commit (the default branch).
 const { owner, name } = props.repo
 const route = useRoute()
@@ -75,26 +73,3 @@ function parts(text: string) {
     </div>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "It looks for the text as typed, in any case. Another branch may have it.": "It looks for the text as typed, in any case. Another branch may have it.",
-    "No file on {ref} contains “{text}”": "No file on {ref} contains “{text}”",
-    "Search the code": "Search the code",
-    "The first {count} file in {ref} | The first {count} files in {ref}": "The first {count} file in {ref} | The first {count} files in {ref}",
-    "This repository is empty": "This repository is empty",
-    "Type two characters or more. Any case matches.": "Type two characters or more. Any case matches.",
-    "{count} file in {ref} | {count} files in {ref}": "{count} file in {ref} | {count} files in {ref}"
-  },
-  "sl": {
-    "It looks for the text as typed, in any case. Another branch may have it.": "Išče besedilo, kot je vneseno, ne glede na velike in male črke. Morda ga ima druga veja.",
-    "No file on {ref} contains “{text}”": "Nobena datoteka na {ref} ne vsebuje »{text}«",
-    "Search the code": "Išči po kodi",
-    "The first {count} file in {ref} | The first {count} files in {ref}": "Prva {count} datoteka v {ref} | Prvi {count} datoteki v {ref} | Prve {count} datoteke v {ref} | Prvih {count} datotek v {ref}",
-    "This repository is empty": "Ta repozitorij je prazen",
-    "Type two characters or more. Any case matches.": "Vnesite dva znaka ali več. Velike in male črke niso pomembne.",
-    "{count} file in {ref} | {count} files in {ref}": "{count} datoteka v {ref} | {count} datoteki v {ref} | {count} datoteke v {ref} | {count} datotek v {ref}"
-  }
-}
-</i18n>

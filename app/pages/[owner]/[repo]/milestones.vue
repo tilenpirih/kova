@@ -4,8 +4,6 @@ import type { Milestone } from '#shared/types/issues'
 import { mdiCalendarOutline, mdiCheckCircleOutline, mdiDeleteOutline, mdiFlagOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 // /owner/repo/milestones: each with how much of it is done; its issues one click away.
 const { owner, name } = props.repo
@@ -13,7 +11,7 @@ const api = `/api/repos/${owner}/${name}`
 const route = useRoute()
 const router = useRouter()
 const dates = useDates()
-useHead({ title: () => `Milestones · ${owner}/${name}` })
+useHead({ title: () => `${t('Milestones')} · ${owner}/${name}` })
 
 const state = computed(() => String(route.query.state ?? 'open'))
 const { data: milestones, refresh } = await useFetch<Milestone[]>(`${api}/milestones`, { query: { state } })
@@ -51,7 +49,7 @@ async function remove(id: number) {
       <div class="flex flex-wrap items-center gap-2">
         <v-btn-toggle :model-value="state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(s: string) => router.replace({ query: { state: s } })">
           <v-btn value="open" :prepend-icon="mdiFlagOutline" :text="t('Open')" />
-          <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="tg('Closed')" />
+          <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="t('Closed')" />
         </v-btn-toggle>
         <v-spacer />
         <v-btn v-if="canWrite" :prepend-icon="mdiPlus" color="primary" :text="t('New milestone')" @click="edit()" />
@@ -92,54 +90,17 @@ async function remove(id: number) {
     <v-dialog v-model="dialog" max-width="560">
       <v-card :title="form.id ? t('Edit milestone') : t('New milestone')">
         <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save()">
-          <v-text-field v-model="form.title" :label="tg('Title')" autofocus />
+          <v-text-field v-model="form.title" :label="t('Title')" autofocus />
           <date-field v-model="form.dueOn" :label="t('Due on (optional)')" clearable />
-          <v-textarea v-model="form.description" :label="tg('Description')" rows="3" auto-grow />
+          <v-textarea v-model="form.description" :label="t('Description')" rows="3" auto-grow />
           <div class="flex gap-2">
-            <v-btn v-if="form.id" :prepend-icon="mdiDeleteOutline" color="error" variant="text" :text="tg('Delete')" @click="remove(form.id)" />
+            <v-btn v-if="form.id" :prepend-icon="mdiDeleteOutline" color="error" variant="text" :text="t('Delete')" @click="remove(form.id)" />
             <v-spacer />
-            <v-btn variant="text" :text="tg('Cancel')" @click="dialog = false" />
-            <v-btn type="submit" color="primary" :disabled="!form.title.trim()" :text="tg('Save')" />
+            <v-btn variant="text" :text="t('Cancel')" @click="dialog = false" />
+            <v-btn type="submit" color="primary" :disabled="!form.title.trim()" :text="t('Save')" />
           </div>
         </v-form>
       </v-card>
     </v-dialog>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "A milestone gathers issues for a release or a deadline, and shows how far along they are.": "A milestone gathers issues for a release or a deadline, and shows how far along they are.",
-    "Close": "Close",
-    "Due": "Due",
-    "Due on (optional)": "Due on (optional)",
-    "Edit milestone": "Edit milestone",
-    "Edit {title}": "Edit {title}",
-    "New milestone": "New milestone",
-    "No closed milestones": "No closed milestones",
-    "No open milestones": "No open milestones",
-    "Open": "Open",
-    "Overdue since": "Overdue since",
-    "Reopen": "Reopen",
-    "{percent}% done": "{percent}% done",
-    "{percent}% done · {open} open · {closed} closed": "{percent}% done · {open} open · {closed} closed"
-  },
-  "sl": {
-    "A milestone gathers issues for a release or a deadline, and shows how far along they are.": "Mejnik zbira zadeve za izdajo ali rok in kaže, kako daleč so.",
-    "Close": "Zapri",
-    "Due": "Rok",
-    "Due on (optional)": "Rok (neobvezno)",
-    "Edit milestone": "Uredi mejnik",
-    "Edit {title}": "Uredi {title}",
-    "New milestone": "Nov mejnik",
-    "No closed milestones": "Ni zaprtih mejnikov",
-    "No open milestones": "Ni odprtih mejnikov",
-    "Open": "Odprto",
-    "Overdue since": "Zamuja od",
-    "Reopen": "Znova odpri",
-    "{percent}% done": "{percent} % končano",
-    "{percent}% done · {open} open · {closed} closed": "{percent} % končano · {open} odprtih · {closed} zaprtih"
-  }
-}
-</i18n>

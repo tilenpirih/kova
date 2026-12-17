@@ -73,6 +73,6 @@ export async function saveWiki(event: H3Event, dir: string, head: string | null,
     throw createError({ statusCode: 400, message: error.message })
   })
   await updateRef(dir, WIKI_REF, sha, head ?? '').catch(() => {
-    throw createError({ statusCode: 409, message: $t('The wiki changed meanwhile: reload and try again') })
+    throw createError({ statusCode: 409, message: t('The wiki changed meanwhile: reload and try again') })
   })
 }

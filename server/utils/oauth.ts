@@ -48,7 +48,7 @@ export function oauthProviders(): Provider[] {
 export function oauthProvider(id: string) {
   const provider = oauthProviders().find(p => p.id === id)
   if (!provider)
-    throw createError({ statusCode: 404, message: $t('No such sign-in provider') })
+    throw createError({ statusCode: 404, message: t('No such sign-in provider') })
   return provider
 }
 
@@ -109,7 +109,7 @@ export async function oauthProfile(p: Provider, code: string, verifier: string):
     body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: callbackUrl(p), client_id: p.clientId, client_secret: p.clientSecret, code_verifier: verifier }),
   })
   if (!token.access_token)
-    throw new Error(token.error_description || token.error || $t('No access token'))
+    throw new Error(token.error_description || token.error || t('No access token'))
   const auth = { authorization: `Bearer ${token.access_token}` } // i18n: a header
   if (p.issuer) {
     const u = await getJson<{ sub: string, email?: string, email_verified?: boolean | string, name?: string, preferred_username?: string, nickname?: string }>(ends.userinfo, { headers: auth })
@@ -134,7 +134,7 @@ export function freeName(login: string) {
     }
     catch {}
   }
-  throw createError({ statusCode: 409, message: $t('No free username') })
+  throw createError({ statusCode: 409, message: t('No free username') })
 }
 
 // People who passed the provider but still owe their two-factor code: a signed token (sign.ts) in a cookie for 10

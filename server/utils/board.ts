@@ -4,7 +4,7 @@ import type { SessionUser } from '#shared/types/site'
 import type { RepoRow } from './repo'
 
 // In the language of whoever opens the board first.
-const defaultColumns = () => [$t('Backlog'), $t('To do'), $t('In progress'), $t('Review'), $t('Done')]
+const defaultColumns = () => [t('Backlog'), t('To do'), t('In progress'), t('Review'), t('Done')]
 
 /** A column shows this many cards at first; scrolling to its end loads as many more. */
 export const BOARD_PAGE = 50

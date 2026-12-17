@@ -3,7 +3,7 @@ export default defineEventHandler(async event => {
   const { repo } = await openRepo(event, 'maintain')
   const id = Number(getRouterParam(event, 'id'))
   if (!one('SELECT 1 FROM push_mirrors WHERE id = ? AND repo_id = ?', id, repo.id))
-    throw createError({ statusCode: 404, message: $t('No such mirror') })
+    throw createError({ statusCode: 404, message: t('No such mirror') })
   await pushMirrors(repo, id)
   const error = one<{ error: string | null }>('SELECT error FROM push_mirrors WHERE id = ?', id)?.error
   if (error)

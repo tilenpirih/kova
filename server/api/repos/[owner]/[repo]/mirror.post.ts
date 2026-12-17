@@ -6,7 +6,7 @@ const body = z.object({ action: z.enum(['sync', 'stop']) })
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event, 'maintain')
   if (!repo.mirrorUrl)
-    throw createError({ statusCode: 400, message: $t('Not a mirror') })
+    throw createError({ statusCode: 400, message: t('Not a mirror') })
   const input = await readValidatedBody(event, body.parse)
   if (input.action === 'stop') {
     run('UPDATE repos SET mirror_url = NULL, mirror_synced_at = NULL, mirror_error = NULL WHERE id = ?', repo.id)

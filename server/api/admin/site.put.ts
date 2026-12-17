@@ -9,7 +9,7 @@ const body = z.object({
   name: z.string().trim().min(1).max(60),
   color: z.union([z.literal(''), hex]),
   colors: z.object({ light: overrides, dark: overrides }),
-  theme: z.string().refine(t => t === 'custom' || isThemeName(t), { error: () => $t('Unknown theme') }),
+  theme: z.string().refine(t => t === 'custom' || isThemeName(t), { error: () => t('Unknown theme') }),
   style: z.enum(['tonalSpot', 'vibrant', 'expressive', 'fidelity', 'neutral', 'monochrome']),
   registration: z.enum(['open', 'closed']),
 })

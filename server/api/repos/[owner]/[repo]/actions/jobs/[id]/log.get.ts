@@ -9,7 +9,7 @@ export default defineEventHandler(async event => {
     repo.id,
   )
   if (!job)
-    throw createError({ statusCode: 404, message: $t('No such job') })
+    throw createError({ statusCode: 404, message: t('No such job') })
   const from = Math.max(0, Number(getQuery(event).from) || 0)
   // ponytail: reads the whole file for the lines after `from`; an offset index if logs get to many megabytes.
   const text = from < job.logLines ? await readFile(jobLogFile(repo.id, job.id), 'utf8').catch(() => '') : ''

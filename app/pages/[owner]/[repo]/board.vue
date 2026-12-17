@@ -8,11 +8,9 @@ import { mdiAccountOutline, mdiArrowLeft, mdiArrowRight, mdiCheck, mdiDeleteOutl
 // taken out, reopened. It stays last, the last closed on top. Columns load in pages as they scroll.
 const props = defineProps<{ repo: Repo }>()
 
-const { t } = useI18n({ useScope: 'local' })
-
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}/board`
-useHead({ title: () => `Board · ${owner}/${name}` })
+useHead({ title: () => `${t('Board')} · ${owner}/${name}` })
 const user = useUser()
 const route = useRoute()
 const router = useRouter()
@@ -230,36 +228,3 @@ const newColumn = ref('')
   }
 }
 </style>
-
-<i18n lang="json">
-{
-  "en": {
-    "Add column": "Add column",
-    "Delete column": "Delete column",
-    "Filter by title, label, person": "Filter by title, label, person",
-    "Issues here are closed": "Issues here are closed",
-    "Mine": "Mine",
-    "Move left": "Move left",
-    "Move right": "Move right",
-    "New column": "New column",
-    "New issue in {name}": "New issue in {name}",
-    "Rename": "Rename",
-    "{count} more": "{count} more",
-    "{name} options": "{name} options"
-  },
-  "sl": {
-    "Add column": "Dodaj stolpec",
-    "Delete column": "Izbriši stolpec",
-    "Filter by title, label, person": "Filtriraj po naslovu, oznaki, osebi",
-    "Issues here are closed": "Zadeve tukaj so zaprte",
-    "Mine": "Moje",
-    "Move left": "Premakni levo",
-    "Move right": "Premakni desno",
-    "New column": "Nov stolpec",
-    "New issue in {name}": "Nova zadeva v {name}",
-    "Rename": "Preimenuj",
-    "{count} more": "Še {count}",
-    "{name} options": "Možnosti {name}"
-  }
-}
-</i18n>

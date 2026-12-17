@@ -10,7 +10,7 @@ export default defineEventHandler(async event => {
   const user = requireUser(event)
   const { endpoint, keys } = await readValidatedBody(event, body.parse)
   if (!user.isAdmin && !await isPublicHost(new URL(endpoint).hostname))
-    throw createError({ statusCode: 400, message: $t('That push service isn\'t on the internet') })
+    throw createError({ statusCode: 400, message: t('That push service isn\'t on the internet') })
   run(
     `INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (?, ?, ?, ?)
      ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth`,

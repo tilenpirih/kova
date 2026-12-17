@@ -8,9 +8,6 @@ const props = defineProps<{ pull: PullDetail, owner: string, name: string, numbe
 
 const emit = defineEmits<{ changed: [] }>()
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 const api = computed(() => `/api/repos/${props.owner}/${props.name}/pulls/${props.number}`)
 
 const METHODS = [
@@ -35,7 +32,7 @@ async function act(fn: () => Promise<unknown>, done: string) {
     busy.value = false
   }
 }
-const merge = () => act(() => $fetch(`${api.value}/merge`, { method: 'POST', body: { method: method.value } }), tg('Merged'))
+const merge = () => act(() => $fetch(`${api.value}/merge`, { method: 'POST', body: { method: method.value } }), t('Merged'))
 const ready = () => act(() => $fetch(api.value, { method: 'PATCH', body: { draft: false } }), t('Ready for review'))
 // A merged one undone: a new pull request with one commit reverting it all.
 async function revert() {
@@ -95,9 +92,9 @@ const checks = computed(() => {
       <span class="flex-1 min-w-48 text-body-medium">
         <template v-if="pull.state === 'merged'">
 
-          <i18n-t v-if="pull.mergeSha" tag="span" scope="global" keypath="{name} merged it into {base} as {sha}.">
+          <i18n-t v-if="pull.mergeSha" tag="span" keypath="{name} merged it into {base} as {sha}.">
             <template #name>
-              <b>{{ pull.mergedBy ?? tg('Someone') }}</b>
+              <b>{{ pull.mergedBy ?? t('Someone') }}</b>
             </template>
             <template #base>
               <code class="font-code">{{ pull.base }}</code>
@@ -106,9 +103,9 @@ const checks = computed(() => {
               <nuxt-link :to="repoPath(owner, name, 'commit', pull.mergeSha)" class="font-code text-primary">{{ pull.mergeSha.slice(0, 7) }}</nuxt-link>
             </template>
           </i18n-t>
-          <i18n-t v-else tag="span" scope="global" keypath="{name} merged it into {base}.">
+          <i18n-t v-else tag="span" keypath="{name} merged it into {base}.">
             <template #name>
-              <b>{{ pull.mergedBy ?? tg('Someone') }}</b>
+              <b>{{ pull.mergedBy ?? t('Someone') }}</b>
             </template>
             <template #base>
               <code class="font-code">{{ pull.base }}</code>
@@ -163,60 +160,3 @@ const checks = computed(() => {
     </template>
   </v-card>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "A draft: not ready to merge yet.": "A draft: not ready to merge yet.",
-    "A new pull request that undoes this one": "A new pull request that undoes this one",
-    "All its commits, and a merge commit on top": "All its commits, and a merge commit on top",
-    "Closed without merging.": "Closed without merging.",
-    "Conflicts with {base} in {files}: resolve them here, or merge {base} into {head} locally and push.": "Conflicts with {base} in {files}: resolve them here, or merge {base} into {head} locally and push.",
-    "Create a merge commit": "Create a merge commit",
-    "Delete {head}": "Delete {head}",
-    "How to merge": "How to merge",
-    "Its commits on top of the base, one by one": "Its commits on top of the base, one by one",
-    "No conflicts with {base}.": "No conflicts with {base}.",
-    "No conflicts with {base}; {count} commit behind it. | No conflicts with {base}; {count} commits behind it.": "No conflicts with {base}; {count} commit behind it. | No conflicts with {base}; {count} commits behind it.",
-    "One commit with all its changes": "One commit with all its changes",
-    "Ready for review": "Ready for review",
-    "Rebase and merge": "Rebase and merge",
-    "Resolve conflicts": "Resolve conflicts",
-    "Revert": "Revert",
-    "Squash and merge": "Squash and merge",
-    "The {branch} branch is gone.": "The {branch} branch is gone.",
-    "{base} already has these commits.": "{base} already has these commits.",
-    "{count} approval: {people}. | {count} approvals: {people}.": "{count} approval: {people}. | {count} approvals: {people}.",
-    "{have} of {count} approval. | {have} of {count} approvals.": "{have} of {count} approval. | {have} of {count} approvals.",
-    "{have} of {count} approval: {people}. | {have} of {count} approvals: {people}.": "{have} of {count} approval: {people}. | {have} of {count} approvals: {people}.",
-    "{name} deleted": "{name} deleted",
-    "{people} asked for changes.": "{people} asked for changes."
-  },
-  "sl": {
-    "A draft: not ready to merge yet.": "Osnutek: še ni pripravljen za združitev.",
-    "A new pull request that undoes this one": "Nova zahteva za združitev, ki razveljavi to",
-    "All its commits, and a merge commit on top": "Vsi njeni commiti in commit združitve na vrhu",
-    "Closed without merging.": "Zaprto brez združitve.",
-    "Conflicts with {base} in {files}: resolve them here, or merge {base} into {head} locally and push.": "Konflikti z {base} v {files}: razrešite jih tukaj ali lokalno združite {base} v {head} in potisnite.",
-    "Create a merge commit": "Ustvari commit združitve",
-    "Delete {head}": "Izbriši {head}",
-    "How to merge": "Način združitve",
-    "Its commits on top of the base, one by one": "Njeni commiti na vrhu osnove, enega za drugim",
-    "No conflicts with {base}.": "Brez konfliktov z {base}.",
-    "No conflicts with {base}; {count} commit behind it. | No conflicts with {base}; {count} commits behind it.": "Brez konfliktov z {base}; zaostaja za {count} commit. | Brez konfliktov z {base}; zaostaja za {count} commita. | Brez konfliktov z {base}; zaostaja za {count} commite. | Brez konfliktov z {base}; zaostaja za {count} commitov.",
-    "One commit with all its changes": "En commit z vsemi spremembami",
-    "Ready for review": "Pripravljeno za pregled",
-    "Rebase and merge": "Prestavi in združi",
-    "Resolve conflicts": "Razreši konflikte",
-    "Revert": "Razveljavi",
-    "Squash and merge": "Stisni in združi",
-    "The {branch} branch is gone.": "Veje {branch} ni več.",
-    "{base} already has these commits.": "{base} že ima te commite.",
-    "{count} approval: {people}. | {count} approvals: {people}.": "{count} odobritev: {people}. | {count} odobritvi: {people}. | {count} odobritve: {people}. | {count} odobritev: {people}.",
-    "{have} of {count} approval. | {have} of {count} approvals.": "{have} od {count} odobritve. | {have} od {count} odobritev. | {have} od {count} odobritev. | {have} od {count} odobritev.",
-    "{have} of {count} approval: {people}. | {have} of {count} approvals: {people}.": "{have} od {count} odobritve: {people}. | {have} od {count} odobritev: {people}. | {have} od {count} odobritev: {people}. | {have} od {count} odobritev: {people}.",
-    "{name} deleted": "{name} izbrisana",
-    "{people} asked for changes.": "{people} zahteva spremembe."
-  }
-}
-</i18n>

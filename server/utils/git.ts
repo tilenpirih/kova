@@ -8,7 +8,6 @@ import { BlockList, isIP } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { $t } from './i18n.ts'
 
 // No Nitro auto-imports in this file: test/git.test.ts runs it with plain node.
 
@@ -75,7 +74,7 @@ function complaint(error: unknown, fallback: string) {
   const stderr = String((error as { stderr?: string }).stderr ?? '')
   // Refused credentials, or none for a private repo: git would have asked, but prompts are off.
   if (/could not read (?:Username|Password)|Authentication failed/.test(stderr))
-    return new Error($t('The server refused the username and password or token (or needs them)'))
+    return new Error(t('The server refused the username and password or token (or needs them)'))
   return new Error(stderr.split('\n').find(l => l.startsWith('fatal:'))?.slice(7) || fallback)
 }
 
@@ -87,7 +86,7 @@ export async function cloneBare(url: string, dir: string, auth?: { username: str
   // New repository → Import clones in the request, so 10 minutes at most; migrations (imports.ts) run in the
   // background and give it longer.
   await run('git', ['clone', '--bare', '--quiet', '--', url, dir], { env: remoteEnv(auth), timeout }).catch(error => {
-    throw complaint(error, $t('The clone failed'))
+    throw complaint(error, t('The clone failed'))
   })
   await run('git', ['--git-dir', dir, 'remote', 'remove', 'origin'], { env: gitEnv })
 }
@@ -113,7 +112,7 @@ export async function fetchLocal(dir: string, from: string, branch: string, to?:
 /** Refs from another server (remoteEnv's rules), no tags: an import's pull request heads. Throws git's complaint. */
 export async function fetchRefs(dir: string, url: string, refspecs: string[], auth?: { username: string, password: string }) {
   await run('git', ['--git-dir', dir, 'fetch', '--quiet', '--no-tags', '--', url, ...refspecs], { env: remoteEnv(auth), timeout: 600_000 }).catch(error => {
-    throw complaint(error, $t('The fetch failed'))
+    throw complaint(error, t('The fetch failed'))
   })
 }
 
@@ -627,7 +626,7 @@ export type FileChange = { path: string, content: string | Buffer | null } | { p
 export async function commitFiles(dir: string, parent: string | null, changes: FileChange[], message: string, author: Person, committer?: Person, parents = parent ? [parent] : []) {
   const bad = changes.flatMap(c => 'from' in c ? [c.path, c.from] : [c.path]).find(p => !isSafePath(p))
   if (bad !== undefined)
-    throw new Error($t('Not a path in a repository: {path}', { path: bad }))
+    throw new Error(t('Not a path in a repository: {path}', { path: bad }))
   const env = { GIT_INDEX_FILE: join(tmpdir(), `kova-index-${randomBytes(8).toString('hex')}`) }
   const zero = '0'.repeat(parent?.length ?? 40)
   try {
@@ -638,7 +637,7 @@ export async function commitFiles(dir: string, parent: string | null, changes: F
       if ('from' in change) {
         const old = parent && await treeEntry(dir, parent, change.from)
         if (!old || old.type !== 'blob')
-          throw new Error($t('No file at {path}', { path: change.from }))
+          throw new Error(t('No file at {path}', { path: change.from }))
         lines.push(`${old.mode} ${old.sha}\t${change.path}`, `0 ${zero}\t${change.from}`)
       }
       else if (change.content === null) {

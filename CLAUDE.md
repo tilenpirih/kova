@@ -104,18 +104,21 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   bogus `.value` errors on later bindings. Leave the URL out or bind it from the script.
 - Dates: `timeAgo`, `fullDate`, `authorDay` (app/utils/time.ts) read git's timestamp as is, so the server and the
   browser render the same thing whatever their time zones.
-- Text people read goes through i18n; the English text is the key. In a component `const { t } = useI18n({ useScope:
-'local' })` (plus `tg` for shared keys), in plain .ts `$t('…')` (app/utils/i18n.ts; server/utils/i18n.ts on the
-  server, which answers in the request's language, or a job's through `withLocale`). A sentence with a link or a
-  component inside: `<i18n-t keypath="…">` with named slots, never a bound `:keypath` (the extractor can't read it).
-  Plurals: `t('{count} file | {count} files', { count }, count)`; Slovenian has four forms. Values `{'@'}` for the
-  characters vue-i18n reserves. No `v-for="t in …"`: it hides `t`. Arrays of labels built at module level are
-  functions (SSR shares the module between requests). After adding text: `pnpm i18n:extract`, translate the
-  `TODO_TRANSLATION` values (`i18n:export`/`i18n:import`), and test/i18n.test.ts fails on text outside `t()`. What
-  only machines or git read (status lines, commit messages the server writes, webhooks) stays English, its line
-  marked `// i18n: why`; whole files of it are in scripts/i18n-raw.ts `MACHINE`. h3 drops non-ASCII from
-  `statusMessage`: a translated error goes in `message`. Utils that tests run with plain node import `$t` from
-  `./i18n.ts` themselves.
+- Text people read goes through i18n (wordbake: the build bakes each language's text into its own copy of the
+  scripts); the English text is the key. `t('…')` everywhere, auto-imported, no `useI18n()` line: components, plain
+  .ts, the server (which answers in the request's language, or a job's or another person's through
+  `withLocale(locale, () => …)`; `getLocale()` says which). The key is a string literal written in the call: `t(name)`
+  shows `name` untranslated in the browser (map to literal calls instead). A sentence with a link or a component
+  inside: `<i18n-t keypath="…">` with named slots, never a bound `:keypath`. Plurals: `t('{count} file | {count}
+files', count)`; Slovenian has four forms. Values `{'@'}` for the characters vue-i18n reserves. No `v-for="t in …"`
+  or other local `t`: it hides `t`. Arrays of labels built at module level are functions (SSR shares the module
+  between requests). Keys live in i18n/locales/<code>.json; dev adds a new one as you save, `pnpm i18n:extract`
+  (`wordbake extract`) tidies them; translate the `TODO_TRANSLATION` values there. test/i18n.test.ts fails on text
+  outside `t()`, catalogs out of date and dropped placeholders. A language switch reloads the page (its scripts are in
+  their language). What only machines or git read (status lines, commit messages the server writes, webhooks) stays
+  English, its line marked `// i18n: why`; whole files of it are in scripts/i18n-raw.ts `MACHINE`. h3 drops non-ASCII
+  from `statusMessage`: a translated error goes in `message`. Server utils that tests run with plain node (git.ts,
+  forges.ts) use the global `t`; their tests import test/t.ts, which gives them the English.
 - Comments say why, not what. Mark a deliberate shortcut with a `ponytail:` comment naming its limit and the way up.
 
 ## Test data

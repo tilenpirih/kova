@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
 import { cloneBare, cloneLocal, commitFiles, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, lastCommits, listRefs, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
+import './t.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
 after(() => rmSync(work, { recursive: true, force: true }))

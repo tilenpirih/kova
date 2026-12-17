@@ -2,11 +2,8 @@
 import type { RepoSummary } from '#shared/types/git'
 import { mdiAccountGroupOutline, mdiAccountOutline, mdiMagnify, mdiPlus, mdiSourceRepository } from '@mdi/js'
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 // Everything the visitor can see: repositories, organizations, people. Tabs and search live in the URL.
-useHead({ title: tg('Explore') })
+useHead({ title: t('Explore') })
 const user = useUser()
 const route = useRoute()
 const router = useRouter()
@@ -29,28 +26,28 @@ const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', 
   <div class="page-container py-6 flex flex-col gap-4">
     <div class="flex flex-wrap items-center gap-3">
       <h1 class="text-headline-small">
-        {{ tg('Explore') }}
+        {{ t('Explore') }}
       </h1>
       <v-spacer />
       <v-text-field v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search')" density="compact" hide-details clearable class="max-w-80 min-w-56" />
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <v-tabs v-model="tab" color="primary" density="compact" class="hairline-b">
-        <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`${tg('Repositories')} ${shownRepos.length}`" />
-        <v-tab value="orgs" :prepend-icon="mdiAccountGroupOutline" :text="`${tg('Organizations')} ${orgs.length}`" />
-        <v-tab value="people" :prepend-icon="mdiAccountOutline" :text="`${tg('People')} ${people.length}`" />
+        <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`${t('Repositories')} ${shownRepos.length}`" />
+        <v-tab value="orgs" :prepend-icon="mdiAccountGroupOutline" :text="`${t('Organizations')} ${orgs.length}`" />
+        <v-tab value="people" :prepend-icon="mdiAccountOutline" :text="`${t('People')} ${people.length}`" />
       </v-tabs>
       <v-spacer />
       <v-btn-toggle v-if="tab === 'repos'" v-model="sort" mandatory density="compact" variant="outlined" divided color="primary">
         <v-btn value="updated" :text="t('Recently updated')" />
         <v-btn value="stars" :text="t('Most stars')" />
       </v-btn-toggle>
-      <v-btn v-if="user && tab === 'orgs'" to="/orgs/new" :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="tg('New organization')" />
+      <v-btn v-if="user && tab === 'orgs'" to="/orgs/new" :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="t('New organization')" />
     </div>
 
     <template v-if="tab === 'repos'">
       <repo-list v-if="shownRepos.length" :repos="shownRepos" />
-      <v-empty-state v-else :icon="mdiSourceRepository" :headline="q ? t('No repositories match “{q}”', { q }) : tg('No repositories yet')" />
+      <v-empty-state v-else :icon="mdiSourceRepository" :headline="q ? t('No repositories match “{q}”', { q }) : t('No repositories yet')" />
     </template>
 
     <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -87,34 +84,3 @@ const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', 
     </div>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Member": "Member",
-    "Most stars": "Most stars",
-    "No one has signed up yet": "No one has signed up yet",
-    "No organizations match “{q}”": "No organizations match “{q}”",
-    "No organizations yet": "No organizations yet",
-    "No people match “{q}”": "No people match “{q}”",
-    "No repositories match “{q}”": "No repositories match “{q}”",
-    "Recently updated": "Recently updated",
-    "Search": "Search",
-    "{count} member | {count} members": "{count} member | {count} members",
-    "{count} repository | {count} repositories": "{count} repository | {count} repositories"
-  },
-  "sl": {
-    "Member": "Član",
-    "Most stars": "Največ zvezdic",
-    "No one has signed up yet": "Registriral se še ni nihče",
-    "No organizations match “{q}”": "Nobena organizacija se ne ujema z »{q}«",
-    "No organizations yet": "Še ni organizacij",
-    "No people match “{q}”": "Nobena oseba se ne ujema z »{q}«",
-    "No repositories match “{q}”": "Noben repozitorij se ne ujema z »{q}«",
-    "Recently updated": "Nedavno posodobljeni",
-    "Search": "Iskanje",
-    "{count} member | {count} members": "{count} član | {count} člana | {count} člani | {count} članov",
-    "{count} repository | {count} repositories": "{count} repozitorij | {count} repozitorija | {count} repozitoriji | {count} repozitorijev"
-  }
-}
-</i18n>

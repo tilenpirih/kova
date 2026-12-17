@@ -3,8 +3,6 @@ import type { Repo, RepoView } from '#shared/types/git'
 import { mdiSourceBranch, mdiSourceCommit } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 // /owner/repo/edit/<branch>/<path>: a file edited (or renamed) in the browser; with ?new, a new file in that folder.
 // Signed in with write access: what's typed here can only be committed by someone who can push.
@@ -49,7 +47,7 @@ const back = () => navigateTo(repoPath(owner, name, creating ? 'tree' : 'blob', 
           :placeholder="creating ? t('Name the file; a / makes folders') : undefined" :autofocus="creating"
         />
         <v-spacer />
-        <v-btn variant="text" :text="tg('Cancel')" @click="back" />
+        <v-btn variant="text" :text="t('Cancel')" @click="back" />
         <v-btn color="primary" :prepend-icon="mdiSourceCommit" :disabled="!fileName" :text="t('Commit changes…')" @click="dialog = true" />
       </div>
       <code-editor :key="fileName.split('.').at(-1)" v-model="text" :name="fileName" class="flex-1 min-h-0" />
@@ -57,34 +55,3 @@ const back = () => navigateTo(repoPath(owner, name, creating ? 'tree' : 'blob', 
     </template>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Commit changes…": "Commit changes…",
-    "Create {name}": "Create {name}",
-    "Editing {path}": "Editing {path}",
-    "File path": "File path",
-    "Name the file; a / makes folders": "Name the file; a / makes folders",
-    "New file": "New file",
-    "Not found": "Not found",
-    "Only a branch can be edited: switch to one first.": "Only a branch can be edited: switch to one first.",
-    "Rename {from} to {to}": "Rename {from} to {to}",
-    "This file is binary or too big to edit here.": "This file is binary or too big to edit here.",
-    "Update {name}": "Update {name}"
-  },
-  "sl": {
-    "Commit changes…": "Shrani spremembe …",
-    "Create {name}": "Ustvari {name}",
-    "Editing {path}": "Urejanje {path}",
-    "File path": "Pot datoteke",
-    "Name the file; a / makes folders": "Poimenujte datoteko; znak / ustvari mape",
-    "New file": "Nova datoteka",
-    "Not found": "Ni najdeno",
-    "Only a branch can be edited: switch to one first.": "Urejati je mogoče le vejo: najprej preklopite nanjo.",
-    "Rename {from} to {to}": "Preimenuj {from} v {to}",
-    "This file is binary or too big to edit here.": "Ta datoteka je binarna ali prevelika za urejanje tukaj.",
-    "Update {name}": "Posodobi {name}"
-  }
-}
-</i18n>

@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { mdiBroom, mdiDatabaseOutline, mdiFileImageOutline, mdiSourceRepository } from '@mdi/js'
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 // Site administration → Repositories: what the data folder holds (repositories, uploads, database), every repository
 // by size with a button to pack it now (git gc; a scheduled `git maintenance` runs anyway, server/plugins), and
 // repositories on disk the database doesn't know (copied in, or from before accounts): adopting registers them.
@@ -18,7 +15,7 @@ async function adopt(owner: string, name: string) {
 }
 
 const HEADERS = [
-  { title: tg('Repository'), key: 'name', sortable: true },
+  { title: t('Repository'), key: 'name', sortable: true },
   { title: t('On disk'), key: 'bytes', sortable: true, align: 'end' as const },
   { title: t('Last push'), key: 'pushedAt', sortable: true },
   { title: '', key: 'actions', sortable: false, align: 'end' as const },
@@ -54,8 +51,8 @@ async function gc(owner: string, name: string) {
       <v-data-table :headers="HEADERS" :items="data.repos" :sort-by="[{ key: 'bytes', order: 'desc' }]" density="compact" :items-per-page="25" hover>
         <template #[`item.name`]="{ item }">
           <nuxt-link :to="repoPath(item.owner, item.name)" class="text-primary no-underline hover:underline">{{ item.owner }}/{{ item.name }}</nuxt-link>
-          <v-chip v-if="item.private" size="x-small" variant="outlined" :text="tg('Private')" class="ml-2" />
-          <v-chip v-if="item.archivedAt" size="x-small" variant="tonal" color="warning" :text="tg('Archived')" class="ml-1" />
+          <v-chip v-if="item.private" size="x-small" variant="outlined" :text="t('Private')" class="ml-2" />
+          <v-chip v-if="item.archivedAt" size="x-small" variant="tonal" color="warning" :text="t('Archived')" class="ml-1" />
         </template>
         <template #[`item.bytes`]="{ item }">
           {{ formatBytes(item.bytes) }}
@@ -77,7 +74,7 @@ async function gc(owner: string, name: string) {
       {{ t('Not registered') }}
     </h2>
 
-    <i18n-t scope="global" keypath="Bare repositories in the data folder ({path}) that aren't registered yet. Adopted ones start private; an owner that doesn't exist becomes an organization you own." tag="p" class="text-body-medium text-medium-emphasis">
+    <i18n-t keypath="Bare repositories in the data folder ({path}) that aren't registered yet. Adopted ones start private; an owner that doesn't exist becomes an organization you own." tag="p" class="text-body-medium text-medium-emphasis">
       <template #path>
         <code>repos/&lt;owner&gt;/&lt;name&gt;.git</code>
       </template>
@@ -95,28 +92,3 @@ async function gc(owner: string, name: string) {
     <v-alert v-else type="info" variant="tonal" :text="t('Every repository on disk is registered.')" />
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Adopt": "Adopt",
-    "Every repository on disk is registered.": "Every repository on disk is registered.",
-    "Last push": "Last push",
-    "Not registered": "Not registered",
-    "On disk": "On disk",
-    "Optimize": "Optimize",
-    "Pack its objects now (git gc)": "Pack its objects now (git gc)",
-    "never": "never"
-  },
-  "sl": {
-    "Adopt": "Prevzemi",
-    "Every repository on disk is registered.": "Vsi repozitoriji na disku so registrirani.",
-    "Last push": "Zadnji potisk",
-    "Not registered": "Ni registrirano",
-    "On disk": "Na disku",
-    "Optimize": "Optimiziraj",
-    "Pack its objects now (git gc)": "Zapakiraj njegove objekte zdaj (git gc)",
-    "never": "nikoli"
-  }
-}
-</i18n>

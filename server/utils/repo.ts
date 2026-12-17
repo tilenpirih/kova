@@ -61,13 +61,13 @@ export function addRedirect(repoId: number, from: { owner: string, name: string 
 }
 
 /** A repo's name, as New repository and migrations take it. */
-export const repoName = z.string().trim().regex(/^[\w-][\w.-]*$/, { error: () => $t('Letters, digits, - _ and . only') }).max(100).refine(n => !n.toLowerCase().endsWith('.git'), { error: () => $t('Leave out .git') }).refine(n => !n.toLowerCase().endsWith('.wiki'), { error: () => $t('Names ending in .wiki are the wikis\' own') })
+export const repoName = z.string().trim().regex(/^[\w-][\w.-]*$/, { error: () => t('Letters, digits, - _ and . only') }).max(100).refine(n => !n.toLowerCase().endsWith('.git'), { error: () => t('Leave out .git') }).refine(n => !n.toLowerCase().endsWith('.wiki'), { error: () => t('Names ending in .wiki are the wikis\' own') })
 
 /** The owner by this name if the user may make repos there: themselves, an organization they're in, any for admins. */
 export function creatableOwner(user: Pick<SessionUser, 'id' | 'isAdmin'>, name: string) {
   const owner = one<{ id: number, name: string, kind: 'user' | 'org' }>('SELECT id, name, kind FROM users WHERE name = ?', name)
   if (!owner || !(owner.id === user.id || user.isAdmin || (owner.kind === 'org' && orgRole(owner.id, user.id))))
-    throw createError({ statusCode: 403, message: $t('You can\'t create repositories for {name}', { name }) })
+    throw createError({ statusCode: 403, message: t('You can\'t create repositories for {name}', { name }) })
   return owner
 }
 
@@ -120,12 +120,12 @@ export async function openRepo(event: H3Event, need: Access = 'read', { user = e
   const repo = findRepoOrMoved(getRouterParam(event, 'owner', { decode: true }) ?? '', getRouterParam(event, 'repo', { decode: true }) ?? '')
   const access = repo && accessTo(repo, user, { archive: need !== 'admin' })
   if (!repo || !access)
-    throw createError({ statusCode: 404, message: $t('Repository not found') })
+    throw createError({ statusCode: 404, message: t('Repository not found') })
   const changes = need !== 'admin' && !archived && !['GET', 'HEAD'].includes(event.method)
   if (repo.archivedAt && changes)
-    throw createError({ statusCode: 403, message: $t('This repository is archived: it\'s read-only') })
+    throw createError({ statusCode: 403, message: t('This repository is archived: it\'s read-only') })
   if (!hasAccess(access, need))
-    throw createError({ statusCode: 403, message: $t('You need {need} access to this repository', { need }) })
+    throw createError({ statusCode: 403, message: t('You need {need} access to this repository', { need }) })
   const dir = repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)!
   return { repo, access, dir, owner: repo.owner, name: repo.name }
 }
@@ -135,7 +135,7 @@ export async function openCommit(dir: string, sha: string) {
   // Hex only, so it can't be an option or a revision expression.
   const full = /^[0-9a-f]{4,64}$/i.test(sha) && (await git(dir, ['rev-parse', '--verify', '--quiet', `${sha}^{commit}`]).catch(() => '')).trim()
   if (!full)
-    throw createError({ statusCode: 404, message: $t('Commit not found') })
+    throw createError({ statusCode: 404, message: t('Commit not found') })
   return full
 }
 
@@ -143,11 +143,11 @@ export async function openCommit(dir: string, sha: string) {
 export async function openSpec(dir: string, spec: string) {
   const at = await resolveSpec(dir, spec)
   if (!at)
-    throw createError({ statusCode: 404, message: $t('Branch, tag or commit not found') })
+    throw createError({ statusCode: 404, message: t('Branch, tag or commit not found') })
   const path = at.path.replace(/\/+$/, '')
   // git refuses a path out of the repo anyway, but with an error (a 500): no such file is the answer.
   if (path.split('/').some(part => part === '..' || part === '.'))
-    throw createError({ statusCode: 404, message: $t('No such file or directory') })
+    throw createError({ statusCode: 404, message: t('No such file or directory') })
   return { ...at, path }
 }
 
@@ -203,7 +203,7 @@ const IMAGES: Record<string, string> = {
 export async function sendBlob(event: H3Event, dir: string, commit: string, path: string) {
   const entry = path ? await treeEntry(dir, commit, path) : undefined
   if (entry?.type !== 'blob')
-    throw createError({ statusCode: 404, message: $t('No such file') })
+    throw createError({ statusCode: 404, message: t('No such file') })
   const name = path.split('/').pop()!
   const lfs = entry.size <= LFS_POINTER_MAX ? await lfsObjectFor(dir, await gitRaw(dir, ['cat-file', 'blob', entry.sha])) : undefined
   setHeaders(event, {

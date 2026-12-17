@@ -1,7 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import { copyFileSync } from 'node:fs'
 import { join } from 'node:path'
-import i18nLocales from './i18n/i18n.locales.json'
 import pkg from './package.json'
 import vuetifyConfig from './vuetify.config'
 
@@ -27,16 +26,16 @@ export default defineNuxtConfig({
     '@vueuse/nuxt',
     '@pinia/nuxt',
     'dayjs-nuxt',
-    '@nuxtjs/i18n',
+    'wordbake',
   ],
-  // Languages (i18n/): keys are the English text, written as t('…') and sorted into each component's <i18n> block or
-  // the shared catalog by `pnpm i18n:extract` (scripts/i18n-extract.ts). The language isn't in the URL (a user could be
-  // named "sl"): a signed-in person's choice (users.locale), else the kova_locale cookie, else the browser's languages.
-  i18n: {
-    defaultLocale: i18nLocales.defaultLocale,
-    locales: i18nLocales.locales,
+  // Languages (wordbake): keys are the English text, t('…') anywhere, baked into each language's copy of the scripts
+  // when the app is built; the catalogs are i18n/locales/<code>.json (`pnpm i18n:extract`). The language isn't in the
+  // URL (a user could be named "sl"): a signed-in person's choice (users.locale, server/middleware/context.ts), else the
+  // kova_locale cookie, else the browser's languages.
+  wordbake: {
+    locales: [{ code: 'en', name: 'English' }, { code: 'sl', name: 'Slovenščina', language: 'sl-SI' }],
     strategy: 'no_prefix',
-    detectBrowserLanguage: { useCookie: true, cookieKey: 'kova_locale', cookieCrossOrigin: false, fallbackLocale: 'en' },
+    detectBrowserLanguage: { cookieKey: 'kova_locale' },
   },
   // Dates as in DAS-PDR: stored in UTC, shown in the user's (or the browser's) time zone and formats (stores/dates.ts).
   // No timezone plugin: zones through Intl (shared/utils/zoneOffset.ts), faster and right on the days clocks change.
@@ -69,8 +68,11 @@ export default defineNuxtConfig({
     // The built JS and CSS also as .br and .gz, served to browsers that take them (1.7 MB of JS is ~0.5 MB brotli'd).
     // Pages and JSON are compressed as they go out (server/plugins/compress.ts).
     compressPublicAssets: { gzip: true, brotli: true },
-    // useEvent() in any server code during a request: $t (server/utils/i18n.ts) answers in the asker's language.
-    experimental: { openAPI: true, asyncContext: true },
+    // wordbake adds asyncContext: t() in any server code answers in the asker's language.
+    experimental: { openAPI: true },
+    // Nitro drops an import that binds nothing unless its module is listed here: dayjs-nuxt's `import 'dayjs/locale/sl'`
+    // with it, and the server wrote "3 days ago" on a Slovenian page (the browser then "pred 3 dnevi").
+    moduleSideEffects: ['dayjs/locale/'],
     openAPI: {
       meta: { title: 'Kova API', description: 'The JSON API behind Kova\'s pages, for scripts and tools: a personal access token (Settings → Tokens) as Authorization: Bearer <token>.', version: pkg.version },
       route: '/api/openapi.json',

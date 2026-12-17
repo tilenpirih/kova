@@ -10,8 +10,8 @@ export type TimeFormat = 'HH:mm' | 'hh:mm A'
 interface TimeFormatItem { value: TimeFormat, title: string }
 export function timeFormats(): TimeFormatItem[] {
   return [
-    { value: 'HH:mm', title: $t('24-hour (14:30)') },
-    { value: 'hh:mm A', title: $t('12-hour (02:30 PM)') },
+    { value: 'HH:mm', title: t('24-hour (14:30)') },
+    { value: 'hh:mm A', title: t('12-hour (02:30 PM)') },
   ]
 }
 
@@ -19,7 +19,7 @@ export const useDates = defineStore('dates', () => {
   const dayjs = useDayjs()
   const user = useUser()
   // Month names and "3 days ago" in the pages' language; per call, as dayjs's global locale is shared by every request.
-  const { locale: language } = useNuxtApp().$i18n
+  const { locale: language } = useI18n()
   const browserTimezone = useCookie<string>('browser_timezone', { default: () => 'UTC', sameSite: 'lax', maxAge: 365 * 86_400 })
 
   const timezone = computed(() => user.value?.timezone || browserTimezone.value || 'UTC')

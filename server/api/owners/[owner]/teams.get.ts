@@ -8,7 +8,7 @@ export default defineEventHandler(event => {
   const org = openOwner(event)
   const user = requireUser(event)
   if (org.kind !== 'org' || (!user.isAdmin && !orgRole(org.id, user.id)))
-    throw createError({ statusCode: 404, message: $t('No teams to see here') })
+    throw createError({ statusCode: 404, message: t('No teams to see here') })
   const teams = all<{ id: number, name: string, description: string, role: Access, allRepos: number }>(
     'SELECT id, name, description, role, all_repos AS allRepos FROM teams WHERE org_id = ? ORDER BY name',
     org.id,

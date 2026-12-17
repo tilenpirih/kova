@@ -6,8 +6,6 @@ import { mdiCodeTags, mdiFormatBold, mdiFormatHeader2, mdiFormatItalic, mdiForma
 // wiki: previewed as a page of the repo's wiki ([[links]], links between pages).
 const props = defineProps<{ owner: string, repo: string, placeholder?: string, rows?: number, autofocus?: boolean, wiki?: boolean }>()
 const emit = defineEmits<{ submit: [] }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 const text = defineModel<string>({ required: true })
 const tab = ref('write')
@@ -57,7 +55,7 @@ const TOOLS = [
   { icon: mdiFormatHeader2, label: t('Heading'), run: () => prefix(() => '## ') },
   { icon: mdiFormatBold, label: t('Bold'), key: 'b', run: () => wrap('**', '**', t('bold')) },
   { icon: mdiFormatItalic, label: t('Italic'), key: 'i', run: () => wrap('_', '_', t('italic')) },
-  { icon: mdiCodeTags, label: tg('Code'), key: 'e', run: () => text.value.slice(textarea()!.selectionStart, textarea()!.selectionEnd).includes('\n') ? wrap('```\n', '\n```', '') : wrap('`', '`', t('code')) },
+  { icon: mdiCodeTags, label: t('Code'), key: 'e', run: () => text.value.slice(textarea()!.selectionStart, textarea()!.selectionEnd).includes('\n') ? wrap('```\n', '\n```', '') : wrap('`', '`', t('code')) },
   { icon: mdiLinkVariant, label: t('Link'), key: 'k', run: link },
   { icon: mdiFormatQuoteClose, label: t('Quote'), run: () => prefix(() => '> ') },
   { icon: mdiFormatListBulleted, label: t('Bulleted list'), run: () => prefix(() => '- ') },
@@ -127,10 +125,10 @@ function onPick(event: Event) {
 </script>
 
 <template>
-  <v-sheet border rounded="lg" @paste="onPaste" @dragover="($event.dataTransfer?.types.includes(tg('Files'))) && $event.preventDefault()" @drop="onDrop">
+  <v-sheet border rounded="lg" @paste="onPaste" @dragover="($event.dataTransfer?.types.includes(t('Files'))) && $event.preventDefault()" @drop="onDrop">
     <div class="flex flex-wrap items-center hairline-b">
       <v-tabs v-model="tab" density="compact" color="primary" class="shrink-0">
-        <v-tab value="write" :text="tg('Write')" />
+        <v-tab value="write" :text="t('Write')" />
         <v-tab value="preview" :text="t('Preview')" />
       </v-tabs>
       <div v-if="tab === 'write'" class="flex items-center overflow-x-auto max-w-full px-1 ml-auto" role="toolbar" :aria-label="t('Formatting')">
@@ -153,50 +151,3 @@ function onPick(event: Event) {
     <div v-else v-highlight class="markdown-body px-4 py-3 min-h-24" v-html="preview || `<p>${t('Nothing to preview')}</p>`" />
   </v-sheet>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "A picture or file: or paste or drop one": "A picture or file: or paste or drop one",
-    "Attach a file": "Attach a file",
-    "Attach a picture": "Attach a picture",
-    "Bold": "Bold",
-    "Bulleted list": "Bulleted list",
-    "Formatting": "Formatting",
-    "Heading": "Heading",
-    "Italic": "Italic",
-    "Link": "Link",
-    "Markdown: **bold**, `code`, - lists, #12 for an issue, {'@'}name for a person": "Markdown: **bold**, `code`, - lists, #12 for an issue, {'@'}name for a person",
-    "Nothing to preview": "Nothing to preview",
-    "Numbered list": "Numbered list",
-    "Picture: or paste or drop one": "Picture: or paste or drop one",
-    "Preview": "Preview",
-    "Quote": "Quote",
-    "Task list": "Task list",
-    "bold": "bold",
-    "code": "code",
-    "italic": "italic"
-  },
-  "sl": {
-    "A picture or file: or paste or drop one": "Slika ali datoteka: lahko jo tudi prilepite ali spustite sem",
-    "Attach a file": "Priloži datoteko",
-    "Attach a picture": "Priloži sliko",
-    "Bold": "Krepko",
-    "Bulleted list": "Seznam z oznakami",
-    "Formatting": "Oblikovanje",
-    "Heading": "Naslov",
-    "Italic": "Ležeče",
-    "Link": "Povezava",
-    "Markdown: **bold**, `code`, - lists, #12 for an issue, {'@'}name for a person": "Markdown: **krepko**, `koda`, - seznami, #12 za zadevo, {'@'}ime za osebo",
-    "Nothing to preview": "Ničesar ni za predogled",
-    "Numbered list": "Oštevilčen seznam",
-    "Picture: or paste or drop one": "Slika: lahko jo tudi prilepite ali spustite sem",
-    "Preview": "Predogled",
-    "Quote": "Citat",
-    "Task list": "Seznam opravil",
-    "bold": "krepko",
-    "code": "koda",
-    "italic": "ležeče"
-  }
-}
-</i18n>

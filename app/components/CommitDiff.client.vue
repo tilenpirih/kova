@@ -34,8 +34,6 @@ const emit = defineEmits<{
   viewed: [path: string, blob: string | null]
 }>()
 
-const { t } = useI18n({ useScope: 'local' })
-
 const { data, status } = useFetch<{ patch: string | null }>(() => props.src, { server: false })
 
 const STATUS: Record<FileDiffMetadata['type'], GitStatus> = { 'change': 'modified', 'rename-pure': 'renamed', 'rename-changed': 'renamed', 'new': 'added', 'deleted': 'deleted' }
@@ -199,20 +197,3 @@ onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
   margin: 0;
 }
 </style>
-
-<i18n lang="json">
-{
-  "en": {
-    "Browse its files instead, or clone the repository.": "Browse its files instead, or clone the repository.",
-    "Too big to show here": "Too big to show here",
-    "{count} file changed | {count} files changed": "{count} file changed | {count} files changed",
-    "· {viewedCount} viewed": "· {viewedCount} viewed"
-  },
-  "sl": {
-    "Browse its files instead, or clone the repository.": "Namesto tega brskajte po njegovih datotekah ali klonirajte repozitorij.",
-    "Too big to show here": "Prevelika za prikaz tukaj",
-    "{count} file changed | {count} files changed": "{count} spremenjena datoteka | {count} spremenjeni datoteki | {count} spremenjene datoteke | {count} spremenjenih datotek",
-    "· {viewedCount} viewed": "· pregledano: {viewedCount}"
-  }
-}
-</i18n>

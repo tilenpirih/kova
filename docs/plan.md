@@ -581,11 +581,13 @@ Features the others have and Kova doesn't (from the table):
       Settings → Security
 - [x] Scheduled workflows read one table (migration 47): each repo's crons are kept as its default branch moves,
       instead of the lead worker reading every repo's refs each minute
-- [x] Languages (@nuxtjs/i18n, as TIM): English and Slovenian, picked in the account menu and Settings (migration 44),
-      else the browser's. The English text is the key; `pnpm i18n:extract` keeps each component's `<i18n>` block
-      and the shared catalog (a key three components use) in step, `i18n:export`/`import` round-trip what's left to
-      translate. The server answers in the request's language (`$t`), a background job (an import) in its owner's.
-      test/i18n.test.ts fails on text outside `t()` and on a translation that drops a placeholder
+- [x] Languages: English and Slovenian, picked in the account menu and Settings (migration 44), else the browser's.
+      The English text is the key, in i18n/locales/<code>.json (`pnpm i18n:extract`). The server answers in the
+      request's language, a background job (an import) in its owner's. test/i18n.test.ts fails on text outside `t()`
+      and on a translation that drops a placeholder
+- [x] wordbake instead of @nuxtjs/i18n (2026-12-17): each language's text baked into its own copy of the scripts at
+      build time, no catalog or i18n library in the browser. The components' `<i18n>` blocks moved into the catalogs;
+      Vuetify's labels load per language (app/plugins/vuetify-locale.ts)
 - [x] Forks (migration 49, server/utils/forks.ts): a local clone, its objects (and LFS's) hardlinked, under you or an
       organization, one per owner. A pull request from a fork names its head `owner:branch`; the branch is kept in the
       upstream's refs/pull/<n>/head, following the fork's pushes (`forkMoved`, from refMoved) and caught up when looked

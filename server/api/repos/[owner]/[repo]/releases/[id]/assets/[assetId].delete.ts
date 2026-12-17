@@ -10,7 +10,7 @@ export default defineEventHandler(async event => {
     repo.id,
   )
   if (!asset)
-    throw createError({ statusCode: 404, message: $t('No such file') })
+    throw createError({ statusCode: 404, message: t('No such file') })
   run('DELETE FROM release_assets WHERE id = ?', asset.id)
   await rm(assetPath(repo.id, asset.id), { force: true })
   return { ok: true }

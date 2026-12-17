@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 const body = z.object({
   owner: z.string().min(1),
-  name: z.string().trim().regex(/^[\w-][\w.-]*$/, { error: () => $t('Letters, digits, - _ and . only') }).max(100).refine(n => !n.toLowerCase().endsWith('.git'), { error: () => $t('Leave out .git') }).refine(n => !n.toLowerCase().endsWith('.wiki'), { error: () => $t('Names ending in .wiki are the wikis\' own') }),
+  name: z.string().trim().regex(/^[\w-][\w.-]*$/, { error: () => t('Letters, digits, - _ and . only') }).max(100).refine(n => !n.toLowerCase().endsWith('.git'), { error: () => t('Leave out .git') }).refine(n => !n.toLowerCase().endsWith('.wiki'), { error: () => t('Names ending in .wiki are the wikis\' own') }),
 })
 
 /**
@@ -18,10 +18,10 @@ export default defineEventHandler(async event => {
   const owner = one<{ id: number, name: string, kind: 'user' | 'org' }>('SELECT id, name, kind FROM users WHERE name = ?', input.owner)
   const allowed = owner && (owner.id === repo.ownerId || owner.id === user.id || user.isAdmin || (owner.kind === 'org' && orgRole(owner.id, user.id)))
   if (!allowed)
-    throw createError({ statusCode: 403, message: $t('You can\'t move repositories to {owner}', { owner: input.owner }) })
+    throw createError({ statusCode: 403, message: t('You can\'t move repositories to {owner}', { owner: input.owner }) })
   const existing = findRepo(owner.name, input.name)
   if (existing && existing.id !== repo.id)
-    throw createError({ statusCode: 409, message: $t('{name}/{name2} exists', { name: owner.name, name2: input.name }) })
+    throw createError({ statusCode: 409, message: t('{name}/{name2} exists', { name: owner.name, name2: input.name }) })
   assertRepoName(owner, input.name)
 
   const target = repoDir(useRuntimeConfig().dataDir, owner.name, input.name)!

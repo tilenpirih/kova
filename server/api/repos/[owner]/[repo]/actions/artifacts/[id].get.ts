@@ -12,7 +12,7 @@ export default defineEventHandler(async event => {
     repo.id,
   )
   if (!artifact)
-    throw createError({ statusCode: 404, message: $t('No such artifact (they go after their days)') })
+    throw createError({ statusCode: 404, message: t('No such artifact (they go after their days)') })
   const dir = artifactDir(repo.id, artifact.id)
   setHeader(event, 'Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`${artifact.name}.zip`)}`)
   setHeader(event, 'Content-Type', 'application/zip')

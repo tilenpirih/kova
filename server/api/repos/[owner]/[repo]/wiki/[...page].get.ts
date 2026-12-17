@@ -17,7 +17,7 @@ export default defineEventHandler(async event => {
     entry = await treeEntry(dir, at, path)
   }
   if (entry?.type !== 'blob')
-    throw createError({ statusCode: 404, message: $t('No such page') })
+    throw createError({ statusCode: 404, message: t('No such page') })
   if (query.history !== undefined)
     return { history: await log(dir, head!, { path, count: 100 }) }
   const markdown = await git(dir, ['cat-file', 'blob', entry.sha])

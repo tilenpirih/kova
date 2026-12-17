@@ -5,8 +5,6 @@ import { mdiAlertCircleOutline, mdiArrowLeft, mdiHomeOutline, mdiLockOutline, md
 // Errors in the app's own look: not found (which is also what a private repository looks like to someone who can't
 // see it, so signing in is offered), not allowed, and anything else.
 const props = defineProps<{ error: NuxtError }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 const user = useUser()
 const site = useSite()
@@ -40,7 +38,7 @@ const back = () => clearError().then(() => router.back())
             <v-btn :prepend-icon="mdiArrowLeft" variant="text" :text="t('Back')" @click="back" />
             <v-btn :prepend-icon="mdiHomeOutline" variant="tonal" :text="`${site?.name ?? 'Home'}`" @click="clearError({ redirect: '/' })" />
             <v-btn
-              v-if="!user && notFound" :prepend-icon="mdiLoginVariant" color="primary" :text="tg('Sign in')"
+              v-if="!user && notFound" :prepend-icon="mdiLoginVariant" color="primary" :text="t('Sign in')"
               @click="clearError({ redirect: `/login?next=${encodeURIComponent(route.fullPath)}` })"
             />
           </div>
@@ -49,28 +47,3 @@ const back = () => clearError().then(() => router.back())
     </v-main>
   </v-app>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Back": "Back",
-    "It doesn't exist, or it's private and you're not in it.": "It doesn't exist, or it's private and you're not in it.",
-    "It doesn't exist, or it's private: signed in, you may see it.": "It doesn't exist, or it's private: signed in, you may see it.",
-    "Not allowed": "Not allowed",
-    "Page not found": "Page not found",
-    "Server error": "Server error",
-    "This page can't be shown": "This page can't be shown",
-    "You can't open this.": "You can't open this."
-  },
-  "sl": {
-    "Back": "Nazaj",
-    "It doesn't exist, or it's private and you're not in it.": "Ne obstaja ali pa je zasebno in niste med člani.",
-    "It doesn't exist, or it's private: signed in, you may see it.": "Ne obstaja ali pa je zasebno: ko se prijavite, ga morda vidite.",
-    "Not allowed": "Ni dovoljeno",
-    "Page not found": "Strani ni mogoče najti",
-    "Server error": "Napaka strežnika",
-    "This page can't be shown": "Te strani ni mogoče prikazati",
-    "You can't open this.": "Tega ne morete odpreti."
-  }
-}
-</i18n>

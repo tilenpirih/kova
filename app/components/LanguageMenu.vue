@@ -4,8 +4,6 @@ import { mdiCheck, mdiTranslate } from '@mdi/js'
 // The language the pages are in (composables/language.ts): in the account menu, and in the bar when signed out.
 defineProps<{ iconOnly?: boolean }>()
 
-const { t } = useI18n({ useScope: 'local' })
-
 const { locale, locales, set } = useLanguage()
 const current = computed(() => locales.value.find(l => l.code === locale.value))
 </script>
@@ -25,14 +23,3 @@ const current = computed(() => locales.value.find(l => l.code === locale.value))
     </v-list>
   </v-menu>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Language: {name}": "Language: {name}"
-  },
-  "sl": {
-    "Language: {name}": "Jezik: {name}"
-  }
-}
-</i18n>

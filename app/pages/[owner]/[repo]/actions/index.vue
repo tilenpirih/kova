@@ -5,15 +5,13 @@ import { mdiPlay, mdiPlayCircleOutline, mdiRunFast } from '@mdi/js'
 // /owner/repo/actions: CI runs, newest first (server/utils/actions.ts), ?workflow=<file> for one workflow's; its
 // workflows beside them, those with workflow_dispatch runnable from here. Refreshes while something is unfinished.
 const props = defineProps<{ repo: Repo }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}/actions`
 const route = useRoute()
 const dates = useDates()
 const canWrite = props.repo.access !== 'read' && !props.repo.archived
-useHead({ title: () => `Actions · ${owner}/${name}` })
+useHead({ title: () => `${t('Actions')} · ${owner}/${name}` })
 
 interface Run { id: number, number: number, workflow: string, name: string, event: string, ref: string, sha: string, title: string, actor: string | null, status: string, createdAt: string, startedAt: string | null, stoppedAt: string | null }
 interface WorkflowFile { path: string, name: string, error: string | null, dispatch: boolean, inputs: Record<string, { description?: string, default?: string }> }
@@ -88,7 +86,7 @@ async function dispatch() {
               <v-list-item-subtitle>
                 {{ r.name }} #{{ r.number }} ·
 
-                <i18n-t tag="span" scope="global" keypath="{event} on {ref}">
+                <i18n-t tag="span" keypath="{event} on {ref}">
                   <template #event>
                     {{ r.event.replace('_', ' ') }}
                   </template>
@@ -126,7 +124,7 @@ async function dispatch() {
           </v-form>
           <v-card-actions>
             <v-spacer />
-            <v-btn :text="tg('Cancel')" @click="dispatching = undefined" />
+            <v-btn :text="t('Cancel')" @click="dispatching = undefined" />
             <v-btn color="primary" variant="flat" :loading="sending" :prepend-icon="mdiPlay" :text="t('Run')" @click="dispatch" />
           </v-card-actions>
         </v-card>
@@ -134,40 +132,3 @@ async function dispatch() {
     </div>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Add GitHub Actions workflows (YAML) to .forgejo/workflows, .gitea/workflows or .github/workflows.": "Add GitHub Actions workflows (YAML) to .forgejo/workflows, .gitea/workflows or .github/workflows.",
-    "All workflows": "All workflows",
-    "Branch": "Branch",
-    "Can't be read: {error}": "Can't be read: {error}",
-    "Newer": "Newer",
-    "No runner has registered with this site yet, so workflows don't start. A site admin adds one in Site administration → Runners.": "No runner has registered with this site yet, so workflows don't start. A site admin adds one in Site administration → Runners.",
-    "No runs yet": "No runs yet",
-    "No workflows": "No workflows",
-    "Older": "Older",
-    "Run": "Run",
-    "Run workflow": "Run workflow",
-    "Run {name}": "Run {name}",
-    "They start when someone pushes or opens a pull request, as each workflow's on: says.": "They start when someone pushes or opens a pull request, as each workflow's on: says.",
-    "by {actor}": "by {actor}"
-  },
-  "sl": {
-    "Add GitHub Actions workflows (YAML) to .forgejo/workflows, .gitea/workflows or .github/workflows.": "Dodajte delovne tokove GitHub Actions (YAML) v .forgejo/workflows, .gitea/workflows ali .github/workflows.",
-    "All workflows": "Vsi delovni tokovi",
-    "Branch": "Veja",
-    "Can't be read: {error}": "Ni mogoče prebrati: {error}",
-    "Newer": "Novejše",
-    "No runner has registered with this site yet, so workflows don't start. A site admin adds one in Site administration → Runners.": "Pri tej strani se še ni registriral noben izvajalec, zato se delovni tokovi ne začnejo. Skrbnik strani ga doda v Skrbništvo strani → Izvajalci.",
-    "No runs yet": "Še ni zagonov",
-    "No workflows": "Ni delovnih tokov",
-    "Older": "Starejše",
-    "Run": "Zaženi",
-    "Run workflow": "Zaženi delovni tok",
-    "Run {name}": "Zaženi {name}",
-    "They start when someone pushes or opens a pull request, as each workflow's on: says.": "Začnejo se, ko nekdo potisne ali odpre zahtevo za združitev, kot pove on: vsakega delovnega toka.",
-    "by {actor}": "zagnal/-a {actor}"
-  }
-}
-</i18n>

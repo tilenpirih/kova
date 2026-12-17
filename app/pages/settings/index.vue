@@ -5,11 +5,8 @@ import { mdiAccountOutline, mdiCameraOutline, mdiCellphone, mdiContentCopy, mdiD
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
 import { renderSVG } from 'uqr'
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 definePageMeta({ middleware: 'auth' })
-useHead({ title: tg('Settings') })
+useHead({ title: t('Settings') })
 const user = useUser()
 const dates = useDates()
 const route = useRoute()
@@ -32,7 +29,7 @@ async function saveProfile() {
   try {
     await $fetch('/api/me', { method: 'PATCH', body: profile })
     user.value = { ...user.value!, ...profile }
-    toast.success(tg('Saved'))
+    toast.success(t('Saved'))
   }
   catch (e) {
     toast.error(e)
@@ -216,7 +213,7 @@ async function disableTotp() {
 <template>
   <div class="page-narrow py-6 flex flex-col gap-4">
     <h1 class="text-headline-small">
-      {{ tg('Settings') }}
+      {{ t('Settings') }}
     </h1>
     <v-tabs v-model="tab" color="primary" density="compact" class="hairline-b">
       <v-tab value="profile" :prepend-icon="mdiAccountOutline" :text="t('Profile')" />
@@ -242,7 +239,7 @@ async function disableTotp() {
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
             <v-text-field v-model="profile.fullName" :label="t('Full name')" hide-details />
-            <v-text-field v-model="profile.email" :label="tg('Email')" type="email" hide-details />
+            <v-text-field v-model="profile.email" :label="t('Email')" type="email" hide-details />
           </div>
           <h3 class="text-title-small mt-2">
             {{ t('Dates and times') }}
@@ -250,24 +247,24 @@ async function disableTotp() {
           <div class="grid gap-3 sm:grid-cols-3">
             <v-autocomplete v-model="profile.timezone" :items="TIMEZONES" :label="t('Time zone')" :placeholder="t('Browser ({timezone})', { timezone: dates.timezone })" persistent-placeholder clearable hide-details />
             <v-select v-model="profile.dateFormat" :items="[...DATE_FORMATS]" :label="t('Date')" hide-details />
-            <v-select v-model="profile.timeFormat" :items="timeFormats()" :label="tg('Time')" hide-details />
+            <v-select v-model="profile.timeFormat" :items="timeFormats()" :label="t('Time')" hide-details />
           </div>
           <p class="text-body-medium text-medium-emphasis">
-            <i18n-t tag="span" scope="global" keypath="Now: {preview}">
+            <i18n-t tag="span" keypath="Now: {preview}">
               <template #preview>
                 <b>{{ preview }}</b>
               </template>
             </i18n-t>
           </p>
           <h3 class="text-title-small mt-2">
-            {{ tg('Notifications') }}
+            {{ t('Notifications') }}
           </h3>
           <v-switch
             v-if="site.mail" v-model="profile.emailNotifications" color="primary" hide-details
             :label="t('Email them to me too: mentions, assignments, and news in what I opened, commented on or watch')"
           />
           <push-switch />
-          <v-btn type="submit" color="primary" class="self-start" :text="tg('Save')" />
+          <v-btn type="submit" color="primary" class="self-start" :text="t('Save')" />
         </v-form>
       </v-card>
       <v-card variant="outlined" class="border-outline-variant" :title="t('Theme')" :subtitle="t('Yours only: everyone else sees the site\'s. Light, dark or automatic is in the account menu.')">
@@ -366,10 +363,10 @@ async function disableTotp() {
         </div>
       </v-card>
 
-      <v-card variant="outlined" class="border-outline-variant" :title="identities?.hasPassword === false ? t('Set a password') : tg('Password')">
+      <v-card variant="outlined" class="border-outline-variant" :title="identities?.hasPassword === false ? t('Set a password') : t('Password')">
         <v-form class="flex flex-col gap-3 px-4 pb-4 max-w-100" @submit.prevent="changePassword">
           <v-password-input v-if="identities?.hasPassword !== false" v-model="password.current" :label="t('Current password')" autocomplete="current-password" />
-          <v-password-input v-model="password.password" :label="t('New password')" :hint="tg('At least 8 characters')" autocomplete="new-password" />
+          <v-password-input v-model="password.password" :label="t('New password')" :hint="t('At least 8 characters')" autocomplete="new-password" />
           <v-btn type="submit" color="primary" class="self-start" :text="identities?.hasPassword === false ? t('Set password') : t('Change password')" />
         </v-form>
       </v-card>
@@ -389,7 +386,7 @@ async function disableTotp() {
             :subtitle="[k.type, k.fingerprint, t('added {when}', { when: dates.ago(k.createdAt) }), k.lastUsedAt ? t('last used {when}', { when: dates.ago(k.lastUsedAt) }) : t('never used')].join(' · ')"
           >
             <template #append>
-              <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="tg('Delete {name}', { name: k.name })" @click="deleteKey(k.id)" />
+              <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: k.name })" @click="deleteKey(k.id)" />
             </template>
           </v-list-item>
         </v-list>
@@ -427,7 +424,7 @@ async function disableTotp() {
             :subtitle="token.lastUsedAt ? t('Created {created} · last used {used}', { created: dates.ago(token.createdAt), used: dates.ago(token.lastUsedAt) }) : t('Created {created} · never used', { created: dates.ago(token.createdAt) })"
           >
             <template #append>
-              <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="tg('Delete {name}', { name: token.name })" @click="deleteToken(token.id)" />
+              <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: token.name })" @click="deleteToken(token.id)" />
             </template>
           </v-list-item>
         </v-list>
@@ -439,172 +436,3 @@ async function disableTotp() {
     </v-card>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "6-digit code": "6-digit code",
-    "A browser": "A browser",
-    "Access tokens": "Access tokens",
-    "Accounts elsewhere": "Accounts elsewhere",
-    "Add a passkey": "Add a passkey",
-    "Add key": "Add key",
-    "Added {added} · last used {used}": "Added {added} · last used {used}",
-    "Added {added} · not used yet": "Added {added} · not used yet",
-    "Browser ({timezone})": "Browser ({timezone})",
-    "Change password": "Change password",
-    "Clone and push over SSH with one of these, no password asked.": "Clone and push over SSH with one of these, no password asked.",
-    "Connect {name}": "Connect {name}",
-    "Copy MCP command": "Copy MCP command",
-    "Copy token": "Copy token",
-    "Copy your new token now: it won't be shown again": "Copy your new token now: it won't be shown again",
-    "Create token": "Create token",
-    "Created {created} · last used {used}": "Created {created} · last used {used}",
-    "Created {created} · never used": "Created {created} · never used",
-    "Current password": "Current password",
-    "Date": "Date",
-    "Dates and times": "Dates and times",
-    "Disconnect": "Disconnect",
-    "Email them to me too: mentions, assignments, and news in what I opened, commented on or watch": "Email them to me too: mentions, assignments, and news in what I opened, commented on or watch",
-    "For an AI assistant (MCP), e.g. Claude Code:": "For an AI assistant (MCP), e.g. Claude Code:",
-    "Full name": "Full name",
-    "Key added: {fingerprint}": "Key added: {fingerprint}",
-    "Name (else the key's comment)": "Name (else the key's comment)",
-    "Name (optional)": "Name (optional)",
-    "New password": "New password",
-    "On: signing in asks for a code from your authenticator app.": "On: signing in asks for a code from your authenticator app.",
-    "Or enter the key:": "Or enter the key:",
-    "Passkey added: sign in with it next time": "Passkey added: sign in with it next time",
-    "Passkeys": "Passkeys",
-    "Password saved; other devices are signed out": "Password saved; other devices are signed out",
-    "Picture saved": "Picture saved",
-    "Profile": "Profile",
-    "Public key": "Public key",
-    "Remove": "Remove",
-    "SSH keys": "SSH keys",
-    "Scan this with an authenticator app (Google Authenticator, 1Password, Aegis …), then type the code it shows.": "Scan this with an authenticator app (Google Authenticator, 1Password, Aegis …), then type the code it shows.",
-    "Security": "Security",
-    "Security log": "Security log",
-    "Set a password": "Set a password",
-    "Set password": "Set password",
-    "Sign in here with these too.": "Sign in here with these too.",
-    "Sign in with your fingerprint, face or device PIN: no password, no code.": "Sign in with your fingerprint, face or device PIN: no password, no code.",
-    "Sign out": "Sign out",
-    "Sign out all others": "Sign out all others",
-    "Sign-ins to your account, failed ones too, and changes to how you sign in.": "Sign-ins to your account, failed ones too, and changes to how you sign in.",
-    "Synced": "Synced",
-    "The line from ~/.ssh/id_ed25519.pub; ssh-keygen -t ed25519 makes one.": "The line from ~/.ssh/id_ed25519.pub; ssh-keygen -t ed25519 makes one.",
-    "Theme": "Theme",
-    "This browser can't make passkeys.": "This browser can't make passkeys.",
-    "This device": "This device",
-    "This device has a passkey for your account already": "This device has a passkey for your account already",
-    "Time zone": "Time zone",
-    "Token name, e.g. laptop": "Token name, e.g. laptop",
-    "Tokens": "Tokens",
-    "Turn off": "Turn off",
-    "Turn on": "Turn on",
-    "Two-factor sign-in": "Two-factor sign-in",
-    "Two-factor sign-in is on. git over HTTP now needs an access token instead of the password.": "Two-factor sign-in is on. git over HTTP now needs an access token instead of the password.",
-    "Upload picture": "Upload picture",
-    "Use one as the password for git over HTTP, for API clients or for AI assistants (MCP).": "Use one as the password for git over HTTP, for API clients or for AI assistants (MCP).",
-    "Where you're signed in": "Where you're signed in",
-    "Without one, your initials show on a colour of your own.": "Without one, your initials show on a colour of your own.",
-    "Work laptop": "Work laptop",
-    "Your password, to turn it off": "Your password, to turn it off",
-    "Your picture": "Your picture",
-    "Yours only: everyone else sees the site's. Light, dark or automatic is in the account menu.": "Yours only: everyone else sees the site's. Light, dark or automatic is in the account menu.",
-    "active {when}": "active {when}",
-    "added {when}": "added {when}",
-    "connected {date}": "connected {date}",
-    "last used {when}": "last used {when}",
-    "never used": "never used",
-    "signed in earlier": "signed in earlier",
-    "signed in {when}": "signed in {when}",
-    "ssh-ed25519 AAAA… you{'@'}laptop": "ssh-ed25519 AAAA… you{'@'}laptop",
-    "unknown address": "unknown address",
-    "{browser} on {os}": "{browser} on {os}"
-  },
-  "sl": {
-    "6-digit code": "6-mestna koda",
-    "A browser": "Brskalnik",
-    "Access tokens": "Žetoni za dostop",
-    "Accounts elsewhere": "Računi drugje",
-    "Add a passkey": "Dodaj ključ za dostop",
-    "Add key": "Dodaj ključ",
-    "Added {added} · last used {used}": "Dodan {added} · nazadnje uporabljen {used}",
-    "Added {added} · not used yet": "Dodan {added} · še ni bil uporabljen",
-    "Browser ({timezone})": "Brskalnik ({timezone})",
-    "Change password": "Spremeni geslo",
-    "Clone and push over SSH with one of these, no password asked.": "S katerim od teh klonirajte in potiskajte prek SSH, brez gesla.",
-    "Connect {name}": "Poveži {name}",
-    "Copy MCP command": "Kopiraj ukaz MCP",
-    "Copy token": "Kopiraj žeton",
-    "Copy your new token now: it won't be shown again": "Kopirajte svoj novi žeton zdaj: znova ne bo prikazan",
-    "Create token": "Ustvari žeton",
-    "Created {created} · last used {used}": "Ustvarjen {created} · nazadnje uporabljen {used}",
-    "Created {created} · never used": "Ustvarjen {created} · nikoli uporabljen",
-    "Current password": "Trenutno geslo",
-    "Date": "Datum",
-    "Dates and times": "Datumi in časi",
-    "Disconnect": "Prekini povezavo",
-    "Email them to me too: mentions, assignments, and news in what I opened, commented on or watch": "Pošlji mi jih tudi po e-pošti: omembe, dodelitve in novosti v tem, kar sem odprl/-a, komentiral/-a ali spremljam",
-    "For an AI assistant (MCP), e.g. Claude Code:": "Za pomočnika UI (MCP), npr. Claude Code:",
-    "Full name": "Polno ime",
-    "Key added: {fingerprint}": "Ključ dodan: {fingerprint}",
-    "Name (else the key's comment)": "Ime (sicer komentar ključa)",
-    "Name (optional)": "Ime (neobvezno)",
-    "New password": "Novo geslo",
-    "On: signing in asks for a code from your authenticator app.": "Vklopljeno: prijava zahteva kodo iz vaše aplikacije za preverjanje pristnosti.",
-    "Or enter the key:": "Ali vnesite ključ:",
-    "Passkey added: sign in with it next time": "Ključ za dostop dodan: naslednjič se prijavite z njim",
-    "Passkeys": "Ključi za dostop",
-    "Password saved; other devices are signed out": "Geslo shranjeno; druge naprave so odjavljene",
-    "Picture saved": "Slika shranjena",
-    "Profile": "Profil",
-    "Public key": "Javni ključ",
-    "Remove": "Odstrani",
-    "SSH keys": "Ključi SSH",
-    "Scan this with an authenticator app (Google Authenticator, 1Password, Aegis …), then type the code it shows.": "To skenirajte z aplikacijo za preverjanje pristnosti (Google Authenticator, 1Password, Aegis …), nato vnesite kodo, ki jo prikaže.",
-    "Security": "Varnost",
-    "Security log": "Varnostni dnevnik",
-    "Set a password": "Nastavi geslo",
-    "Set password": "Nastavi geslo",
-    "Sign in here with these too.": "Tukaj se prijavite tudi s temi.",
-    "Sign in with your fingerprint, face or device PIN: no password, no code.": "Prijavite se s prstnim odtisom, obrazom ali kodo PIN naprave: brez gesla, brez kode.",
-    "Sign out": "Odjava",
-    "Sign out all others": "Odjavi vse druge",
-    "Sign-ins to your account, failed ones too, and changes to how you sign in.": "Prijave v vaš račun, tudi neuspele, in spremembe načina prijave.",
-    "Synced": "Sinhronizirano",
-    "The line from ~/.ssh/id_ed25519.pub; ssh-keygen -t ed25519 makes one.": "Vrstica iz ~/.ssh/id_ed25519.pub; ustvarite jo z ssh-keygen -t ed25519.",
-    "Theme": "Tema",
-    "This browser can't make passkeys.": "Ta brskalnik ne more ustvariti ključev za dostop.",
-    "This device": "Ta naprava",
-    "This device has a passkey for your account already": "Ta naprava že ima ključ za dostop do vašega računa",
-    "Time zone": "Časovni pas",
-    "Token name, e.g. laptop": "Ime žetona, npr. prenosnik",
-    "Tokens": "Žetoni",
-    "Turn off": "Izklopi",
-    "Turn on": "Vklopi",
-    "Two-factor sign-in": "Dvostopenjska prijava",
-    "Two-factor sign-in is on. git over HTTP now needs an access token instead of the password.": "Dvostopenjska prijava je vklopljena. Git prek HTTP zdaj namesto gesla potrebuje žeton za dostop.",
-    "Upload picture": "Naloži sliko",
-    "Use one as the password for git over HTTP, for API clients or for AI assistants (MCP).": "Uporabite ga kot geslo za git prek HTTP, za odjemalce API ali za pomočnike UI (MCP).",
-    "Where you're signed in": "Kje ste prijavljeni",
-    "Without one, your initials show on a colour of your own.": "Brez nje so vaše začetnice prikazane na vaši lastni barvi.",
-    "Work laptop": "Službeni prenosnik",
-    "Your password, to turn it off": "Vaše geslo, da jo izklopite",
-    "Your picture": "Vaša slika",
-    "Yours only: everyone else sees the site's. Light, dark or automatic is in the account menu.": "Samo vaša: vsi drugi vidijo temo strani. Svetla, temna ali samodejna je v meniju računa.",
-    "active {when}": "dejaven {when}",
-    "added {when}": "dodan {when}",
-    "connected {date}": "povezano {date}",
-    "last used {when}": "nazadnje uporabljen {when}",
-    "never used": "nikoli uporabljen",
-    "signed in earlier": "prijavljen prej",
-    "signed in {when}": "prijavljen {when}",
-    "ssh-ed25519 AAAA… you{'@'}laptop": "ssh-ed25519 AAAA … vi{'@'}prenosnik",
-    "unknown address": "neznan naslov",
-    "{browser} on {os}": "{browser} na {os}"
-  }
-}
-</i18n>

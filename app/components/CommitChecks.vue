@@ -6,8 +6,6 @@ import { mdiCircleOutline, mdiOpenInNew } from '@mdi/js'
 // reported yet show as expected.
 const props = withDefaults(defineProps<{ checks: CommitCheck[], required?: string[] }>(), { required: () => [] })
 
-const { t } = useI18n({ useScope: 'local' })
-
 const expected = computed(() => props.required.filter(c => !props.checks.some(x => x.context === c)))
 </script>
 
@@ -32,18 +30,3 @@ const expected = computed(() => props.required.filter(c => !props.checks.some(x 
     </div>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Details": "Details",
-    "Expected: waiting for it to report": "Expected: waiting for it to report",
-    "Required": "Required"
-  },
-  "sl": {
-    "Details": "Podrobnosti",
-    "Expected: waiting for it to report": "Pričakovano: čaka na poročilo",
-    "Required": "Obvezno"
-  }
-}
-</i18n>

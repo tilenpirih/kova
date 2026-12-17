@@ -1,4 +1,7 @@
+# wordbake: our own package (Kova's i18n), taken as soon as it's published.
 minimumReleaseAgeExcludePrune: true
+minimumReleaseAgeExclude:
+  - wordbake
 
 trustPolicy: no-downgrade
 trustPolicyExclude:

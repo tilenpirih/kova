@@ -27,7 +27,7 @@ function takeChallenge(event: H3Event) {
   const what = readToken(getCookie(event, COOKIE) ?? '')
   deleteCookie(event, COOKIE, { path: '/api' })
   if (!what?.startsWith('passkey:'))
-    throw createError({ statusCode: 400, message: $t('That took too long: try again') })
+    throw createError({ statusCode: 400, message: t('That took too long: try again') })
   return what.slice(8)
 }
 
@@ -58,10 +58,10 @@ export async function addPasskey(event: H3Event, user: SessionUser, response: Re
   const result = await verifyRegistrationResponse({ response, expectedChallenge: takeChallenge(event), expectedOrigin: rp.origin, expectedRPID: rp.id, requireUserVerification: true })
     .catch(() => undefined)
   if (!result?.verified)
-    throw createError({ statusCode: 400, message: $t('The passkey couldn\'t be checked: try again') })
+    throw createError({ statusCode: 400, message: t('The passkey couldn\'t be checked: try again') })
   const { credential, credentialBackedUp } = result.registrationInfo
   if (one('SELECT 1 FROM passkeys WHERE credential_id = ?', credential.id))
-    throw createError({ statusCode: 409, message: $t('This passkey is added already') })
+    throw createError({ statusCode: 409, message: t('This passkey is added already') })
   const id = insert(
     'INSERT INTO passkeys (user_id, credential_id, public_key, counter, transports, name, backed_up) VALUES (?, ?, ?, ?, ?, ?, ?)',
     user.id,
@@ -93,7 +93,7 @@ export async function passkeySignIn(event: H3Event, response: AuthenticationResp
   const refuse = (userId?: number) => {
     const name = userId ? one<{ name: string }>('SELECT name FROM users WHERE id = ?', userId)?.name : undefined
     audit(event, 'auth.login_failed', name ? userTarget({ id: userId!, name }) : undefined, { login: name ?? '', reason: 'passkey' }, { id: null, name: null })
-    throw createError({ statusCode: 401, message: $t('This passkey isn\'t one of this site\'s: sign in with your password and add it in Settings → Security') })
+    throw createError({ statusCode: 401, message: t('This passkey isn\'t one of this site\'s: sign in with your password and add it in Settings → Security') })
   }
   if (!passkey)
     return refuse()

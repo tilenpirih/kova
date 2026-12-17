@@ -4,9 +4,6 @@ import { mdiDeleteOutline, mdiDownload, mdiMagnify, mdiSourceBranch, mdiSourcePu
 
 const props = defineProps<{ repo: Repo }>()
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 // /owner/repo/branches and /tags: each with its last commit, a branch with how far it is from the default one.
 definePageMeta({ alias: '/:owner()/:repo()/tags' })
 const { owner, name } = props.repo
@@ -77,7 +74,7 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
                   v-else-if="user && r.ahead" :to="`${repoPath(owner, name, 'compare')}/${repo.defaultBranch}...${r.name}`" :icon="mdiSourcePull" variant="text"
                   size="small" :aria-label="t('Open a pull request from {name}', { name: r.name })"
                 />
-                <v-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="tg('Delete {name}', { name: r.name })" @click="remove(r.name)" />
+                <v-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: r.name })" @click="remove(r.name)" />
               </template>
               <v-menu location="bottom end">
                 <template #activator="{ props: menu }">
@@ -100,46 +97,3 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
     </div>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Compared with {defaultBranch}": "Compared with {defaultBranch}",
-    "Default": "Default",
-    "Download {name}": "Download {name}",
-    "Find a branch": "Find a branch",
-    "Find a tag": "Find a tag",
-    "No branches match “{search}”": "No branches match “{search}”",
-    "No branches yet": "No branches yet",
-    "No tags match “{search}”": "No tags match “{search}”",
-    "No tags yet": "No tags yet",
-    "Open a pull request from {name}": "Open a pull request from {name}",
-    "Push one with git push --tags.": "Push one with git push --tags.",
-    "ZIP": "ZIP",
-    "tar.gz": "tar.gz",
-    "{behind} behind · {ahead} ahead": "{behind} behind · {ahead} ahead",
-    "{count} Branch | {count} Branches": "{count} Branch | {count} Branches",
-    "{count} Tag | {count} Tags": "{count} Tag | {count} Tags",
-    "{name} deleted": "{name} deleted"
-  },
-  "sl": {
-    "Compared with {defaultBranch}": "V primerjavi z {defaultBranch}",
-    "Default": "Privzeto",
-    "Download {name}": "Prenesi {name}",
-    "Find a branch": "Najdi vejo",
-    "Find a tag": "Najdi značko",
-    "No branches match “{search}”": "Nobena veja se ne ujema z »{search}«",
-    "No branches yet": "Še ni vej",
-    "No tags match “{search}”": "Nobena značka se ne ujema z »{search}«",
-    "No tags yet": "Še ni značk",
-    "Open a pull request from {name}": "Odpri zahtevo za združitev iz {name}",
-    "Push one with git push --tags.": "Potisnite jo z git push --tags.",
-    "ZIP": "ZIP",
-    "tar.gz": "tar.gz",
-    "{behind} behind · {ahead} ahead": "{behind} zadaj · {ahead} spredaj",
-    "{count} Branch | {count} Branches": "{count} veja | {count} veji | {count} veje | {count} vej",
-    "{count} Tag | {count} Tags": "{count} značka | {count} znački | {count} značke | {count} značk",
-    "{name} deleted": "{name} izbrisana"
-  }
-}
-</i18n>

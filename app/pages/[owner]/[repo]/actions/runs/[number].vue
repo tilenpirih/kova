@@ -5,8 +5,6 @@ import { mdiCancel, mdiChevronDown, mdiChevronRight, mdiDeleteOutline, mdiPackag
 // /owner/repo/actions/runs/<n>: a CI run's jobs, and the one picked (?job=<id>) with its steps, each opening to its
 // part of the log. While anything runs, the run is asked for every two seconds and the log's new lines are added.
 const props = defineProps<{ repo: Repo }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}/actions`
 const route = useRoute()
@@ -115,7 +113,7 @@ async function act(action: 'cancel' | 'rerun') {
           </p>
         </div>
         <template v-if="canWrite">
-          <v-btn v-if="!DONE.includes(run.status)" :prepend-icon="mdiCancel" variant="tonal" :text="tg('Cancel')" @click="act('cancel')" />
+          <v-btn v-if="!DONE.includes(run.status)" :prepend-icon="mdiCancel" variant="tonal" :text="t('Cancel')" @click="act('cancel')" />
           <v-btn v-else :prepend-icon="mdiRefresh" variant="tonal" :text="t('Run again')" @click="act('rerun')" />
         </template>
       </div>
@@ -142,7 +140,7 @@ async function act(action: 'cancel' | 'rerun') {
                   <a :href="`${api}/artifacts/${a.id}`" download class="block truncate text-primary no-underline hover:underline text-body-medium" :title="t('Download {name}.zip', { name: a.name })">{{ a.name }}</a>
                   <span class="text-body-small text-medium-emphasis">{{ formatBytes(a.size) }} · {{ t('until {date}', { date: dates.date(a.expiresAt) }) }}</span>
                 </div>
-                <v-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="small" density="comfortable" :aria-label="tg('Delete {name}', { name: a.name })" @click="deleteArtifact(a)" />
+                <v-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="small" density="comfortable" :aria-label="t('Delete {name}', { name: a.name })" @click="deleteArtifact(a)" />
               </div>
             </div>
           </v-card>
@@ -195,38 +193,3 @@ async function act(action: 'cancel' | 'rerun') {
     </div>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Artifacts": "Artifacts",
-    "Cancelled before it started.": "Cancelled before it started.",
-    "Complete job": "Complete job",
-    "Download {name}.zip": "Download {name}.zip",
-    "No log yet.": "No log yet.",
-    "On {runner}": "On {runner}",
-    "Run again": "Run again",
-    "Set up job": "Set up job",
-    "Skipped: a job it needs didn't succeed.": "Skipped: a job it needs didn't succeed.",
-    "Waiting for a runner with {labels}": "Waiting for a runner with {labels}",
-    "Waits for {jobs}": "Waits for {jobs}",
-    "any label": "any label",
-    "until {date}": "until {date}"
-  },
-  "sl": {
-    "Artifacts": "Artefakti",
-    "Cancelled before it started.": "Preklicano pred začetkom.",
-    "Complete job": "Dokončaj opravilo",
-    "Download {name}.zip": "Prenesi {name}.zip",
-    "No log yet.": "Še ni dnevnika.",
-    "On {runner}": "Na {runner}",
-    "Run again": "Zaženi znova",
-    "Set up job": "Priprava opravila",
-    "Skipped: a job it needs didn't succeed.": "Preskočeno: opravilo, ki ga potrebuje, ni uspelo.",
-    "Waiting for a runner with {labels}": "Čaka na izvajalca z {labels}",
-    "Waits for {jobs}": "Čaka na {jobs}",
-    "any label": "katera koli oznaka",
-    "until {date}": "do {date}"
-  }
-}
-</i18n>

@@ -6,10 +6,10 @@ export default defineEventHandler(async event => {
   const { repo, dir } = await openRepo(event)
   const commit = String(getQuery(event).commit ?? '')
   if (!/^[0-9a-f]{40,64}$/.test(commit))
-    throw createError({ statusCode: 400, message: $t('commit must be a full SHA') })
+    throw createError({ statusCode: 400, message: t('commit must be a full SHA') })
   const [languages, commits] = await Promise.all([repoLanguages(dir, commit), countCommits(dir, commit)]).catch(() => [])
   if (!languages)
-    throw createError({ statusCode: 404, message: $t('Commit not found') })
+    throw createError({ statusCode: 404, message: t('Commit not found') })
   const latest = one<{ tag: string, title: string, createdAt: string, count: number }>(
     `SELECT tag, title, created_at AS createdAt, (SELECT count(*) FROM releases WHERE repo_id = ? AND draft = 0) AS count
      FROM releases WHERE repo_id = ? AND draft = 0 AND prerelease = 0 ORDER BY created_at DESC, id DESC LIMIT 1`,

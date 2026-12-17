@@ -4,15 +4,13 @@ import type { IssueSummary, Label, Milestone } from '#shared/types/issues'
 import { mdiAlertCircleOutline, mdiArrowRight, mdiCheckCircleOutline, mdiDeleteOutline, mdiFlagOutline, mdiMagnify, mdiPlus, mdiTagOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}`
 const route = useRoute()
 const router = useRouter()
 const user = useUser()
-useHead({ title: () => `Issues · ${owner}/${name}` })
+useHead({ title: () => `${t('Issues')} · ${owner}/${name}` })
 
 // Filters live in the URL, so a filtered list can be linked and survives a reload.
 const filter = computed(() => ({
@@ -58,8 +56,8 @@ async function deleteLabel(id: number) {
     <div class="page-container py-6 flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <v-btn-toggle :model-value="filter.state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(state: string) => setFilter({ state })">
-          <v-btn value="open" :prepend-icon="mdiAlertCircleOutline" :text="tg('{count} Open', { count: data?.counts.open ?? 0 })" />
-          <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="tg('{count} Closed', { count: data?.counts.closed ?? 0 })" />
+          <v-btn value="open" :prepend-icon="mdiAlertCircleOutline" :text="t('{count} Open', { count: data?.counts.open ?? 0 })" />
+          <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="t('{count} Closed', { count: data?.counts.closed ?? 0 })" />
         </v-btn-toggle>
         <v-text-field
           v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search titles')" density="compact" hide-details clearable class="w-full sm:basis-56 sm:max-w-96"
@@ -90,7 +88,7 @@ async function deleteLabel(id: number) {
         <!-- Together, at the end of the row or as one under it. -->
         <div class="flex items-center gap-2 ml-auto">
           <v-btn v-if="!milestones?.length" :to="repoPath(owner, name, 'milestones')" :prepend-icon="mdiFlagOutline" variant="outlined" class="icon-on-phone" :text="t('Milestones')" :aria-label="t('Milestones')" />
-          <v-btn v-if="canWrite" :prepend-icon="mdiTagOutline" variant="outlined" class="icon-on-phone" :text="tg('Labels')" :aria-label="tg('Labels')" @click="labelDialog = true" />
+          <v-btn v-if="canWrite" :prepend-icon="mdiTagOutline" variant="outlined" class="icon-on-phone" :text="t('Labels')" :aria-label="t('Labels')" @click="labelDialog = true" />
           <v-btn v-if="user" :to="repoPath(owner, name, 'issues', 'new')" :prepend-icon="mdiPlus" color="primary" :text="t('New issue')" />
         </div>
       </div>
@@ -115,7 +113,7 @@ async function deleteLabel(id: number) {
     </div>
 
     <v-dialog v-model="labelDialog" max-width="640">
-      <v-card :title="tg('Labels')">
+      <v-card :title="t('Labels')">
         <div class="flex flex-col gap-3 px-4 pb-4">
           <v-alert v-if="labelError" type="error" variant="tonal" density="compact" :text="labelError" />
           <v-list density="compact" class="py-0">
@@ -129,68 +127,23 @@ async function deleteLabel(id: number) {
               </div>
               <template #append>
                 <span class="text-body-small text-medium-emphasis mr-2 whitespace-nowrap">{{ t('{issues} open', { issues: l.issues }) }}</span>
-                <v-btn :icon="mdiDeleteOutline" size="small" variant="text" :aria-label="tg('Delete {name}', { name: l.name })" @click.stop="deleteLabel(l.id)" />
+                <v-btn :icon="mdiDeleteOutline" size="small" variant="text" :aria-label="t('Delete {name}', { name: l.name })" @click.stop="deleteLabel(l.id)" />
               </template>
             </v-list-item>
           </v-list>
           <v-btn v-if="!labels?.length" variant="tonal" :text="t('Add the starting set (bug, feature, …)')" @click="saveLabel({ defaults: true })" />
           <v-form class="flex flex-wrap items-center gap-2" @submit.prevent="saveLabel(labelForm)">
             <input v-model="labelForm.color" type="color" :aria-label="t('Colour')" class="w-10 h-10 rounded cursor-pointer border-0 bg-transparent">
-            <v-text-field v-model="labelForm.name" :label="tg('Name')" density="compact" hide-details class="min-w-36" />
-            <v-text-field v-model="labelForm.description" :label="tg('Description')" density="compact" hide-details class="min-w-48" />
+            <v-text-field v-model="labelForm.name" :label="t('Name')" density="compact" hide-details class="min-w-36" />
+            <v-text-field v-model="labelForm.description" :label="t('Description')" density="compact" hide-details class="min-w-48" />
             <v-checkbox
               v-model="labelForm.removeOnClose" :label="t('Comes off when closed')" density="compact" hide-details
               :title="t('For labels such as “in progress”: closing the issue takes it off')"
             />
-            <v-btn type="submit" color="primary" :disabled="!labelForm.name" :text="labelForm.id ? tg('Save') : tg('Add')" />
+            <v-btn type="submit" color="primary" :disabled="!labelForm.name" :text="labelForm.id ? t('Save') : t('Add')" />
           </v-form>
         </div>
       </v-card>
     </v-dialog>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Add the starting set (bug, feature, …)": "Add the starting set (bug, feature, …)",
-    "All milestones": "All milestones",
-    "Clear filters": "Clear filters",
-    "Colour": "Colour",
-    "Comes off when closed": "Comes off when closed",
-    "For labels such as “in progress”: closing the issue takes it off": "For labels such as “in progress”: closing the issue takes it off",
-    "Label": "Label",
-    "Milestone": "Milestone",
-    "Milestones": "Milestones",
-    "New issue": "New issue",
-    "No closed issues": "No closed issues",
-    "No closed issues match": "No closed issues match",
-    "No open issues": "No open issues",
-    "No open issues match": "No open issues match",
-    "Report a bug, or write down something to do.": "Report a bug, or write down something to do.",
-    "Search titles": "Search titles",
-    "comes off when closed": "comes off when closed",
-    "{issues} open": "{issues} open"
-  },
-  "sl": {
-    "Add the starting set (bug, feature, …)": "Dodaj začetni nabor (bug, feature, …)",
-    "All milestones": "Vsi mejniki",
-    "Clear filters": "Počisti filtre",
-    "Colour": "Barva",
-    "Comes off when closed": "Odstrani se ob zaprtju",
-    "For labels such as “in progress”: closing the issue takes it off": "Za oznake, kot je »v delu«: ob zaprtju zadeve se odstrani",
-    "Label": "Oznaka",
-    "Milestone": "Mejnik",
-    "Milestones": "Mejniki",
-    "New issue": "Nova zadeva",
-    "No closed issues": "Ni zaprtih zadev",
-    "No closed issues match": "Nobena zaprta zadeva se ne ujema",
-    "No open issues": "Ni odprtih zadev",
-    "No open issues match": "Nobena odprta zadeva se ne ujema",
-    "Report a bug, or write down something to do.": "Prijavite napako ali zapišite, kaj je treba narediti.",
-    "Search titles": "Išči po naslovih",
-    "comes off when closed": "se odstrani ob zaprtju",
-    "{issues} open": "odprtih: {issues}"
-  }
-}
-</i18n>

@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import { mdiStop, mdiTimerOutline } from '@mdi/js'
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 definePageMeta({ middleware: 'auth' })
-useHead({ title: tg('Time tracking') })
+useHead({ title: t('Time tracking') })
 
 const { data: timer } = await useTimer()
 const elapsed = useElapsed(() => timer.value?.startedAt)
@@ -18,7 +15,7 @@ async function stop() {
 <template>
   <div class="page-container py-6 flex flex-col gap-4">
     <h1 class="text-headline-small">
-      {{ tg('Time tracking') }}
+      {{ t('Time tracking') }}
     </h1>
     <v-card v-if="timer" variant="tonal" color="primary">
       <div class="flex flex-wrap items-center gap-3 p-4">
@@ -40,16 +37,3 @@ async function stop() {
     <time-report />
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Stop": "Stop",
-    "Time from every repository you work on: your own, and your teams' if you can push to them.": "Time from every repository you work on: your own, and your teams' if you can push to them."
-  },
-  "sl": {
-    "Stop": "Ustavi",
-    "Time from every repository you work on: your own, and your teams' if you can push to them.": "Čas iz vseh repozitorijev, v katerih delate: vaših in vaših ekip, če lahko potiskate vanje."
-  }
-}
-</i18n>

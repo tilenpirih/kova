@@ -2,13 +2,10 @@
 import type { NotificationItem } from '#shared/types/site'
 import { mdiAlertCircleOutline, mdiBellOffOutline, mdiCheck, mdiCheckAll, mdiCheckCircleOutline, mdiEmailOpenOutline, mdiEmailOutline, mdiEyeOffOutline, mdiSourceCommit, mdiSourceMerge, mdiSourcePull, mdiSourceRepository } from '@mdi/js'
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 // Your notifications: issues, pull requests and commits you follow (yours, assigned, mentioned, commented on, or in a
 // repo you watch) where something new happened. Opening one reads it.
 definePageMeta({ middleware: 'auth' })
-useHead({ title: tg('Notifications') })
+useHead({ title: t('Notifications') })
 const dates = useDates()
 // Unread, all, or what you follow (?view=all, ?view=subscriptions).
 const route = useRoute()
@@ -66,7 +63,7 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
   <div class="page-container py-6 flex flex-col gap-4">
     <div class="flex flex-wrap items-center gap-2">
       <h1 class="text-headline-small">
-        {{ tg('Notifications') }}
+        {{ t('Notifications') }}
       </h1>
       <v-spacer />
       <v-btn-toggle v-model="view" mandatory density="compact" variant="outlined" divided color="primary">
@@ -137,7 +134,7 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
             </div>
             <div class="text-body-small text-medium-emphasis">
               <template v-if="n.last">
-                {{ n.last.actor ?? tg('Someone') }} {{ DONE[n.last.kind] ?? n.last.kind }} ·
+                {{ n.last.actor ?? t('Someone') }} {{ DONE[n.last.kind] ?? n.last.kind }} ·
               </template>
               <span :title="dates.datetime(n.updatedAt)">{{ dates.ago(n.updatedAt) }}</span>
             </div>
@@ -165,72 +162,3 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
   overflow: hidden;
 }
 </style>
-
-<i18n lang="json">
-{
-  "en": {
-    "All": "All",
-    "All caught up": "All caught up",
-    "Assigned": "Assigned",
-    "Following": "Following",
-    "Mark all read": "Mark all read",
-    "Mark read": "Mark read",
-    "Mark unread": "Mark unread",
-    "Mentioned": "Mentioned",
-    "No notifications yet": "No notifications yet",
-    "None open.": "None open.",
-    "None: watch one with the eye beside its star.": "None: watch one with the eye beside its star.",
-    "Open issues and pull requests you follow": "Open issues and pull requests you follow",
-    "Participating": "Participating",
-    "Repositories you watch": "Repositories you watch",
-    "Subscribed": "Subscribed",
-    "Unread": "Unread",
-    "Unread {count}": "Unread {count}",
-    "Unsubscribe": "Unsubscribe",
-    "Unsubscribe: only mentions and assignments reach you": "Unsubscribe: only mentions and assignments reach you",
-    "Unwatch": "Unwatch",
-    "Watching": "Watching",
-    "You hear about issues, pull requests and commits that are yours, assigned to you, mention you or have your comments, and everything in repositories you watch.": "You hear about issues, pull requests and commits that are yours, assigned to you, mention you or have your comments, and everything in repositories you watch.",
-    "Yours": "Yours",
-    "assigned you": "assigned you",
-    "closed it": "closed it",
-    "commented": "commented",
-    "merged it": "merged it",
-    "opened it": "opened it",
-    "reopened it": "reopened it",
-    "reviewed it": "reviewed it"
-  },
-  "sl": {
-    "All": "Vse",
-    "All caught up": "Vse je prebrano",
-    "Assigned": "Dodeljeno",
-    "Following": "Spremljam",
-    "Mark all read": "Označi vse kot prebrano",
-    "Mark read": "Označi kot prebrano",
-    "Mark unread": "Označi kot neprebrano",
-    "Mentioned": "Omenjen",
-    "No notifications yet": "Še ni obvestil",
-    "None open.": "Nobena ni odprta.",
-    "None: watch one with the eye beside its star.": "Nič: repozitorij spremljajte z očesom ob njegovi zvezdici.",
-    "Open issues and pull requests you follow": "Odprte zadeve in zahteve za združitev, ki jih spremljate",
-    "Participating": "Sodelujem",
-    "Repositories you watch": "Repozitoriji, ki jih spremljate",
-    "Subscribed": "Naročeno",
-    "Unread": "Neprebrano",
-    "Unread {count}": "Neprebrano {count}",
-    "Unsubscribe": "Odjavi naročnino",
-    "Unsubscribe: only mentions and assignments reach you": "Odjavi naročnino: prejemate samo omembe in dodelitve",
-    "Unwatch": "Prenehaj spremljati",
-    "Watching": "Spremljam",
-    "You hear about issues, pull requests and commits that are yours, assigned to you, mention you or have your comments, and everything in repositories you watch.": "Obveščeni ste o zadevah, zahtevah za združitev in commitih, ki so vaši, so vam dodeljeni, vas omenjajo ali imajo vaše komentarje, ter o vsem v repozitorijih, ki jih spremljate.",
-    "Yours": "Vaše",
-    "assigned you": "vam je dodelil/-a",
-    "closed it": "je zaprl/-a",
-    "commented": "je komentiral/-a",
-    "merged it": "je združil/-a",
-    "opened it": "je odprl/-a",
-    "reopened it": "je znova odprl/-a",
-    "reviewed it": "je pregledal/-a"
-  }
-}
-</i18n>

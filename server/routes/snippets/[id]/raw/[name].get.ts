@@ -3,6 +3,6 @@ export default defineEventHandler(async event => {
   const { dir } = openSnippet(event)
   const head = (await git(dir, ['rev-parse', '--verify', '--quiet', 'refs/heads/main']).catch(() => '')).trim()
   if (!head)
-    throw createError({ statusCode: 404, message: $t('No such file') })
+    throw createError({ statusCode: 404, message: t('No such file') })
   return sendBlob(event, dir, head, getRouterParam(event, 'name', { decode: true }) ?? '')
 })

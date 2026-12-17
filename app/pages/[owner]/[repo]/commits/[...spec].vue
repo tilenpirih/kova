@@ -5,16 +5,13 @@ import { mdiChevronLeft, mdiChevronRight } from '@mdi/js'
 // /owner/repo/commits/<ref>/<path>: the history of a branch, or of one file or directory on it.
 const props = defineProps<{ repo: Repo }>()
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 const route = useRoute()
 const { owner, name } = props.repo
 
 const spec = computed(() => [route.params.spec].flat().join('/') || props.repo.defaultBranch || '')
 const page = computed(() => Number(route.query.page) || 1)
 const { data, error } = await useFetch(`/api/repos/${owner}/${name}/commits`, { query: { spec, page } })
-useHead({ title: () => `Commits · ${owner}/${name}` })
+useHead({ title: () => `${t('Commits')} · ${owner}/${name}` })
 
 const days = computed(() => {
   const groups: { day: string, commits: Commit[] }[] = []
@@ -52,7 +49,7 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
                   <check-icon :state="data?.checks[c.sha]" class="ml-1 align-text-bottom" />
                 </div>
                 <div class="text-[.875rem] leading-4 tracking-[.0178571em] opacity-[var(--v-medium-emphasis-opacity)]">
-                  <span :title="fullDate(c.date)">{{ tg('{name} committed {when}', { name: c.author, when: timeAgo(c.date) }) }}</span>
+                  <span :title="fullDate(c.date)">{{ t('{name} committed {when}', { name: c.author, when: timeAgo(c.date) }) }}</span>
                 </div>
               </div>
               <a :href="repoPath(owner, name, 'commit', c.sha)" class="font-code text-body-small text-medium-emphasis mr-2 no-underline hover:underline">{{ c.sha.slice(0, 7) }}</a>
@@ -73,22 +70,3 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
     </div>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Browse files at this commit": "Browse files at this commit",
-    "Commits on {day}": "Commits on {day}",
-    "History of {path}": "History of {path}",
-    "Newer": "Newer",
-    "Older": "Older"
-  },
-  "sl": {
-    "Browse files at this commit": "Brskaj po datotekah v tem commitu",
-    "Commits on {day}": "Commiti dne {day}",
-    "History of {path}": "Zgodovina {path}",
-    "Newer": "Novejše",
-    "Older": "Starejše"
-  }
-}
-</i18n>

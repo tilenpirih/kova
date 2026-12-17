@@ -11,9 +11,9 @@ export default defineEventHandler(async event => {
   const input = await readValidatedBody(event, body.parse)
   const dir = repoDir(useRuntimeConfig().dataDir, input.owner, input.name)
   if (!dir || !await isRepo(dir))
-    throw createError({ statusCode: 404, message: $t('No such repository on disk') })
+    throw createError({ statusCode: 404, message: t('No such repository on disk') })
   if (findRepo(input.owner, input.name))
-    throw createError({ statusCode: 409, message: $t('Already adopted') })
+    throw createError({ statusCode: 409, message: t('Already adopted') })
   const pushedAt = await lastCommitDate(dir)
   const description = await readDescription(dir)
   const id = transaction(() => {

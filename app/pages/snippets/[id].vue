@@ -3,9 +3,6 @@ import type { CodeViewItem } from '@pierre/diffs'
 import type { SnippetDraft } from '~/components/SnippetForm.vue'
 import { mdiCheck, mdiContentCopy, mdiDeleteOutline, mdiLockOutline, mdiPencilOutline } from '@mdi/js'
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 // A snippet: its files highlighted, each with its raw link; ?edit changes it (for its author and owners).
 const route = useRoute()
 const id = computed(() => Number(route.params.id))
@@ -58,7 +55,7 @@ async function remove() {
         <div class="flex-1 min-w-48">
           <h1 class="text-headline-small flex items-center gap-2">
             {{ snippet.title }}
-            <v-chip v-if="snippet.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" :text="tg('Private')" />
+            <v-chip v-if="snippet.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" :text="t('Private')" />
           </h1>
           <p class="text-body-medium text-medium-emphasis">
             <nuxt-link :to="`/${snippet.owner}`" class="text-primary no-underline hover:underline">{{ snippet.owner }}</nuxt-link>
@@ -73,7 +70,7 @@ async function remove() {
           :append-inner-icon="copied ? mdiCheck : mdiContentCopy" @click:append-inner="copy(cloneUrl)"
         />
         <template v-if="snippet.canEdit">
-          <v-btn :prepend-icon="mdiPencilOutline" variant="tonal" :text="tg('Edit')" @click="navigateTo({ query: { edit: '' } })" />
+          <v-btn :prepend-icon="mdiPencilOutline" variant="tonal" :text="t('Edit')" @click="navigateTo({ query: { edit: '' } })" />
           <v-btn :icon="mdiDeleteOutline" variant="text" :aria-label="t('Delete snippet')" @click="confirming = true" />
         </template>
       </div>
@@ -93,35 +90,10 @@ async function remove() {
       <v-card :title="t('Delete {title}?', { title: snippet.title })" :text="t('Its files and history go for good.')">
         <v-card-actions>
           <v-spacer />
-          <v-btn :text="tg('Cancel')" @click="confirming = false" />
-          <v-btn color="error" variant="flat" :text="tg('Delete')" @click="remove" />
+          <v-btn :text="t('Cancel')" @click="confirming = false" />
+          <v-btn color="error" variant="flat" :text="t('Delete')" @click="remove" />
         </v-card-actions>
       </v-card>
     </v-dialog>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Clone URL": "Clone URL",
-    "Delete snippet": "Delete snippet",
-    "Delete {title}?": "Delete {title}?",
-    "Its files and history go for good.": "Its files and history go for good.",
-    "raw: {name}": "raw: {name}",
-    "updated {when}": "updated {when}",
-    "· by {author}": "· by {author}",
-    "· {size}, not shown here": "· {size}, not shown here"
-  },
-  "sl": {
-    "Clone URL": "URL za kloniranje",
-    "Delete snippet": "Izbriši izrezek",
-    "Delete {title}?": "Izbrišem {title}?",
-    "Its files and history go for good.": "Njegove datoteke in zgodovina izginejo za vedno.",
-    "raw: {name}": "surovo: {name}",
-    "updated {when}": "posodobljeno {when}",
-    "· by {author}": "· avtor {author}",
-    "· {size}, not shown here": "· {size}, tukaj ni prikazano"
-  }
-}
-</i18n>

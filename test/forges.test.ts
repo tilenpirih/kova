@@ -2,6 +2,7 @@ import type { RemoteComment, RemoteIssue } from '../server/utils/forges.ts'
 import assert from 'node:assert/strict'
 import { afterEach, it } from 'node:test'
 import { forgeTime, labelColor, openForge } from '../server/utils/forges.ts'
+import './t.ts'
 
 const realFetch = globalThis.fetch
 afterEach(() => globalThis.fetch = realFetch)

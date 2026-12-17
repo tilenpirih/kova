@@ -5,15 +5,13 @@ import { mdiAlertCircle, mdiCheckCircle, mdiCircleOutline, mdiDeleteOutline, mdi
 // A repo's webhooks in its settings: add, pause, ping, delete, and each one's deliveries (what went out, what came
 // back) with a button to send one again.
 const props = defineProps<{ api: string }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 const dates = useDates()
 const { data: hooks, refresh } = await useFetch<Webhook[]>(`${props.api}/hooks`)
 const EVENTS = [
   { value: 'push', title: t('Pushes') },
-  { value: 'pull_request', title: tg('Pull requests') },
-  { value: 'issues', title: tg('Issues') },
+  { value: 'pull_request', title: t('Pull requests') },
+  { value: 'issues', title: t('Issues') },
   { value: 'issue_comment', title: t('Comments') },
 ]
 const FORMATS = [
@@ -183,78 +181,3 @@ function pretty(json: string) {
   word-break: break-all;
 }
 </style>
-
-<i18n lang="json">
-{
-  "en": {
-    "A POST to a URL when something happens here, in GitHub's format: CI servers and chat bots understand it.": "A POST to a URL when something happens here, in GitHub's format: CI servers and chat bots understand it.",
-    "A chat message for a Discord channel's webhook": "A chat message for a Discord channel's webhook",
-    "A chat message; Mattermost and Rocket.Chat take it too": "A chat message; Mattermost and Rocket.Chat take it too",
-    "Add webhook": "Add webhook",
-    "Added, and pinged": "Added, and pinged",
-    "Answer": "Answer",
-    "Comments": "Comments",
-    "Delete the webhook to {url}": "Delete the webhook to {url}",
-    "Delivered: {status}": "Delivered: {status}",
-    "Deliveries": "Deliveries",
-    "Discord": "Discord",
-    "GitHub's payloads and headers: for CI servers and tools": "GitHub's payloads and headers: for CI servers and tools",
-    "JSON": "JSON",
-    "Last delivery: no answer": "Last delivery: no answer",
-    "Last delivery: {status}": "Last delivery: {status}",
-    "No answer": "No answer",
-    "Not delivered: no answer": "Not delivered: no answer",
-    "Not delivered: {status}": "Not delivered: {status}",
-    "Nothing sent yet": "Nothing sent yet",
-    "Nothing sent yet.": "Nothing sent yet.",
-    "Pause": "Pause",
-    "Payload URL": "Payload URL",
-    "Pushes": "Pushes",
-    "Resume": "Resume",
-    "Secret (optional)": "Secret (optional)",
-    "Send a ping": "Send a ping",
-    "Send again": "Send again",
-    "Send on": "Send on",
-    "Sent": "Sent",
-    "Signs each payload (X-Hub-Signature-256), so the other end knows it's from here": "Signs each payload (X-Hub-Signature-256), so the other end knows it's from here",
-    "Slack": "Slack",
-    "Webhooks": "Webhooks",
-    "{when} · {ms} ms": "{when} · {ms} ms"
-  },
-  "sl": {
-    "A POST to a URL when something happens here, in GitHub's format: CI servers and chat bots understand it.": "Zahteva POST na URL, ko se tukaj kaj zgodi, v GitHubovi obliki: razumejo jo strežniki CI in klepetalni boti.",
-    "A chat message for a Discord channel's webhook": "Sporočilo za webhook kanala Discord",
-    "A chat message; Mattermost and Rocket.Chat take it too": "Klepetalno sporočilo; sprejmeta ga tudi Mattermost in Rocket.Chat",
-    "Add webhook": "Dodaj webhook",
-    "Added, and pinged": "Dodano in poslan ping",
-    "Answer": "Odgovor",
-    "Comments": "Komentarji",
-    "Delete the webhook to {url}": "Izbriši webhook na {url}",
-    "Delivered: {status}": "Dostavljeno: {status}",
-    "Deliveries": "Dostave",
-    "Discord": "Discord",
-    "GitHub's payloads and headers: for CI servers and tools": "GitHubove vsebine in glave: za strežnike CI in orodja",
-    "JSON": "JSON",
-    "Last delivery: no answer": "Zadnja dostava: brez odgovora",
-    "Last delivery: {status}": "Zadnja dostava: {status}",
-    "No answer": "Ni odgovora",
-    "Not delivered: no answer": "Ni dostavljeno: ni odgovora",
-    "Not delivered: {status}": "Ni dostavljeno: {status}",
-    "Nothing sent yet": "Še nič poslanega",
-    "Nothing sent yet.": "Še nič poslanega.",
-    "Pause": "Premor",
-    "Payload URL": "URL za vsebino",
-    "Pushes": "Potiski",
-    "Resume": "Nadaljuj",
-    "Secret (optional)": "Skrivnost (neobvezno)",
-    "Send a ping": "Pošlji ping",
-    "Send again": "Pošlji znova",
-    "Send on": "Pošlji ob",
-    "Sent": "Poslano",
-    "Signs each payload (X-Hub-Signature-256), so the other end knows it's from here": "Podpiše vsako vsebino (X-Hub-Signature-256), da druga stran ve, da je od tukaj",
-    "Slack": "Slack",
-    "Webhooks": "Webhooki",
-    "{when} · {ms} ms": "{when} · {ms} ms"
-  }
-}
-</i18n>

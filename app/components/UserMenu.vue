@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { mdiAccountCircleOutline, mdiAccountGroupOutline, mdiAlertCircleOutline, mdiCodeBraces, mdiCogOutline, mdiCompassOutline, mdiLogout, mdiShieldCrownOutline, mdiTimerOutline } from '@mdi/js'
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 // The account menu, as TIM's: who you are, where to go (the current page in the primary colour), appearance.
 const user = useUser()
 const route = useRoute()
@@ -36,13 +33,13 @@ async function logout() {
       <v-divider />
       <v-list role="group" nav slim density="compact" color="primary">
         <v-list-item :to="`/${user.name}`" exact :prepend-icon="mdiAccountCircleOutline" rounded="lg" :title="t('Your profile')" />
-        <v-list-item to="/issues" :prepend-icon="mdiAlertCircleOutline" rounded="lg" :title="tg('Your issues')" />
+        <v-list-item to="/issues" :prepend-icon="mdiAlertCircleOutline" rounded="lg" :title="t('Your issues')" />
         <v-list-item to="/snippets" :prepend-icon="mdiCodeBraces" rounded="lg" :title="t('Your snippets')" />
         <!-- Both are /explore (the router ignores the query): the tab says which one is current. -->
-        <v-list-item to="/explore?tab=orgs" :active="exploreTab === 'orgs'" :prepend-icon="mdiAccountGroupOutline" rounded="lg" :title="tg('Organizations')" />
-        <v-list-item to="/explore" :active="!!exploreTab && exploreTab !== 'orgs'" :prepend-icon="mdiCompassOutline" rounded="lg" :title="tg('Explore')" />
-        <v-list-item to="/time" :prepend-icon="mdiTimerOutline" rounded="lg" :title="tg('Time tracking')" />
-        <v-list-item to="/settings" :prepend-icon="mdiCogOutline" rounded="lg" :title="tg('Settings')" />
+        <v-list-item to="/explore?tab=orgs" :active="exploreTab === 'orgs'" :prepend-icon="mdiAccountGroupOutline" rounded="lg" :title="t('Organizations')" />
+        <v-list-item to="/explore" :active="!!exploreTab && exploreTab !== 'orgs'" :prepend-icon="mdiCompassOutline" rounded="lg" :title="t('Explore')" />
+        <v-list-item to="/time" :prepend-icon="mdiTimerOutline" rounded="lg" :title="t('Time tracking')" />
+        <v-list-item to="/settings" :prepend-icon="mdiCogOutline" rounded="lg" :title="t('Settings')" />
         <v-list-item v-if="user.isAdmin" to="/admin" :prepend-icon="mdiShieldCrownOutline" rounded="lg" :title="t('Site administration')" />
       </v-list>
       <v-divider />
@@ -61,26 +58,3 @@ async function logout() {
     </v-card>
   </v-menu>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Account menu: {name}": "Account menu: {name}",
-    "Appearance": "Appearance",
-    "Language": "Language",
-    "Sign out": "Sign out",
-    "Site administration": "Site administration",
-    "Your profile": "Your profile",
-    "Your snippets": "Your snippets"
-  },
-  "sl": {
-    "Account menu: {name}": "Meni računa: {name}",
-    "Appearance": "Videz",
-    "Language": "Jezik",
-    "Sign out": "Odjava",
-    "Site administration": "Skrbništvo strani",
-    "Your profile": "Vaš profil",
-    "Your snippets": "Vaši izrezki"
-  }
-}
-</i18n>

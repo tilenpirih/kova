@@ -11,9 +11,9 @@ export default defineEventHandler(async event => {
   const file = (await readMultipartFormData(event))?.find(part => part.name === 'avatar')
   const ext = file?.type && TYPES[file.type]
   if (!file || !ext)
-    throw createError({ statusCode: 400, message: $t('A WebP, PNG or JPEG picture, please') })
+    throw createError({ statusCode: 400, message: t('A WebP, PNG or JPEG picture, please') })
   if (file.data.length > MAX_BYTES)
-    throw createError({ statusCode: 413, message: $t('The picture can be 256 KB at most') })
+    throw createError({ statusCode: 413, message: t('The picture can be 256 KB at most') })
   const dir = join(useRuntimeConfig().dataDir, 'uploads', 'avatars')
   await mkdir(dir, { recursive: true })
   await Promise.all(Object.values(TYPES).map(old => rm(join(dir, `${user.id}.${old}`), { force: true })))

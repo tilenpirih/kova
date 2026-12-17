@@ -13,13 +13,13 @@ const body = z.union([label, z.object({ defaults: z.literal(true) })])
 // A starting set, as Gitea offers one: the names as everyone knows them, the descriptions in the adder's language.
 function defaults() {
   return [
-    { name: 'bug', color: '#d73a4a', description: $t('Something isn\'t working') },
-    { name: 'feature', color: '#0e8a16', description: $t('Something new') },
-    { name: 'enhancement', color: '#a2eeef', description: $t('Better at what it does') },
-    { name: 'documentation', color: '#0075ca', description: $t('Docs and comments') },
-    { name: 'question', color: '#d876e3', description: $t('Needs an answer') },
-    { name: 'priority', color: '#e99695', description: $t('Do it first') },
-    { name: 'wontfix', color: '#cfd3d7', description: $t('Not going to happen') },
+    { name: 'bug', color: '#d73a4a', description: t('Something isn\'t working') },
+    { name: 'feature', color: '#0e8a16', description: t('Something new') },
+    { name: 'enhancement', color: '#a2eeef', description: t('Better at what it does') },
+    { name: 'documentation', color: '#0075ca', description: t('Docs and comments') },
+    { name: 'question', color: '#d876e3', description: t('Needs an answer') },
+    { name: 'priority', color: '#e99695', description: t('Do it first') },
+    { name: 'wontfix', color: '#cfd3d7', description: t('Not going to happen') },
   ]
 }
 

@@ -8,9 +8,36 @@
 // that stays English on purpose (a commit message, a protocol's text) says why in a `// i18n: …` comment; a file that
 // only machines read is in MACHINE. The API's own docs (defineRouteMeta) are English, as its field names are.
 // ponytail: regular expressions over the source, not a parser: misses text built at runtime, as the post says.
-import { readFileSync } from 'node:fs'
-import { relative } from 'node:path'
-import { I18N_BLOCK, ROOT, sourceFiles } from './i18n-keys.ts'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { extname, join, relative } from 'node:path'
+import process from 'node:process'
+
+const ROOT = process.cwd()
+const SKIP = new Set(['node_modules', '.nuxt', '.output', '.git', 'dist', '.data', '.cache'])
+/** A component's own <i18n> block (wordbake's, for the odd word that means something else there): not text on the page. */
+const I18N_BLOCK = /<i18n(?![\w-])[^>]*>[\s\S]*?<\/i18n>/i
+
+/** Every file under `dirs` with one of `extensions`, sorted. */
+function sourceFiles(dirs: string[], extensions: string[]) {
+  const found: string[] = []
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        if (!SKIP.has(entry.name) && !entry.name.startsWith('.'))
+          walk(path)
+      }
+      else if (extensions.includes(extname(entry.name)) && !entry.name.endsWith('.d.ts')) {
+        found.push(path)
+      }
+    }
+  }
+  for (const dir of dirs) {
+    if (existsSync(join(ROOT, dir)))
+      walk(join(ROOT, dir))
+  }
+  return found.sort()
+}
 
 /** Text that stays as it is in every language: names, code, symbols. */
 export const ALLOWED = new Set([

@@ -5,8 +5,6 @@ import { mdiBellOffOutline, mdiBellOutline, mdiDotsVertical, mdiLockOpenVariantO
 // The issue's less used actions, out of the way: notifications, a branch for it, confidential, repeating, moving it.
 const props = defineProps<{ issue: IssueDetail, owner: string, name: string }>()
 const emit = defineEmits<{ changed: [] }>()
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
 
 const user = useUser()
 const dates = useDates()
@@ -101,12 +99,12 @@ async function saveRepeat(stop = false) {
   <v-dialog v-model="branching" max-width="520">
     <v-card :title="t('Create a branch')" :subtitle="t('For working on this issue; it shows on the issue.')">
       <v-card-text class="flex flex-col gap-3">
-        <v-text-field v-model="branch.name" :label="tg('Name')" hide-details autofocus />
-        <v-select v-model="branch.from" :items="issue.repoBranches" :label="tg('From')" hide-details />
+        <v-text-field v-model="branch.name" :label="t('Name')" hide-details autofocus />
+        <v-select v-model="branch.from" :items="issue.repoBranches" :label="t('From')" hide-details />
       </v-card-text>
       <v-card-actions>
         <v-spacer />
-        <v-btn :text="tg('Cancel')" @click="branching = false" />
+        <v-btn :text="t('Cancel')" @click="branching = false" />
         <v-btn color="primary" variant="flat" :disabled="!branch.name" :text="t('Create branch')" @click="makeBranch" />
       </v-card-actions>
     </v-card>
@@ -116,13 +114,13 @@ async function saveRepeat(stop = false) {
     <v-card :title="t('Move to another repository')" :subtitle="t('A copy opens there with its comments, labels and people; this one closes and links to it.')">
       <v-card-text>
         <v-autocomplete
-          v-model="target" :items="repos.map(r => `${r.owner}/${r.name}`).filter(r => r !== `${owner}/${name}`)" :label="tg('Repository')" hide-details autofocus
+          v-model="target" :items="repos.map(r => `${r.owner}/${r.name}`).filter(r => r !== `${owner}/${name}`)" :label="t('Repository')" hide-details autofocus
         />
       </v-card-text>
       <v-card-actions>
         <v-spacer />
-        <v-btn :text="tg('Cancel')" @click="moving = false" />
-        <v-btn color="primary" variant="flat" :disabled="!target" :text="tg('Move')" @click="move" />
+        <v-btn :text="t('Cancel')" @click="moving = false" />
+        <v-btn color="primary" variant="flat" :disabled="!target" :text="t('Move')" @click="move" />
       </v-card-actions>
     </v-card>
   </v-dialog>
@@ -139,78 +137,9 @@ async function saveRepeat(stop = false) {
       <v-card-actions>
         <v-btn v-if="issue.repeat" color="error" :text="t('Stop repeating')" @click="saveRepeat(true)" />
         <v-spacer />
-        <v-btn :text="tg('Cancel')" @click="repeating = false" />
-        <v-btn color="primary" variant="flat" :disabled="!repeat.day" :text="tg('Save')" @click="saveRepeat()" />
+        <v-btn :text="t('Cancel')" @click="repeating = false" />
+        <v-btn color="primary" variant="flat" :disabled="!repeat.day" :text="t('Save')" @click="saveRepeat()" />
       </v-card-actions>
     </v-card>
   </v-dialog>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "A copy of it opens then (same text, labels and people), and again after each period.": "A copy of it opens then (same text, labels and people), and again after each period.",
-    "A copy opens there with its comments, labels and people; this one closes and links to it.": "A copy opens there with its comments, labels and people; this one closes and links to it.",
-    "At": "At",
-    "Branch {name} made: push to it, then open a pull request": "Branch {name} made: push to it, then open a pull request",
-    "Change how it repeats": "Change how it repeats",
-    "Create a branch": "Create a branch",
-    "Create branch": "Create branch",
-    "Every day": "Every day",
-    "Every month": "Every month",
-    "Every week": "Every week",
-    "Everyone who sees the repository sees it now": "Everyone who sees the repository sees it now",
-    "First on": "First on",
-    "For working on this issue; it shows on the issue.": "For working on this issue; it shows on the issue.",
-    "Hear of everything on it": "Hear of everything on it",
-    "How often": "How often",
-    "It comes back then": "It comes back then",
-    "It won't come back": "It won't come back",
-    "Make it confidential": "Make it confidential",
-    "Make it visible": "Make it visible",
-    "More": "More",
-    "Move to another repository": "Move to another repository",
-    "Only mentions and assignments": "Only mentions and assignments",
-    "Only you, the people on it and those who can write see it now": "Only you, the people on it and those who can write see it now",
-    "Repeat": "Repeat",
-    "Repeat…": "Repeat…",
-    "Stop repeating": "Stop repeating",
-    "Subscribe": "Subscribe",
-    "Subscribed: everything on it reaches you": "Subscribed: everything on it reaches you",
-    "Unsubscribe": "Unsubscribe",
-    "Unsubscribed: only mentions and assignments reach you": "Unsubscribed: only mentions and assignments reach you"
-  },
-  "sl": {
-    "A copy of it opens then (same text, labels and people), and again after each period.": "Takrat se odpre njena kopija (isto besedilo, oznake in ljudje) in nato znova po vsakem obdobju.",
-    "A copy opens there with its comments, labels and people; this one closes and links to it.": "Tam se odpre kopija s komentarji, oznakami in ljudmi; ta se zapre in poveže nanjo.",
-    "At": "Ob",
-    "Branch {name} made: push to it, then open a pull request": "Veja {name} ustvarjena: potisnite vanjo, nato odprite zahtevo za združitev",
-    "Change how it repeats": "Spremeni ponavljanje",
-    "Create a branch": "Ustvari vejo",
-    "Create branch": "Ustvari vejo",
-    "Every day": "Vsak dan",
-    "Every month": "Vsak mesec",
-    "Every week": "Vsak teden",
-    "Everyone who sees the repository sees it now": "Zdaj jo vidi vsak, ki vidi repozitorij",
-    "First on": "Prvič",
-    "For working on this issue; it shows on the issue.": "Za delo na tej zadevi; prikaže se na zadevi.",
-    "Hear of everything on it": "Obveščaj me o vsem v njem",
-    "How often": "Kako pogosto",
-    "It comes back then": "Takrat se vrne",
-    "It won't come back": "Ne vrne se več",
-    "Make it confidential": "Naredi zaupno",
-    "Make it visible": "Naredi vidno",
-    "More": "Več",
-    "Move to another repository": "Premakni v drug repozitorij",
-    "Only mentions and assignments": "Samo omembe in dodelitve",
-    "Only you, the people on it and those who can write see it now": "Zdaj jo vidite samo vi, ljudje na njej in tisti, ki lahko pišejo",
-    "Repeat": "Ponavljaj",
-    "Repeat…": "Ponavljaj …",
-    "Stop repeating": "Prenehaj ponavljati",
-    "Subscribe": "Naroči se",
-    "Subscribed: everything on it reaches you": "Naročeno: prejemate vse v zvezi s tem",
-    "Unsubscribe": "Odjavi naročnino",
-    "Unsubscribed: only mentions and assignments reach you": "Naročnina odjavljena: prejemate samo omembe in dodelitve"
-  }
-}
-</i18n>

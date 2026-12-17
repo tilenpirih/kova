@@ -8,10 +8,10 @@ export default defineEventHandler(event => {
     getRouterParam(event, 'name') ?? '',
   )
   if (!member)
-    throw createError({ statusCode: 404, message: $t('Not a member') })
+    throw createError({ statusCode: 404, message: t('Not a member') })
   const owners = one<{ n: number }>(`SELECT count(*) AS n FROM org_members WHERE org_id = ? AND role = 'owner'`, org.id)!.n
   if (member.role === 'owner' && owners === 1 && !org.parentId)
-    throw createError({ statusCode: 400, message: $t('An organization needs an owner: make someone else owner first') })
+    throw createError({ statusCode: 400, message: t('An organization needs an owner: make someone else owner first') })
   transaction(() => {
     run('DELETE FROM org_members WHERE org_id = ? AND user_id = ?', org.id, member.id)
     // Its teams, and its subgroups', gave access without asking whether someone is still in it: off those where they no

@@ -101,5 +101,5 @@ export default defineEventHandler(async event => {
     return null
   }
 
-  throw createError({ statusCode: 404, message: $t('Not part of the Git LFS API here') })
+  throw createError({ statusCode: 404, message: t('Not part of the Git LFS API here') })
 })

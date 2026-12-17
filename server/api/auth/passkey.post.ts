@@ -11,7 +11,7 @@ export default defineEventHandler(async event => {
   const user = one<{ name: string, disabled: string | null }>('SELECT name, disabled_at AS disabled FROM users WHERE id = ?', userId)!
   if (user.disabled) {
     auditFailedSignIn(event, user.name, 'disabled')
-    throw createError({ statusCode: 403, message: $t('This account is turned off. Ask an admin.') })
+    throw createError({ statusCode: 403, message: t('This account is turned off. Ask an admin.') })
   }
   startSession(event, userId, 'passkey')
   return { ok: true }

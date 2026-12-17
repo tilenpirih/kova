@@ -9,8 +9,6 @@ const props = defineProps<{ owner: string, name: string, number: number }>()
 
 const emit = defineEmits<{ done: [] }>()
 
-const { t } = useI18n({ useScope: 'local' })
-
 interface Conflicts { head: string, base: string, headSha: string | null, baseSha: string | null, files: { path: string, contents: string }[], others: string[], canResolve: boolean }
 const api = `/api/repos/${props.owner}/${props.name}/pulls/${props.number}/conflicts`
 const { data, status } = useFetch<Conflicts>(api, { server: false })
@@ -66,7 +64,7 @@ async function commit() {
       <v-alert v-if="!data.files.length && !data.others.length" type="success" variant="tonal" :text="t('No conflicts any more.')" />
       <template v-else>
         <div class="flex flex-wrap items-center gap-3 px-4 sm:px-0">
-          <i18n-t scope="global" keypath="{base} and {head} both changed these lines. For each conflict, keep one side or both; then a merge of {base} into {head} is committed." tag="p" class="flex-1 min-w-64 text-body-medium">
+          <i18n-t keypath="{base} and {head} both changed these lines. For each conflict, keep one side or both; then a merge of {base} into {head} is committed." tag="p" class="flex-1 min-w-64 text-body-medium">
             <template #base>
               <code class="font-code">{{ data.base }}</code>
             </template>
@@ -97,28 +95,3 @@ async function commit() {
     </template>
   </div>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Commit the merge": "Commit the merge",
-    "Merged {base} into {head}": "Merged {base} into {head}",
-    "No conflicts any more.": "No conflicts any more.",
-    "Resolved": "Resolved",
-    "You can't push to {head}: resolve them locally.": "You can't push to {head}: resolve them locally.",
-    "{count} conflict left | {count} conflicts left": "{count} conflict left | {count} conflicts left",
-    "{count} left": "{count} left",
-    "{files}: not text conflicts (binary, or deleted on one side). Merge {base} into {head} locally, then push.": "{files}: not text conflicts (binary, or deleted on one side). Merge {base} into {head} locally, then push."
-  },
-  "sl": {
-    "Commit the merge": "Shrani združitev",
-    "Merged {base} into {head}": "Združeno {base} v {head}",
-    "No conflicts any more.": "Ni več konfliktov.",
-    "Resolved": "Razrešeno",
-    "You can't push to {head}: resolve them locally.": "V {head} ne morete potiskati: razrešite jih lokalno.",
-    "{count} conflict left | {count} conflicts left": "Ostaja {count} konflikt | Ostajata {count} konflikta | Ostajajo {count} konflikti | Ostaja {count} konfliktov",
-    "{count} left": "še {count}",
-    "{files}: not text conflicts (binary, or deleted on one side). Merge {base} into {head} locally, then push.": "{files}: konflikti, ki niso besedilni (binarno ali izbrisano na eni strani). Lokalno združite {base} v {head}, nato potisnite."
-  }
-}
-</i18n>

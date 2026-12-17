@@ -6,8 +6,6 @@ import { mdiGithub, mdiGoogle, mdiShieldAccountOutline } from '@mdi/js'
 // `invite`: an invite's token, taken up with that account.
 const props = defineProps<{ next?: string, invite?: string }>()
 
-const { t } = useI18n({ useScope: 'local' })
-
 const site = useSite()
 const ICONS: Record<string, string> = { github: mdiGithub, google: mdiGoogle }
 function href(id: string) {
@@ -27,16 +25,3 @@ function href(id: string) {
     />
   </template>
 </template>
-
-<i18n lang="json">
-{
-  "en": {
-    "Continue with {name}": "Continue with {name}",
-    "or": "or"
-  },
-  "sl": {
-    "Continue with {name}": "Nadaljuj z {name}",
-    "or": "ali"
-  }
-}
-</i18n>

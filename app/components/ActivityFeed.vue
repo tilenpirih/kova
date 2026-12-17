@@ -7,9 +7,6 @@ import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiCommentOutline, mdiPac
 // /api/activity?user=<name> (what someone did); more on demand.
 const props = defineProps<{ user?: string }>()
 
-const { t } = useI18n({ useScope: 'local' })
-const { t: tg } = useI18n({ useScope: 'global' })
-
 const dates = useDates()
 const query = computed(() => props.user ? { user: props.user } : {})
 const { data: first, status } = await useFetch<ActivityItem[]>('/api/activity', { query, default: () => [] })
@@ -77,7 +74,7 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
         <div class="flex flex-col gap-1 min-w-0 flex-1">
           <div class="text-body-medium">
             <nuxt-link v-if="a.actor" :to="`/${a.actor}`" class="font-600 text-on-surface no-underline hover:underline">{{ a.actor }}</nuxt-link>
-            <b v-else>{{ a.kind === 'push' ? t('The mirror') : tg('Someone') }}</b>
+            <b v-else>{{ a.kind === 'push' ? t('The mirror') : t('Someone') }}</b>
             {{ look(a).text }}
             <nuxt-link v-if="a.issue" :to="issueLink(a)" class="text-on-surface font-500 no-underline hover:underline">{{ a.issue.title }} <span class="text-medium-emphasis">#{{ a.issue.number }}</span></nuxt-link>
             <nuxt-link v-if="a.kind === 'commit_comment'" :to="repoPath(a.owner, a.repo, 'commit', a.data.sha)" class="font-code text-primary no-underline hover:underline">{{ a.data.sha.slice(0, 7) }}</nuxt-link>
@@ -85,7 +82,7 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
               (<nuxt-link :to="repoPath(a.owner, a.repo, 'releases')" class="text-primary no-underline hover:underline">{{ a.data.tag }}</nuxt-link>)
             </template>
 
-            <i18n-t tag="span" scope="global" keypath="in {repo}">
+            <i18n-t tag="span" keypath="in {repo}">
               <template #repo>
                 <nuxt-link :to="repoPath(a.owner, a.repo)" class="text-primary no-underline hover:underline">{{ a.owner }}/{{ a.repo }}</nuxt-link>
               </template>
@@ -139,64 +136,3 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
   padding-left: 0.5rem;
 }
 </style>
-
-<i18n lang="json">
-{
-  "en": {
-    "No activity yet": "No activity yet",
-    "Nothing new in your repositories": "Nothing new in your repositories",
-    "Pushes, issues and comments they make in repositories you can see show up here.": "Pushes, issues and comments they make in repositories you can see show up here.",
-    "Pushes, issues, pull requests and comments in repositories you watch show up here. Watch one with the eye next to its star.": "Pushes, issues, pull requests and comments in repositories you watch show up here. Watch one with the eye next to its star.",
-    "Show older": "Show older",
-    "The mirror": "The mirror",
-    "and {count} more": "and {count} more",
-    "approved": "approved",
-    "asked for changes on": "asked for changes on",
-    "closed issue": "closed issue",
-    "closed pull request": "closed pull request",
-    "commented on": "commented on",
-    "commented on commit": "commented on commit",
-    "created branch {ref}": "created branch {ref}",
-    "deleted branch {ref}": "deleted branch {ref}",
-    "deleted tag {ref}": "deleted tag {ref}",
-    "fetched {count} commit to {ref} | fetched {count} commits to {ref}": "fetched {count} commit to {ref} | fetched {count} commits to {ref}",
-    "merged pull request": "merged pull request",
-    "opened issue": "opened issue",
-    "opened pull request": "opened pull request",
-    "pushed tag {ref}": "pushed tag {ref}",
-    "pushed to {ref}": "pushed to {ref}",
-    "pushed {count} commit to {ref} | pushed {count} commits to {ref}": "pushed {count} commit to {ref} | pushed {count} commits to {ref}",
-    "released {title}": "released {title}",
-    "reopened issue": "reopened issue",
-    "reopened pull request": "reopened pull request"
-  },
-  "sl": {
-    "No activity yet": "Še ni dejavnosti",
-    "Nothing new in your repositories": "V vaših repozitorijih ni nič novega",
-    "Pushes, issues and comments they make in repositories you can see show up here.": "Tukaj se prikažejo potiski, zadeve in komentarji, ki jih ustvarijo v repozitorijih, ki jih vidite.",
-    "Pushes, issues, pull requests and comments in repositories you watch show up here. Watch one with the eye next to its star.": "Tukaj se prikažejo potiski, zadeve, zahteve za združitev in komentarji v repozitorijih, ki jih spremljate. Repozitorij spremljajte z očesom ob njegovi zvezdici.",
-    "Show older": "Pokaži starejše",
-    "The mirror": "Zrcalo",
-    "and {count} more": "in še {count}",
-    "approved": "je odobril/-a",
-    "asked for changes on": "je zahteval/-a spremembe v",
-    "closed issue": "je zaprl/-a zadevo",
-    "closed pull request": "je zaprl/-a zahtevo za združitev",
-    "commented on": "je komentiral/-a",
-    "commented on commit": "je komentiral/-a commit",
-    "created branch {ref}": "je ustvaril/-a vejo {ref}",
-    "deleted branch {ref}": "je izbrisal/-a vejo {ref}",
-    "deleted tag {ref}": "je izbrisal/-a značko {ref}",
-    "fetched {count} commit to {ref} | fetched {count} commits to {ref}": "je pridobilo {count} commit v {ref} | je pridobilo {count} commita v {ref} | je pridobilo {count} commite v {ref} | je pridobilo {count} commitov v {ref}",
-    "merged pull request": "je združil/-a zahtevo za združitev",
-    "opened issue": "je odprl/-a zadevo",
-    "opened pull request": "je odprl/-a zahtevo za združitev",
-    "pushed tag {ref}": "je potisnil/-a značko {ref}",
-    "pushed to {ref}": "je potisnil/-a v {ref}",
-    "pushed {count} commit to {ref} | pushed {count} commits to {ref}": "je potisnil/-a {count} commit v {ref} | je potisnil/-a {count} commita v {ref} | je potisnil/-a {count} commite v {ref} | je potisnil/-a {count} commitov v {ref}",
-    "released {title}": "je izdal/-a {title}",
-    "reopened issue": "je znova odprl/-a zadevo",
-    "reopened pull request": "je znova odprl/-a zahtevo za združitev"
-  }
-}
-</i18n>

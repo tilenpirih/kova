@@ -13,7 +13,7 @@ export default defineEventHandler(async event => {
     path.slice(slash + 1),
   )
   if (!asset || (asset.draft && !hasAccess(access, 'write')))
-    throw createError({ statusCode: 404, message: $t('No such file') })
+    throw createError({ statusCode: 404, message: t('No such file') })
   run('UPDATE release_assets SET downloads = downloads + 1 WHERE id = ?', asset.id)
   setHeaders(event, {
     'Content-Type': 'application/octet-stream',

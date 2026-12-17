@@ -4,8 +4,6 @@ import { mdiAccountOutline, mdiCheck, mdiMagnify, mdiViewColumnOutline } from '@
 
 const props = defineProps<{ org: string }>()
 
-const { t } = useI18n({ useScope: 'local' })
-
 // An organization's board: its repos' boards side by side, lined up by column name (/api/owners/<org>/board). Drag a
 // card (or use its menu) to another column: that moves it on its own repo's board, into the column of that name. Only
 // where you can write; a repo without that column says so. Filters, paging and "done" as on a repo's board.
@@ -176,26 +174,3 @@ function moveBy(issue: Card, step: -1 | 1) {
   }
 }
 </style>
-
-<i18n lang="json">
-{
-  "en": {
-    "Filter by title, label, person, repo": "Filter by title, label, person, repo",
-    "Issues here are closed": "Issues here are closed",
-    "Its repositories' boards show here together, column by column.": "Its repositories' boards show here together, column by column.",
-    "Mine": "Mine",
-    "No boards yet": "No boards yet",
-    "{count} more": "{count} more",
-    "{repo} has no “{name}” column": "{repo} has no “{name}” column"
-  },
-  "sl": {
-    "Filter by title, label, person, repo": "Filtriraj po naslovu, oznaki, osebi, repozitoriju",
-    "Issues here are closed": "Zadeve tukaj so zaprte",
-    "Its repositories' boards show here together, column by column.": "Table njenih repozitorijev so prikazane tukaj skupaj, stolpec za stolpcem.",
-    "Mine": "Moje",
-    "No boards yet": "Še ni tabel",
-    "{count} more": "Še {count}",
-    "{repo} has no “{name}” column": "{repo} nima stolpca »{name}«"
-  }
-}
-</i18n>

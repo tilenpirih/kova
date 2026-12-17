@@ -7,7 +7,7 @@ export default defineEventHandler(async event => {
     repo.id,
   )
   if (!artifact)
-    throw createError({ statusCode: 404, message: $t('No such artifact') })
+    throw createError({ statusCode: 404, message: t('No such artifact') })
   await deleteArtifact(repo.id, artifact.id)
   return { ok: true }
 })
