@@ -85,7 +85,7 @@ async function watchRepo() {
         <app-btn
           :to="user ? undefined : '/login'" :prepend-icon="repo.starred ? mdiStar : mdiStarOutline" :color="repo.starred ? 'warning' : undefined" variant="outlined"
           size="small" class="shrink-0" :text="String(repo.stars)" :aria-label="repo.starred ? t('Unstar ({count})', { count: repo.stars }) : t('Star ({count})', { count: repo.stars })"
-          :aria-pressed="repo.starred" @click="user && star()"
+          :aria-pressed="user ? repo.starred : undefined" @click="user && star()"
         />
         <app-btn
           :to="user ? undefined : '/login'" :prepend-icon="mdiSourceFork" variant="outlined" size="small" class="shrink-0" :text="String(repo.forks)"
