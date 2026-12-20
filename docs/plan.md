@@ -659,6 +659,9 @@ My recommendation first; tell me if you want otherwise.
    double the testing and the "which one are you on?", for a difference a small team won't feel. If image size or
    raw throughput ever matter more than RAM, switch wholesale (dev too), after trying email, OAuth sign-in, LFS and a
    runner on it. `bun:sqlite` is no reason: Kova's queries take the same on both (SQLite is the same C library).
+   Bun 1.5.0 (2026-12-19, 0.4.0's build, two runs): 5–20 % faster than 1.4.5 (API calls 1.8–2.8× Node's), but the same
+   ~139 MB after use to Node's 79 and ~390 MB at most to 260, and its image grew to 204 MB (Node's 209): no reason to
+   switch. `bun compile` (AOT, less memory) would need the hooks off `process.execPath`, which would be the server.
 
 ## How we work
 
