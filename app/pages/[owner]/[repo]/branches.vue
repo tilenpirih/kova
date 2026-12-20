@@ -36,23 +36,23 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
   <div class="overflow-auto">
     <div class="page-container py-6 flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
-        <v-btn-toggle :model-value="kind" mandatory density="compact" variant="outlined" divided color="primary">
-          <v-btn value="branch" :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" :text="t('{count} Branch | {count} Branches', repo.branches.length)" />
-          <v-btn value="tag" :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" :text="t('{count} Tag | {count} Tags', repo.tags.length)" />
-        </v-btn-toggle>
-        <v-text-field
+        <app-btn-toggle :model-value="kind" mandatory density="compact" variant="outlined" divided color="primary">
+          <app-btn value="branch" :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" :text="t('{count} Branch | {count} Branches', repo.branches.length)" />
+          <app-btn value="tag" :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" :text="t('{count} Tag | {count} Tags', repo.tags.length)" />
+        </app-btn-toggle>
+        <app-text-field
           v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="kind === 'tag' ? t('Find a tag') : t('Find a branch')" density="compact" hide-details clearable
           class="w-full sm:w-auto sm:min-w-56 sm:max-w-80"
         />
       </div>
-      <v-card variant="outlined" class="border-outline-variant">
-        <v-list v-if="shown.length" class="py-0" lines="two">
-          <v-list-item v-for="r in shown" :key="r.name" class="hairline-b">
+      <app-card variant="outlined" class="border-outline-variant">
+        <app-list v-if="shown.length" class="py-0" lines="two">
+          <app-list-item v-for="r in shown" :key="r.name" class="hairline-b">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
               <nuxt-link :to="repoPath(owner, name, 'tree', r.name)" class="font-code text-body-medium font-500 text-primary no-underline hover:underline break-all">
                 {{ r.name }}
               </nuxt-link>
-              <v-chip v-if="r.kind === 'branch' && r.name === repo.defaultBranch" size="x-small" variant="tonal" color="primary" :text="t('Default')" />
+              <app-chip v-if="r.kind === 'branch' && r.name === repo.defaultBranch" size="x-small" variant="tonal" color="primary" :text="t('Default')" />
               <span v-else-if="r.kind === 'branch'" class="text-body-small text-medium-emphasis" :title="t('Compared with {defaultBranch}', { defaultBranch: repo.defaultBranch })">
                 {{ t('{behind} behind · {ahead} ahead', { behind: r.behind, ahead: r.ahead }) }}
               </span>
@@ -66,34 +66,34 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
             </div>
             <template #append>
               <template v-if="r.kind === 'branch' && r.name !== repo.defaultBranch">
-                <v-btn
+                <app-btn
                   v-if="r.pull" :to="repoPath(owner, name, 'pull', String(r.pull))" :prepend-icon="mdiSourcePull" variant="tonal" color="success" size="small"
                   :text="`#${r.pull}`" class="mr-1"
                 />
-                <v-btn
+                <app-btn
                   v-else-if="user && r.ahead" :to="`${repoPath(owner, name, 'compare')}/${repo.defaultBranch}...${r.name}`" :icon="mdiSourcePull" variant="text"
                   size="small" :aria-label="t('Open a pull request from {name}', { name: r.name })"
                 />
-                <v-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: r.name })" @click="remove(r.name)" />
+                <app-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: r.name })" @click="remove(r.name)" />
               </template>
-              <v-menu location="bottom end">
+              <app-menu location="bottom end">
                 <template #activator="{ props: menu }">
-                  <v-btn v-bind="menu" :icon="mdiDownload" variant="text" size="small" :aria-label="t('Download {name}', { name: r.name })" />
+                  <app-btn v-bind="menu" :icon="mdiDownload" variant="text" size="small" :aria-label="t('Download {name}', { name: r.name })" />
                 </template>
-                <v-list density="compact" slim>
-                  <v-list-item :href="archive(r.name, 'zip')" :title="t('ZIP')" />
-                  <v-list-item :href="archive(r.name, 'tar.gz')" :title="t('tar.gz')" />
-                </v-list>
-              </v-menu>
+                <app-list density="compact" slim>
+                  <app-list-item :href="archive(r.name, 'zip')" :title="t('ZIP')" />
+                  <app-list-item :href="archive(r.name, 'tar.gz')" :title="t('tar.gz')" />
+                </app-list>
+              </app-menu>
             </template>
-          </v-list-item>
-        </v-list>
-        <v-empty-state
+          </app-list-item>
+        </app-list>
+        <app-empty-state
           v-else :icon="kind === 'tag' ? mdiTagOutline : mdiSourceBranch"
           :headline="search ? (kind === 'tag' ? t('No tags match “{search}”', { search }) : t('No branches match “{search}”', { search })) : kind === 'tag' ? t('No tags yet') : t('No branches yet')"
           :text="kind === 'tag' && !search ? t('Push one with git push --tags.') : undefined"
         />
-      </v-card>
+      </app-card>
     </div>
   </div>
 </template>

@@ -18,24 +18,24 @@ const { data } = await useFetch<{ counts: { open: number, closed: number }, page
       {{ t('Your issues') }}
     </h1>
     <div class="flex flex-wrap items-center gap-2">
-      <v-btn-toggle :model-value="filter.filter" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(f: string) => setFilter({ filter: f })">
-        <v-btn value="assigned" :prepend-icon="mdiAccountArrowLeftOutline" :text="t('On you')" />
-        <v-btn value="created" :prepend-icon="mdiPencilOutline" :text="t('Opened by you')" />
-      </v-btn-toggle>
-      <v-btn-toggle :model-value="filter.state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(state: string) => setFilter({ state })">
-        <v-btn value="open" :prepend-icon="mdiAlertCircleOutline" :text="t('{count} Open', { count: data?.counts.open ?? 0 })" />
-        <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="t('{count} Closed', { count: data?.counts.closed ?? 0 })" />
-      </v-btn-toggle>
+      <app-btn-toggle :model-value="filter.filter" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(f: string) => setFilter({ filter: f })">
+        <app-btn value="assigned" :prepend-icon="mdiAccountArrowLeftOutline" :text="t('On you')" />
+        <app-btn value="created" :prepend-icon="mdiPencilOutline" :text="t('Opened by you')" />
+      </app-btn-toggle>
+      <app-btn-toggle :model-value="filter.state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(state: string) => setFilter({ state })">
+        <app-btn value="open" :prepend-icon="mdiAlertCircleOutline" :text="t('{count} Open', { count: data?.counts.open ?? 0 })" />
+        <app-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="t('{count} Closed', { count: data?.counts.closed ?? 0 })" />
+      </app-btn-toggle>
     </div>
     <template v-if="data?.issues.length">
-      <v-card variant="outlined" class="border-outline-variant">
-        <v-list class="py-0">
+      <app-card variant="outlined" class="border-outline-variant">
+        <app-list class="py-0">
           <issue-row v-for="i in data.issues" :key="`${i.owner}/${i.repo}#${i.number}`" :issue="i" show-repo />
-        </v-list>
-      </v-card>
+        </app-list>
+      </app-card>
       <list-pages :pages="data.pages" />
     </template>
-    <v-empty-state
+    <app-empty-state
       v-else-if="data" :icon="mdiCheckCircleOutline"
       :headline="filter.filter === 'assigned' ? (filter.state === 'open' ? t('No open issues on you') : t('No closed issues on you')) : (filter.state === 'open' ? t('No open issues opened by you') : t('No closed issues opened by you'))"
       :text="filter.filter === 'assigned' && filter.state === 'open' ? t('Issues and pull requests someone assigns to you show up here, from every repository.') : undefined"

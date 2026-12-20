@@ -36,19 +36,19 @@ const back = () => navigateTo(repoPath(owner, name, creating ? 'tree' : 'blob', 
 
 <template>
   <div class="flex flex-col">
-    <v-alert v-if="error" type="warning" variant="tonal" class="m-4 flex-none" :text="errorMessage(error)" />
-    <v-alert v-else-if="!branch" type="info" variant="tonal" class="m-4 flex-none" :text="t('Only a branch can be edited: switch to one first.')" />
-    <v-alert v-else-if="!editable" type="info" variant="tonal" class="m-4 flex-none" :text="t('This file is binary or too big to edit here.')" />
+    <app-alert v-if="error" type="warning" variant="tonal" class="m-4 flex-none" :text="errorMessage(error)" />
+    <app-alert v-else-if="!branch" type="info" variant="tonal" class="m-4 flex-none" :text="t('Only a branch can be edited: switch to one first.')" />
+    <app-alert v-else-if="!editable" type="info" variant="tonal" class="m-4 flex-none" :text="t('This file is binary or too big to edit here.')" />
     <template v-else>
       <div class="flex flex-wrap items-center gap-2 px-4 py-2 hairline-b">
-        <v-chip :prepend-icon="mdiSourceBranch" variant="outlined" size="small" :text="branch" />
-        <v-text-field
+        <app-chip :prepend-icon="mdiSourceBranch" variant="outlined" size="small" :text="branch" />
+        <app-text-field
           v-model="path" density="compact" hide-details class="font-code min-w-60 flex-1 max-w-[40rem]" :aria-label="t('File path')"
           :placeholder="creating ? t('Name the file; a / makes folders') : undefined" :autofocus="creating"
         />
-        <v-spacer />
-        <v-btn variant="text" :text="t('Cancel')" @click="back" />
-        <v-btn color="primary" :prepend-icon="mdiSourceCommit" :disabled="!fileName" :text="t('Commit changes…')" @click="dialog = true" />
+        <div class="flex-grow-1" />
+        <app-btn variant="text" :text="t('Cancel')" @click="back" />
+        <app-btn color="primary" :prepend-icon="mdiSourceCommit" :disabled="!fileName" :text="t('Commit changes…')" @click="dialog = true" />
       </div>
       <code-editor :key="fileName.split('.').at(-1)" v-model="text" :name="fileName" class="flex-1 min-h-0" />
       <commit-dialog v-model="dialog" :repo="repo" :branch="branch" :parent="view!.commit" :default-message="defaultMessage" :changes="changes" @done="done" />

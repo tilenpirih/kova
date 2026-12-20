@@ -43,21 +43,21 @@ async function remove() {
 <template>
   <div class="flex flex-col gap-4">
     <scoped-tokens :api="api" :subtitle="t('For a script or a CI elsewhere: a role in every repository here and in its subgroups, no one\'s account.')" />
-    <v-card variant="outlined" class="border-outline-variant" :title="t('Rename or move')" :subtitle="t('Its subgroups and repositories come along. URLs and clone URLs change with it; the old ones stop working.')">
-      <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
-        <v-select v-model="move.parent" :items="parents" :label="t('Inside')" density="compact" hide-details class="min-w-48 flex-1" />
-        <v-text-field v-model="move.name" :label="t('Name')" density="compact" hide-details class="min-w-48 flex-1" />
-        <v-btn type="submit" :prepend-icon="mdiSwapHorizontal" :disabled="move.name === own && move.parent === inside" :text="t('Move')" />
-      </v-form>
-    </v-card>
-    <v-card
+    <app-card variant="outlined" class="border-outline-variant" :title="t('Rename or move')" :subtitle="t('Its subgroups and repositories come along. URLs and clone URLs change with it; the old ones stop working.')">
+      <form novalidate class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
+        <app-select v-model="move.parent" :items="parents" :label="t('Inside')" density="compact" hide-details class="min-w-48 flex-1" />
+        <app-text-field v-model="move.name" :label="t('Name')" density="compact" hide-details class="min-w-48 flex-1" />
+        <app-btn type="submit" :prepend-icon="mdiSwapHorizontal" :disabled="move.name === own && move.parent === inside" :text="t('Move')" />
+      </form>
+    </app-card>
+    <app-card
       variant="outlined" class="border-error" :title="t('Delete {org}', { org })"
       :subtitle="empty ? t('Its members and teams go with it.') : t('Move or delete its repositories and subgroups first.')"
     >
       <div class="flex flex-wrap gap-2 px-4 pb-4">
-        <v-text-field v-model="confirmName" :label="t('Type {own} to confirm', { own })" :disabled="!empty" hide-details density="compact" class="min-w-64" />
-        <v-btn color="error" :disabled="!empty || confirmName !== own" :text="t('Delete')" @click="remove" />
+        <app-text-field v-model="confirmName" :label="t('Type {own} to confirm', { own })" :disabled="!empty" hide-details density="compact" class="min-w-64" />
+        <app-btn color="error" :disabled="!empty || confirmName !== own" :text="t('Delete')" @click="remove" />
       </div>
-    </v-card>
+    </app-card>
   </div>
 </template>

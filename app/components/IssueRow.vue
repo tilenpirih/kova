@@ -16,14 +16,14 @@ const look = computed(() => {
 </script>
 
 <template>
-  <v-list-item :to="repoPath(issue.owner, issue.repo, issue.pull ? 'pull' : 'issues', String(issue.number))" class="hairline-b py-2">
+  <app-list-item :to="repoPath(issue.owner, issue.repo, issue.pull ? 'pull' : 'issues', String(issue.number))" class="hairline-b py-2">
     <template #prepend>
-      <v-icon :icon="look.icon" :color="look.color" />
+      <app-icon :icon="look.icon" :color="look.color" />
     </template>
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-title-small">{{ issue.title }}</span>
-      <v-icon v-if="issue.confidential" :icon="mdiLockOutline" size="14" color="warning" :aria-label="t('Confidential')" :title="t('Confidential')" />
-      <v-chip v-if="issue.pull?.draft && issue.state === 'open'" size="x-small" variant="outlined" :text="t('Draft')" />
+      <app-icon v-if="issue.confidential" :icon="mdiLockOutline" size="14" color="warning" :aria-label="t('Confidential')" :title="t('Confidential')" />
+      <app-chip v-if="issue.pull?.draft && issue.state === 'open'" size="x-small" variant="outlined" :text="t('Draft')" />
       <issue-label v-for="l in issue.labels" :key="l.id" :name="l.name" :color="l.color" size="small" />
     </div>
     <div class="text-body-small text-medium-emphasis mt-1">
@@ -39,10 +39,10 @@ const look = computed(() => {
     </div>
     <template #append>
       <div class="flex items-center gap-3 text-body-small text-medium-emphasis">
-        <span v-if="issue.spentSeconds" class="hidden sm:flex items-center gap-1" :title="t('Time tracked')"><v-icon :icon="mdiTimerOutline" size="16" />{{ formatDuration(issue.spentSeconds) }}</span>
+        <span v-if="issue.spentSeconds" class="hidden sm:flex items-center gap-1" :title="t('Time tracked')"><app-icon :icon="mdiTimerOutline" size="16" />{{ formatDuration(issue.spentSeconds) }}</span>
         <avatar-stack :names="issue.assignees" />
-        <span v-if="issue.comments" class="hidden sm:flex items-center gap-1"><v-icon :icon="mdiCommentOutline" size="16" />{{ issue.comments }}</span>
+        <span v-if="issue.comments" class="hidden sm:flex items-center gap-1"><app-icon :icon="mdiCommentOutline" size="16" />{{ issue.comments }}</span>
       </div>
     </template>
-  </v-list-item>
+  </app-list-item>
 </template>

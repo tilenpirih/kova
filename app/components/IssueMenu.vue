@@ -75,71 +75,72 @@ async function saveRepeat(stop = false) {
 </script>
 
 <template>
-  <v-menu v-if="user" location="bottom end">
+  <app-menu v-if="user" location="bottom end">
     <template #activator="{ props: menu }">
-      <v-btn v-bind="menu" :icon="mdiDotsVertical" variant="text" size="small" :aria-label="t('More')" />
+      <app-btn v-bind="menu" :icon="mdiDotsVertical" variant="text" size="small" :aria-label="t('More')" />
     </template>
-    <v-list density="compact">
-      <v-list-item
+    <app-list density="compact">
+      <app-list-item
         :prepend-icon="issue.subscribed ? mdiBellOffOutline : mdiBellOutline" :title="issue.subscribed ? t('Unsubscribe') : t('Subscribe')"
         :subtitle="issue.subscribed ? t('Only mentions and assignments') : t('Hear of everything on it')" @click="subscribe"
       />
       <template v-if="isIssue && issue.canWrite && issue.state === 'open'">
-        <v-list-item :prepend-icon="mdiSourceBranchPlus" :title="t('Create a branch')" @click="startBranch" />
-        <v-list-item :prepend-icon="mdiTruckDeliveryOutline" :title="t('Move to another repository')" @click="moving = true; loadRepos()" />
+        <app-list-item :prepend-icon="mdiSourceBranchPlus" :title="t('Create a branch')" @click="startBranch" />
+        <app-list-item :prepend-icon="mdiTruckDeliveryOutline" :title="t('Move to another repository')" @click="moving = true; loadRepos()" />
       </template>
-      <v-list-item v-if="isIssue && issue.canWrite" :prepend-icon="mdiRepeat" :title="issue.repeat ? t('Change how it repeats') : t('Repeat…')" @click="startRepeat" />
-      <v-list-item
+      <app-list-item v-if="isIssue && issue.canWrite" :prepend-icon="mdiRepeat" :title="issue.repeat ? t('Change how it repeats') : t('Repeat…')" @click="startRepeat" />
+      <app-list-item
         v-if="isIssue && issue.canEdit" :prepend-icon="issue.confidential ? mdiLockOpenVariantOutline : mdiLockOutline"
         :title="issue.confidential ? t('Make it visible') : t('Make it confidential')" @click="confidential"
       />
-    </v-list>
-  </v-menu>
+    </app-list>
+  </app-menu>
 
-  <v-dialog v-model="branching" max-width="520">
-    <v-card :title="t('Create a branch')" :subtitle="t('For working on this issue; it shows on the issue.')">
-      <v-card-text class="flex flex-col gap-3">
-        <v-text-field v-model="branch.name" :label="t('Name')" hide-details autofocus />
-        <v-select v-model="branch.from" :items="issue.repoBranches" :label="t('From')" hide-details />
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn :text="t('Cancel')" @click="branching = false" />
-        <v-btn color="primary" variant="flat" :disabled="!branch.name" :text="t('Create branch')" @click="makeBranch" />
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+  <app-dialog v-model="branching" max-width="520">
+    <app-card :title="t('Create a branch')" :subtitle="t('For working on this issue; it shows on the issue.')">
+      <div class="card-text flex flex-col gap-3">
+        <app-text-field v-model="branch.name" :label="t('Name')" hide-details autofocus />
+        <app-select v-model="branch.from" :items="issue.repoBranches" :label="t('From')" hide-details />
+      </div>
+      <div class="card-actions">
+        <div class="flex-grow-1" />
+        <app-btn slim variant="text" :text="t('Cancel')" @click="branching = false" />
+        <app-btn slim color="primary" variant="flat" :disabled="!branch.name" :text="t('Create branch')" @click="makeBranch" />
+      </div>
+    </app-card>
+  </app-dialog>
 
-  <v-dialog v-model="moving" max-width="520">
-    <v-card :title="t('Move to another repository')" :subtitle="t('A copy opens there with its comments, labels and people; this one closes and links to it.')">
-      <v-card-text>
-        <v-autocomplete
-          v-model="target" :items="repos.map(r => `${r.owner}/${r.name}`).filter(r => r !== `${owner}/${name}`)" :label="t('Repository')" hide-details autofocus
+  <app-dialog v-model="moving" max-width="520">
+    <app-card :title="t('Move to another repository')" :subtitle="t('A copy opens there with its comments, labels and people; this one closes and links to it.')">
+      <div class="card-text">
+        <app-select
+          v-model="target"
+          autocomplete :items="repos.map(r => `${r.owner}/${r.name}`).filter(r => r !== `${owner}/${name}`)" :label="t('Repository')" hide-details autofocus
         />
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn :text="t('Cancel')" @click="moving = false" />
-        <v-btn color="primary" variant="flat" :disabled="!target" :text="t('Move')" @click="move" />
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+      </div>
+      <div class="card-actions">
+        <div class="flex-grow-1" />
+        <app-btn slim variant="text" :text="t('Cancel')" @click="moving = false" />
+        <app-btn slim color="primary" variant="flat" :disabled="!target" :text="t('Move')" @click="move" />
+      </div>
+    </app-card>
+  </app-dialog>
 
-  <v-dialog v-model="repeating" max-width="520">
-    <v-card :title="t('Repeat')" :subtitle="t('A copy of it opens then (same text, labels and people), and again after each period.')">
-      <v-card-text class="flex flex-col gap-3">
-        <v-select v-model="repeat.every" :items="EVERY" :label="t('How often')" hide-details />
+  <app-dialog v-model="repeating" max-width="520">
+    <app-card :title="t('Repeat')" :subtitle="t('A copy of it opens then (same text, labels and people), and again after each period.')">
+      <div class="card-text flex flex-col gap-3">
+        <app-select v-model="repeat.every" :items="EVERY" :label="t('How often')" hide-details />
         <div class="flex gap-2">
           <date-field v-model="repeat.day" :label="t('First on')" hide-details class="flex-1" />
           <time-field v-model="repeat.time" :label="t('At')" hide-details class="w-32" />
         </div>
-      </v-card-text>
-      <v-card-actions>
-        <v-btn v-if="issue.repeat" color="error" :text="t('Stop repeating')" @click="saveRepeat(true)" />
-        <v-spacer />
-        <v-btn :text="t('Cancel')" @click="repeating = false" />
-        <v-btn color="primary" variant="flat" :disabled="!repeat.day" :text="t('Save')" @click="saveRepeat()" />
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+      </div>
+      <div class="card-actions">
+        <app-btn v-if="issue.repeat" slim variant="text" color="error" :text="t('Stop repeating')" @click="saveRepeat(true)" />
+        <div class="flex-grow-1" />
+        <app-btn slim variant="text" :text="t('Cancel')" @click="repeating = false" />
+        <app-btn slim color="primary" variant="flat" :disabled="!repeat.day" :text="t('Save')" @click="saveRepeat()" />
+      </div>
+    </app-card>
+  </app-dialog>
 </template>

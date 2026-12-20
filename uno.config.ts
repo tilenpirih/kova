@@ -1,25 +1,23 @@
 import * as mdi from '@mdi/js'
 import presetWind4 from '@unocss/preset-wind4'
 import { defineConfig } from 'unocss'
-import { createThemeVariants, elevationPresets } from 'unocss-preset-vuetify'
-import { themeColors } from './vuetify.config'
+import { themeColors } from './theme'
 
-// Same setup as TIM: UnoCSS writes the utilities (Vuetify's are off in settings.scss), in their own CSS layers.
+// Same setup as TIM: UnoCSS writes the utilities, in their own CSS layers (their order: nuxt.config.ts).
 export default defineConfig({
   presets: [
     presetWind4({
       preflights: { reset: false },
-      dark: { dark: '.v-theme--dark', light: '.v-theme--light' },
+      dark: { dark: '[data-theme="dark"]', light: '[data-theme="light"]' },
     }),
   ],
   outputToCssLayers: {
     cssLayerName: layer => layer === 'properties' ? null : `uno-${layer}`,
   },
-  variants: createThemeVariants(['light', 'dark']),
   theme: {
-    // Vuetify 4's defaults (Material 3's window classes), so sm: and md: mean the same in both.
+    // Material 3's window classes (Vuetify 4's), so sm: and md: mean what they did.
     breakpoint: { sm: '600px', md: '840px', lg: '1145px', xl: '1545px', xxl: '2138px' },
-    // Every Vuetify theme colour as a UnoCSS one: bg-surface-container, text-on-surface, border-outline-variant …
+    // Every theme colour as a UnoCSS one: bg-surface-container, text-on-surface, border-outline-variant …
     colors: Object.fromEntries(themeColors.map(c => [c, `rgb(var(--v-theme-${c}))`])),
     font: {
       heading: 'var(--v-font-heading)',
@@ -28,8 +26,6 @@ export default defineConfig({
     },
   },
   rules: [
-    ...Object.entries(elevationPresets.md3)
-      .map(([level, css]) => [`elevation-${level}`, css] as [string, Record<string, string>]),
     // i-mdiFolder: an @mdi/js icon as a CSS mask in the text's colour (size it: size-6). For long lists, where a
     // v-icon a row costs the server's render and an SVG a row the page's weight; the path is in the CSS once.
     [/^i-(mdi[A-Z]\w*)$/, ([, name]) => {
@@ -40,17 +36,14 @@ export default defineConfig({
       return { 'display': 'inline-block', 'background-color': 'currentColor', 'mask': `url("data:image/svg+xml,${svg}") center / contain no-repeat` }
     }],
   ],
-  // Classes Vuetify components add from props (elevation="2", rounded="lg", color="success"), which UnoCSS can't
-  // see in the templates.
-  safelist: [
-    ...Array.from({ length: 25 }, (_, i) => `elevation-${i}`),
-    ...['', '-0', '-sm', '-lg', '-xl', '-pill', '-circle', '-shaped'].map(suffix => `rounded${suffix}`),
-    ...['primary', 'success', 'error', 'warning', 'info'].flatMap(c => [`bg-${c}`, `text-${c}`]),
-  ],
+  // The UI components' own class names, which UnoCSS would also read as utilities (display: table, tab-size).
+  blocklist: ['list-item', 'table', 'tab'],
+  // Classes the UI components (components/app) make from props (rounded="lg"), which UnoCSS can't see in templates.
+  safelist: ['', '-0', '-sm', '-lg', '-xl', '-pill', '-circle'].map(suffix => `rounded${suffix}`),
   shortcuts: {
     'page-container': 'w-full max-w-[var(--page-max)] mx-auto px-4 sm:px-6 lg:px-8',
     'page-narrow': 'w-full max-w-[var(--page-narrow)] mx-auto px-4 sm:px-6 lg:px-8',
-    // Material 3's type scale (Vuetify's text-* classes are off with its utilities).
+    // Material 3's type scale.
     'text-display-large': '  font-heading normal-case text-[3.5625rem] font-[700] leading-[1.08]   tracking-[-.02em]  ',
     'text-display-medium': ' font-heading normal-case text-[2.8125rem] font-[700] leading-[1.1]    tracking-[-.015em] ',
     'text-display-small': '  font-heading normal-case text-[2.25rem]   font-[700] leading-[1.15]   tracking-[-.01em]  ',

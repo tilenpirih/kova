@@ -1,13 +1,13 @@
-import type { ThemeInstance } from 'vuetify'
+import type { ThemeContext } from '@vuetify/v0'
 import type { ThemeVariant } from '#shared/themes'
 import type { Site } from '#shared/types/site'
 import { argbFromHex, Hct, hexFromArgb, SchemeExpressive, SchemeFidelity, SchemeMonochrome, SchemeNeutral, SchemeTonalSpot, SchemeVibrant } from '@material/material-color-utilities'
-import vuetifyConfig from '~~/vuetify.config'
+import { dark, light } from '~~/theme'
 import { isThemeName, siteTheme, THEMES } from '#shared/themes'
 
-// Themes as Vuetify colours. A theme (shared/themes.ts) names its accent and maybe its surface; Material 3 builds every
+// Themes as the page's colours (theme.ts names them). A theme (shared/themes.ts) names its accent and maybe its surface; Material 3 builds every
 // other role from the accent (same approach as TIM's generator and Ventic's), and a theme's own grey is walked out
-// into the surface roles. Colours Material has no role for (success, warning, info) stay as in vuetify.config.ts.
+// into the surface roles. Colours Material has no role for (success, warning, info) stay as in theme.ts.
 // The site's "custom" theme is one colour and a style of the admin's; colours the admin set by hand win.
 
 /** Material's styles: how colourful the scheme is and how far its other colours stray from the seed. */
@@ -115,13 +115,16 @@ export function themeColors(name: string, site: Pick<Site, 'color' | 'style'>, d
 }
 
 /**
- * Puts a theme on Vuetify's light and dark themes: the person's own (`mine`) or the site's, with the colours the
- * admin set by hand on the site's.
+ * Puts a theme on the page's light and dark themes (vuetify0's, plugins/theme.ts): the person's own (`mine`) or the
+ * site's, with the colours the admin set by hand on the site's.
  */
-export function applyBrand(theme: ThemeInstance, site: Pick<Site, 'theme' | 'color' | 'style' | 'colors'>, mine?: string | null) {
+export function applyBrand(theme: ThemeContext, site: Pick<Site, 'theme' | 'color' | 'style' | 'colors'>, mine?: string | null) {
   const colors = brandColors(site, mine)
-  for (const mode of ['light', 'dark'] as const)
-    Object.assign(theme.themes.value[mode]!.colors, colors[mode])
+  for (const mode of ['light', 'dark'] as const) {
+    const ticket = theme.get(mode)!
+    // A new object: the ticket is shallowly reactive, and its CSS is rewritten when `value` is replaced.
+    ticket.value = { ...ticket.value, ...colors[mode] }
+  }
 }
 
 /** applyBrand's colours for both modes: the site plugin works them out on the server, so pages don't ship the generator. */
@@ -129,7 +132,7 @@ export function brandColors(site: Pick<Site, 'theme' | 'color' | 'style' | 'colo
   const name = isThemeName(mine) ? mine : siteTheme(site)
   const byHand = name === siteTheme(site)
   const colors = (mode: 'light' | 'dark') => Object.fromEntries(Object.entries({
-    ...vuetifyConfig.theme.themes[mode].colors,
+    ...(mode === 'dark' ? dark : light),
     ...themeColors(name, site, mode === 'dark'),
     ...(byHand ? site.colors?.[mode] : undefined),
   }).filter(([, color]) => typeof color === 'string')) as Record<string, string>

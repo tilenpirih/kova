@@ -17,5 +17,5 @@ const look = computed(() => LOOK[props.status ?? 'blocked'] ?? LOOK.blocked!)
 </script>
 
 <template>
-  <v-icon :icon="look.icon" :color="look.color" :size="size" :class="{ 'text-medium-emphasis': !look.color, 'animate-pulse': status === 'running' }" :aria-label="look.label" :title="look.label" />
+  <app-icon :icon="look.icon" :color="look.color" :size="size" :class="{ 'text-medium-emphasis': !look.color, 'animate-pulse': status === 'running' }" :aria-label="look.label" :title="look.label" />
 </template>

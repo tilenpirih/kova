@@ -65,39 +65,39 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
       <h1 class="text-headline-small">
         {{ t('Notifications') }}
       </h1>
-      <v-spacer />
-      <v-btn-toggle v-model="view" mandatory density="compact" variant="outlined" divided color="primary">
-        <v-btn value="unread" :text="count?.unread ? t('Unread {count}', { count: count.unread }) : t('Unread')" size="small" />
-        <v-btn value="all" :text="t('All')" size="small" />
-        <v-btn value="subscriptions" :text="t('Following')" size="small" />
-      </v-btn-toggle>
-      <v-btn v-if="view !== 'subscriptions'" :prepend-icon="mdiCheckAll" variant="text" :disabled="!unread" :text="t('Mark all read')" @click="mark(undefined)" />
+      <div class="flex-grow-1" />
+      <app-btn-toggle v-model="view" mandatory density="compact" variant="outlined" divided color="primary">
+        <app-btn value="unread" :text="count?.unread ? t('Unread {count}', { count: count.unread }) : t('Unread')" size="small" />
+        <app-btn value="all" :text="t('All')" size="small" />
+        <app-btn value="subscriptions" :text="t('Following')" size="small" />
+      </app-btn-toggle>
+      <app-btn v-if="view !== 'subscriptions'" :prepend-icon="mdiCheckAll" variant="text" :disabled="!unread" :text="t('Mark all read')" @click="mark(undefined)" />
     </div>
     <template v-if="view === 'subscriptions'">
       <template v-if="following">
         <h2 class="text-title-medium">
           {{ t('Repositories you watch') }}
         </h2>
-        <v-card v-if="following.repos.length" variant="outlined" class="border-outline-variant">
-          <v-list class="py-0">
+        <app-card v-if="following.repos.length" variant="outlined" class="border-outline-variant">
+          <app-list class="py-0">
             <div v-for="r in following.repos" :key="`${r.owner}/${r.name}`" class="flex items-center hairline-b">
-              <v-list-item :to="repoPath(r.owner, r.name)" :prepend-icon="mdiSourceRepository" :title="`${r.owner}/${r.name}`" class="flex-1 min-w-0" />
-              <v-btn variant="text" size="small" class="mx-2" :text="t('Unwatch')" @click="unwatch(r.owner, r.name)" />
+              <app-list-item :to="repoPath(r.owner, r.name)" :prepend-icon="mdiSourceRepository" :title="`${r.owner}/${r.name}`" class="flex-1 min-w-0" />
+              <app-btn variant="text" size="small" class="mx-2" :text="t('Unwatch')" @click="unwatch(r.owner, r.name)" />
             </div>
-          </v-list>
-        </v-card>
+          </app-list>
+        </app-card>
         <p v-else class="text-body-medium text-medium-emphasis">
           {{ t('None: watch one with the eye beside its star.') }}
         </p>
         <h2 class="text-title-medium">
           {{ t('Open issues and pull requests you follow') }}
         </h2>
-        <v-card v-if="following.issues.length" variant="outlined" class="border-outline-variant">
-          <v-list class="py-0">
+        <app-card v-if="following.issues.length" variant="outlined" class="border-outline-variant">
+          <app-list class="py-0">
             <div v-for="i in following.issues" :key="`${i.owner}/${i.repo}#${i.number}`" class="flex items-center hairline-b">
-              <v-list-item :to="repoPath(i.owner, i.repo, i.pull ? 'pull' : 'issues', String(i.number))" class="flex-1 min-w-0 py-2">
+              <app-list-item :to="repoPath(i.owner, i.repo, i.pull ? 'pull' : 'issues', String(i.number))" class="flex-1 min-w-0 py-2">
                 <template #prepend>
-                  <v-icon :icon="i.pull ? mdiSourcePull : mdiAlertCircleOutline" color="success" class="mr-1" />
+                  <app-icon :icon="i.pull ? mdiSourcePull : mdiAlertCircleOutline" color="success" class="mr-1" />
                 </template>
                 <div class="text-body-small text-medium-emphasis">
                   {{ i.owner }}/{{ i.repo }} #{{ i.number }}
@@ -105,26 +105,26 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
                 <div class="title text-body-large">
                   {{ i.title }}
                 </div>
-              </v-list-item>
-              <v-btn
+              </app-list-item>
+              <app-btn
                 :icon="mdiEyeOffOutline" variant="text" size="small" class="mx-2 shrink-0" :aria-label="t('Unsubscribe')" :title="t('Unsubscribe: only mentions and assignments reach you')"
                 @click="mute(i.owner, i.repo, i.number)"
               />
             </div>
-          </v-list>
-        </v-card>
+          </app-list>
+        </app-card>
         <p v-else class="text-body-medium text-medium-emphasis">
           {{ t('None open.') }}
         </p>
       </template>
     </template>
-    <v-card v-else-if="items.length" variant="outlined" class="border-outline-variant">
-      <v-list class="py-0">
+    <app-card v-else-if="items.length" variant="outlined" class="border-outline-variant">
+      <app-list class="py-0">
         <!-- The row links to the issue; the read button sits beside it, not inside the link. -->
         <div v-for="n in items" :key="n.id" class="flex items-center hairline-b" :class="{ 'bg-surface-container-low': n.unread }">
-          <v-list-item :to="link(n)" class="flex-1 min-w-0 py-2" @click="n.unread = false">
+          <app-list-item :to="link(n)" class="flex-1 min-w-0 py-2" @click="n.unread = false">
             <template #prepend>
-              <v-icon v-bind="icon(n)" class="mr-1" />
+              <app-icon v-bind="icon(n)" class="mr-1" />
             </template>
             <div class="text-body-small text-medium-emphasis">
               {{ n.owner }}/{{ n.repo }} {{ n.issue ? `#${n.issue.number}` : n.commit!.sha.slice(0, 7) }}
@@ -138,16 +138,16 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
               </template>
               <span :title="dates.datetime(n.updatedAt)">{{ dates.ago(n.updatedAt) }}</span>
             </div>
-          </v-list-item>
-          <v-chip size="small" variant="tonal" :text="REASONS[n.reason] ?? n.reason" class="hidden sm:flex shrink-0" />
-          <v-btn
+          </app-list-item>
+          <app-chip size="small" variant="tonal" :text="REASONS[n.reason] ?? n.reason" class="hidden sm:flex shrink-0" />
+          <app-btn
             :icon="n.unread ? mdiCheck : mdiEmailOutline" variant="text" size="small" class="mx-2 shrink-0"
             :aria-label="n.unread ? t('Mark read') : t('Mark unread')" :title="n.unread ? t('Mark read') : t('Mark unread')" @click="mark([n.id], n.unread)"
           />
         </div>
-      </v-list>
-    </v-card>
-    <v-empty-state
+      </app-list>
+    </app-card>
+    <app-empty-state
       v-else :icon="showAll ? mdiBellOffOutline : mdiEmailOpenOutline" :headline="showAll ? t('No notifications yet') : t('All caught up')"
       :text="t('You hear about issues, pull requests and commits that are yours, assigned to you, mention you or have your comments, and everything in repositories you watch.')"
     />

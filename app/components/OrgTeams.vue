@@ -50,73 +50,74 @@ async function remove(team: Team) {
 
 <template>
   <div v-if="data" class="flex flex-col gap-4">
-    <v-card variant="outlined" class="border-outline-variant" :title="t('Members\' base role')" :subtitle="t('What everyone in the organization may do in all its repositories. Teams and collaborators add to it.')">
+    <app-card variant="outlined" class="border-outline-variant" :title="t('Members\' base role')" :subtitle="t('What everyone in the organization may do in all its repositories. Teams and collaborators add to it.')">
       <div class="px-4 pb-4">
-        <v-select
+        <app-select
           :model-value="data.baseRole" :items="BASE_ROLES" :disabled="!canManage" hide-details class="max-w-md"
           :item-props="(r: typeof BASE_ROLES[number]) => ({ title: r.title, subtitle: r.subtitle })" @update:model-value="setBaseRole"
         />
       </div>
-    </v-card>
+    </app-card>
 
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-title-medium">
         {{ t('Teams') }}
       </h2>
-      <v-btn v-if="canManage" :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="t('New team')" @click="edit()" />
+      <app-btn v-if="canManage" :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="t('New team')" @click="edit()" />
     </div>
-    <v-empty-state
+    <app-empty-state
       v-if="!data.teams.length" :icon="mdiAccountMultipleOutline" :headline="t('No teams yet')"
       :text="t('A team gives its people a role in all the organization\'s repositories, or in the ones you choose.')"
     />
-    <v-card v-for="team in data.teams" :key="team.id" variant="outlined" class="border-outline-variant">
-      <v-card-item>
-        <v-card-title class="flex items-center gap-2">
+    <app-card v-for="team in data.teams" :key="team.id" variant="outlined" class="border-outline-variant">
+      <app-card-item>
+        <div class="card-title flex items-center gap-2">
           {{ team.name }}
-          <v-chip size="small" color="primary" variant="tonal" :text="roleTitle(team.role)" />
-        </v-card-title>
-        <v-card-subtitle v-if="team.description">
+          <app-chip size="small" color="primary" variant="tonal" :text="roleTitle(team.role)" />
+        </div>
+        <div v-if="team.description" class="card-subtitle">
           {{ team.description }}
-        </v-card-subtitle>
+        </div>
         <template v-if="canManage" #append>
-          <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="t('Change {name}', { name: team.name })" @click="edit(team)" />
-          <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: team.name })" @click="remove(team)" />
+          <app-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="t('Change {name}', { name: team.name })" @click="edit(team)" />
+          <app-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: team.name })" @click="remove(team)" />
         </template>
-      </v-card-item>
+      </app-card-item>
       <div class="flex flex-col gap-2 px-4 pb-4 text-body-medium">
         <div class="flex flex-wrap items-center gap-2">
           <avatar-stack v-if="team.members.length" :names="team.members" />
           <span class="text-medium-emphasis">{{ team.members.length ? team.members.join(', ') : t('No one yet') }}</span>
         </div>
         <div class="flex flex-wrap items-center gap-1">
-          <v-icon :icon="mdiSourceRepository" size="16" class="text-medium-emphasis" />
+          <app-icon :icon="mdiSourceRepository" size="16" class="text-medium-emphasis" />
           <span v-if="team.allRepos" class="text-medium-emphasis">{{ t('Every repository') }}</span>
-          <v-chip v-for="r in team.repos" v-else :key="r" size="small" :to="`/${org}/${r}`" :text="r" />
+          <app-chip v-for="r in team.repos" v-else :key="r" size="small" :to="`/${org}/${r}`" :text="r" />
           <span v-if="!team.allRepos && !team.repos.length" class="text-medium-emphasis">{{ t('No repositories yet') }}</span>
         </div>
       </div>
-    </v-card>
+    </app-card>
 
-    <v-dialog :model-value="!!editing" max-width="560" @update:model-value="open => !open && (editing = undefined)">
-      <v-card v-if="editing" :title="editing.id ? t('Change {name}', { name: editing.name }) : t('New team')">
-        <v-form class="flex flex-col gap-3 px-6 pb-2" @submit.prevent="save">
-          <v-text-field v-model="editing.name" :label="t('Name')" autofocus />
-          <v-text-field v-model="editing.description" :label="t('Description')" />
-          <v-select v-model="editing.role" :items="ROLES" :label="t('Role')" :item-props="(r: typeof ROLES[number]) => ({ title: r.title, subtitle: r.subtitle })" />
-          <v-autocomplete v-model="editing.members" :items="members" :label="t('People')" multiple chips closable-chips :hint="t('People in the organization')" persistent-hint />
-          <v-switch v-model="editing.allRepos" :label="t('Every repository of the organization and its subgroups, new ones too')" hide-details />
-          <v-autocomplete
-            v-if="!editing.allRepos" v-model="editing.repos" :items="repoPaths" :label="t('Repositories')" multiple chips
+    <app-dialog :model-value="!!editing" max-width="560" @update:model-value="open => !open && (editing = undefined)">
+      <app-card v-if="editing" :title="editing.id ? t('Change {name}', { name: editing.name }) : t('New team')">
+        <form novalidate class="flex flex-col gap-3 px-6 pb-2" @submit.prevent="save">
+          <app-text-field v-model="editing.name" :label="t('Name')" autofocus />
+          <app-text-field v-model="editing.description" :label="t('Description')" />
+          <app-select v-model="editing.role" :items="ROLES" :label="t('Role')" :item-props="(r: typeof ROLES[number]) => ({ title: r.title, subtitle: r.subtitle })" />
+          <app-select v-model="editing.members" autocomplete :items="members" :label="t('People')" multiple chips closable-chips :hint="t('People in the organization')" persistent-hint />
+          <app-switch v-model="editing.allRepos" :label="t('Every repository of the organization and its subgroups, new ones too')" hide-details />
+          <app-select
+            v-if="!editing.allRepos"
+            v-model="editing.repos" autocomplete :items="repoPaths" :label="t('Repositories')" multiple chips
             closable-chips
           />
           <button type="submit" hidden />
-        </v-form>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn :text="t('Cancel')" @click="editing = undefined" />
-          <v-btn color="primary" variant="flat" :loading="saving" :disabled="!editing.name" :text="t('Save')" @click="save" />
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+        </form>
+        <div class="card-actions">
+          <div class="flex-grow-1" />
+          <app-btn slim variant="text" :text="t('Cancel')" @click="editing = undefined" />
+          <app-btn slim color="primary" variant="flat" :loading="saving" :disabled="!editing.name" :text="t('Save')" @click="save" />
+        </div>
+      </app-card>
+    </app-dialog>
   </div>
 </template>

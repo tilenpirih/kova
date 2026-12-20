@@ -41,7 +41,7 @@ async function toggle(want: boolean | null) {
 </script>
 
 <template>
-  <v-switch
+  <app-switch
     v-if="supported" :model-value="on" :loading="busy" :disabled="busy" color="primary" hide-details
     :label="t('Show them on this device too, as they happen (asks the browser first)')" @update:model-value="toggle"
   />

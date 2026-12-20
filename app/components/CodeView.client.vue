@@ -20,7 +20,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ select: [selection: CodeViewLineSelection | null] }>()
 
-const theme = useTheme()
+const theme = useNuxtApp().$theme
 let view: CodeView<A> | undefined
 
 // ponytail: highlighting on the main thread; @pierre/diffs/worker if big diffs make the page stutter.
@@ -30,7 +30,7 @@ function options(): CodeViewOptions<A, undefined> {
     // The code on the page's own surface, not the theme's pure white or near-black. Inside the shadow root, in its
     // last layer; Vuetify's --v-theme-* custom properties reach in.
     unsafeCSS: ':host { --diffs-light-bg: rgb(var(--v-theme-surface)); --diffs-dark-bg: rgb(var(--v-theme-surface)); }',
-    themeType: theme.current.value.dark ? 'dark' : 'light',
+    themeType: theme.isDark.value ? 'dark' : 'light',
     diffStyle: props.diffStyle ?? 'split',
     stickyHeaders: true,
     enableLineSelection: true,
@@ -61,7 +61,7 @@ function bind(el: unknown) {
   }
 }
 watch(() => props.items, items => view?.setItems(items))
-watch([() => theme.current.value.dark, () => props.diffStyle], () => view?.setOptions(options()))
+watch([() => theme.isDark.value, () => props.diffStyle], () => view?.setOptions(options()))
 watch(() => props.scrollTo, target => target && view?.scrollTo({ type: 'item', id: target.id, align: 'start' }))
 onBeforeUnmount(() => view?.cleanUp())
 </script>

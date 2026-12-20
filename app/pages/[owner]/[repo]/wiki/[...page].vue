@@ -74,30 +74,30 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
   <div class="overflow-auto">
     <div class="page-container py-6 flex flex-col gap-4">
       <!-- Writing a page -->
-      <v-form v-if="mode === 'new' || mode === 'edit'" class="flex flex-col gap-3" @submit.prevent="save">
-        <v-text-field
+      <form v-if="mode === 'new' || mode === 'edit'" novalidate class="flex flex-col gap-3" @submit.prevent="save">
+        <app-text-field
           v-model="draft.title" :label="t('Title')" :hint="t('Also its address: spaces become hyphens; Guides/Setup puts it in a folder')" persistent-hint
           :autofocus="mode === 'new'"
         />
         <markdown-editor v-model="draft.content" :owner="owner" :repo="name" wiki :rows="18" :placeholder="t('Write in markdown. [[Another page]] links to it.')" @submit="save" />
-        <v-text-field v-model="draft.message" :label="t('What changed')" :placeholder="defaultMessage" hide-details />
+        <app-text-field v-model="draft.message" :label="t('What changed')" :placeholder="defaultMessage" hide-details />
         <div class="flex flex-wrap gap-2">
-          <v-btn type="submit" color="primary" :loading="saving" :disabled="!draft.title.trim()" :text="t('Save page')" />
-          <v-btn variant="text" :text="t('Cancel')" @click="go({})" />
-          <v-spacer />
-          <v-btn v-if="mode === 'edit'" :prepend-icon="mdiDeleteOutline" color="error" variant="text" :text="t('Delete page')" @click="remove" />
+          <app-btn type="submit" color="primary" :loading="saving" :disabled="!draft.title.trim()" :text="t('Save page')" />
+          <app-btn variant="text" :text="t('Cancel')" @click="go({})" />
+          <div class="flex-grow-1" />
+          <app-btn v-if="mode === 'edit'" :prepend-icon="mdiDeleteOutline" color="error" variant="text" :text="t('Delete page')" @click="remove" />
         </div>
-      </v-form>
+      </form>
 
       <!-- No wiki yet -->
-      <v-empty-state
+      <app-empty-state
         v-else-if="!wiki?.head" :icon="mdiBookOpenPageVariantOutline" :headline="t('This wiki has no pages yet')"
         :text="canWrite ? t('Write down how things work: guides, decisions, notes. Each page is a markdown file in a git repository of its own.') : t('No one has written anything here yet.')"
       >
         <template v-if="canWrite" #actions>
-          <v-btn color="primary" :prepend-icon="mdiPlus" :text="t('Create the first page')" @click="go({ new: '', title: t('Home') })" />
+          <app-btn color="primary" :prepend-icon="mdiPlus" :text="t('Create the first page')" @click="go({ new: '', title: t('Home') })" />
         </template>
-      </v-empty-state>
+      </app-empty-state>
 
       <div v-else class="grid gap-6 md:grid-cols-[1fr_16rem]">
         <div class="flex flex-col gap-3 min-w-0">
@@ -106,80 +106,80 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
             <h1 class="text-headline-small">
               {{ t('{count} page has “{text}” | {count} pages have “{text}”', { count: wiki.results.length, text: q }, wiki.results.length) }}
             </h1>
-            <v-list class="py-0 rounded-lg hairline">
-              <v-list-item
+            <app-list class="py-0 rounded-lg hairline">
+              <app-list-item
                 v-for="r in wiki.results" :key="r.slug" :to="`/${owner}/${name}/wiki/${r.slug === 'Home' ? '' : r.slug}`" class="hairline-b"
                 :title="r.folder ? `${r.folder.replace(/-/g, ' ')} / ${r.title}` : r.title"
               >
-                <v-list-item-subtitle v-for="m in r.matches" :key="m.line" class="font-code text-body-small">
+                <div v-for="m in r.matches" :key="m.line" class="list-item-subtitle font-code text-body-small">
                   {{ m.line }}: {{ m.text.trim() }}
-                </v-list-item-subtitle>
-              </v-list-item>
-            </v-list>
+                </div>
+              </app-list-item>
+            </app-list>
           </template>
           <!-- A page that doesn't exist (a [[link]] to one not written yet) -->
-          <v-empty-state
+          <app-empty-state
             v-else-if="error || !page" :icon="mdiFileDocumentOutline" :headline="t('No page {title} yet', { title: slug.replace(/-/g, ' ') })"
             :text="canWrite ? t('Links can point at a page before it exists.') : undefined"
           >
             <template v-if="canWrite" #actions>
-              <v-btn color="primary" :prepend-icon="mdiPlus" :text="t('Create {title}', { title: slug.replace(/-/g, ' ') })" @click="go({ new: '', title: slug.replace(/-/g, ' ') })" />
+              <app-btn color="primary" :prepend-icon="mdiPlus" :text="t('Create {title}', { title: slug.replace(/-/g, ' ') })" @click="go({ new: '', title: slug.replace(/-/g, ' ') })" />
             </template>
-          </v-empty-state>
+          </app-empty-state>
 
           <template v-else>
             <div class="flex flex-wrap items-center gap-2">
               <h1 class="text-headline-small flex-1 min-w-48">
                 {{ page.title }}
               </h1>
-              <v-btn :prepend-icon="mdiHistory" variant="text" :text="mode === 'history' ? t('Page') : t('History')" @click="go(mode === 'history' ? {} : { history: '' })" />
-              <v-btn v-if="canWrite && !page.at" :prepend-icon="mdiPencilOutline" variant="tonal" :text="t('Edit')" @click="go({ edit: '' })" />
-              <v-btn v-if="canWrite" :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="t('New page')" @click="go({ new: '' })" />
+              <app-btn :prepend-icon="mdiHistory" variant="text" :text="mode === 'history' ? t('Page') : t('History')" @click="go(mode === 'history' ? {} : { history: '' })" />
+              <app-btn v-if="canWrite && !page.at" :prepend-icon="mdiPencilOutline" variant="tonal" :text="t('Edit')" @click="go({ edit: '' })" />
+              <app-btn v-if="canWrite" :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="t('New page')" @click="go({ new: '' })" />
             </div>
             <p v-if="page.last" class="text-body-small text-medium-emphasis">
               <span :title="dates.datetime(page.last.date)">{{ page.at ? t('{name} wrote this version {when}', { name: page.last.author, when: dates.ago(page.last.date) }) : t('{name} edited this page {when}', { name: page.last.author, when: dates.ago(page.last.date) }) }}</span>
             </p>
-            <v-alert v-if="page.at" type="info" variant="tonal" density="compact">
+            <app-alert v-if="page.at" type="info" variant="tonal" density="compact">
               {{ t('The page as it was then.') }}
               <a class="text-primary cursor-pointer" @click="go({})">{{ t('See it as it is now') }}</a>
-            </v-alert>
+            </app-alert>
 
-            <v-list v-if="mode === 'history'" class="py-0 rounded-lg hairline">
-              <v-list-item
+            <app-list v-if="mode === 'history'" class="py-0 rounded-lg hairline">
+              <app-list-item
                 v-for="c in history?.history ?? []" :key="c.sha" :title="c.subject" class="hairline-b"
                 :subtitle="`${c.author} · ${dates.ago(c.date)}`" @click="go({ at: c.sha })"
               >
                 <template #append>
                   <code class="text-body-small text-medium-emphasis">{{ c.sha.slice(0, 7) }}</code>
                 </template>
-              </v-list-item>
-            </v-list>
+              </app-list-item>
+            </app-list>
             <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
             <div v-else v-highlight class="markdown-body" v-html="page.html" />
           </template>
         </div>
 
         <aside class="flex flex-col gap-3 self-start">
-          <v-card variant="outlined" class="border-outline-variant">
-            <v-card-title class="text-title-small">
+          <app-card variant="outlined" class="border-outline-variant">
+            <div class="card-title text-title-small">
               {{ t('Pages') }}
-            </v-card-title>
-            <div class="px-3 pb-2">
-              <v-text-field v-model="typed" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search the wiki')" density="compact" hide-details clearable />
             </div>
-            <v-list density="compact" class="py-0" nav>
+            <div class="px-3 pb-2">
+              <app-text-field v-model="typed" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search the wiki')" density="compact" hide-details clearable />
+            </div>
+            <app-list density="compact" class="py-0" nav>
               <template v-for="[folder, list] in folders" :key="folder">
-                <v-list-subheader v-if="folder" class="min-h-7">
+                <div v-if="folder" class="list-subheader min-h-7">
                   {{ folder.replace(/-/g, ' ') }}
-                </v-list-subheader>
-                <v-list-item
+                </div>
+                <app-list-item
                   v-for="p in list" :key="p.slug" :title="p.title" :active="p.slug === slug" :class="{ 'pl-6': folder }"
                   :to="`/${owner}/${name}/wiki/${p.slug === 'Home' ? '' : p.slug}`"
                 />
               </template>
-            </v-list>
-          </v-card>
-          <v-text-field
+            </app-list>
+          </app-card>
+          <app-text-field
             :model-value="cloneUrl" :label="t('Clone this wiki')" readonly density="compact" hide-details class="font-code"
             :append-inner-icon="copied ? mdiCheck : mdiContentCopy" @click:append-inner="copy(cloneUrl)"
           />

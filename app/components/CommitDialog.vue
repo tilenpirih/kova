@@ -50,13 +50,13 @@ async function commit() {
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="560">
-    <v-card :title="title ?? t('Commit changes')">
-      <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="commit">
+  <app-dialog v-model="open" max-width="560">
+    <app-card :title="title ?? t('Commit changes')">
+      <form novalidate class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="commit">
         <slot />
-        <v-text-field v-model="message" :label="t('Message')" :placeholder="defaultMessage" persistent-placeholder autofocus />
-        <v-radio-group v-model="target" hide-details>
-          <v-radio value="branch" :disabled="!access?.push">
+        <app-text-field v-model="message" :label="t('Message')" :placeholder="defaultMessage" persistent-placeholder autofocus />
+        <app-radio-group v-model="target" hide-details>
+          <app-radio value="branch" :disabled="!access?.push">
             <template #label>
               <span>
 
@@ -68,15 +68,15 @@ async function commit() {
                 <span v-if="!access?.push" class="text-medium-emphasis"> {{ t('(protected: changes go in through pull requests)') }}</span>
               </span>
             </template>
-          </v-radio>
-          <v-radio value="new" :label="t('To a new branch, and open a pull request')" />
-        </v-radio-group>
-        <v-text-field v-if="target === 'new'" v-model="newBranch" :label="t('New branch')" :prepend-inner-icon="mdiSourceBranch" class="font-code" />
+          </app-radio>
+          <app-radio value="new" :label="t('To a new branch, and open a pull request')" />
+        </app-radio-group>
+        <app-text-field v-if="target === 'new'" v-model="newBranch" :label="t('New branch')" :prepend-inner-icon="mdiSourceBranch" class="font-code" />
         <div class="flex gap-2 justify-end">
-          <v-btn variant="text" :text="t('Cancel')" @click="open = false" />
-          <v-btn type="submit" color="primary" :loading="saving" :text="t('Commit')" />
+          <app-btn variant="text" :text="t('Cancel')" @click="open = false" />
+          <app-btn type="submit" color="primary" :loading="saving" :text="t('Commit')" />
         </div>
-      </v-form>
-    </v-card>
-  </v-dialog>
+      </form>
+    </app-card>
+  </app-dialog>
 </template>

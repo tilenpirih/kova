@@ -37,14 +37,14 @@ function botLine(b: Bot) {
 </script>
 
 <template>
-  <v-card variant="outlined" class="border-outline-variant">
-    <v-card-item :prepend-icon="mdiKeyOutline" :title="t('Access tokens')" :subtitle="subtitle">
+  <app-card variant="outlined" class="border-outline-variant">
+    <app-card-item :prepend-icon="mdiKeyOutline" :title="t('Access tokens')" :subtitle="subtitle">
       <template #append>
-        <v-btn variant="text" size="small" :text="open ? t('Hide') : t('Show')" @click="open = !open" />
+        <app-btn variant="text" size="small" :text="open ? t('Hide') : t('Show')" @click="open = !open" />
       </template>
-    </v-card-item>
+    </app-card-item>
     <div v-if="open" class="flex flex-col gap-3 px-4 pb-4">
-      <v-alert v-if="made" type="success" variant="tonal" density="compact" closable @click:close="made = undefined">
+      <app-alert v-if="made" type="success" variant="tonal" density="compact" closable @click:close="made = undefined">
         <div class="flex flex-col gap-1">
           <i18n-t tag="span" keypath="The token of {login}, shown this once: as {header}, or as the password with that name for git.">
             <template #login>
@@ -56,25 +56,25 @@ function botLine(b: Bot) {
           </i18n-t>
           <div class="flex items-center gap-1">
             <code class="font-code text-body-small break-all">{{ made.token }}</code>
-            <v-btn :icon="copied ? mdiCheckboxMarkedCircleOutline : mdiContentCopy" variant="text" size="small" :aria-label="t('Copy token')" @click="copy(made.token)" />
+            <app-btn :icon="copied ? mdiCheckboxMarkedCircleOutline : mdiContentCopy" variant="text" size="small" :aria-label="t('Copy token')" @click="copy(made.token)" />
           </div>
         </div>
-      </v-alert>
-      <v-list v-if="bots.length" density="compact" class="py-0">
-        <v-list-item
+      </app-alert>
+      <app-list v-if="bots.length" density="compact" class="py-0">
+        <app-list-item
           v-for="b in bots" :key="b.id" :prepend-icon="mdiRobotOutline" :title="`${b.name} · ${roleTitle(b.role)}`"
           :subtitle="botLine(b)"
         >
           <template #append>
-            <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Revoke {name}', { name: b.name })" @click="revoke(b)" />
+            <app-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Revoke {name}', { name: b.name })" @click="revoke(b)" />
           </template>
-        </v-list-item>
-      </v-list>
-      <v-form class="flex flex-wrap gap-2" @submit.prevent="create">
-        <v-text-field v-model="form.name" :label="t('What it\'s for')" :placeholder="t('deploy, nightly backup')" density="compact" hide-details class="min-w-48 flex-1" />
-        <v-select v-model="form.role" :items="ROLES" :label="t('Role')" density="compact" hide-details class="w-40" />
-        <v-btn type="submit" color="primary" :disabled="!form.name.trim()" :text="t('Make token')" />
-      </v-form>
+        </app-list-item>
+      </app-list>
+      <form novalidate class="flex flex-wrap gap-2" @submit.prevent="create">
+        <app-text-field v-model="form.name" :label="t('What it\'s for')" :placeholder="t('deploy, nightly backup')" density="compact" hide-details class="min-w-48 flex-1" />
+        <app-select v-model="form.role" :items="ROLES" :label="t('Role')" density="compact" hide-details class="w-40" />
+        <app-btn type="submit" color="primary" :disabled="!form.name.trim()" :text="t('Make token')" />
+      </form>
     </div>
-  </v-card>
+  </app-card>
 </template>

@@ -28,15 +28,15 @@ async function submit() {
 
 <template>
   <div class="page-container py-12 flex justify-center">
-    <v-card variant="outlined" class="w-full max-w-100 border-outline-variant" :title="t('A new password for {site}', { site: site.name })" :subtitle="link ? `@${link.name}` : undefined">
-      <v-form v-if="link" class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="submit">
-        <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+    <app-card variant="outlined" class="w-full max-w-100 border-outline-variant" :title="t('A new password for {site}', { site: site.name })" :subtitle="link ? `@${link.name}` : undefined">
+      <form v-if="link" novalidate class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="submit">
+        <app-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
         <!-- For password managers: which account this is. -->
         <input :value="link.name" autocomplete="username" hidden>
-        <v-password-input v-model="password" :label="t('New password')" :hint="t('At least 8 characters')" autocomplete="new-password" autofocus />
-        <v-btn type="submit" color="primary" size="large" :loading="busy" :text="t('Save password')" />
-      </v-form>
-      <v-alert v-else type="warning" variant="tonal" class="mx-4 mb-4" :text="linkError ? errorMessage(linkError) : t('This link doesn\'t work.')" />
-    </v-card>
+        <app-password-input v-model="password" :label="t('New password')" :hint="t('At least 8 characters')" autocomplete="new-password" autofocus />
+        <app-btn type="submit" color="primary" size="large" :loading="busy" :text="t('Save password')" />
+      </form>
+      <app-alert v-else type="warning" variant="tonal" class="mx-4 mb-4" :text="linkError ? errorMessage(linkError) : t('This link doesn\'t work.')" />
+    </app-card>
   </div>
 </template>

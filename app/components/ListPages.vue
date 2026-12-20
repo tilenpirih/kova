@@ -13,6 +13,6 @@ function go(p: number) {
 
 <template>
   <div ref="el">
-    <v-pagination v-if="pages > 1" :model-value="page" :length="pages" :total-visible="7" density="comfortable" @update:model-value="go" />
+    <app-pagination v-if="pages > 1" :model-value="page" :length="pages" :total-visible="7" density="comfortable" @update:model-value="go" />
   </div>
 </template>

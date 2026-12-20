@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Repo, RepoSummary } from '#shared/types/git'
-import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCodeBraces, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiDownloadOutline, mdiFileOutline, mdiFileSearchOutline, mdiFlagOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiPackageVariantClosed, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiTransferRight, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCodeBraces, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiDownloadOutline, mdiFileOutline, mdiFileSearchOutline, mdiFlagOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiMagnify, mdiPackageVariantClosed, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiTransferRight, mdiViewColumnOutline } from '@mdi/js'
 
 // ⌘K / Ctrl+K: go to a page, a repository, and inside one its files, branches and tabs, or search its code.
 // Every word typed has to appear (any order, any case); our own filter, so each group can be capped.
@@ -33,9 +33,8 @@ function matches(...texts: (string | undefined)[]) {
 }
 
 interface Item { title: string, subtitle?: string, prependIcon?: string, to?: string | { path: string, query: Record<string, string> } }
-// The palette follows `to` only on a mouse click; Enter runs onClick.
 function group(title: string, items: Item[], max = 8) {
-  const shown = items.filter(i => matches(i.title, i.subtitle)).slice(0, max).map(({ to, ...i }) => ({ ...i, onClick: () => navigateTo(to) }))
+  const shown = items.filter(i => matches(i.title, i.subtitle)).slice(0, max)
   return shown.length ? [{ type: 'subheader' as const, title }, ...shown] : []
 }
 
@@ -97,11 +96,93 @@ const items = computed(() => {
     ]),
   ]
 })
+
+// The list under the search field: arrows move the highlight (from the first match once something is typed), Enter or
+// a click goes there and closes the palette.
+const choices = computed(() => items.value.filter((i): i is Item => !('type' in i)))
+const highlighted = ref(-1)
+watch(search, () => highlighted.value = search.value.trim() ? 0 : -1)
+watch(open, now => {
+  if (!now)
+    search.value = ''
+})
+function go(item?: Item) {
+  if (!item)
+    return
+  open.value = false
+  navigateTo(item.to)
+}
+function onKeydown(e: KeyboardEvent) {
+  const n = choices.value.length
+  if (!n || !['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key))
+    return
+  e.preventDefault()
+  if (e.key === 'Enter')
+    return go(choices.value[Math.max(highlighted.value, 0)])
+  highlighted.value = (highlighted.value + (e.key === 'ArrowDown' ? 1 : n - 1) + (highlighted.value < 0 && e.key === 'ArrowUp' ? 1 : 0)) % n
+  nextTick(() => document.getElementById(`palette-${highlighted.value}`)?.scrollIntoView({ block: 'nearest' }))
+}
 </script>
 
 <template>
-  <v-command-palette
-    v-model="open" v-model:search="search" :items="items" no-filter max-width="640"
-    :placeholder="t('Go to a file, repository or page')" :no-data-text="t('No file, repository or page matches')"
-  />
+  <app-dialog v-model="open" max-width="640" class="command-palette">
+    <app-card>
+      <app-text-field
+        v-model="search" :placeholder="t('Go to a file, repository or page')" :prepend-inner-icon="mdiMagnify" variant="plain"
+        hide-details autofocus role="combobox" :aria-controls="choices.length ? 'palette-list' : undefined" :aria-expanded="!!choices.length" :aria-label="t('Go to a file, repository or page')"
+        :aria-activedescendant="highlighted >= 0 ? `palette-${highlighted}` : undefined" class="command-palette__search" @keydown="onKeydown"
+      />
+      <app-list v-if="choices.length" id="palette-list" class="command-palette__list" role="listbox">
+        <template v-for="item in items" :key="'type' in item ? `h-${item.title}` : `${item.title}${item.subtitle}`">
+          <div v-if="'type' in item" class="list-subheader">
+            {{ item.title }}
+          </div>
+          <app-list-item
+            v-else :id="`palette-${choices.indexOf(item)}`" role="option" :aria-selected="choices.indexOf(item) === highlighted"
+            :title="item.title" :subtitle="item.subtitle" :prepend-icon="item.prependIcon"
+            :class="{ 'list-item--highlighted': choices.indexOf(item) === highlighted }" @click="go(item)"
+          />
+        </template>
+      </app-list>
+      <div v-else class="command-palette__no-data">
+        {{ t('No file, repository or page matches') }}
+      </div>
+    </app-card>
+  </app-dialog>
 </template>
+
+<style>
+@layer components {
+  .dialog.command-palette {
+    margin-top: 15vh;
+    max-height: calc(85vh - 48px);
+  }
+  /* Vuetify's palette: a solo field, 56px tall, the icon centred. */
+  .dialog.command-palette .field {
+    padding-inline-start: 12px;
+  }
+  .dialog.command-palette .field__prepend-inner {
+    align-items: center;
+    padding-block: 0;
+  }
+  .command-palette__search .field__input {
+    min-height: 56px;
+    padding: 16px 16px 16px 6px;
+  }
+  .command-palette__no-data {
+    padding: 16px;
+    text-align: center;
+    opacity: 0.6;
+  }
+  .command-palette__list .list-subheader {
+    opacity: 0.7;
+    user-select: none;
+  }
+  .command-palette__list {
+    overflow-y: auto;
+  }
+  .command-palette .list-item--highlighted::before {
+    opacity: calc(var(--v-focus-opacity) * var(--v-theme-overlay-multiplier));
+  }
+}
+</style>

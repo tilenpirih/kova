@@ -54,8 +54,7 @@ export function useDragSort(options: {
         delete el.dataset.drop
       }
       Object.assign(ghost.style, { width: `${rect.width}px`, height: `${rect.height}px`, translate: `${rect.left}px ${rect.top}px` })
-      // Inside the app, where the theme's colours are defined.
-      ;(item!.closest('.v-application') ?? document.body).append(ghost)
+      document.body.append(ghost)
       requestAnimationFrame(() => ghost?.classList.add('lifted'))
       dragging.value = { key: String(key), ...from }
       document.documentElement.classList.add('drag-sorting')

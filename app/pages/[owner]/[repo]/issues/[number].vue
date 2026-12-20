@@ -251,17 +251,17 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
     <div class="page-container py-6 flex flex-col gap-4" :class="{ '!max-w-none': pull && pullTab === 'files' }">
       <header class="flex flex-col gap-2 hairline-b pb-4">
         <div v-if="editing" class="flex gap-2">
-          <v-text-field v-model="draft.title" :label="t('Title')" hide-details />
+          <app-text-field v-model="draft.title" :label="t('Title')" hide-details />
         </div>
         <h1 v-else class="text-headline-small flex flex-wrap items-center gap-2">
           {{ issue.title }} <span class="text-medium-emphasis font-400">#{{ issue.number }}</span>
-          <v-spacer />
-          <v-btn v-if="issue.canEdit" :prepend-icon="mdiPencilOutline" variant="outlined" size="small" :text="t('Edit')" @click="edit" />
+          <div class="flex-grow-1" />
+          <app-btn v-if="issue.canEdit" :prepend-icon="mdiPencilOutline" variant="outlined" size="small" :text="t('Edit')" @click="edit" />
           <issue-menu :issue="issue" :owner="owner" :name="name" @changed="refresh" />
         </h1>
         <div class="flex flex-wrap items-center gap-2 text-body-medium">
-          <v-chip :prepend-icon="stateChip.icon" :color="stateChip.color" variant="flat" :text="stateChip.text" />
-          <v-chip
+          <app-chip :prepend-icon="stateChip.icon" :color="stateChip.color" variant="flat" :text="stateChip.text" />
+          <app-chip
             v-if="issue.confidential" :prepend-icon="mdiLockOutline" color="warning" variant="tonal" :text="t('Confidential')"
             :title="t('Only its author, the people on it and those who can write see it')"
           />
@@ -283,7 +283,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
                 <nuxt-link :to="repoPath(owner, name, 'tree', pull.base)" class="branch-chip">{{ pull.base }}</nuxt-link>
               </template>
             </i18n-t>
-            <v-icon :icon="mdiArrowLeft" size="14" />
+            <app-icon :icon="mdiArrowLeft" size="14" />
             <nuxt-link v-if="pullHeadPath(owner, name, pull)" :to="pullHeadPath(owner, name, pull)" class="branch-chip">{{ pullHead(pull) }}</nuxt-link>
             <span v-else class="branch-chip">{{ pullHead(pull) }}</span>
           </span>
@@ -296,12 +296,12 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             </template>
           </i18n-t>
         </div>
-        <v-tabs v-if="pull" v-model="pullTab" density="compact" color="primary" class="-mb-4 mt-1">
-          <v-tab value="conversation" :prepend-icon="mdiCommentTextMultipleOutline" :text="t('Conversation')" />
-          <v-tab value="commits" :prepend-icon="mdiHistory" :text="`${t('Commits')} ${pull.ahead}`" />
-          <v-tab value="files" :prepend-icon="mdiFileDocumentMultipleOutline" :text="t('Files changed')" />
-          <v-tab v-if="pull.state === 'conflicts'" value="conflicts" :prepend-icon="mdiSourceBranchSync" :text="t('Conflicts')" base-color="warning" />
-        </v-tabs>
+        <app-tabs v-if="pull" v-model="pullTab" density="compact" color="primary" class="-mb-4 mt-1">
+          <app-tab value="conversation" :prepend-icon="mdiCommentTextMultipleOutline" :text="t('Conversation')" />
+          <app-tab value="commits" :prepend-icon="mdiHistory" :text="`${t('Commits')} ${pull.ahead}`" />
+          <app-tab value="files" :prepend-icon="mdiFileDocumentMultipleOutline" :text="t('Files changed')" />
+          <app-tab v-if="pull.state === 'conflicts'" value="conflicts" :prepend-icon="mdiSourceBranchSync" :text="t('Conflicts')" base-color="warning" />
+        </app-tabs>
       </header>
 
       <pull-conflicts
@@ -310,46 +310,50 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
       />
 
       <!-- A pull request's commits and files, the width of the page. -->
-      <v-card v-if="pull && pullTab === 'commits'" variant="outlined" class="border-outline-variant">
-        <v-list class="py-0">
-          <v-list-item v-for="c in commits" :key="c.sha" :to="repoPath(owner, name, 'commit', c.sha)" class="hairline-b">
+      <app-card v-if="pull && pullTab === 'commits'" variant="outlined" class="border-outline-variant">
+        <app-list class="py-0">
+          <app-list-item v-for="c in commits" :key="c.sha" :to="repoPath(owner, name, 'commit', c.sha)" class="hairline-b">
             <template #prepend>
               <user-avatar :name="c.author" :size="28" class="mr-3" />
             </template>
-            <v-list-item-title>{{ c.subject }}</v-list-item-title>
-            <v-list-item-subtitle>{{ c.author }} · {{ timeAgo(c.date) }}</v-list-item-subtitle>
+            <div class="list-item-title">
+              {{ c.subject }}
+            </div>
+            <div class="list-item-subtitle">
+              {{ c.author }} · {{ timeAgo(c.date) }}
+            </div>
             <template #append>
               <code class="font-code text-body-small text-medium-emphasis">{{ c.sha.slice(0, 7) }}</code>
             </template>
-          </v-list-item>
-        </v-list>
-      </v-card>
+          </app-list-item>
+        </app-list>
+      </app-card>
       <div v-else-if="pull && pullTab === 'files'" class="flex flex-col gap-2 -mx-4 sm:-mx-6 lg:-mx-8">
         <div class="flex justify-end gap-2 px-4">
-          <v-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
-            <v-btn value="split" :text="t('Split')" size="small" />
-            <v-btn value="unified" :text="t('Unified')" size="small" />
-          </v-btn-toggle>
-          <v-menu v-if="user && issue.state === 'open' && !pull.mergedAt" v-model="reviewMenu" :close-on-content-click="false" location="bottom end">
+          <app-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
+            <app-btn value="split" :text="t('Split')" size="small" />
+            <app-btn value="unified" :text="t('Unified')" size="small" />
+          </app-btn-toggle>
+          <app-menu v-if="user && issue.state === 'open' && !pull.mergedAt" v-model="reviewMenu" :close-on-content-click="false" location="bottom end">
             <template #activator="{ props: menu }">
-              <v-btn v-bind="menu" color="primary" size="small" :text="pending.length ? t('Finish review · {length}', { length: pending.length }) : t('Review')" />
+              <app-btn v-bind="menu" color="primary" size="small" :text="pending.length ? t('Finish review · {length}', { length: pending.length }) : t('Review')" />
             </template>
-            <v-card class="w-[min(26rem,calc(100vw-2rem))]">
+            <app-card class="w-[min(26rem,calc(100vw-2rem))]">
               <div class="flex flex-col gap-2 p-4">
                 <span class="text-title-small">{{ pending.length ? t('Your review: {count} comment waiting | Your review: {count} comments waiting', pending.length) : t('Your review') }}</span>
-                <v-textarea v-model="reviewForm.body" :placeholder="t('Leave a comment (optional)')" rows="3" auto-grow hide-details density="compact" />
-                <v-radio-group v-model="reviewForm.state" hide-details density="compact">
-                  <v-radio value="comment" :label="t('Comment')" />
-                  <v-radio value="approved" :label="t('Approve')" :disabled="!pull.canReview" />
-                  <v-radio value="changes_requested" :label="t('Ask for changes')" :disabled="!pull.canReview" />
-                </v-radio-group>
+                <app-textarea v-model="reviewForm.body" :placeholder="t('Leave a comment (optional)')" rows="3" auto-grow hide-details density="compact" />
+                <app-radio-group v-model="reviewForm.state" hide-details density="compact">
+                  <app-radio value="comment" :label="t('Comment')" />
+                  <app-radio value="approved" :label="t('Approve')" :disabled="!pull.canReview" />
+                  <app-radio value="changes_requested" :label="t('Ask for changes')" :disabled="!pull.canReview" />
+                </app-radio-group>
                 <div class="flex gap-2 justify-end">
-                  <v-btn v-if="pending.length" variant="text" color="error" :text="t('Discard')" @click="discardReview" />
-                  <v-btn color="primary" :text="t('Submit review')" @click="submitReview" />
+                  <app-btn v-if="pending.length" variant="text" color="error" :text="t('Discard')" @click="discardReview" />
+                  <app-btn color="primary" :text="t('Submit review')" @click="submitReview" />
                 </div>
               </div>
-            </v-card>
-          </v-menu>
+            </app-card>
+          </app-menu>
         </div>
         <commit-diff
           class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch?head=${pull.headSha}`" :diff-style="diffStyle"
@@ -361,7 +365,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
 
       <div v-show="!pull || pullTab === 'conversation'" class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section class="flex flex-col gap-4 min-w-0">
-          <v-card variant="outlined" class="border-outline-variant">
+          <app-card variant="outlined" class="border-outline-variant">
             <div class="flex items-center gap-2 px-4 py-2 bg-surface-container-low text-body-small hairline-b">
               <user-avatar v-if="issue.author" :name="issue.author" :size="22" />
               <b>{{ issue.author ?? t('Someone') }}</b> <span class="text-medium-emphasis" :title="fullDate(issue.createdAt)">{{ timeAgo(issue.createdAt) }}</span>
@@ -369,50 +373,50 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             <div v-if="editing" class="p-3 flex flex-col gap-2">
               <markdown-editor v-model="draft.body" :owner="owner" :repo="name" :rows="8" autofocus @submit="saveEdit" />
               <div class="flex gap-2 justify-end">
-                <v-btn variant="text" :text="t('Cancel')" @click="editing = false" />
-                <v-btn color="primary" :text="t('Save')" @click="saveEdit" />
+                <app-btn variant="text" :text="t('Cancel')" @click="editing = false" />
+                <app-btn color="primary" :text="t('Save')" @click="saveEdit" />
               </div>
             </div>
             <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
             <article v-else v-highlight class="markdown-body px-4 py-3" @change="issue.canEdit && tick($event, api, issue.source)" v-html="(issue.canEdit ? tickable(issue.html) : issue.html) || `<p><em>${t('No description.')}</em></p>`" />
-          </v-card>
+          </app-card>
 
           <template v-for="c in issue.thread" :key="c.id">
-            <v-card v-if="['comment', 'approved', 'changes_requested'].includes(c.kind)" variant="outlined" :class="c.kind === 'approved' ? 'border-success' : c.kind === 'changes_requested' ? 'border-error' : 'border-outline-variant'">
+            <app-card v-if="['comment', 'approved', 'changes_requested'].includes(c.kind)" variant="outlined" :class="c.kind === 'approved' ? 'border-success' : c.kind === 'changes_requested' ? 'border-error' : 'border-outline-variant'">
               <!-- Wraps phrase by phrase on a phone, rather than squeezing "approved these changes" into a column. -->
               <div class="flex flex-wrap items-center gap-x-2 px-4 py-1 bg-surface-container-low text-body-small hairline-b whitespace-nowrap">
                 <user-avatar v-if="c.author" :name="c.author" :size="22" />
                 <b>{{ c.author ?? t('Someone') }}</b>
-                <span v-if="c.kind === 'approved'" class="flex items-center gap-1 text-success"><v-icon :icon="mdiCheckCircle" size="16" />{{ t('approved these changes') }}</span>
-                <span v-else-if="c.kind === 'changes_requested'" class="flex items-center gap-1 text-error"><v-icon :icon="mdiCloseCircle" size="16" />{{ t('asked for changes') }}</span>
+                <span v-if="c.kind === 'approved'" class="flex items-center gap-1 text-success"><app-icon :icon="mdiCheckCircle" size="16" />{{ t('approved these changes') }}</span>
+                <span v-else-if="c.kind === 'changes_requested'" class="flex items-center gap-1 text-error"><app-icon :icon="mdiCloseCircle" size="16" />{{ t('asked for changes') }}</span>
                 <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
                 <span v-if="outdated(c)" class="text-medium-emphasis font-code truncate min-w-0">{{ c.path }}:{{ c.startLine ? `${c.startLine}–${c.line}` : c.line }}</span>
                 <nuxt-link v-else-if="c.path" :to="{ path: $route.path, query: { tab: 'files' } }" class="text-primary font-code truncate min-w-0">
                   {{ c.path }}:{{ c.startLine ? `${c.startLine}–${c.line}` : c.line }}
                 </nuxt-link>
-                <v-chip v-if="outdated(c)" size="x-small" variant="outlined" :text="t('Outdated')" :title="t('The lines it was on have changed since')" />
-                <v-chip v-if="c.resolvedBy" size="x-small" variant="tonal" color="success" :text="t('Resolved by {name}', { name: c.resolvedBy })" />
-                <v-chip v-if="c.pending" size="x-small" variant="tonal" color="warning" :text="t('Pending')" />
+                <app-chip v-if="outdated(c)" size="x-small" variant="outlined" :text="t('Outdated')" :title="t('The lines it was on have changed since')" />
+                <app-chip v-if="c.resolvedBy" size="x-small" variant="tonal" color="success" :text="t('Resolved by {name}', { name: c.resolvedBy })" />
+                <app-chip v-if="c.pending" size="x-small" variant="tonal" color="warning" :text="t('Pending')" />
                 <span v-if="c.edited" class="text-medium-emphasis">{{ t('· edited') }}</span>
-                <v-spacer />
-                <v-btn
+                <div class="flex-grow-1" />
+                <app-btn
                   v-if="c.mine && editingComment !== c.id" :icon="mdiPencilOutline" size="x-small" variant="text" :aria-label="t('Edit comment')"
                   @click="editingComment = c.id; commentDraft = c.source"
                 />
-                <v-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" :aria-label="t('Delete comment')" @click="deleteComment(c.id)" />
+                <app-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" :aria-label="t('Delete comment')" @click="deleteComment(c.id)" />
               </div>
               <div v-if="editingComment === c.id" class="p-3 flex flex-col gap-2">
                 <markdown-editor v-model="commentDraft" :owner="owner" :repo="name" :rows="4" autofocus @submit="commentDraft.trim() && saveComment()" />
                 <div class="flex gap-2 justify-end">
-                  <v-btn variant="text" :text="t('Cancel')" @click="editingComment = undefined" />
-                  <v-btn color="primary" :disabled="!commentDraft.trim()" :text="t('Save')" @click="saveComment" />
+                  <app-btn variant="text" :text="t('Cancel')" @click="editingComment = undefined" />
+                  <app-btn color="primary" :disabled="!commentDraft.trim()" :text="t('Save')" @click="saveComment" />
                 </div>
               </div>
               <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server -->
               <article v-else-if="c.html" v-highlight class="markdown-body px-4 py-3" @change="c.mine && tick($event, `${api}/comments/${c.id}`, c.source)" v-html="c.mine ? tickable(c.html) : c.html" />
-            </v-card>
+            </app-card>
             <div v-else class="flex flex-wrap items-center gap-x-2 pl-4 text-body-small text-medium-emphasis">
-              <v-icon
+              <app-icon
                 :icon="c.kind === 'merged' ? mdiSourceMerge : c.kind.startsWith('moved') ? mdiTruckDeliveryOutline : c.kind === 'closed' ? mdiCheckCircleOutline : mdiAlertCircleOutline"
                 :color="c.kind === 'reopened' ? 'success' : 'tertiary'" size="18"
               />
@@ -438,27 +442,27 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           <pull-merge-box v-if="pull" :pull="pull" :owner="owner" :name="name" :number="issue.number" :can-edit="issue.canEdit" :can-write="issue.canWrite" @changed="refresh" />
 
           <div v-if="user" class="flex flex-col gap-2">
-            <v-alert v-if="pending.length" type="warning" variant="tonal" density="compact">
+            <app-alert v-if="pending.length" type="warning" variant="tonal" density="compact">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="flex-1 min-w-48">{{ t('{count} line comment waits in your review: only you see it until you send your review. | {count} line comments wait in your review: only you see them until you send your review.', pending.length) }}</span>
-                <v-btn size="small" variant="text" :text="t('Discard')" @click="discardReview" />
-                <v-btn size="small" variant="flat" color="warning" :text="t('Send review')" @click="sendPending" />
+                <app-btn size="small" variant="text" :text="t('Discard')" @click="discardReview" />
+                <app-btn size="small" variant="flat" color="warning" :text="t('Send review')" @click="sendPending" />
               </div>
-            </v-alert>
+            </app-alert>
             <markdown-editor v-model="comment" :owner="owner" :repo="name" :placeholder="t('Leave a comment')" :rows="4" @submit="comment.trim() && postComment()" />
             <div class="flex gap-2 justify-end">
-              <v-btn
+              <app-btn
                 v-if="issue.canEdit && !pull?.mergedAt" variant="outlined" :prepend-icon="issue.state === 'open' ? mdiCheckCircleOutline : mdiAlertCircleOutline"
                 :text="issue.state === 'open' ? (comment.trim() ? t('Close with comment') : pull ? t('Close pull request') : t('Close issue')) : t('Reopen')" @click="postComment(issue.state === 'open')"
               />
               <template v-if="pull?.canReview">
-                <v-btn variant="outlined" color="error" :text="t('Ask for changes')" @click="review('changes_requested')" />
-                <v-btn variant="tonal" color="success" :prepend-icon="mdiCheckCircle" :text="t('Approve')" @click="review('approved')" />
+                <app-btn variant="outlined" color="error" :text="t('Ask for changes')" @click="review('changes_requested')" />
+                <app-btn variant="tonal" color="success" :prepend-icon="mdiCheckCircle" :text="t('Approve')" @click="review('approved')" />
               </template>
-              <v-btn color="primary" :disabled="!comment.trim()" :text="t('Comment')" @click="postComment()" />
+              <app-btn color="primary" :disabled="!comment.trim()" :text="t('Comment')" @click="postComment()" />
             </div>
           </div>
-          <v-alert v-else type="info" variant="tonal" density="compact">
+          <app-alert v-else type="info" variant="tonal" density="compact">
             <i18n-t tag="span" keypath="{signIn} to comment.">
               <template #signIn>
                 <nuxt-link :to="{ path: '/login', query: { next: route.fullPath } }" class="text-primary">
@@ -466,29 +470,30 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
                 </nuxt-link>
               </template>
             </i18n-t>
-          </v-alert>
+          </app-alert>
         </section>
 
         <aside class="flex flex-col gap-4">
           <div class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">{{ t('Assignees') }}</span>
-            <v-autocomplete
-              v-if="issue.canWrite" v-model:search="assigneeSearch" :model-value="issue.assignees" :items="[...new Set([...issue.assignees, ...(people ?? []).map(p => p.name)])]"
+            <app-select
+              v-if="issue.canWrite"
+              v-model:search="assigneeSearch" autocomplete :model-value="issue.assignees" :items="[...new Set([...issue.assignees, ...(people ?? []).map(p => p.name)])]"
               multiple chips closable-chips :placeholder="t('No one')" density="compact" hide-details @update:model-value="(assignees: string[]) => patch({ assignees })"
             >
               <template #chip="{ props: chip, item }">
-                <v-chip v-bind="chip" size="small" class="pl-1">
+                <app-chip v-bind="chip" size="small" class="pl-1">
                   <user-avatar :name="item" :size="18" :tooltip="false" class="mr-1" />{{ item }}
-                </v-chip>
+                </app-chip>
               </template>
               <template #item="{ props: itemProps, item }">
-                <v-list-item v-bind="itemProps">
+                <app-list-item v-bind="itemProps">
                   <template #prepend>
                     <user-avatar :name="item" :size="24" :tooltip="false" class="mr-3" />
                   </template>
-                </v-list-item>
+                </app-list-item>
               </template>
-            </v-autocomplete>
+            </app-select>
             <div v-else class="flex flex-wrap gap-2">
               <span v-for="a in issue.assignees" :key="a" class="flex items-center gap-1 text-body-medium"><user-avatar :name="a" :size="22" />{{ a }}</span>
               <span v-if="!issue.assignees.length" class="text-body-medium">{{ t('No one') }}</span>
@@ -496,14 +501,14 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           </div>
           <div class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">{{ t('Labels') }}</span>
-            <v-select
+            <app-select
               v-if="issue.canWrite" :model-value="issue.labels.map(l => l.id)" :items="labels ?? []" item-title="name" item-value="id" multiple
               :placeholder="t('None')" density="compact" hide-details @update:model-value="(ids: number[]) => patch({ labels: ids })"
             >
               <template #selection="{ item }">
                 <issue-label :name="item.name" :color="item.color" size="small" class="mr-1" />
               </template>
-            </v-select>
+            </app-select>
             <div v-else class="flex flex-wrap gap-1">
               <issue-label v-for="l in issue.labels" :key="l.id" :name="l.name" :color="l.color" />
               <span v-if="!issue.labels.length" class="text-body-medium">{{ t('None') }}</span>
@@ -519,13 +524,13 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           <div v-if="issue.repeat" class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">{{ t('Repeats') }}</span>
             <span class="text-body-medium flex items-center gap-1">
-              <v-icon :icon="mdiRepeat" size="16" />
+              <app-icon :icon="mdiRepeat" size="16" />
               <span :title="dates.datetime(issue.repeat.at)">{{ t('{every}, next on {date}', { every: ({ daily: t('Every day'), weekly: t('Every week'), monthly: t('Every month') })[issue.repeat.every], date: dates.date(issue.repeat.at) }) }}</span>
             </span>
           </div>
           <div v-if="issue.canWrite || issue.milestone" class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">{{ t('Milestone') }}</span>
-            <v-select
+            <app-select
               v-if="issue.canWrite" :model-value="issue.milestone?.id ?? null"
               :items="[...(milestones ?? []), ...(issue.milestone && !milestones?.some(m => m.id === issue!.milestone!.id) ? [issue.milestone] : [])]"
               item-title="title" item-value="id" :placeholder="t('None')" density="compact" hide-details clearable
@@ -536,35 +541,35 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             </nuxt-link>
           </div>
 
-          <v-card v-if="issue.canWrite" variant="outlined" class="border-outline-variant">
+          <app-card v-if="issue.canWrite" variant="outlined" class="border-outline-variant">
             <div class="flex items-center gap-2 px-4 pt-3">
-              <v-icon :icon="mdiTimerOutline" />
+              <app-icon :icon="mdiTimerOutline" />
               <span class="text-title-small">{{ t('Time tracking') }}</span>
             </div>
             <div class="flex flex-col gap-3 p-4">
-              <v-btn
+              <app-btn
                 v-if="timing" :prepend-icon="mdiStop" color="error" variant="flat" block
                 :text="`${t('Stop')} · ${elapsed ? formatDuration(elapsed, { clock: true }) : '…'}`" @click="track({ action: 'stop' })"
               />
-              <v-btn v-else :prepend-icon="mdiPlay" color="primary" variant="flat" block :text="t('Start timer')" @click="track({ action: 'start' })" />
+              <app-btn v-else :prepend-icon="mdiPlay" color="primary" variant="flat" block :text="t('Start timer')" @click="track({ action: 'start' })" />
 
               <div v-if="issue.spentSeconds || issue.estimateMinutes" class="flex justify-between text-body-medium">
                 <span>{{ t('Spent') }}</span>
                 <b>{{ formatDuration(issue.spentSeconds) }}</b>
               </div>
-              <v-progress-linear
+              <app-progress-linear
                 v-if="issue.estimateMinutes" :model-value="issue.spentSeconds / 60 / issue.estimateMinutes * 100" rounded height="6"
                 :color="issue.spentSeconds / 60 > issue.estimateMinutes ? 'error' : 'primary'"
               />
-              <v-text-field
+              <app-text-field
                 v-model="estimateText" :label="t('Estimate')" placeholder="e.g. 4h" density="compact" hide-details
                 :error="!!estimateText && parseDuration(estimateText) === undefined" @blur="saveEstimate" @keyup.enter="saveEstimate"
               />
 
-              <v-btn :prepend-icon="mdiPlus" variant="tonal" :text="t('Add time worked')" @click="adding = true" />
+              <app-btn :prepend-icon="mdiPlus" variant="tonal" :text="t('Add time worked')" @click="adding = true" />
 
               <template v-if="byPerson.length">
-                <v-divider />
+                <hr class="divider">
                 <div v-for="[person, seconds] in byPerson" :key="person" class="flex items-center gap-2 text-body-medium">
                   <user-avatar :name="person" :size="22" />
                   <nuxt-link :to="`/${person}`" class="text-primary flex-1">{{ person }}</nuxt-link>
@@ -581,16 +586,16 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
                       <span v-if="entry.note" class="block text-medium-emphasis truncate">{{ entry.note }}</span>
                     </span>
                     <template v-if="entry.user === user?.name && entry.seconds !== null">
-                      <v-btn :icon="mdiPencilOutline" size="x-small" variant="text" :aria-label="t('Edit entry')" @click="editingEntry = entry" />
-                      <v-btn :icon="mdiDeleteOutline" size="x-small" variant="text" :aria-label="t('Delete entry')" @click="deleteTime(entry.id)" />
+                      <app-btn :icon="mdiPencilOutline" size="x-small" variant="text" :aria-label="t('Edit entry')" @click="editingEntry = entry" />
+                      <app-btn :icon="mdiDeleteOutline" size="x-small" variant="text" :aria-label="t('Delete entry')" @click="deleteTime(entry.id)" />
                     </template>
                   </div>
                 </details>
               </template>
             </div>
-          </v-card>
+          </app-card>
           <div v-else-if="issue.spentSeconds" class="text-body-medium flex items-center gap-2">
-            <v-icon :icon="mdiTimerOutline" size="18" /> {{ t('{time} tracked', { time: formatDuration(issue.spentSeconds) }) }}
+            <app-icon :icon="mdiTimerOutline" size="18" /> {{ t('{time} tracked', { time: formatDuration(issue.spentSeconds) }) }}
           </div>
         </aside>
       </div>

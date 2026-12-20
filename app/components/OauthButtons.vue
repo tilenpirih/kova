@@ -17,9 +17,9 @@ function href(id: string) {
 <template>
   <template v-if="site.oauth?.length">
     <div class="flex items-center gap-3 text-body-small text-medium-emphasis">
-      <v-divider />{{ t('or') }}<v-divider />
+      <hr class="divider">{{ t('or') }}<hr class="divider">
     </div>
-    <v-btn
+    <app-btn
       v-for="p in site.oauth" :key="p.id" :href="href(p.id)" :prepend-icon="ICONS[p.id] ?? mdiShieldAccountOutline" variant="outlined"
       size="large" :text="t('Continue with {name}', { name: p.name })"
     />

@@ -1,6 +1,7 @@
 # Kova
 
-Kova, a lightweight self-hosted git forge: Nuxt 4, Vuetify 4, UnoCSS, the `git` CLI, `@pierre/trees`, `@pierre/diffs`.
+Kova, a lightweight self-hosted git forge: Nuxt 4, vuetify0 (`@vuetify/v0`, headless), UnoCSS, the `git` CLI,
+`@pierre/trees`, `@pierre/diffs`.
 The plan, its phases and open decisions are in `docs/plan.md`: read it before starting a task, tick its boxes when one is
 done.
 
@@ -15,11 +16,18 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 ## Conventions (same as ~/Work/TIM)
 
 - @antfu/eslint-config formats everything, no Prettier: no semicolons, single quotes.
-- Components in templates in kebab-case: `<v-btn>`, `<repo-tree>`.
-- Styling: Vuetify components plus UnoCSS utilities. Vuetify's own utility classes are off (`settings.scss`), so use
-  UnoCSS (`flex gap-2 p-4`), the theme colours (`bg-surface-container`, `text-on-surface`) and the type scale
-  (`text-title-medium`, `text-medium-emphasis`) from `uno.config.ts`.
-- Theme colours live only in `vuetify.config.ts`; UnoCSS picks them up from there.
+- Components in templates in kebab-case: `<app-btn>`, `<repo-tree>`.
+- UI kit: app/components/app (`<app-btn>`, `<app-text-field>`, `<app-select>`, `<app-menu>`, `<app-dialog>` …), Vuetify's
+  components with their props and look, rebuilt on vuetify0's headless composables (usePopover, Tabs, Dialog,
+  createCalendar …) and native elements (popover, `<dialog>`, `<details>`). Need one that isn't there: ask the
+  `vuetify-mcp` server (.mcp.json) about vuetify0 first, copy Vuetify's measurements (its CSS is the reference: same
+  sizes, state-layer opacities times `--v-theme-overlay-multiplier`), and keep its styles in `@layer components`
+  so utilities beat them. Vue's `inheritAttrs` won't reach the element under a renderless vuetify0 root: bind `$attrs`.
+- Styling: those components plus UnoCSS utilities (`flex gap-2 p-4`), the theme colours (`bg-surface-container`,
+  `text-on-surface`) and the type scale (`text-title-medium`, `text-medium-emphasis`) from `uno.config.ts`. A component
+  class UnoCSS would also read as a utility (`list-item`, `table`, `tab`) goes in its `blocklist`.
+- Theme colours live only in `theme.ts` (vuetify0's theme plugin, app/plugins/theme.ts: `useNuxtApp().$theme`);
+  UnoCSS picks them up from there.
 - Icons: import from `@mdi/js`, pass as `:icon="mdiSourceBranch"`.
 - `@pierre/trees` and `@pierre/diffs`: their vanilla classes in `.client.vue` wrappers (`docs/plan.md` has the pattern).
   React is not installed; don't import their `/react` entry points.
@@ -78,10 +86,10 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   address (`findRepoOrMoved`; plain `findRepo` only to ask whether a name is taken). Watch RAM: stream big output
   (`gitStream`, `sendStreamed`), don't buffer it. Not h3's `sendStream`: under load it drops an answer on a busy
   keep-alive connection (server/utils/stream.ts).
-- Notifications: `toast.success('Saved')`, `$fetch(…).catch(toast.error)` (app/utils/toast.ts, Vuetify's snackbar queue
-  in app.vue). No per-page `v-snackbar`; an error that belongs to a form stays a `v-alert` beside it.
+- Notifications: `toast.success('Saved')`, `$fetch(…).catch(toast.error)` (app/utils/toast.ts, `<app-toasts>` in
+  app.vue). No per-page toast; an error that belongs to a form stays an `<app-alert>` beside it.
 - Borders: no CSS reset, so UnoCSS's `border` sets only a width. Use `hairline`, `hairline-b`, `hairline-r`
-  (layers.css) or a Vuetify component's `border` prop.
+  (layers.css) or a kit component's `border` prop.
 - Pictures from users: `<lazy-image-cropper>` crops square to 256 px WebP in the browser (no image library on the
   server); issue text uploads through `<markdown-editor>`. What people upload loses its metadata (GPS, camera) through
   `stripMetadata` (server/utils/metadata.ts), the orientation kept; nothing is compressed again.
@@ -89,17 +97,15 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   and drop (no touch, no gap, the browser's ghost).
 - Lists rendered on the server that can reach hundreds of rows (a folder, history, blame): plain `<a :href>` with
   `followLink` (app/utils/repo.ts) on the list, icons in CSS or an inline SVG, plain avatars (UserAvatar), not a
-  v-list-item, v-btn or NuxtLink per row. Each Vuetify component costs the render: git/git's top folder made the page
-  620 KB and the server's heaviest render. `scripts/bench/bench.mjs` measures pages and load.
+  app-list-item, app-btn or NuxtLink per row. Each component costs the render: with Vuetify, git/git's top folder made
+  the page 620 KB and the server's heaviest render. `scripts/bench/bench.mjs` measures pages and load.
 - VueUse is installed (`useClipboard`, `refDebounced`, `useNow` …): reach for it before writing a helper.
-- Vuetify: ask the `vuetify-mcp` server (.mcp.json) about components and props before hand-building UI. Vuetify 4.4 has
-  VDateInput, VTimeInput, VEmptyState, VHotkey, VCommandPalette, VPasswordInput, VPie, VHeatmap, VSplitBtn in core
-  (labs, if ever needed: vuetify.config.ts `labComponents`). Dates and times in forms: `<date-field>` ('YYYY-MM-DD') and `<time-field>`
-  ('HH:mm'), which follow the user's formats.
+- Dates and times in forms: `<date-field>` ('YYYY-MM-DD', typed or picked) and `<time-field>` ('HH:mm', typed), which
+  follow the user's formats.
 - Dates: stores/dates.ts (`useDates()`): stored in UTC, shown in the user's zone and formats. Zones through Intl
   (shared/utils/zoneOffset.ts), no dayjs timezone plugin: `local()` is the wall clock as a UTC dayjs, for formatting and
   calendar arithmetic only; back to an instant through `toUtc`.
-- No link inside a link (`v-list-item :to` around a `v-btn :to`): the browser splits it and hydration fails.
+- No link inside a link (`app-list-item :to` around an `app-btn :to`): the browser splits it and hydration fails.
 - No `//` in a static template attribute (`placeholder="https://…"`): vue-tsc misreads everything after it and reports
   bogus `.value` errors on later bindings. Leave the URL out or bind it from the script.
 - Dates: `timeAgo`, `fullDate`, `authorDay` (app/utils/time.ts) read git's timestamp as is, so the server and the

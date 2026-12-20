@@ -59,12 +59,12 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
           </template>
         </i18n-t>
         <code class="font-code">{{ commit.sha }}</code>
-        <v-spacer />
-        <v-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
-          <v-btn value="split" :text="t('Split')" size="small" />
-          <v-btn value="unified" :text="t('Unified')" size="small" />
-        </v-btn-toggle>
-        <v-btn :to="repoPath(owner, name, 'tree', commit.sha)" :prepend-icon="mdiFileTreeOutline" size="small" variant="outlined" :text="t('Browse files')" />
+        <div class="flex-grow-1" />
+        <app-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
+          <app-btn value="split" :text="t('Split')" size="small" />
+          <app-btn value="unified" :text="t('Unified')" size="small" />
+        </app-btn-toggle>
+        <app-btn :to="repoPath(owner, name, 'tree', commit.sha)" :prepend-icon="mdiFileTreeOutline" size="small" variant="outlined" :text="t('Browse files')" />
       </div>
     </header>
     <commit-diff

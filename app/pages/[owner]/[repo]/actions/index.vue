@@ -52,38 +52,38 @@ async function dispatch() {
   <div class="overflow-auto">
     <div v-if="data" class="page-container py-6 grid gap-6 md:grid-cols-[15rem_1fr]">
       <aside class="flex flex-col gap-1">
-        <v-list density="compact" nav class="py-0">
-          <v-list-item :to="at({ workflow: undefined, page: undefined })" :active="!route.query.workflow" :title="t('All workflows')" exact />
-          <v-list-item
+        <app-list density="compact" nav class="py-0">
+          <app-list-item :to="at({ workflow: undefined, page: undefined })" :active="!route.query.workflow" :title="t('All workflows')" exact />
+          <app-list-item
             v-for="w in data.workflows" :key="w.path" :to="at({ workflow: w.path, page: undefined })" :active="route.query.workflow === w.path"
             :title="w.name" :subtitle="w.error ? t('Can\'t be read: {error}', { error: w.error }) : undefined"
           >
             <template v-if="w.dispatch && canWrite && data.runners" #append>
-              <v-btn :icon="mdiPlay" size="x-small" variant="text" :aria-label="t('Run {name}', { name: w.name })" :title="t('Run workflow')" @click.prevent.stop="openDispatch(w)" />
+              <app-btn :icon="mdiPlay" size="x-small" variant="text" :aria-label="t('Run {name}', { name: w.name })" :title="t('Run workflow')" @click.prevent.stop="openDispatch(w)" />
             </template>
-          </v-list-item>
-        </v-list>
+          </app-list-item>
+        </app-list>
       </aside>
 
       <div class="flex flex-col gap-3 min-w-0">
-        <v-alert v-if="!data.runners" type="info" variant="tonal" density="compact" class="flex-none">
+        <app-alert v-if="!data.runners" type="info" variant="tonal" density="compact" class="flex-none">
           {{ t('No runner has registered with this site yet, so workflows don\'t start. A site admin adds one in Site administration → Runners.') }}
-        </v-alert>
-        <v-empty-state
+        </app-alert>
+        <app-empty-state
           v-if="!data.runs.length" :icon="data.workflows.length ? mdiRunFast : mdiPlayCircleOutline"
           :headline="data.workflows.length ? t('No runs yet') : t('No workflows')"
           :text="data.workflows.length ? t('They start when someone pushes or opens a pull request, as each workflow\'s on: says.') : t('Add GitHub Actions workflows (YAML) to .forgejo/workflows, .gitea/workflows or .github/workflows.')"
         />
-        <v-card v-else variant="outlined" class="border-outline-variant">
-          <v-list class="py-0">
-            <v-list-item v-for="r in data.runs" :key="r.id" :to="`/${owner}/${name}/actions/runs/${r.number}`" lines="two" class="hairline-b">
+        <app-card v-else variant="outlined" class="border-outline-variant">
+          <app-list class="py-0">
+            <app-list-item v-for="r in data.runs" :key="r.id" :to="`/${owner}/${name}/actions/runs/${r.number}`" lines="two" class="hairline-b">
               <template #prepend>
                 <run-status :status="r.status" class="mr-3" />
               </template>
-              <v-list-item-title class="font-medium">
+              <div class="list-item-title font-medium">
                 {{ r.title || r.name }}
-              </v-list-item-title>
-              <v-list-item-subtitle>
+              </div>
+              <div class="list-item-subtitle">
                 {{ r.name }} #{{ r.number }} ·
 
                 <i18n-t tag="span" keypath="{event} on {ref}">
@@ -96,7 +96,7 @@ async function dispatch() {
                 </i18n-t><template v-if="r.actor">
                   {{ t('by {actor}', { actor: r.actor }) }}
                 </template>
-              </v-list-item-subtitle>
+              </div>
               <template #append>
                 <div class="text-right text-body-small text-medium-emphasis hidden sm:block">
                   <div :title="dates.datetime(r.createdAt)">
@@ -105,30 +105,30 @@ async function dispatch() {
                   <div>{{ took(r) }}</div>
                 </div>
               </template>
-            </v-list-item>
-          </v-list>
-        </v-card>
+            </app-list-item>
+          </app-list>
+        </app-card>
         <div v-if="page > 1 || data.more" class="flex justify-between">
-          <v-btn v-if="page > 1" variant="text" :text="t('Newer')" :to="at({ page: page > 2 ? String(page - 1) : undefined })" />
-          <v-spacer />
-          <v-btn v-if="data.more" variant="text" :text="t('Older')" :to="at({ page: String(page + 1) })" />
+          <app-btn v-if="page > 1" variant="text" :text="t('Newer')" :to="at({ page: page > 2 ? String(page - 1) : undefined })" />
+          <div class="flex-grow-1" />
+          <app-btn v-if="data.more" variant="text" :text="t('Older')" :to="at({ page: String(page + 1) })" />
         </div>
       </div>
 
-      <v-dialog :model-value="!!dispatching" max-width="480" @update:model-value="open => !open && (dispatching = undefined)">
-        <v-card v-if="dispatching" :title="t('Run {name}', { name: dispatching.name })">
-          <v-form class="flex flex-col gap-3 px-6" @submit.prevent="dispatch">
-            <v-select v-model="form.branch" :items="repo.branches" :label="t('Branch')" />
-            <v-text-field v-for="(input, key) in dispatching.inputs" :key="key" v-model="form.inputs[key]" :label="String(key)" :hint="input?.description" persistent-hint />
+      <app-dialog :model-value="!!dispatching" max-width="480" @update:model-value="open => !open && (dispatching = undefined)">
+        <app-card v-if="dispatching" :title="t('Run {name}', { name: dispatching.name })">
+          <form novalidate class="flex flex-col gap-3 px-6" @submit.prevent="dispatch">
+            <app-select v-model="form.branch" :items="repo.branches" :label="t('Branch')" />
+            <app-text-field v-for="(input, key) in dispatching.inputs" :key="key" v-model="form.inputs[key]" :label="String(key)" :hint="input?.description" persistent-hint />
             <button type="submit" hidden />
-          </v-form>
-          <v-card-actions>
-            <v-spacer />
-            <v-btn :text="t('Cancel')" @click="dispatching = undefined" />
-            <v-btn color="primary" variant="flat" :loading="sending" :prepend-icon="mdiPlay" :text="t('Run')" @click="dispatch" />
-          </v-card-actions>
-        </v-card>
-      </v-dialog>
+          </form>
+          <div class="card-actions">
+            <div class="flex-grow-1" />
+            <app-btn slim variant="text" :text="t('Cancel')" @click="dispatching = undefined" />
+            <app-btn slim color="primary" variant="flat" :loading="sending" :prepend-icon="mdiPlay" :text="t('Run')" @click="dispatch" />
+          </div>
+        </app-card>
+      </app-dialog>
     </div>
   </div>
 </template>

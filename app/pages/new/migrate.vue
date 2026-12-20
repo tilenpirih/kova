@@ -93,40 +93,40 @@ const warnings = (text: string) => text.trim().split('\n').filter(Boolean)
       </i18n-t>
     </div>
 
-    <v-card variant="outlined" class="border-outline-variant p-4 flex flex-col gap-3">
-      <v-btn-toggle v-model="source.service" mandatory color="primary" variant="outlined" divided class="self-start max-w-full overflow-x-auto">
-        <v-btn v-for="(s, key) in SERVICES" :key="key" :value="key" :prepend-icon="s.icon" :text="s.name" />
-      </v-btn-toggle>
-      <v-form class="flex flex-col gap-3" @submit.prevent="list">
-        <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
-        <v-text-field v-model="source.url" :label="t('Server')" :hint="source.service === 'gitea' ? t('Where your Gitea or Forgejo is, e.g. git.example.com') : t('Change it for a server of your own')" persistent-hint />
-        <v-password-input v-model="source.token" :label="t('Access token')" autocomplete="new-password" :hint="t('Scopes')" persistent-hint>
+    <app-card variant="outlined" class="border-outline-variant p-4 flex flex-col gap-3">
+      <app-btn-toggle v-model="source.service" mandatory color="primary" variant="outlined" divided class="self-start max-w-full overflow-x-auto">
+        <app-btn v-for="(s, key) in SERVICES" :key="key" :value="key" :prepend-icon="s.icon" :text="s.name" />
+      </app-btn-toggle>
+      <form novalidate class="flex flex-col gap-3" @submit.prevent="list">
+        <app-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+        <app-text-field v-model="source.url" :label="t('Server')" :hint="source.service === 'gitea' ? t('Where your Gitea or Forgejo is, e.g. git.example.com') : t('Change it for a server of your own')" persistent-hint />
+        <app-password-input v-model="source.token" :label="t('Access token')" autocomplete="new-password" :hint="t('Scopes')" persistent-hint>
           <template #message>
             <span>
               {{ t('With {scopes}.', { scopes: SERVICES[source.service].scopes }) }}
-              <a v-if="serverUrl" :href="SERVICES[source.service].tokenPage(serverUrl)" target="_blank" rel="noopener" class="text-primary">{{ t('Make one') }} <v-icon :icon="mdiOpenInNew" size="x-small" /></a>
+              <a v-if="serverUrl" :href="SERVICES[source.service].tokenPage(serverUrl)" target="_blank" rel="noopener" class="text-primary">{{ t('Make one') }} <app-icon :icon="mdiOpenInNew" size="x-small" /></a>
               {{ t('It\'s kept in memory until the migrations finish, never saved.') }}
             </span>
           </template>
-        </v-password-input>
-        <v-btn type="submit" color="primary" class="self-start" :loading="listing" :disabled="!source.token || !serverUrl" :text="t('Show repositories')" />
-      </v-form>
-    </v-card>
+        </app-password-input>
+        <app-btn type="submit" color="primary" class="self-start" :loading="listing" :disabled="!source.token || !serverUrl" :text="t('Show repositories')" />
+      </form>
+    </app-card>
 
-    <v-card v-if="found" variant="outlined" class="border-outline-variant p-4 flex flex-col gap-3">
+    <app-card v-if="found" variant="outlined" class="border-outline-variant p-4 flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-title-medium">{{ t('What {login} can see on {service}', { login: found.login, service: SERVICES[source.service].name }) }}</span>
-        <v-spacer />
-        <v-text-field v-model="search" :label="t('Filter')" density="compact" hide-details clearable class="max-w-64" />
+        <div class="flex-grow-1" />
+        <app-text-field v-model="search" :label="t('Filter')" density="compact" hide-details clearable class="max-w-64" />
       </div>
-      <v-data-table
+      <app-data-table
         v-model="selected" :headers="headers" :items="found.repos" item-value="fullName" :search="search"
         show-select select-strategy="all" density="compact" :items-per-page="25" :no-data-text="search ? t('None match the filter') : t('This account sees no repositories there')"
       >
         <template #[`item.fullName`]="{ item }">
           <div class="py-1">
             <div class="flex items-center gap-1">
-              {{ item.fullName }} <v-icon v-if="item.private" :icon="mdiLockOutline" size="x-small" class="text-medium-emphasis" />
+              {{ item.fullName }} <app-icon v-if="item.private" :icon="mdiLockOutline" size="x-small" class="text-medium-emphasis" />
             </div>
             <div v-if="item.description" class="text-body-small text-medium-emphasis line-clamp-1">
               {{ item.description }}
@@ -136,28 +136,28 @@ const warnings = (text: string) => text.trim().split('\n').filter(Boolean)
         <template #[`item.name`]="{ item }">
           <span class="text-medium-emphasis">{{ options.owner }}/{{ item.name }}</span>
         </template>
-      </v-data-table>
+      </app-data-table>
       <div class="flex flex-wrap gap-x-6">
-        <v-checkbox v-model="options.issues" :label="t('Issues and pull requests, with comments, labels and milestones')" hide-details density="compact" />
-        <v-checkbox v-model="options.releases" :label="t('Releases and their files')" hide-details density="compact" />
-        <v-checkbox v-model="options.wiki" :label="t('Wiki')" hide-details density="compact" />
+        <app-checkbox v-model="options.issues" :label="t('Issues and pull requests, with comments, labels and milestones')" hide-details density="compact" />
+        <app-checkbox v-model="options.releases" :label="t('Releases and their files')" hide-details density="compact" />
+        <app-checkbox v-model="options.wiki" :label="t('Wiki')" hide-details density="compact" />
       </div>
       <p class="text-body-small text-medium-emphasis">
         {{ t('Each keeps its visibility. People who sign in here with the same {service} account keep their issues and comments; everyone else\'s name goes on top of what they wrote.', { service: SERVICES[source.service].name }) }}
       </p>
       <div class="flex flex-wrap items-center gap-2">
-        <v-select v-model="options.owner" :items="owners" :label="t('Into')" density="compact" hide-details class="max-w-56" />
-        <v-btn color="primary" :loading="starting" :disabled="!selected.length" :text="t('Migrate {count} repository | Migrate {count} repositories', selected.length)" @click="start" />
+        <app-select v-model="options.owner" :items="owners" :label="t('Into')" density="compact" hide-details class="max-w-56" />
+        <app-btn color="primary" :loading="starting" :disabled="!selected.length" :text="t('Migrate {count} repository | Migrate {count} repositories', selected.length)" @click="start" />
       </div>
-    </v-card>
+    </app-card>
 
     <div v-if="imports.length" class="flex flex-col">
       <h2 class="text-title-medium mb-2">
         {{ t('Your migrations') }}
       </h2>
       <div v-for="i in imports" :key="i.id" class="flex gap-3 py-2 hairline-b">
-        <v-progress-circular v-if="i.status === 'running'" indeterminate size="20" width="2" color="primary" class="mt-0.5" />
-        <v-icon v-else :icon="STATUS[i.status]!.icon" :color="STATUS[i.status]!.color" class="mt-0.5" />
+        <app-progress-circular v-if="i.status === 'running'" indeterminate size="20" width="2" color="primary" class="mt-0.5" />
+        <app-icon v-else :icon="STATUS[i.status]!.icon" :color="STATUS[i.status]!.color" class="mt-0.5" />
         <div class="flex-1 min-w-0">
           <div>
             <span class="text-medium-emphasis">{{ i.source }} →</span>

@@ -21,30 +21,32 @@ const tab = computed({
         <h2 class="text-title-small flex-1">
           {{ t('Your organizations') }}
         </h2>
-        <v-btn to="/orgs/new" :icon="mdiPlus" size="small" variant="text" :aria-label="t('New organization')" />
+        <app-btn to="/orgs/new" :icon="mdiPlus" size="small" variant="text" :aria-label="t('New organization')" />
       </div>
-      <v-list v-if="orgs.length" density="compact" class="py-0 bg-transparent">
-        <v-list-item v-for="o in orgs" :key="o.name" :to="`/${o.name}`" rounded="lg">
+      <app-list v-if="orgs.length" density="compact" class="py-0 bg-transparent">
+        <app-list-item v-for="o in orgs" :key="o.name" :to="`/${o.name}`" rounded="lg">
           <template #prepend>
-            <v-avatar color="tertiary" size="28" rounded="lg" class="text-label-large">
+            <app-avatar color="tertiary" size="28" rounded="lg" class="text-label-large">
               {{ o.name[0]!.toUpperCase() }}
-            </v-avatar>
+            </app-avatar>
           </template>
-          <v-list-item-title>{{ o.name }}</v-list-item-title>
+          <div class="list-item-title">
+            {{ o.name }}
+          </div>
           <template #append>
             <span class="text-label-small text-medium-emphasis">{{ o.role }}</span>
           </template>
-        </v-list-item>
-      </v-list>
+        </app-list-item>
+      </app-list>
       <p v-else class="text-body-small text-medium-emphasis">
         {{ t('You\'re not in any organization yet.') }}
       </p>
-      <v-divider />
-      <v-list density="compact" class="py-0 bg-transparent" nav>
-        <v-list-item to="/explore?tab=orgs" :prepend-icon="mdiAccountGroupOutline" :title="t('All organizations')" rounded="lg" />
-        <v-list-item to="/explore" :prepend-icon="mdiCompassOutline" :title="t('Explore')" rounded="lg" />
-        <v-list-item to="/time" :prepend-icon="mdiTimerOutline" :title="t('Time tracking')" rounded="lg" />
-      </v-list>
+      <hr class="divider">
+      <app-list density="compact" class="py-0 bg-transparent" nav>
+        <app-list-item to="/explore?tab=orgs" :prepend-icon="mdiAccountGroupOutline" :title="t('All organizations')" rounded="lg" />
+        <app-list-item to="/explore" :prepend-icon="mdiCompassOutline" :title="t('Explore')" rounded="lg" />
+        <app-list-item to="/time" :prepend-icon="mdiTimerOutline" :title="t('Time tracking')" rounded="lg" />
+      </app-list>
     </aside>
 
     <section class="flex flex-col gap-4 min-w-0 order-1 lg:order-2" :class="{ 'lg:col-span-2': !user }">
@@ -52,20 +54,20 @@ const tab = computed({
         <h1 v-if="!user" class="text-headline-small">
           {{ t('Explore') }}
         </h1>
-        <v-tabs v-else v-model="tab" density="compact" color="primary" class="min-w-0">
-          <v-tab value="activity" :prepend-icon="mdiPulse" :text="t('Activity')" />
-          <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`${t('Repositories')} ${repos?.length ?? ''}`" />
-        </v-tabs>
-        <v-spacer />
+        <app-tabs v-else v-model="tab" density="compact" color="primary" class="min-w-0">
+          <app-tab value="activity" :prepend-icon="mdiPulse" :text="t('Activity')" />
+          <app-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`${t('Repositories')} ${repos?.length ?? ''}`" />
+        </app-tabs>
+        <div class="flex-grow-1" />
         <!-- Its word only from sm up: on a phone the tabs need the room. -->
-        <v-btn v-if="user" to="/new" :prepend-icon="mdiPlus" color="primary" class="shrink-0" :aria-label="t('New')">
+        <app-btn v-if="user" to="/new" :prepend-icon="mdiPlus" color="primary" class="shrink-0" :aria-label="t('New')">
           <span class="hidden sm:inline">{{ t('New') }}</span>
-        </v-btn>
+        </app-btn>
       </div>
       <activity-feed v-if="tab === 'activity'" />
       <template v-else>
         <repo-list v-if="repos?.length" :repos="repos" />
-        <v-empty-state
+        <app-empty-state
           v-else :icon="mdiSourceRepository" :headline="t('No repositories yet')"
           :text="user ? t('Create one, or adopt repositories already on disk in Site administration.') : t('Sign in to see private repositories.')"
         />

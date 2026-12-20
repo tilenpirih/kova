@@ -126,45 +126,45 @@ function exportCsv() {
 
 <template>
   <div class="flex flex-col gap-3">
-    <v-chip-group :model-value="period" mandatory selected-class="text-primary" class="py-0" @update:model-value="(title: string) => pickPeriod(title)">
-      <v-chip v-for="p in PERIODS" :key="p.title" :value="p.title" :text="p.title" variant="outlined" filter />
-    </v-chip-group>
+    <app-chip-group :model-value="period" mandatory selected-class="text-primary" class="py-0" @update:model-value="(title: string) => pickPeriod(title)">
+      <app-chip v-for="p in PERIODS" :key="p.title" :value="p.title" :text="p.title" variant="outlined" filter />
+    </app-chip-group>
     <!-- Fields at their own width, wrapping to a new line rather than squeezing until a date doesn't fit. -->
     <div class="grid gap-2 grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
       <date-field :model-value="filters.from" :label="t('From')" density="compact" hide-details class="sm:flex-none sm:w-44" @update:model-value="(from?: string | null) => setFilters({ from })" />
       <date-field :model-value="filters.to" :label="t('To')" density="compact" hide-details class="sm:flex-none sm:w-44" @update:model-value="(to?: string | null) => setFilters({ to })" />
-      <v-select
+      <app-select
         v-if="!repo" :model-value="filters.owner" :items="[user!.name, ...orgs.map(o => o.name)]" :label="t('Organization')" clearable
         density="compact" hide-details class="sm:flex-none sm:w-48" @update:model-value="(owner: string | null) => setFilters({ owner })"
       />
-      <v-select
+      <app-select
         :model-value="filters.user" :items="people" :label="t('Person')" clearable density="compact" hide-details class="sm:flex-none sm:w-44"
         @update:model-value="(user: string | null) => setFilters({ user })"
       />
-      <v-btn-toggle v-model="group" mandatory density="compact" variant="outlined" divided color="primary" class="col-span-2 overflow-x-auto">
-        <v-btn value="user" :text="t('Person')" />
-        <v-btn value="issue" :text="t('Issue')" />
-        <v-btn v-if="!repo" value="repo" :text="t('Repo')" />
-        <v-btn value="day" :text="t('Day')" />
-      </v-btn-toggle>
-      <v-spacer class="hidden sm:block" />
+      <app-btn-toggle v-model="group" mandatory density="compact" variant="outlined" divided color="primary" class="col-span-2 overflow-x-auto">
+        <app-btn value="user" :text="t('Person')" />
+        <app-btn value="issue" :text="t('Issue')" />
+        <app-btn v-if="!repo" value="repo" :text="t('Repo')" />
+        <app-btn value="day" :text="t('Day')" />
+      </app-btn-toggle>
+      <div class="flex-grow-1 hidden sm:block" />
       <div class="col-span-2 flex gap-2">
-        <v-btn :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="t('Add time')" class="flex-1 sm:flex-none" @click="adding = true" />
-        <v-btn :prepend-icon="mdiDownload" variant="outlined" :disabled="!entries.length" text="CSV" @click="exportCsv" />
+        <app-btn :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="t('Add time')" class="flex-1 sm:flex-none" @click="adding = true" />
+        <app-btn :prepend-icon="mdiDownload" variant="outlined" :disabled="!entries.length" text="CSV" @click="exportCsv" />
       </div>
     </div>
 
-    <v-card variant="outlined" class="border-outline-variant">
+    <app-card variant="outlined" class="border-outline-variant">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 hairline-b">
         <span class="text-title-medium">{{ t('Total') }}</span>
         <span class="text-body-medium text-medium-emphasis">{{ hours(total) }} h</span>
-        <v-spacer />
+        <div class="flex-grow-1" />
         <div class="flex items-center gap-2">
-          <v-number-input
+          <app-number-input
             v-model="rate" :min="0" :step="5" :precision="null" control-variant="stacked" :placeholder="t('Rate')" density="compact" hide-details
             class="w-36" suffix="/ h" :aria-label="t('Hourly rate')"
           />
-          <v-select v-model="currency" :items="['EUR', 'USD', 'GBP', 'CHF']" density="compact" hide-details class="w-28 flex-none" :aria-label="t('Currency')" />
+          <app-select v-model="currency" :items="['EUR', 'USD', 'GBP', 'CHF']" density="compact" hide-details class="w-28 flex-none" :aria-label="t('Currency')" />
         </div>
         <div class="text-right">
           <div class="text-title-large">
@@ -175,21 +175,21 @@ function exportCsv() {
           </div>
         </div>
       </div>
-      <v-expansion-panels v-if="groups.length" variant="accordion" flat>
-        <v-expansion-panel v-for="[key, g] in groups" :key="key">
-          <v-expansion-panel-title>
+      <app-expansion-panels v-if="groups.length">
+        <app-expansion-panel v-for="[key, g] in groups" :key="key">
+          <template #title>
             <div class="flex w-full items-center gap-3 pr-2 min-w-0">
               <user-avatar v-if="group === 'user'" :name="key" :size="26" />
               <span class="flex-1 truncate">{{ group === 'day' ? dates.long(dates.toUtc(key, '12:00')) : key }}</span>
               <span class="hidden sm:inline text-body-small text-medium-emphasis">{{ t('{count} entry | {count} entries', g.entries.length) }}</span>
-              <v-progress-linear :model-value="g.seconds / total * 100" color="primary" rounded height="6" class="hidden sm:block max-w-32" />
+              <app-progress-linear :model-value="g.seconds / total * 100" color="primary" rounded height="6" class="hidden sm:block max-w-32" />
               <span class="text-right whitespace-nowrap">
                 <b>{{ formatDuration(g.seconds) }}</b>
                 <span class="block text-body-small text-medium-emphasis">{{ hours(g.seconds) }} h<template v-if="rate"> · {{ amount(g.seconds) }}</template></span>
               </span>
             </div>
-          </v-expansion-panel-title>
-          <v-expansion-panel-text>
+          </template>
+          <template #default>
             <div class="flex flex-col">
               <div v-for="e in g.entries" :key="e.id" class="time-row hairline-b">
                 <span class="text-medium-emphasis whitespace-nowrap">{{ dates.date(e.startedAt) }} {{ dates.time(e.startedAt) }}</span>
@@ -202,19 +202,19 @@ function exportCsv() {
                 <b class="text-right whitespace-nowrap">{{ formatDuration(e.seconds ?? 0) }}</b>
                 <span class="flex justify-end">
                   <template v-if="e.user === user?.name">
-                    <v-btn :icon="mdiPencilOutline" size="x-small" variant="text" :aria-label="t('Edit entry')" @click="editing = e" />
-                    <v-btn :icon="mdiDeleteOutline" size="x-small" variant="text" :aria-label="t('Delete entry')" @click="remove(e.id)" />
+                    <app-btn :icon="mdiPencilOutline" size="x-small" variant="text" :aria-label="t('Edit entry')" @click="editing = e" />
+                    <app-btn :icon="mdiDeleteOutline" size="x-small" variant="text" :aria-label="t('Delete entry')" @click="remove(e.id)" />
                   </template>
                 </span>
               </div>
             </div>
-          </v-expansion-panel-text>
-        </v-expansion-panel>
-      </v-expansion-panels>
+          </template>
+        </app-expansion-panel>
+      </app-expansion-panels>
       <p v-else class="px-4 py-6 text-body-medium text-medium-emphasis">
         {{ t('No time tracked in these days. Start the timer on an issue, or add time worked.') }}
       </p>
-    </v-card>
+    </app-card>
     <time-entry-dialog v-model="adding" @saved="refresh" />
     <time-entry-dialog v-model="editOpen" :entry="editing" @saved="refresh" />
   </div>

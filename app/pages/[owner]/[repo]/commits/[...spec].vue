@@ -33,14 +33,14 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
         <ref-select class="max-w-80" :repo="repo" :current="data?.ref" @change="onRefChange" />
         <span v-if="data?.path" class="text-title-small">{{ t('History of {path}', { path: data.path }) }}</span>
       </div>
-      <v-alert v-if="error" type="warning" variant="tonal" :text="errorMessage(error)" />
+      <app-alert v-if="error" type="warning" variant="tonal" :text="errorMessage(error)" />
       <section v-for="g in days" :key="g.day" class="flex flex-col gap-2">
         <h2 class="text-label-large text-medium-emphasis">
           {{ t('Commits on {day}', { day: g.day }) }}
         </h2>
         <!-- Plain rows, not v-list-items with a v-btn each: 50 rows of 8 components made the page's render the server's
              slowest after blame. One click handler takes the links (followLink); links stay side by side, never nested. -->
-        <v-card variant="outlined" class="border-outline-variant">
+        <app-card variant="outlined" class="border-outline-variant">
           <div @click="followLink">
             <div v-for="c in g.commits" :key="c.sha" class="flex items-center min-h-12 px-4 py-1 hairline-b text-[rgba(var(--v-theme-on-surface),var(--v-high-emphasis-opacity))]">
               <div class="min-w-0 flex-1">
@@ -61,11 +61,11 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
               </a>
             </div>
           </div>
-        </v-card>
+        </app-card>
       </section>
       <div v-if="page > 1 || data?.more" class="flex justify-center gap-2">
-        <v-btn :disabled="page <= 1" :to="{ query: { page: page - 1 } }" :prepend-icon="mdiChevronLeft" variant="outlined" :text="t('Newer')" />
-        <v-btn :disabled="!data?.more" :to="{ query: { page: page + 1 } }" :append-icon="mdiChevronRight" variant="outlined" :text="t('Older')" />
+        <app-btn :disabled="page <= 1" :to="{ query: { page: page - 1 } }" :prepend-icon="mdiChevronLeft" variant="outlined" :text="t('Newer')" />
+        <app-btn :disabled="!data?.more" :to="{ query: { page: page + 1 } }" :append-icon="mdiChevronRight" variant="outlined" :text="t('Older')" />
       </div>
     </div>
   </div>

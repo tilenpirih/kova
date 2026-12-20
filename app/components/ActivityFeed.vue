@@ -62,14 +62,14 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
 
 <template>
   <div>
-    <v-card v-if="items.length" variant="outlined" class="border-outline-variant">
+    <app-card v-if="items.length" variant="outlined" class="border-outline-variant">
       <div v-for="a in items" :key="a.id" class="flex gap-3 px-4 py-3 hairline-b">
         <div class="relative shrink-0 h-8">
           <user-avatar v-if="a.actor" :name="a.actor" :size="32" />
-          <v-avatar v-else size="32" color="surface-container-highest">
-            <v-icon :icon="mdiSync" size="18" />
-          </v-avatar>
-          <v-icon :icon="look(a).icon" :color="look(a).color" size="16" class="kind-icon" />
+          <app-avatar v-else size="32" color="surface-container-highest">
+            <app-icon :icon="mdiSync" size="18" />
+          </app-avatar>
+          <app-icon :icon="look(a).icon" :color="look(a).color" size="16" class="kind-icon" />
         </div>
         <div class="flex flex-col gap-1 min-w-0 flex-1">
           <div class="text-body-medium">
@@ -107,10 +107,10 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
         </div>
       </div>
       <div v-if="!done && items.length >= 30" class="flex justify-center p-2">
-        <v-btn variant="text" :loading="loading" :text="t('Show older')" @click="loadMore" />
+        <app-btn variant="text" :loading="loading" :text="t('Show older')" @click="loadMore" />
       </div>
-    </v-card>
-    <v-empty-state
+    </app-card>
+    <app-empty-state
       v-else-if="status !== 'pending'" :icon="mdiSourceCommit" :headline="user ? t('No activity yet') : t('Nothing new in your repositories')"
       :text="user ? t('Pushes, issues and comments they make in repositories you can see show up here.') : t('Pushes, issues, pull requests and comments in repositories you watch show up here. Watch one with the eye next to its star.')"
     />

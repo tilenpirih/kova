@@ -101,11 +101,11 @@ async function act(action: 'cancel' | 'rerun') {
             </nuxt-link>
             · {{ run.event.replace('_', ' ') }}
             <nuxt-link v-if="run.pull" :to="`/${owner}/${name}/pull/${run.pull}`" class="text-primary no-underline hover:underline inline-flex items-center gap-1">
-              <v-icon :icon="mdiSourcePull" size="14" />#{{ run.pull }}
+              <app-icon :icon="mdiSourcePull" size="14" />#{{ run.pull }}
             </nuxt-link>
             <code v-else>{{ run.ref.replace(/^refs\/(?:heads|tags)\//, '') }}</code>
             <nuxt-link :to="`/${owner}/${name}/commit/${run.sha}`" class="font-code text-primary no-underline hover:underline inline-flex items-center gap-1">
-              <v-icon :icon="mdiSourceCommit" size="14" />{{ run.sha.slice(0, 7) }}
+              <app-icon :icon="mdiSourceCommit" size="14" />{{ run.sha.slice(0, 7) }}
             </nuxt-link>
             <span v-if="run.actor">· {{ run.actor }}</span>
             <span :title="dates.datetime(run.createdAt)">· {{ dates.ago(run.createdAt) }}</span>
@@ -113,45 +113,45 @@ async function act(action: 'cancel' | 'rerun') {
           </p>
         </div>
         <template v-if="canWrite">
-          <v-btn v-if="!DONE.includes(run.status)" :prepend-icon="mdiCancel" variant="tonal" :text="t('Cancel')" @click="act('cancel')" />
-          <v-btn v-else :prepend-icon="mdiRefresh" variant="tonal" :text="t('Run again')" @click="act('rerun')" />
+          <app-btn v-if="!DONE.includes(run.status)" :prepend-icon="mdiCancel" variant="tonal" :text="t('Cancel')" @click="act('cancel')" />
+          <app-btn v-else :prepend-icon="mdiRefresh" variant="tonal" :text="t('Run again')" @click="act('rerun')" />
         </template>
       </div>
 
       <div class="grid gap-4 md:grid-cols-[16rem_1fr]">
         <div class="flex flex-col gap-4 self-start min-w-0">
-          <v-card variant="outlined" class="border-outline-variant">
-            <v-list density="compact" nav>
-              <v-list-item
+          <app-card variant="outlined" class="border-outline-variant">
+            <app-list density="compact" nav>
+              <app-list-item
                 v-for="j in run.jobs" :key="j.id" :to="{ path: route.path, query: { job: j.id } }" :active="j.id === job?.id"
                 :title="j.name" :subtitle="took(j.startedAt, j.stoppedAt)" replace
               >
                 <template #prepend>
                   <run-status :status="j.status" class="mr-2" />
                 </template>
-              </v-list-item>
-            </v-list>
-          </v-card>
-          <v-card v-if="run.artifacts?.length" variant="outlined" class="border-outline-variant" :title="t('Artifacts')">
+              </app-list-item>
+            </app-list>
+          </app-card>
+          <app-card v-if="run.artifacts?.length" variant="outlined" class="border-outline-variant" :title="t('Artifacts')">
             <div class="flex flex-col pb-2">
               <div v-for="a in run.artifacts" :key="a.id" class="flex items-center gap-2 pl-4 pr-1 py-1 min-w-0">
-                <v-icon :icon="mdiPackageVariantClosed" size="18" class="text-medium-emphasis" />
+                <app-icon :icon="mdiPackageVariantClosed" size="18" class="text-medium-emphasis" />
                 <div class="flex-1 min-w-0">
                   <a :href="`${api}/artifacts/${a.id}`" download class="block truncate text-primary no-underline hover:underline text-body-medium" :title="t('Download {name}.zip', { name: a.name })">{{ a.name }}</a>
                   <span class="text-body-small text-medium-emphasis">{{ formatBytes(a.size) }} · {{ t('until {date}', { date: dates.date(a.expiresAt) }) }}</span>
                 </div>
-                <v-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="small" density="comfortable" :aria-label="t('Delete {name}', { name: a.name })" @click="deleteArtifact(a)" />
+                <app-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="small" density="comfortable" :aria-label="t('Delete {name}', { name: a.name })" @click="deleteArtifact(a)" />
               </div>
             </div>
-          </v-card>
+          </app-card>
         </div>
 
-        <v-card v-if="job" variant="outlined" class="border-outline-variant min-w-0">
-          <v-card-item>
-            <v-card-title class="flex items-center gap-2">
+        <app-card v-if="job" variant="outlined" class="border-outline-variant min-w-0">
+          <app-card-item>
+            <div class="card-title flex items-center gap-2">
               <run-status :status="job.status" />{{ job.name }}
-            </v-card-title>
-            <v-card-subtitle>
+            </div>
+            <div class="card-subtitle">
               <template v-if="job.status === 'blocked'">
                 {{ t('Waits for {jobs}', { jobs: job.needs.join(', ') }) }}
               </template>
@@ -163,32 +163,32 @@ async function act(action: 'cancel' | 'rerun') {
                   · {{ took(job.startedAt, job.stoppedAt) }}
                 </template>
               </template>
-            </v-card-subtitle>
-          </v-card-item>
+            </div>
+          </app-card-item>
           <div class="pb-2">
-            <v-list density="compact" class="py-0">
+            <app-list density="compact" class="py-0">
               <template v-for="s in sections" :key="s.key">
-                <v-list-item :title="s.name" @click="toggle(s.key)">
+                <app-list-item :title="s.name" @click="toggle(s.key)">
                   <template #prepend>
-                    <v-icon :icon="open.has(s.key) ? mdiChevronDown : mdiChevronRight" size="18" class="mr-1" />
+                    <app-icon :icon="open.has(s.key) ? mdiChevronDown : mdiChevronRight" size="18" class="mr-1" />
                     <run-status :status="s.status" size="16" class="mr-3" />
                   </template>
                   <template #append>
                     <span class="text-body-small text-medium-emphasis">{{ s.took }}</span>
                   </template>
-                </v-list-item>
+                </app-list-item>
                 <pre v-if="open.has(s.key)" class="font-code text-body-small bg-surface-container mx-4 mb-2 rounded p-2 overflow-x-auto"><span
                   v-for="l in textOf(s.from, s.to)" :key="l.n" class="block whitespace-pre-wrap break-all" :class="{ 'font-bold': l.text.startsWith('::group::') }"
                 ><span class="inline-block w-12 select-none text-right pr-3 text-medium-emphasis">{{ l.n }}</span>{{ clean(l.text) }}</span><span
                   v-if="lines.length < s.to" class="text-medium-emphasis"
                 >…</span></pre>
               </template>
-            </v-list>
+            </app-list>
             <p v-if="!sections.length" class="px-4 pb-2 text-body-medium text-medium-emphasis">
               {{ job.status === 'skipped' ? t('Skipped: a job it needs didn\'t succeed.') : job.status === 'cancelled' ? t('Cancelled before it started.') : t('No log yet.') }}
             </p>
           </div>
-        </v-card>
+        </app-card>
       </div>
     </div>
   </div>

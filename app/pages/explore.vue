@@ -28,41 +28,41 @@ const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', 
       <h1 class="text-headline-small">
         {{ t('Explore') }}
       </h1>
-      <v-spacer />
-      <v-text-field v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search')" density="compact" hide-details clearable class="max-w-80 min-w-56" />
+      <div class="flex-grow-1" />
+      <app-text-field v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search')" density="compact" hide-details clearable class="max-w-80 min-w-56" />
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <v-tabs v-model="tab" color="primary" density="compact" class="hairline-b">
-        <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`${t('Repositories')} ${shownRepos.length}`" />
-        <v-tab value="orgs" :prepend-icon="mdiAccountGroupOutline" :text="`${t('Organizations')} ${orgs.length}`" />
-        <v-tab value="people" :prepend-icon="mdiAccountOutline" :text="`${t('People')} ${people.length}`" />
-      </v-tabs>
-      <v-spacer />
-      <v-btn-toggle v-if="tab === 'repos'" v-model="sort" mandatory density="compact" variant="outlined" divided color="primary">
-        <v-btn value="updated" :text="t('Recently updated')" />
-        <v-btn value="stars" :text="t('Most stars')" />
-      </v-btn-toggle>
-      <v-btn v-if="user && tab === 'orgs'" to="/orgs/new" :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="t('New organization')" />
+      <app-tabs v-model="tab" color="primary" density="compact" class="hairline-b">
+        <app-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`${t('Repositories')} ${shownRepos.length}`" />
+        <app-tab value="orgs" :prepend-icon="mdiAccountGroupOutline" :text="`${t('Organizations')} ${orgs.length}`" />
+        <app-tab value="people" :prepend-icon="mdiAccountOutline" :text="`${t('People')} ${people.length}`" />
+      </app-tabs>
+      <div class="flex-grow-1" />
+      <app-btn-toggle v-if="tab === 'repos'" v-model="sort" mandatory density="compact" variant="outlined" divided color="primary">
+        <app-btn value="updated" :text="t('Recently updated')" />
+        <app-btn value="stars" :text="t('Most stars')" />
+      </app-btn-toggle>
+      <app-btn v-if="user && tab === 'orgs'" to="/orgs/new" :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="t('New organization')" />
     </div>
 
     <template v-if="tab === 'repos'">
       <repo-list v-if="shownRepos.length" :repos="shownRepos" />
-      <v-empty-state v-else :icon="mdiSourceRepository" :headline="q ? t('No repositories match “{q}”', { q }) : t('No repositories yet')" />
+      <app-empty-state v-else :icon="mdiSourceRepository" :headline="q ? t('No repositories match “{q}”', { q }) : t('No repositories yet')" />
     </template>
 
     <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <v-card
+      <app-card
         v-for="o in tab === 'orgs' ? orgs : people" :key="o.name" :to="`/${o.name}`" variant="outlined" class="border-outline-variant"
       >
         <div class="flex items-start gap-3 p-4">
           <user-avatar v-if="tab === 'people'" :name="o.name" :size="44" :tooltip="false" />
-          <v-avatar v-else color="tertiary" rounded="lg" size="44" class="text-title-medium">
+          <app-avatar v-else color="tertiary" rounded="lg" size="44" class="text-title-medium">
             {{ o.name[0]!.toUpperCase() }}
-          </v-avatar>
+          </app-avatar>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
               <span class="text-title-medium truncate">{{ o.fullName || o.name }}</span>
-              <v-chip v-if="o.mine" size="x-small" color="primary" variant="tonal" :text="t('Member')" />
+              <app-chip v-if="o.mine" size="x-small" color="primary" variant="tonal" :text="t('Member')" />
             </div>
             <div class="text-body-small text-medium-emphasis">
               @{{ o.name }}
@@ -76,8 +76,8 @@ const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', 
             </div>
           </div>
         </div>
-      </v-card>
-      <v-empty-state
+      </app-card>
+      <app-empty-state
         v-if="!(tab === 'orgs' ? orgs : people).length" class="sm:col-span-2 lg:col-span-3"
         :headline="q ? (tab === 'orgs' ? t('No organizations match “{q}”', { q }) : t('No people match “{q}”', { q })) : tab === 'orgs' ? t('No organizations yet') : t('No one has signed up yet')"
       />

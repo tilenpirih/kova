@@ -91,42 +91,42 @@ onBeforeUnmount(() => WebAuthnAbortService.cancelCeremony())
 
 <template>
   <div class="page-container py-12 flex justify-center">
-    <v-card variant="outlined" class="w-full max-w-100 border-outline-variant" :title="t('Sign in to {name}', { name: site.name })">
-      <v-form v-if="forgot" class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="sendLink">
-        <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+    <app-card variant="outlined" class="w-full max-w-100 border-outline-variant" :title="t('Sign in to {name}', { name: site.name })">
+      <form v-if="forgot" novalidate class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="sendLink">
+        <app-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
         <template v-if="!site.mail">
           <p class="text-body-medium">
             {{ t('Ask an admin: they can send you a link to set a new password.') }}
           </p>
         </template>
-        <v-alert v-else-if="sent" type="success" variant="tonal" density="compact" :text="t('If there\'s an account for that, a link to set a new password is on its way to its email.')" />
+        <app-alert v-else-if="sent" type="success" variant="tonal" density="compact" :text="t('If there\'s an account for that, a link to set a new password is on its way to its email.')" />
         <template v-else>
-          <v-text-field v-model="form.login" :label="t('Username or email')" autocomplete="username" autofocus />
-          <v-btn type="submit" color="primary" size="large" :loading="busy" :disabled="!form.login.trim()" :text="t('Email me a link')" />
+          <app-text-field v-model="form.login" :label="t('Username or email')" autocomplete="username" autofocus />
+          <app-btn type="submit" color="primary" size="large" :loading="busy" :disabled="!form.login.trim()" :text="t('Email me a link')" />
         </template>
-        <v-btn variant="text" :text="t('Back to sign in')" @click="forgot = false; sent = false; error = ''" />
-      </v-form>
-      <v-form v-else class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="submit">
-        <v-alert v-if="route.query.done === 'password' && !error" type="success" variant="tonal" density="compact" :text="t('Password saved: sign in with it.')" />
-        <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+        <app-btn variant="text" :text="t('Back to sign in')" @click="forgot = false; sent = false; error = ''" />
+      </form>
+      <form v-else novalidate class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="submit">
+        <app-alert v-if="route.query.done === 'password' && !error" type="success" variant="tonal" density="compact" :text="t('Password saved: sign in with it.')" />
+        <app-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
         <template v-if="!needsCode">
-          <v-text-field v-model="form.login" :label="t('Username or email')" autocomplete="username webauthn" autofocus />
-          <v-password-input v-model="form.password" :label="t('Password')" autocomplete="current-password" />
-          <v-btn variant="text" size="small" class="self-end -mt-2" :text="t('Forgot password?')" @click="forgot = true; error = ''" />
+          <app-text-field v-model="form.login" :label="t('Username or email')" autocomplete="username webauthn" autofocus />
+          <app-password-input v-model="form.password" :label="t('Password')" autocomplete="current-password" />
+          <app-btn variant="text" size="small" class="self-end -mt-2" :text="t('Forgot password?')" @click="forgot = true; error = ''" />
         </template>
-        <v-text-field
+        <app-text-field
           v-else v-model="form.code" :label="t('Code from your authenticator app')" inputmode="numeric" autocomplete="one-time-code"
           autofocus maxlength="6"
         />
-        <v-btn type="submit" color="primary" size="large" :loading="busy" :text="t('Sign in')" />
-        <v-btn v-if="passkeys && !needsCode" :prepend-icon="mdiFingerprint" variant="outlined" size="large" :disabled="busy" :text="t('Sign in with a passkey')" @click="signInWithPasskey()" />
+        <app-btn type="submit" color="primary" size="large" :loading="busy" :text="t('Sign in')" />
+        <app-btn v-if="passkeys && !needsCode" :prepend-icon="mdiFingerprint" variant="outlined" size="large" :disabled="busy" :text="t('Sign in with a passkey')" @click="signInWithPasskey()" />
         <oauth-buttons v-if="!needsCode" :next="next" />
         <p v-if="site.registration === 'open'" class="text-body-medium text-center">
           {{ t('New here?') }} <nuxt-link to="/register" class="text-primary">
             {{ t('Create an account') }}
           </nuxt-link>
         </p>
-      </v-form>
-    </v-card>
+      </form>
+    </app-card>
   </div>
 </template>

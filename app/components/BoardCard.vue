@@ -21,20 +21,22 @@ const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
         <nuxt-link :to="repoPath(issue.owner, issue.repo, 'issues', String(issue.number))" class="stretched flex-1 text-body-medium text-on-surface no-underline">
           {{ issue.title }}
         </nuxt-link>
-        <v-menu v-if="canWrite">
+        <app-menu v-if="canWrite">
           <template #activator="{ props: menu }">
-            <v-btn v-bind="menu" :icon="mdiDotsVertical" size="x-small" variant="text" class="card-action" :aria-label="t('Move #{number}', { number: issue.number })" />
+            <app-btn v-bind="menu" :icon="mdiDotsVertical" size="x-small" variant="text" class="card-action" :aria-label="t('Move #{number}', { number: issue.number })" />
           </template>
-          <v-list density="compact">
+          <app-list density="compact">
             <template v-if="sortable">
-              <v-list-item :prepend-icon="mdiArrowUp" :title="t('Move up')" @click="emit('up')" />
-              <v-list-item :prepend-icon="mdiArrowDown" :title="t('Move down')" @click="emit('down')" />
-              <v-divider />
+              <app-list-item :prepend-icon="mdiArrowUp" :title="t('Move up')" @click="emit('up')" />
+              <app-list-item :prepend-icon="mdiArrowDown" :title="t('Move down')" @click="emit('down')" />
+              <hr class="divider">
             </template>
-            <v-list-subheader>{{ t('Move to') }}</v-list-subheader>
-            <v-list-item v-for="target in targets" :key="target.key" :prepend-icon="mdiArrowRight" :title="target.name" @click="emit('to', target.key)" />
-          </v-list>
-        </v-menu>
+            <div class="list-subheader">
+              {{ t('Move to') }}
+            </div>
+            <app-list-item v-for="target in targets" :key="target.key" :prepend-icon="mdiArrowRight" :title="target.name" @click="emit('to', target.key)" />
+          </app-list>
+        </app-menu>
       </div>
       <div v-if="issue.labels.length" class="flex flex-wrap gap-1">
         <issue-label v-for="l in issue.labels" :key="l.id" :name="l.name" :color="l.color" size="small" />
@@ -45,11 +47,11 @@ const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
           v-if="issue.spentSeconds || issue.estimateMinutes" class="flex items-center gap-1"
           :class="{ 'text-error': issue.estimateMinutes && issue.spentSeconds > issue.estimateMinutes * 60 }"
         >
-          <v-icon :icon="mdiTimerOutline" size="14" />
+          <app-icon :icon="mdiTimerOutline" size="14" />
           <template v-if="issue.spentSeconds">{{ formatDuration(issue.spentSeconds) }}</template>
           <template v-if="issue.estimateMinutes">{{ issue.spentSeconds ? '/' : 'est.' }} {{ formatDuration(issue.estimateMinutes * 60) }}</template>
         </span>
-        <v-spacer />
+        <div class="flex-grow-1" />
         <avatar-stack :names="issue.assignees" :size="22" />
       </div>
     </div>

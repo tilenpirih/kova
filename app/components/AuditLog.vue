@@ -138,9 +138,9 @@ const targetLink = (e: AuditEntry) => ['user', 'org'].includes(e.targetType!) ||
 <template>
   <div class="flex flex-col gap-3">
     <div v-if="filters" class="flex flex-wrap gap-2">
-      <v-text-field v-model="actor" :label="t('Who')" :prepend-inner-icon="mdiMagnify" density="compact" hide-details clearable class="min-w-40 flex-1" @click:clear="actor = ''" />
-      <v-select :model-value="route.query.action ?? null" :items="KINDS" :label="t('What')" density="compact" hide-details clearable class="min-w-48 flex-1" @update:model-value="v => filter('action', v as string | null)" />
-      <v-text-field v-model="target" :label="t('Repository, organization or person')" density="compact" hide-details clearable class="min-w-48 flex-[2]" @click:clear="target = ''" />
+      <app-text-field v-model="actor" :label="t('Who')" :prepend-inner-icon="mdiMagnify" density="compact" hide-details clearable class="min-w-40 flex-1" @click:clear="actor = ''" />
+      <app-select :model-value="route.query.action ?? null" :items="KINDS" :label="t('What')" density="compact" hide-details clearable class="min-w-48 flex-1" @update:model-value="v => filter('action', v as string | null)" />
+      <app-text-field v-model="target" :label="t('Repository, organization or person')" density="compact" hide-details clearable class="min-w-48 flex-[2]" @click:clear="target = ''" />
     </div>
     <div class="hairline rounded-lg" :class="{ 'opacity-60': pending }">
       <div v-for="(e, i) in data.entries" :key="e.id" class="flex gap-3 px-4 py-3" :class="{ 'hairline-b': i < data.entries.length - 1 }">

@@ -86,9 +86,9 @@ const checks = computed(() => {
 </script>
 
 <template>
-  <v-card variant="outlined" :class="pull.state === 'merged' ? 'border-tertiary' : pull.blocked ? 'border-outline-variant' : 'border-success'">
+  <app-card variant="outlined" :class="pull.state === 'merged' ? 'border-tertiary' : pull.blocked ? 'border-outline-variant' : 'border-success'">
     <div v-if="pull.state === 'merged' || pull.state === 'closed'" class="flex flex-wrap items-center gap-3 p-4">
-      <v-icon :icon="pull.state === 'merged' ? mdiSourceMerge : mdiCloseCircle" :color="pull.state === 'merged' ? 'tertiary' : 'error'" />
+      <app-icon :icon="pull.state === 'merged' ? mdiSourceMerge : mdiCloseCircle" :color="pull.state === 'merged' ? 'tertiary' : 'error'" />
       <span class="flex-1 min-w-48 text-body-medium">
         <template v-if="pull.state === 'merged'">
 
@@ -114,8 +114,8 @@ const checks = computed(() => {
         </template>
         <template v-else>{{ t('Closed without merging.') }}</template>
       </span>
-      <v-btn v-if="pull.canDeleteBranch" :prepend-icon="mdiSourceBranchRemove" variant="outlined" :loading="busy" :text="t('Delete {head}', { head: pull.head })" @click="deleteBranch" />
-      <v-btn
+      <app-btn v-if="pull.canDeleteBranch" :prepend-icon="mdiSourceBranchRemove" variant="outlined" :loading="busy" :text="t('Delete {head}', { head: pull.head })" @click="deleteBranch" />
+      <app-btn
         v-if="pull.state === 'merged' && canWrite" :prepend-icon="mdiUndoVariant" variant="text" :loading="busy" :text="t('Revert')"
         :title="t('A new pull request that undoes this one')" @click="revert"
       />
@@ -123,40 +123,40 @@ const checks = computed(() => {
     <template v-else>
       <div class="flex flex-col gap-2 p-4">
         <div v-for="(c, i) in checks" :key="i" class="flex items-start gap-2 text-body-medium">
-          <v-icon
+          <app-icon
             :icon="c.ok === null ? mdiPencilCircleOutline : c.ok ? mdiCheckCircle : mdiAlertCircleOutline"
             :color="c.ok === null ? undefined : c.ok ? 'success' : 'error'" size="20" class="mt-0.5 shrink-0"
           />
           <span class="flex-1">{{ c.text }}</span>
         </div>
-        <v-btn
+        <app-btn
           v-if="pull.state === 'conflicts'" :to="{ path: $route.path, query: { tab: 'conflicts' } }" :prepend-icon="mdiSourceBranchSync" variant="tonal" color="warning"
           size="small" class="self-start ml-7" :text="t('Resolve conflicts')"
         />
       </div>
       <template v-if="pull.checks.length || pull.requiredChecks.length">
-        <v-divider />
+        <hr class="divider">
         <div class="px-4 py-2">
           <commit-checks :checks="pull.checks" :required="pull.requiredChecks" />
         </div>
       </template>
-      <v-divider />
+      <hr class="divider">
       <div class="flex flex-wrap items-center gap-2 p-4">
         <span v-if="pull.blocked" class="flex-1 min-w-48 text-body-small text-medium-emphasis">{{ pull.blocked }}.</span>
-        <v-spacer v-else />
-        <v-btn v-if="pull.draft && canEdit" variant="outlined" :loading="busy" :text="t('Ready for review')" @click="ready" />
-        <v-btn-group v-if="!pull.draft" color="success" variant="flat" divided density="comfortable">
-          <v-btn :prepend-icon="mdiSourceMerge" :disabled="!!pull.blocked" :loading="busy" :text="METHODS.find(m => m.value === method)!.title" @click="merge" />
-          <v-menu location="bottom end">
+        <div v-else class="flex-grow-1" />
+        <app-btn v-if="pull.draft && canEdit" variant="outlined" :loading="busy" :text="t('Ready for review')" @click="ready" />
+        <app-btn-group v-if="!pull.draft" color="success" variant="flat" divided density="comfortable">
+          <app-btn :prepend-icon="mdiSourceMerge" :disabled="!!pull.blocked" :loading="busy" :text="METHODS.find(m => m.value === method)!.title" @click="merge" />
+          <app-menu location="bottom end">
             <template #activator="{ props: menu }">
-              <v-btn v-bind="menu" :icon="mdiChevronDown" :disabled="!!pull.blocked" size="small" :aria-label="t('How to merge')" />
+              <app-btn v-bind="menu" :icon="mdiChevronDown" :disabled="!!pull.blocked" size="small" :aria-label="t('How to merge')" />
             </template>
-            <v-list v-model:selected="selectedMethod" density="compact" color="primary" mandatory>
-              <v-list-item v-for="m in METHODS" :key="m.value" :value="m.value" :title="m.title" :subtitle="m.hint" />
-            </v-list>
-          </v-menu>
-        </v-btn-group>
+            <app-list v-model:selected="selectedMethod" density="compact" color="primary" mandatory>
+              <app-list-item v-for="m in METHODS" :key="m.value" :value="m.value" :title="m.title" :subtitle="m.hint" />
+            </app-list>
+          </app-menu>
+        </app-btn-group>
       </div>
     </template>
-  </v-card>
+  </app-card>
 </template>

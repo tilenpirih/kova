@@ -27,23 +27,21 @@ const back = () => clearError().then(() => router.back())
 </script>
 
 <template>
-  <v-app>
-    <v-main class="flex items-center justify-center min-h-dvh">
-      <v-empty-state
-        class="w-full"
-        :icon="(notFound && !user) || forbidden ? mdiLockOutline : mdiAlertCircleOutline" :headline="headline" :text="text"
-      >
-        <template #actions>
-          <div class="flex flex-wrap justify-center gap-2">
-            <v-btn :prepend-icon="mdiArrowLeft" variant="text" :text="t('Back')" @click="back" />
-            <v-btn :prepend-icon="mdiHomeOutline" variant="tonal" :text="`${site?.name ?? 'Home'}`" @click="clearError({ redirect: '/' })" />
-            <v-btn
-              v-if="!user && notFound" :prepend-icon="mdiLoginVariant" color="primary" :text="t('Sign in')"
-              @click="clearError({ redirect: `/login?next=${encodeURIComponent(route.fullPath)}` })"
-            />
-          </div>
-        </template>
-      </v-empty-state>
-    </v-main>
-  </v-app>
+  <main class="flex items-center justify-center min-h-dvh">
+    <app-empty-state
+      class="w-full"
+      :icon="(notFound && !user) || forbidden ? mdiLockOutline : mdiAlertCircleOutline" :headline="headline" :text="text"
+    >
+      <template #actions>
+        <div class="flex flex-wrap justify-center gap-2">
+          <app-btn :prepend-icon="mdiArrowLeft" variant="text" :text="t('Back')" @click="back" />
+          <app-btn :prepend-icon="mdiHomeOutline" variant="tonal" :text="`${site?.name ?? 'Home'}`" @click="clearError({ redirect: '/' })" />
+          <app-btn
+            v-if="!user && notFound" :prepend-icon="mdiLoginVariant" color="primary" :text="t('Sign in')"
+            @click="clearError({ redirect: `/login?next=${encodeURIComponent(route.fullPath)}` })"
+          />
+        </div>
+      </template>
+    </app-empty-state>
+  </main>
 </template>

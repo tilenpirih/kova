@@ -125,29 +125,29 @@ function onPick(event: Event) {
 </script>
 
 <template>
-  <v-sheet border rounded="lg" @paste="onPaste" @dragover="($event.dataTransfer?.types.includes(t('Files'))) && $event.preventDefault()" @drop="onDrop">
+  <div class="bg-surface text-on-surface hairline rounded-lg" @paste="onPaste" @dragover="($event.dataTransfer?.types.includes(t('Files'))) && $event.preventDefault()" @drop="onDrop">
     <div class="flex flex-wrap items-center hairline-b">
-      <v-tabs v-model="tab" density="compact" color="primary" class="shrink-0">
-        <v-tab value="write" :text="t('Write')" />
-        <v-tab value="preview" :text="t('Preview')" />
-      </v-tabs>
+      <app-tabs v-model="tab" density="compact" color="primary" class="shrink-0">
+        <app-tab value="write" :text="t('Write')" />
+        <app-tab value="preview" :text="t('Preview')" />
+      </app-tabs>
       <div v-if="tab === 'write'" class="flex items-center overflow-x-auto max-w-full px-1 ml-auto" role="toolbar" :aria-label="t('Formatting')">
-        <v-btn
+        <app-btn
           v-for="tool in TOOLS" :key="tool.label" v-tooltip="tool.key ? `${tool.label} (${mod}${tool.key.toUpperCase()})` : tool.label"
           :icon="tool.icon" :aria-label="tool.label" variant="text" size="small" density="comfortable" @click="tool.run"
         />
-        <v-btn
+        <app-btn
           v-tooltip="wiki ? t('A picture or file: or paste or drop one') : t('Picture: or paste or drop one')" :icon="mdiImageOutline"
           :aria-label="wiki ? t('Attach a file') : t('Attach a picture')" variant="text" size="small" density="comfortable" @click="fileInput?.click()"
         />
         <input ref="fileInput" type="file" :accept="wiki ? undefined : 'image/png,image/jpeg,image/gif,image/webp'" multiple hidden @change="onPick">
       </div>
     </div>
-    <v-textarea
+    <app-textarea
       v-if="tab === 'write'" ref="field" v-model="text" :placeholder="placeholder ?? t('Markdown: **bold**, `code`, - lists, #12 for an issue, {\'@\'}name for a person')"
       :rows="rows ?? 6" :autofocus="autofocus" auto-grow variant="plain" hide-details class="px-3" @keydown="onKeydown"
     />
     <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
     <div v-else v-highlight class="markdown-body px-4 py-3 min-h-24" v-html="preview || `<p>${t('Nothing to preview')}</p>`" />
-  </v-sheet>
+  </div>
 </template>

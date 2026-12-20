@@ -58,13 +58,13 @@ async function submit() {
       <h1 class="text-headline-small">
         {{ importing ? t('Import a repository') : t('New repository') }}
       </h1>
-      <v-spacer />
-      <v-btn :prepend-icon="mdiDownloadOutline" :variant="importing ? 'tonal' : 'text'" :text="importing ? t('Start empty instead') : t('Import from a URL')" @click="importing = !importing" />
+      <div class="flex-grow-1" />
+      <app-btn :prepend-icon="mdiDownloadOutline" :variant="importing ? 'tonal' : 'text'" :text="importing ? t('Start empty instead') : t('Import from a URL')" @click="importing = !importing" />
     </div>
-    <v-form class="flex flex-col gap-3" @submit.prevent="submit">
-      <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+    <form novalidate class="flex flex-col gap-3" @submit.prevent="submit">
+      <app-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
       <div v-if="importing" class="flex flex-col gap-3">
-        <v-text-field v-model="cloneUrl" :label="t('Clone URL')" placeholder="github.com/owner/name" :hint="t('Branches and tags')" persistent-hint autofocus>
+        <app-text-field v-model="cloneUrl" :label="t('Clone URL')" placeholder="github.com/owner/name" :hint="t('Branches and tags')" persistent-hint autofocus>
           <template #message>
             <i18n-t tag="span" keypath="Its branches and tags are copied. With issues, pull requests, releases and wiki, or many at once: {migrate}">
               <template #migrate>
@@ -72,28 +72,28 @@ async function submit() {
               </template>
             </i18n-t>
           </template>
-        </v-text-field>
+        </app-text-field>
         <div class="flex flex-wrap gap-2">
-          <v-text-field v-model="importUser" :label="t('Username (private ones)')" autocomplete="off" class="min-w-48" />
-          <v-password-input v-model="importToken" :label="t('Password or access token')" autocomplete="new-password" :hint="t('Used once, not kept')" class="min-w-48" />
+          <app-text-field v-model="importUser" :label="t('Username (private ones)')" autocomplete="off" class="min-w-48" />
+          <app-password-input v-model="importToken" :label="t('Password or access token')" autocomplete="new-password" :hint="t('Used once, not kept')" class="min-w-48" />
         </div>
-        <v-switch
+        <app-switch
           v-model="mirror" color="primary" hide-details="auto" :disabled="!!importUser"
           :label="t('Keep it as a mirror: fetch from there every hour; read-only here')"
           :hint="importUser ? t('Mirrors are of public repositories (the password isn\'t kept)') : undefined" persistent-hint
         />
       </div>
       <div class="flex gap-2 items-start">
-        <v-select v-model="form.owner" :items="owners" :label="t('Owner')" class="max-w-[40%] sm:max-w-56" />
+        <app-select v-model="form.owner" :items="owners" :label="t('Owner')" class="max-w-[40%] sm:max-w-56" />
         <span class="text-headline-small pt-3">/</span>
-        <v-text-field v-model="form.name" :label="t('Repository name')" :autofocus="!importing" />
+        <app-text-field v-model="form.name" :label="t('Repository name')" :autofocus="!importing" />
       </div>
-      <v-text-field v-model="form.description" :label="t('Description (optional)')" />
-      <v-radio-group v-model="form.private" hide-details>
-        <v-radio :value="false">
+      <app-text-field v-model="form.description" :label="t('Description (optional)')" />
+      <app-radio-group v-model="form.private" hide-details>
+        <app-radio :value="false">
           <template #label>
             <div class="flex items-center gap-2">
-              <v-icon :icon="mdiWeb" />
+              <app-icon :icon="mdiWeb" />
               <i18n-t tag="span" keypath="{public}: anyone can see it; you choose who can push.">
                 <template #public>
                   <b>{{ t('Public') }}</b>
@@ -101,11 +101,11 @@ async function submit() {
               </i18n-t>
             </div>
           </template>
-        </v-radio>
-        <v-radio :value="true">
+        </app-radio>
+        <app-radio :value="true">
           <template #label>
             <div class="flex items-center gap-2">
-              <v-icon :icon="mdiLockOutline" />
+              <app-icon :icon="mdiLockOutline" />
               <i18n-t tag="span" keypath="{private}: only you, the organization's members and collaborators.">
                 <template #private>
                   <b>{{ t('Private') }}</b>
@@ -113,10 +113,10 @@ async function submit() {
               </i18n-t>
             </div>
           </template>
-        </v-radio>
-      </v-radio-group>
-      <v-checkbox v-if="!importing" v-model="form.readme" :label="t('Start with a README (so it can be cloned right away)')" hide-details />
-      <v-btn type="submit" color="primary" size="large" class="self-start" :loading="busy" :text="importing ? t('Import repository') : t('Create repository')" />
-    </v-form>
+        </app-radio>
+      </app-radio-group>
+      <app-checkbox v-if="!importing" v-model="form.readme" :label="t('Start with a README (so it can be cloned right away)')" hide-details />
+      <app-btn type="submit" color="primary" size="large" class="self-start" :loading="busy" :text="importing ? t('Import repository') : t('Create repository')" />
+    </form>
   </div>
 </template>

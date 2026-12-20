@@ -47,26 +47,26 @@ async function remove(id: number) {
   <div class="overflow-auto">
     <div class="page-container py-6 flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
-        <v-btn-toggle :model-value="state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(s: string) => router.replace({ query: { state: s } })">
-          <v-btn value="open" :prepend-icon="mdiFlagOutline" :text="t('Open')" />
-          <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="t('Closed')" />
-        </v-btn-toggle>
-        <v-spacer />
-        <v-btn v-if="canWrite" :prepend-icon="mdiPlus" color="primary" :text="t('New milestone')" @click="edit()" />
+        <app-btn-toggle :model-value="state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(s: string) => router.replace({ query: { state: s } })">
+          <app-btn value="open" :prepend-icon="mdiFlagOutline" :text="t('Open')" />
+          <app-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="t('Closed')" />
+        </app-btn-toggle>
+        <div class="flex-grow-1" />
+        <app-btn v-if="canWrite" :prepend-icon="mdiPlus" color="primary" :text="t('New milestone')" @click="edit()" />
       </div>
-      <v-card v-if="milestones?.length" variant="outlined" class="border-outline-variant">
+      <app-card v-if="milestones?.length" variant="outlined" class="border-outline-variant">
         <div v-for="m in milestones" :key="m.id" class="hairline-b p-4 flex flex-col gap-2">
           <div class="flex flex-wrap items-center gap-2">
             <nuxt-link :to="{ path: repoPath(owner, name, 'issues'), query: { milestone: m.id, state: 'all' } }" class="text-title-medium text-on-surface no-underline hover:underline">
               {{ m.title }}
             </nuxt-link>
-            <v-spacer />
+            <div class="flex-grow-1" />
             <span v-if="m.dueOn" class="flex items-center gap-1 text-body-small" :class="overdue(m) ? 'text-error' : 'text-medium-emphasis'">
-              <v-icon :icon="mdiCalendarOutline" size="16" />{{ overdue(m) ? t('Overdue since') : t('Due') }} {{ dates.formatDay(m.dueOn) }}
+              <app-icon :icon="mdiCalendarOutline" size="16" />{{ overdue(m) ? t('Overdue since') : t('Due') }} {{ dates.formatDay(m.dueOn) }}
             </span>
             <template v-if="canWrite">
-              <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="t('Edit {title}', { title: m.title })" @click="edit(m)" />
-              <v-btn
+              <app-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="t('Edit {title}', { title: m.title })" @click="edit(m)" />
+              <app-btn
                 variant="text" size="small" :text="m.closedAt ? t('Reopen') : t('Close')"
                 @click="save({ id: m.id, title: m.title, description: m.description, dueOn: m.dueOn, closed: !m.closedAt })"
               />
@@ -75,32 +75,32 @@ async function remove(id: number) {
           <p v-if="m.description" class="text-body-medium text-medium-emphasis whitespace-pre-line">
             {{ m.description }}
           </p>
-          <v-progress-linear :model-value="done(m)" color="success" rounded height="8" :aria-label="t('{percent}% done', { percent: done(m) })" />
+          <app-progress-linear :model-value="done(m)" color="success" rounded height="8" :aria-label="t('{percent}% done', { percent: done(m) })" />
           <div class="text-body-small text-medium-emphasis">
             {{ t('{percent}% done · {open} open · {closed} closed', { percent: done(m), open: m.open, closed: m.closed }) }}
           </div>
         </div>
-      </v-card>
-      <v-empty-state
+      </app-card>
+      <app-empty-state
         v-else :icon="mdiFlagOutline" :headline="state === 'open' ? t('No open milestones') : t('No closed milestones')"
         :text="state === 'open' ? t('A milestone gathers issues for a release or a deadline, and shows how far along they are.') : undefined"
       />
     </div>
 
-    <v-dialog v-model="dialog" max-width="560">
-      <v-card :title="form.id ? t('Edit milestone') : t('New milestone')">
-        <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save()">
-          <v-text-field v-model="form.title" :label="t('Title')" autofocus />
+    <app-dialog v-model="dialog" max-width="560">
+      <app-card :title="form.id ? t('Edit milestone') : t('New milestone')">
+        <form novalidate class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save()">
+          <app-text-field v-model="form.title" :label="t('Title')" autofocus />
           <date-field v-model="form.dueOn" :label="t('Due on (optional)')" clearable />
-          <v-textarea v-model="form.description" :label="t('Description')" rows="3" auto-grow />
+          <app-textarea v-model="form.description" :label="t('Description')" rows="3" auto-grow />
           <div class="flex gap-2">
-            <v-btn v-if="form.id" :prepend-icon="mdiDeleteOutline" color="error" variant="text" :text="t('Delete')" @click="remove(form.id)" />
-            <v-spacer />
-            <v-btn variant="text" :text="t('Cancel')" @click="dialog = false" />
-            <v-btn type="submit" color="primary" :disabled="!form.title.trim()" :text="t('Save')" />
+            <app-btn v-if="form.id" :prepend-icon="mdiDeleteOutline" color="error" variant="text" :text="t('Delete')" @click="remove(form.id)" />
+            <div class="flex-grow-1" />
+            <app-btn variant="text" :text="t('Cancel')" @click="dialog = false" />
+            <app-btn type="submit" color="primary" :disabled="!form.title.trim()" :text="t('Save')" />
           </div>
-        </v-form>
-      </v-card>
-    </v-dialog>
+        </form>
+      </app-card>
+    </app-dialog>
   </div>
 </template>

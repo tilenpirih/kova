@@ -63,12 +63,13 @@ async function save() {
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="460">
-    <v-card :title="entry ? t('Edit time') : t('Add time worked')" :subtitle="target ? `${target.repo}#${target.number} ${target.title ?? ''}` : undefined">
-      <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save">
-        <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
-        <v-autocomplete
-          v-if="!issue && !entry" v-model="picked" v-model:search="search" :items="found" :item-title="(i: { repo: string, number: number, title: string }) => `${i.repo}#${i.number} ${i.title}`"
+  <app-dialog v-model="open" max-width="460">
+    <app-card :title="entry ? t('Edit time') : t('Add time worked')" :subtitle="target ? `${target.repo}#${target.number} ${target.title ?? ''}` : undefined">
+      <form novalidate class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save">
+        <app-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+        <app-select
+          v-if="!issue && !entry"
+          v-model="picked" v-model:search="search" autocomplete :items="found" :item-title="(i: { repo: string, number: number, title: string }) => `${i.repo}#${i.number} ${i.title}`"
           return-object :prepend-inner-icon="mdiMagnify" :label="t('Issue')" :placeholder="t('Search by title or #number')" no-filter hide-details
         />
         <date-field v-model="form.day" :label="t('Day')" hide-details />
@@ -77,19 +78,19 @@ async function save() {
           <span class="text-medium-emphasis pt-4">–</span>
           <time-field v-model="form.to" :label="t('To')" hide-details />
         </div>
-        <v-text-field
+        <app-text-field
           v-if="!(form.from && form.to)" v-model="form.duration" :label="t('Or how long')" placeholder="1h 30m, 90m, 1.5h"
           :error="!!form.duration && parseDuration(form.duration) === undefined" hide-details
         />
         <p class="text-body-medium text-medium-emphasis">
           {{ seconds ? formatDuration(seconds) : t('Enter from–to, or how long') }} · {{ t('times in {zone}', { zone: dates.timezone }) }}
         </p>
-        <v-text-field v-model="form.note" :label="t('What was done (optional)')" hide-details />
+        <app-text-field v-model="form.note" :label="t('What was done (optional)')" hide-details />
         <div class="flex justify-end gap-2">
-          <v-btn variant="text" :text="t('Cancel')" @click="open = false" />
-          <v-btn type="submit" color="primary" :disabled="!valid" :text="t('Save')" />
+          <app-btn variant="text" :text="t('Cancel')" @click="open = false" />
+          <app-btn type="submit" color="primary" :disabled="!valid" :text="t('Save')" />
         </div>
-      </v-form>
-    </v-card>
-  </v-dialog>
+      </form>
+    </app-card>
+  </app-dialog>
 </template>

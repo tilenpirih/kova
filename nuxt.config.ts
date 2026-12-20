@@ -2,7 +2,6 @@
 import { copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import pkg from './package.json'
-import vuetifyConfig from './vuetify.config'
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
@@ -12,16 +11,16 @@ export default defineNuxtConfig({
   app: {
     head: {
       // The CSS layers' order, lowest first, before any stylesheet: the first one to name a layer decides its place.
-      // In a CSS file it loses in dev, where Vuetify's and UnoCSS's sheets load first (same as TIM).
+      // In a CSS file it loses in dev, where UnoCSS's sheet loads first (same as TIM). `base` is the reset and the
+      // page's own styles (layers.css), `components` the app's UI components (components/app); the utilities beat both.
       style: [{
-        innerHTML: '@layer uno-base, uno-theme, vuetify-core, vuetify-components, vuetify-overrides, vuetify-utilities, uno-shortcuts, uno-default, vuetify-final;',
+        innerHTML: '@layer base, uno-base, uno-theme, components, uno-shortcuts, uno-default;',
         tagPriority: 'critical',
       }],
     },
   },
   modules: [
     '@unocss/nuxt',
-    'vuetify-nuxt-module',
     '@nuxt/fonts',
     '@vueuse/nuxt',
     '@pinia/nuxt',
@@ -125,21 +124,5 @@ export default defineNuxtConfig({
       // NUXT_PUBLIC_SSH_PORT: git over SSH listens here and clone URLs show it; 0 turns SSH off.
       sshPort: 2222,
     },
-  },
-  vuetify: {
-    moduleOptions: {
-      // Nuxt 4 has a built-in useLayout; Vuetify's is auto-imported as useVLayout instead.
-      prefixComposables: ['useLayout'],
-      styles: { configFile: 'app/assets/styles/settings.scss' },
-      // The theme is rendered on the server from a cookie (or the browser's Sec-CH-Prefers-Color-Scheme on the
-      // first visit), so the page doesn't flash light before turning dark.
-      ssrClientHints: {
-        reloadOnFirstRequest: false,
-        prefersColorScheme: true,
-        prefersColorSchemeOptions: { useBrowserThemeOnly: false },
-        viewportSize: true,
-      },
-    },
-    vuetifyOptions: vuetifyConfig,
   },
 })

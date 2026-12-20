@@ -8,7 +8,7 @@ const more = computed(() => props.names.length - shown.value.length)
 <template>
   <span v-if="names.length" class="avatar-stack inline-flex items-center" :title="names.join(', ')">
     <user-avatar v-for="n in shown" :key="n" :name="n" :size="size" :tooltip="false" />
-    <v-avatar v-if="more" :size="size" color="surface-container-highest" class="text-label-small">+{{ more }}</v-avatar>
+    <app-avatar v-if="more" :size="size" color="surface-container-highest" class="text-label-small">+{{ more }}</app-avatar>
   </span>
 </template>
 

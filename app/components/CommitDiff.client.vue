@@ -156,8 +156,8 @@ onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
 </script>
 
 <template>
-  <v-progress-linear v-if="status === 'pending'" indeterminate />
-  <v-empty-state v-else-if="!data?.patch" :headline="t('Too big to show here')" :text="t('Browse its files instead, or clone the repository.')" />
+  <app-progress-linear v-if="status === 'pending'" indeterminate />
+  <app-empty-state v-else-if="!data?.patch" :headline="t('Too big to show here')" :text="t('Browse its files instead, or clone the repository.')" />
   <div v-else class="flex">
     <aside class="hidden md:flex w-72 shrink-0 flex-col hairline-r">
       <div class="px-4 py-2 text-label-large text-medium-emphasis">
@@ -166,7 +166,7 @@ onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
           {{ t('· {viewedCount} viewed', { viewedCount }) }}
         </template>
       </div>
-      <v-progress-linear v-if="viewed" :model-value="files.length ? viewedCount / files.length * 100 : 0" color="success" height="2" />
+      <app-progress-linear v-if="viewed" :model-value="files.length ? viewedCount / files.length * 100 : 0" color="success" height="2" />
       <repo-tree class="flex-1 min-h-0" :paths="paths" :git-status="gitStatus" expanded @select="id => target = { id }" />
     </aside>
     <code-view

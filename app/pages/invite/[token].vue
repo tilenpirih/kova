@@ -25,16 +25,16 @@ async function submit() {
 
 <template>
   <div class="page-container py-12 flex justify-center">
-    <v-card variant="outlined" class="w-full max-w-100 border-outline-variant" :title="t('Join {name}', { name: site.name })" :subtitle="link?.email">
-      <v-form v-if="link" class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="submit">
-        <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
-        <v-text-field v-model="form.name" :label="t('Username')" :hint="t('Your name in URLs: letters, digits, - _ and .')" autocomplete="username" autofocus />
-        <v-text-field v-model="form.fullName" :label="t('Full name')" autocomplete="name" />
-        <v-password-input v-model="form.password" :label="t('Password')" :hint="t('At least 8 characters')" autocomplete="new-password" />
-        <v-btn type="submit" color="primary" size="large" :loading="busy" :text="t('Create account')" />
+    <app-card variant="outlined" class="w-full max-w-100 border-outline-variant" :title="t('Join {name}', { name: site.name })" :subtitle="link?.email">
+      <form v-if="link" novalidate class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="submit">
+        <app-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+        <app-text-field v-model="form.name" :label="t('Username')" :hint="t('Your name in URLs: letters, digits, - _ and .')" autocomplete="username" autofocus />
+        <app-text-field v-model="form.fullName" :label="t('Full name')" autocomplete="name" />
+        <app-password-input v-model="form.password" :label="t('Password')" :hint="t('At least 8 characters')" autocomplete="new-password" />
+        <app-btn type="submit" color="primary" size="large" :loading="busy" :text="t('Create account')" />
         <oauth-buttons :invite="token" />
-      </v-form>
-      <v-alert v-else type="warning" variant="tonal" class="mx-4 mb-4" :text="linkError ? errorMessage(linkError) : t('This invite doesn\'t work.')" />
-    </v-card>
+      </form>
+      <app-alert v-else type="warning" variant="tonal" class="mx-4 mb-4" :text="linkError ? errorMessage(linkError) : t('This invite doesn\'t work.')" />
+    </app-card>
   </div>
 </template>

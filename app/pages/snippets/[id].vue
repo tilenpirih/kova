@@ -55,7 +55,7 @@ async function remove() {
         <div class="flex-1 min-w-48">
           <h1 class="text-headline-small flex items-center gap-2">
             {{ snippet.title }}
-            <v-chip v-if="snippet.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" :text="t('Private')" />
+            <app-chip v-if="snippet.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" :text="t('Private')" />
           </h1>
           <p class="text-body-medium text-medium-emphasis">
             <nuxt-link :to="`/${snippet.owner}`" class="text-primary no-underline hover:underline">{{ snippet.owner }}</nuxt-link>
@@ -65,13 +65,13 @@ async function remove() {
             </template>
           </p>
         </div>
-        <v-text-field
+        <app-text-field
           :model-value="cloneUrl" readonly density="compact" hide-details class="font-code max-w-80" :aria-label="t('Clone URL')"
           :append-inner-icon="copied ? mdiCheck : mdiContentCopy" @click:append-inner="copy(cloneUrl)"
         />
         <template v-if="snippet.canEdit">
-          <v-btn :prepend-icon="mdiPencilOutline" variant="tonal" :text="t('Edit')" @click="navigateTo({ query: { edit: '' } })" />
-          <v-btn :icon="mdiDeleteOutline" variant="text" :aria-label="t('Delete snippet')" @click="confirming = true" />
+          <app-btn :prepend-icon="mdiPencilOutline" variant="tonal" :text="t('Edit')" @click="navigateTo({ query: { edit: '' } })" />
+          <app-btn :icon="mdiDeleteOutline" variant="text" :aria-label="t('Delete snippet')" @click="confirming = true" />
         </template>
       </div>
       <p v-if="snippet.description" class="text-body-large">
@@ -86,14 +86,14 @@ async function remove() {
         <a v-for="f in snippet.files" :key="f.name" :href="`/snippets/${snippet.id}/raw/${encodeURIComponent(f.name)}`" class="text-primary font-code">{{ t('raw: {name}', { name: f.name }) }}</a>
       </div>
     </template>
-    <v-dialog v-model="confirming" max-width="420">
-      <v-card :title="t('Delete {title}?', { title: snippet.title })" :text="t('Its files and history go for good.')">
-        <v-card-actions>
-          <v-spacer />
-          <v-btn :text="t('Cancel')" @click="confirming = false" />
-          <v-btn color="error" variant="flat" :text="t('Delete')" @click="remove" />
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <app-dialog v-model="confirming" max-width="420">
+      <app-card :title="t('Delete {title}?', { title: snippet.title })" :text="t('Its files and history go for good.')">
+        <div class="card-actions">
+          <div class="flex-grow-1" />
+          <app-btn slim variant="text" :text="t('Cancel')" @click="confirming = false" />
+          <app-btn slim color="error" variant="flat" :text="t('Delete')" @click="remove" />
+        </div>
+      </app-card>
+    </app-dialog>
   </div>
 </template>

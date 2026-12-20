@@ -19,12 +19,13 @@ const items = computed(() => focused.value
 </script>
 
 <template>
-  <v-autocomplete
+  <app-select
+    autocomplete
     :model-value="current" :items="items" :prepend-inner-icon="mdiSourceBranch" density="compact" hide-details
     :aria-label="t('Branch or tag')" @focus="focused = true" @update:model-value="(ref: string | null) => ref && ref !== current && emit('change', ref)"
   >
     <template #item="{ props: itemProps, item }">
-      <v-list-item v-bind="itemProps" :prepend-icon="item.icon" density="compact" />
+      <app-list-item v-bind="itemProps" :prepend-icon="item.icon" density="compact" />
     </template>
-  </v-autocomplete>
+  </app-select>
 </template>

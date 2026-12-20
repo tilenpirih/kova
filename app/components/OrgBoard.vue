@@ -115,17 +115,17 @@ function moveBy(issue: Card, step: -1 | 1) {
 <template>
   <div class="flex flex-col gap-3">
     <div class="flex flex-wrap items-center gap-2">
-      <v-text-field
+      <app-text-field
         v-model="filter" :prepend-inner-icon="mdiMagnify" :placeholder="t('Filter by title, label, person, repo')" density="compact" hide-details clearable
         class="min-w-56 max-w-80"
       />
-      <v-btn
+      <app-btn
         v-if="user" :prepend-icon="mdiAccountOutline" :variant="mine ? 'tonal' : 'text'" :color="mine ? 'primary' : undefined" :aria-pressed="mine"
         :text="t('Mine')" @click="mine = !mine"
       />
-      <v-chip-group v-if="(data?.repos.length ?? 0) > 1" v-model="only" multiple selected-class="text-primary" class="py-0">
-        <v-chip v-for="r in data!.repos" :key="r.path" :value="r.path" :text="r.path" filter variant="outlined" size="small" />
-      </v-chip-group>
+      <app-chip-group v-if="(data?.repos.length ?? 0) > 1" v-model="only" multiple selected-class="text-primary" class="py-0">
+        <app-chip v-for="r in data!.repos" :key="r.path" :value="r.path" :text="r.path" filter variant="outlined" size="small" />
+      </app-chip-group>
     </div>
     <div v-if="data?.columns.length" class="overflow-x-auto snap-x snap-mandatory md:snap-none -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8">
       <div class="flex gap-3 pb-2">
@@ -136,7 +136,7 @@ function moveBy(issue: Card, step: -1 | 1) {
           <header class="flex items-center gap-1 px-3 py-2">
             <span class="text-title-small truncate">{{ col.name }}</span>
             <span class="ml-1 px-2 rounded-full bg-surface-container-highest text-label-small">{{ col.total }}</span>
-            <v-icon v-if="col.done" :icon="mdiCheck" size="16" class="ml-1 text-medium-emphasis" :title="t('Issues here are closed')" />
+            <app-icon v-if="col.done" :icon="mdiCheck" size="16" class="ml-1 text-medium-emphasis" :title="t('Issues here are closed')" />
           </header>
           <board-cards
             v-slot="{ items, style, end }" :items="() => shown(col.name)" :item-key="keyOf" :dragged="lifted"
@@ -150,7 +150,7 @@ function moveBy(issue: Card, step: -1 | 1) {
                 :sortable="!col.done"
                 @pointerdown="canMove(i) && cards.start($event, keyOf(i))" @up="moveBy(i, -1)" @down="moveBy(i, 1)" @to="(name: string) => place(i, name, inColumn(name).length)"
               />
-              <v-btn
+              <app-btn
                 v-if="end && inColumn(col.name).length < col.total" :key="`more-${inColumn(col.name).length}`" v-intersect="(seen: boolean) => seen && more(col)"
                 variant="text" size="small" class="shrink-0" :loading="loading === col.name" :text="t('{count} more', { count: col.total - inColumn(col.name).length })" @click="more(col)"
               />
@@ -159,7 +159,7 @@ function moveBy(issue: Card, step: -1 | 1) {
         </section>
       </div>
     </div>
-    <v-empty-state v-else :icon="mdiViewColumnOutline" :headline="t('No boards yet')" :text="t('Its repositories\' boards show here together, column by column.')" />
+    <app-empty-state v-else :icon="mdiViewColumnOutline" :headline="t('No boards yet')" :text="t('Its repositories\' boards show here together, column by column.')" />
   </div>
 </template>
 

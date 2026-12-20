@@ -35,7 +35,7 @@ async function look(h, locator, dy = 0, dx = 0) {
 /** Ctrl+K and a few letters, as keycaps and typing, the camera on the palette. */
 async function palette(page, h, text) {
   await h.key('Control+k')
-  await look(h, page.locator('.v-overlay--active input').first(), 110)
+  await look(h, page.locator('.dialog[open] input').first(), 110)
   h.keys.push({ t: h.rec.now(), d: text.length * 0.09 })
   await page.keyboard.type(text, { delay: 90 })
 }
@@ -59,7 +59,7 @@ const TAKES = {
     await h.pause(400)
     await palette(page, h, 'pulls.ts')
     await h.pause(400)
-    await h.click(page.locator('.v-overlay--active .v-list-item').filter({ hasText: 'server/utils/pulls.ts' }).first())
+    await h.click(page.locator(':is(.dialog[open], :popover-open) .list-item').filter({ hasText: 'server/utils/pulls.ts' }).first())
     await page.waitForURL(/blob\/.*pulls\.ts/)
     await page.locator('[data-column-number="1"]').first().waitFor()
     await h.pause(1400)
@@ -107,7 +107,7 @@ const TAKES = {
     await h.click(page.getByRole('button', { name: 'Squash and merge', exact: true }))
     await page.getByText(/merged it into/).waitFor()
     // The toast that says so, bottom right: the camera turns to it rather than leave it at the frame's edge.
-    await look(h, page.locator('.v-snackbar__wrapper').filter({ hasText: 'Merged' }).first(), -60, -120)
+    await look(h, page.locator('.toast').filter({ hasText: 'Merged' }).first(), -60, -120)
     await h.pause(700)
     // Up to its title: the badge says Merged now (the page scrolls in its own box, not the window).
     const title = page.getByRole('heading', { name: /README: how deploys work/ }).first()

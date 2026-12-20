@@ -20,8 +20,8 @@ function save() {
 </script>
 
 <template>
-  <v-dialog :model-value="true" max-width="480" @update:model-value="emit('cancel')">
-    <v-card :title="title">
+  <app-dialog :model-value="true" max-width="480" @update:model-value="emit('cancel')">
+    <app-card :title="title">
       <!-- Not <cropper>: eslint doesn't count a kebab-case tag as using the import, and --fix would delete it. -->
       <component
         :is="Cropper"
@@ -33,11 +33,11 @@ function save() {
         :image-restriction="logo ? 'none' : 'stencil'"
         class="h-80" :class="logo ? 'bg-surface-container-high' : 'bg-black'"
       />
-      <v-card-actions>
-        <v-spacer />
-        <v-btn :text="t('Cancel')" @click="emit('cancel')" />
-        <v-btn color="primary" variant="flat" :loading="loading" :text="t('Save')" @click="save" />
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+      <div class="card-actions">
+        <div class="flex-grow-1" />
+        <app-btn slim variant="text" :text="t('Cancel')" @click="emit('cancel')" />
+        <app-btn slim color="primary" variant="flat" :loading="loading" :text="t('Save')" @click="save" />
+      </div>
+    </app-card>
+  </app-dialog>
 </template>

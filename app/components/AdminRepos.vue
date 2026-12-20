@@ -38,21 +38,21 @@ async function gc(owner: string, name: string) {
 <template>
   <div class="flex flex-col gap-4">
     <div v-if="data" class="grid gap-3 sm:grid-cols-3">
-      <v-card v-for="s in [{ icon: mdiSourceRepository, title: 'Repositories', bytes: data.storage.repos }, { icon: mdiFileImageOutline, title: 'Uploads', bytes: data.storage.uploads }, { icon: mdiDatabaseOutline, title: 'Database', bytes: data.storage.database }]" :key="s.title" variant="tonal" class="px-4 py-3">
+      <app-card v-for="s in [{ icon: mdiSourceRepository, title: 'Repositories', bytes: data.storage.repos }, { icon: mdiFileImageOutline, title: 'Uploads', bytes: data.storage.uploads }, { icon: mdiDatabaseOutline, title: 'Database', bytes: data.storage.database }]" :key="s.title" variant="tonal" class="px-4 py-3">
         <div class="flex items-center gap-2 text-label-large text-medium-emphasis">
-          <v-icon :icon="s.icon" size="18" />{{ s.title }}
+          <app-icon :icon="s.icon" size="18" />{{ s.title }}
         </div>
         <div class="text-headline-small">
           {{ formatBytes(s.bytes) }}
         </div>
-      </v-card>
+      </app-card>
     </div>
-    <v-card v-if="data?.repos.length" variant="outlined" class="border-outline-variant">
-      <v-data-table :headers="HEADERS" :items="data.repos" :sort-by="[{ key: 'bytes', order: 'desc' }]" density="compact" :items-per-page="25" hover>
+    <app-card v-if="data?.repos.length" variant="outlined" class="border-outline-variant">
+      <app-data-table :headers="HEADERS" :items="data.repos" :sort-by="[{ key: 'bytes', order: 'desc' }]" density="compact" :items-per-page="25" hover>
         <template #[`item.name`]="{ item }">
           <nuxt-link :to="repoPath(item.owner, item.name)" class="text-primary no-underline hover:underline">{{ item.owner }}/{{ item.name }}</nuxt-link>
-          <v-chip v-if="item.private" size="x-small" variant="outlined" :text="t('Private')" class="ml-2" />
-          <v-chip v-if="item.archivedAt" size="x-small" variant="tonal" color="warning" :text="t('Archived')" class="ml-1" />
+          <app-chip v-if="item.private" size="x-small" variant="outlined" :text="t('Private')" class="ml-2" />
+          <app-chip v-if="item.archivedAt" size="x-small" variant="tonal" color="warning" :text="t('Archived')" class="ml-1" />
         </template>
         <template #[`item.bytes`]="{ item }">
           {{ formatBytes(item.bytes) }}
@@ -62,13 +62,13 @@ async function gc(owner: string, name: string) {
           <span v-else class="text-disabled">{{ t('never') }}</span>
         </template>
         <template #[`item.actions`]="{ item }">
-          <v-btn
+          <app-btn
             :prepend-icon="mdiBroom" size="small" variant="text" :text="t('Optimize')" :loading="packing === `${item.owner}/${item.name}`"
             :title="t('Pack its objects now (git gc)')" @click="gc(item.owner, item.name)"
           />
         </template>
-      </v-data-table>
-    </v-card>
+      </app-data-table>
+    </app-card>
 
     <h2 class="text-title-medium mt-2">
       {{ t('Not registered') }}
@@ -79,16 +79,16 @@ async function gc(owner: string, name: string) {
         <code>repos/&lt;owner&gt;/&lt;name&gt;.git</code>
       </template>
     </i18n-t>
-    <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
-    <v-card v-if="unadopted?.length" variant="outlined" class="border-outline-variant">
-      <v-list class="py-0">
-        <v-list-item v-for="r in unadopted" :key="`${r.owner}/${r.name}`" :prepend-icon="mdiSourceRepository" :title="`${r.owner}/${r.name}`" class="hairline-b">
+    <app-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+    <app-card v-if="unadopted?.length" variant="outlined" class="border-outline-variant">
+      <app-list class="py-0">
+        <app-list-item v-for="r in unadopted" :key="`${r.owner}/${r.name}`" :prepend-icon="mdiSourceRepository" :title="`${r.owner}/${r.name}`" class="hairline-b">
           <template #append>
-            <v-btn color="primary" variant="tonal" size="small" :text="t('Adopt')" @click="adopt(r.owner, r.name)" />
+            <app-btn color="primary" variant="tonal" size="small" :text="t('Adopt')" @click="adopt(r.owner, r.name)" />
           </template>
-        </v-list-item>
-      </v-list>
-    </v-card>
-    <v-alert v-else type="info" variant="tonal" :text="t('Every repository on disk is registered.')" />
+        </app-list-item>
+      </app-list>
+    </app-card>
+    <app-alert v-else type="info" variant="tonal" :text="t('Every repository on disk is registered.')" />
   </div>
 </template>

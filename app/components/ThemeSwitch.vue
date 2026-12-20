@@ -12,16 +12,12 @@ const OPTIONS = [
 </script>
 
 <template>
-  <v-btn-toggle
-    :model-value="choice" mandatory density="compact" variant="outlined" divided rounded="lg" color="primary" :aria-label="t('Appearance')"
+  <app-btn-toggle
+    :model-value="choice" mandatory density="compact" variant="outlined" divided class="rounded-lg" color="primary" :aria-label="t('Appearance')"
     @update:model-value="(v: SchemeChoice) => set(v)"
   >
-    <v-tooltip v-for="o in OPTIONS" :key="o.value" :text="o.label">
-      <template #activator="{ props }">
-        <v-btn v-bind="props" :value="o.value" :aria-label="o.label" width="44" min-width="0">
-          <v-icon :icon="o.icon" size="18" />
-        </v-btn>
-      </template>
-    </v-tooltip>
-  </v-btn-toggle>
+    <app-btn v-for="o in OPTIONS" :key="o.value" v-tooltip="o.label" :value="o.value" :aria-label="o.label" width="44" min-width="0">
+      <app-icon :icon="o.icon" size="18" />
+    </app-btn>
+  </app-btn-toggle>
 </template>

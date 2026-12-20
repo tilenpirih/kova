@@ -15,5 +15,5 @@ const look = computed(() => props.state ? LOOK[props.state] : undefined)
 </script>
 
 <template>
-  <v-icon v-if="look" :icon="look.icon" :color="look.color" :size="size" :aria-label="look.label" :title="look.label" />
+  <app-icon v-if="look" :icon="look.icon" :color="look.color" :size="size" :aria-label="look.label" :title="look.label" />
 </template>

@@ -23,24 +23,24 @@ async function submit() {
 
 <template>
   <div class="page-container py-12 flex justify-center">
-    <v-card variant="outlined" class="w-full max-w-100 border-outline-variant" :title="t('Join {name}', { name: site.name })">
-      <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="submit">
-        <v-alert
+    <app-card variant="outlined" class="w-full max-w-100 border-outline-variant" :title="t('Join {name}', { name: site.name })">
+      <form novalidate class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="submit">
+        <app-alert
           v-if="site.registration === 'closed'" type="info" variant="tonal" density="compact"
           :text="t('Registration is closed. Ask an admin for an account.')"
         />
-        <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
-        <v-text-field v-model="form.name" :label="t('Username')" :hint="t('Your name in URLs: letters, digits, - _ and .')" autocomplete="username" autofocus />
-        <v-text-field v-model="form.email" :label="t('Email')" type="email" autocomplete="email" />
-        <v-password-input v-model="form.password" :label="t('Password')" :hint="t('At least 8 characters')" autocomplete="new-password" />
-        <v-btn type="submit" color="primary" size="large" :loading="busy" :text="t('Create account')" />
+        <app-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+        <app-text-field v-model="form.name" :label="t('Username')" :hint="t('Your name in URLs: letters, digits, - _ and .')" autocomplete="username" autofocus />
+        <app-text-field v-model="form.email" :label="t('Email')" type="email" autocomplete="email" />
+        <app-password-input v-model="form.password" :label="t('Password')" :hint="t('At least 8 characters')" autocomplete="new-password" />
+        <app-btn type="submit" color="primary" size="large" :loading="busy" :text="t('Create account')" />
         <oauth-buttons v-if="site.registration === 'open'" />
         <p class="text-body-medium text-center">
           {{ t('Have an account?') }} <nuxt-link to="/login" class="text-primary">
             {{ t('Sign in') }}
           </nuxt-link>
         </p>
-      </v-form>
-    </v-card>
+      </form>
+    </app-card>
   </div>
 </template>

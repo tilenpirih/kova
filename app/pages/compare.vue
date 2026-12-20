@@ -239,7 +239,7 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
         {{ t('Measured') }}
       </h2>
       <div class="grid gap-4 md:grid-cols-2">
-        <v-card v-for="c in CHARTS" :key="c.title" variant="outlined" class="border-outline-variant p-4 flex flex-col gap-3">
+        <app-card v-for="c in CHARTS" :key="c.title" variant="outlined" class="border-outline-variant p-4 flex flex-col gap-3">
           <div>
             <h3 class="text-title-medium">
               {{ c.title }}
@@ -257,10 +257,10 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
               <span class="text-body-medium text-right tabular-nums" :class="{ 'font-600': b.key === 'kova' }">{{ c.fmt(b.value) }}</span>
             </div>
           </div>
-        </v-card>
+        </app-card>
       </div>
 
-      <v-card variant="outlined" class="border-outline-variant overflow-x-auto">
+      <app-card variant="outlined" class="border-outline-variant overflow-x-auto">
         <table class="forge-table">
           <thead>
             <tr>
@@ -321,7 +321,7 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
             </tr>
           </tbody>
         </table>
-      </v-card>
+      </app-card>
 
       <details class="text-body-medium text-medium-emphasis max-w-[52rem]">
         <summary class="cursor-pointer text-on-surface">
@@ -357,7 +357,7 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
         {{ t('What each one offers') }}
       </h2>
       <div class="grid gap-3 grid-cols-2 md:grid-cols-5">
-        <v-card v-for="f in FORGES" :key="f.key" variant="tonal" :color="f.key === 'ours' ? 'primary' : undefined" class="p-4">
+        <app-card v-for="f in FORGES" :key="f.key" variant="tonal" :color="f.key === 'ours' ? 'primary' : undefined" class="p-4">
           <div class="text-title-small">
             {{ f.name }}
           </div>
@@ -367,15 +367,15 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
           <div class="text-body-small text-medium-emphasis">
             {{ t('fully there') }}
           </div>
-        </v-card>
+        </app-card>
       </div>
 
       <div class="flex flex-wrap gap-4 text-body-small">
-        <span v-for="(l, k) in LOOK" :key="k" class="flex items-center gap-1"><v-icon :icon="l.icon" :color="l.color" size="18" />{{ l.label }}</span>
+        <span v-for="(l, k) in LOOK" :key="k" class="flex items-center gap-1"><app-icon :icon="l.icon" :color="l.color" size="18" />{{ l.label }}</span>
         <span class="text-medium-emphasis">{{ t('GitLab CE is its free tier; GitHub is github.com\'s free plan.') }}</span>
       </div>
 
-      <v-card variant="outlined" class="border-outline-variant overflow-x-auto">
+      <app-card variant="outlined" class="border-outline-variant overflow-x-auto">
         <table class="forge-table">
           <thead>
             <tr>
@@ -399,14 +399,14 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
               </td>
               <td v-for="f in FORGES" :key="f.key" :class="{ ours: f.key === 'ours' }">
                 <div class="flex flex-col items-center gap-0.5 text-center">
-                  <v-icon :icon="LOOK[mark(r[f.key])].icon" :color="LOOK[mark(r[f.key])].color" size="20" :aria-label="LOOK[mark(r[f.key])].label" />
+                  <app-icon :icon="LOOK[mark(r[f.key])].icon" :color="LOOK[mark(r[f.key])].color" size="20" :aria-label="LOOK[mark(r[f.key])].label" />
                   <span v-if="note(r[f.key])" class="text-label-small text-medium-emphasis">{{ note(r[f.key]) }}</span>
                 </div>
               </td>
             </tr>
           </tbody>
         </table>
-      </v-card>
+      </app-card>
     </section>
   </div>
 </template>

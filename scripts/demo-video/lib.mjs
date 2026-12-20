@@ -423,9 +423,9 @@ export function helpers(page, role) {
     /** A Vuetify text field by its label. */
     field: (label, scope = page) => scope.getByLabel(label, { exact: true }),
     /** A Vuetify select/autocomplete's box by its label (or aria-label: its input's accessible name). */
-    box: (label, scope = page) => scope.locator('.v-field').filter({ has: page.getByRole('combobox', { name: label, exact: true }) }).first(),
+    box: (label, scope = page) => scope.locator('.field').filter({ has: page.getByRole('combobox', { name: label, exact: true }) }).first(),
     /** The open menu's (or autocomplete's) item. */
-    option: (text, exact = true) => page.locator('.v-overlay--active .v-list-item').filter({ hasText: exact ? new RegExp(`^\\s*${escapeRe(text)}\\s*$`) : text }).first(),
+    option: (text, exact = true) => page.locator(':is(.dialog[open], :popover-open) .list-item').filter({ hasText: exact ? new RegExp(`^\\s*${escapeRe(text)}\\s*$`) : text }).first(),
     async choose(label, option, { scope = page, exact = true } = {}) {
       await h.click(h.box(label, scope))
       await h.click(h.option(option, exact))
@@ -442,8 +442,8 @@ export function helpers(page, role) {
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
       await sleep(ms)
     },
-    toast: text => page.locator('.v-snackbar').filter({ hasText: text }).first(),
-    dialog: () => page.locator('.v-overlay--active .v-overlay__content').last(),
+    toast: text => page.locator('.toast').filter({ hasText: text }).first(),
+    dialog: () => page.locator('.dialog[open]').last(),
   }
   return h
 }

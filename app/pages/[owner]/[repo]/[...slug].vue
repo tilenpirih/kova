@@ -184,7 +184,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
 </script>
 
 <template>
-  <v-empty-state
+  <app-empty-state
     v-if="!repo.defaultBranch" :icon="mdiSourceRepository" :headline="t('This repository is empty')"
     :text="t('Push a branch to it and its files show up here.')"
   />
@@ -200,7 +200,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
     </aside>
 
     <section class="flex-1 min-w-0 flex flex-col relative">
-      <v-progress-linear v-if="status === 'pending'" indeterminate absolute />
+      <app-progress-linear v-if="status === 'pending'" indeterminate absolute />
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 hairline-b min-h-14">
         <ref-select class="md:hidden w-full" :repo="repo" :current="view?.ref" @change="onRefChange" />
         <nav class="flex flex-wrap items-center gap-1 text-title-small min-w-0" :aria-label="t('Path')">
@@ -218,49 +218,49 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
         <!-- One group, right of the path or under it as a whole; on phones a file's rarer actions are in its menu. -->
         <div v-if="blob" class="flex items-center gap-1 ml-auto">
           <span class="text-body-small text-medium-emphasis">{{ formatBytes(blob.size) }}</span>
-          <v-btn v-if="blaming" :to="link('blob', view?.path)" :prepend-icon="mdiCodeTags" size="small" variant="text" :text="t('Code')" />
-          <v-btn v-else-if="blob.content != null" :to="link('blame', view?.path)" :prepend-icon="mdiAccountDetailsOutline" size="small" variant="text" :text="t('Blame')" />
-          <v-btn v-if="canEdit && !blaming && blob.content != null" :to="link('edit', view?.path)" :icon="mdiPencilOutline" size="small" variant="text" :aria-label="t('Edit this file')" :title="t('Edit this file')" />
-          <v-btn v-if="canEdit && !blaming" :icon="mdiDeleteOutline" size="small" variant="text" class="hidden sm:flex" :aria-label="t('Delete this file')" :title="t('Delete this file')" @click="deleting = true" />
-          <v-btn :to="link('commits', view?.path)" :prepend-icon="mdiHistory" size="small" variant="text" class="hidden sm:flex" :text="t('History')" />
-          <v-btn :href="link('raw', view?.path)" target="_blank" size="small" variant="text" class="hidden sm:flex" :text="t('Raw')" />
-          <v-btn :href="`${link('raw', view?.path)}?download`" :icon="mdiDownload" size="small" variant="text" class="hidden sm:flex" :aria-label="t('Download')" :title="t('Download')" />
-          <v-menu location="bottom end">
+          <app-btn v-if="blaming" :to="link('blob', view?.path)" :prepend-icon="mdiCodeTags" size="small" variant="text" :text="t('Code')" />
+          <app-btn v-else-if="blob.content != null" :to="link('blame', view?.path)" :prepend-icon="mdiAccountDetailsOutline" size="small" variant="text" :text="t('Blame')" />
+          <app-btn v-if="canEdit && !blaming && blob.content != null" :to="link('edit', view?.path)" :icon="mdiPencilOutline" size="small" variant="text" :aria-label="t('Edit this file')" :title="t('Edit this file')" />
+          <app-btn v-if="canEdit && !blaming" :icon="mdiDeleteOutline" size="small" variant="text" class="hidden sm:flex" :aria-label="t('Delete this file')" :title="t('Delete this file')" @click="deleting = true" />
+          <app-btn :to="link('commits', view?.path)" :prepend-icon="mdiHistory" size="small" variant="text" class="hidden sm:flex" :text="t('History')" />
+          <app-btn :href="link('raw', view?.path)" target="_blank" size="small" variant="text" class="hidden sm:flex" :text="t('Raw')" />
+          <app-btn :href="`${link('raw', view?.path)}?download`" :icon="mdiDownload" size="small" variant="text" class="hidden sm:flex" :aria-label="t('Download')" :title="t('Download')" />
+          <app-menu location="bottom end">
             <template #activator="{ props: menu }">
-              <v-btn v-bind="menu" :icon="mdiDotsVertical" size="small" variant="text" class="sm:hidden" :aria-label="t('More')" :title="t('More')" />
+              <app-btn v-bind="menu" :icon="mdiDotsVertical" size="small" variant="text" class="sm:hidden" :aria-label="t('More')" :title="t('More')" />
             </template>
-            <v-list density="compact" slim>
-              <v-list-item :to="link('commits', view?.path)" :prepend-icon="mdiHistory" :title="t('History')" />
-              <v-list-item :href="link('raw', view?.path)" target="_blank" :prepend-icon="mdiFileOutline" :title="t('Raw')" />
-              <v-list-item :href="`${link('raw', view?.path)}?download`" :prepend-icon="mdiDownload" :title="t('Download')" />
-              <v-list-item v-if="canEdit && !blaming" :prepend-icon="mdiDeleteOutline" base-color="error" :title="t('Delete this file')" @click="deleting = true" />
-            </v-list>
-          </v-menu>
+            <app-list density="compact" slim>
+              <app-list-item :to="link('commits', view?.path)" :prepend-icon="mdiHistory" :title="t('History')" />
+              <app-list-item :href="link('raw', view?.path)" target="_blank" :prepend-icon="mdiFileOutline" :title="t('Raw')" />
+              <app-list-item :href="`${link('raw', view?.path)}?download`" :prepend-icon="mdiDownload" :title="t('Download')" />
+              <app-list-item v-if="canEdit && !blaming" :prepend-icon="mdiDeleteOutline" base-color="error" :title="t('Delete this file')" @click="deleting = true" />
+            </app-list>
+          </app-menu>
         </div>
         <div v-else-if="view" class="flex items-center gap-1 ml-auto">
-          <v-menu v-if="canEdit" location="bottom end">
+          <app-menu v-if="canEdit" location="bottom end">
             <template #activator="{ props: menu }">
-              <v-btn v-bind="menu" :icon="mdiFilePlusOutline" size="small" variant="text" :aria-label="t('Add a file')" :title="t('Add a file')" />
+              <app-btn v-bind="menu" :icon="mdiFilePlusOutline" size="small" variant="text" :aria-label="t('Add a file')" :title="t('Add a file')" />
             </template>
-            <v-list density="compact" slim>
-              <v-list-item :to="`${link('edit', view.path)}?new`" :prepend-icon="mdiFilePlusOutline" :title="t('New file')" />
-              <v-list-item :prepend-icon="mdiUpload" :title="t('Upload files')" @click="uploading = true" />
-            </v-list>
-          </v-menu>
-          <v-btn :to="{ path: repoPath(owner, name, 'search'), query: { ref: view.ref } }" :icon="mdiMagnify" size="small" variant="text" :aria-label="t('Search the code')" :title="t('Search the code')" />
-          <v-btn :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" size="small" variant="text" :text="String(repo.branches.length)" :aria-label="t('{count} branch | {count} branches', repo.branches.length)" :title="t('{count} branch | {count} branches', repo.branches.length)" />
-          <v-btn :to="repoPath(owner, name, 'releases')" :icon="mdiPackageVariantClosed" size="small" variant="text" :aria-label="t('Releases')" :title="t('Releases')" />
-          <v-btn :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" size="small" variant="text" :text="String(repo.tags.length)" :aria-label="t('{count} tag | {count} tags', repo.tags.length)" :title="t('{count} tag | {count} tags', repo.tags.length)" />
-          <v-menu location="bottom end">
+            <app-list density="compact" slim>
+              <app-list-item :to="`${link('edit', view.path)}?new`" :prepend-icon="mdiFilePlusOutline" :title="t('New file')" />
+              <app-list-item :prepend-icon="mdiUpload" :title="t('Upload files')" @click="uploading = true" />
+            </app-list>
+          </app-menu>
+          <app-btn :to="{ path: repoPath(owner, name, 'search'), query: { ref: view.ref } }" :icon="mdiMagnify" size="small" variant="text" :aria-label="t('Search the code')" :title="t('Search the code')" />
+          <app-btn :to="repoPath(owner, name, 'branches')" :prepend-icon="mdiSourceBranch" size="small" variant="text" :text="String(repo.branches.length)" :aria-label="t('{count} branch | {count} branches', repo.branches.length)" :title="t('{count} branch | {count} branches', repo.branches.length)" />
+          <app-btn :to="repoPath(owner, name, 'releases')" :icon="mdiPackageVariantClosed" size="small" variant="text" :aria-label="t('Releases')" :title="t('Releases')" />
+          <app-btn :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" size="small" variant="text" :text="String(repo.tags.length)" :aria-label="t('{count} tag | {count} tags', repo.tags.length)" :title="t('{count} tag | {count} tags', repo.tags.length)" />
+          <app-menu location="bottom end">
             <template #activator="{ props: menu }">
-              <v-btn v-bind="menu" :icon="mdiDownload" size="small" variant="text" :aria-label="t('Download {ref}', { ref: view.ref })" :title="t('Download {ref}', { ref: view.ref })" />
+              <app-btn v-bind="menu" :icon="mdiDownload" size="small" variant="text" :aria-label="t('Download {ref}', { ref: view.ref })" :title="t('Download {ref}', { ref: view.ref })" />
             </template>
-            <v-list density="compact" slim>
-              <v-list-subheader :title="t('Download {ref}', { ref: view.ref })" />
-              <v-list-item :href="archive('zip')" :title="t('ZIP')" />
-              <v-list-item :href="archive('tar.gz')" :title="t('tar.gz')" />
-            </v-list>
-          </v-menu>
+            <app-list density="compact" slim>
+              <div class="list-subheader" :title="t('Download {ref}', { ref: view.ref })" />
+              <app-list-item :href="archive('zip')" :title="t('ZIP')" />
+              <app-list-item :href="archive('tar.gz')" :title="t('tar.gz')" />
+            </app-list>
+          </app-menu>
         </div>
       </div>
 
@@ -269,7 +269,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
         <nuxt-link :to="repoPath(owner, name, 'commit', view.last.sha)" class="text-medium-emphasis no-underline truncate">
           {{ view.last.subject }}
         </nuxt-link>
-        <v-spacer />
+        <div class="flex-grow-1" />
         <nuxt-link :to="repoPath(owner, name, 'commit', view.last.sha)" class="hidden sm:inline font-code text-medium-emphasis no-underline hover:underline shrink-0">{{ view.last.sha.slice(0, 7) }}</nuxt-link>
         <span class="text-medium-emphasis shrink-0" :title="fullDate(view.last.date)">{{ timeAgo(view.last.date) }}</span>
         <nuxt-link v-if="home && about" :to="link('commits')" class="flex items-center gap-1 text-medium-emphasis no-underline hover:text-primary shrink-0">
@@ -277,14 +277,14 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
         </nuxt-link>
       </div>
 
-      <v-alert v-if="error" type="warning" variant="tonal" class="m-4 flex-none" :text="errorMessage(error)" />
+      <app-alert v-if="error" type="warning" variant="tonal" class="m-4 flex-none" :text="errorMessage(error)" />
       <blame-view v-else-if="blob && blaming" class="flex-1 min-h-0" :owner="owner" :name="name" :spec="spec" />
       <template v-else-if="blob">
         <code-view v-if="items.length" :key="blob.sha" class="flex-1 min-h-0" :items="items" :selected-lines="lines" @select="onLines" />
         <div v-else-if="IMAGE.test(view!.path)" class="flex-1 overflow-auto p-6 flex justify-center items-start">
           <img :src="link('raw', view!.path)" :alt="view!.path" class="max-w-full">
         </div>
-        <v-empty-state
+        <app-empty-state
           v-else :icon="mdiFileOutline" :headline="blob.binary ? t('Binary file') : t('File too big to show')"
           :text="t('{size}. Download it, or open it raw.', { size: formatBytes(blob.size) })"
         />
@@ -361,7 +361,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
         :default-message="uploads.length === 1 ? t('Add {name}', { name: uploads[0]!.name }) : t('Add files')" :changes="uploadChanges"
         @done="(to, isNew) => committed(to, isNew, uploadInto)"
       >
-        <v-file-input v-model="uploads" multiple chips :label="t('Into {folder}', { folder: uploadInto || t('the top folder') })" prepend-icon="" :prepend-inner-icon="mdiUpload" :hint="t('Up to 25 MB at a time')" persistent-hint />
+        <app-file-input v-model="uploads" multiple chips :label="t('Into {folder}', { folder: uploadInto || t('the top folder') })" prepend-icon="" :prepend-inner-icon="mdiUpload" :hint="t('Up to 25 MB at a time')" persistent-hint />
       </commit-dialog>
       <commit-dialog
         v-if="treeChange" v-model="changing" :repo="repo" :branch="view.ref" :parent="view.commit"
@@ -369,7 +369,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
         :default-message="treeChange.action === 'move' ? t('Move {what} to {folder}', { what: movedText(treeChange), folder: treeChange.to || t('the top folder') }) : treeChange.action === 'delete' ? t('Delete {path}', { path: treeChange.path }) : t('Move {path} to {to}', { path: treeChange.path, to: treeChange.to })"
         :changes="treeChanges" @done="treeChanged"
       >
-        <v-text-field
+        <app-text-field
           v-if="treeChange.action === 'rename'" v-model="treeChange.to" :label="t('New path')" class="font-code" autofocus
           :hint="treeChange.dir ? t('{count} file moves with it | {count} files move with it', touched(treeChange).length) : t('A / makes folders')" persistent-hint
         />
@@ -377,7 +377,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
           {{ treeChange.items!.map(i => i.path + (i.dir ? '/' : '')).join(', ') }} → {{ treeChange.to ? `${treeChange.to}/` : t('the top folder') }}
           <span class="text-medium-emphasis">({{ filesText(treeChange.items!.flatMap(i => touched(i)).length) }})</span>
         </p>
-        <v-alert
+        <app-alert
           v-else type="warning" variant="tonal" density="compact"
           :text="treeChange.dir ? t('{count} file in {path} goes, in one commit. | {count} files in {path} go, in one commit.', { count: touched(treeChange).length, path: treeChange.path }, touched(treeChange).length) : t('{path} goes, in one commit.', { path: treeChange.path })"
         />

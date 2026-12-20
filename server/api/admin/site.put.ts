@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { isThemeName } from '#shared/themes'
-import { themeColors } from '../../../vuetify.config'
+import { themeColors } from '../../../theme'
 
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i)
 const overrides = z.partialRecord(z.enum(themeColors as [string, ...string[]]), hex)

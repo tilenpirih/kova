@@ -42,12 +42,12 @@ async function submit() {
     <p v-else class="text-body-medium text-medium-emphasis mb-4">
       {{ t('A team\'s or company\'s repositories in one place, with members who can work on all of them.') }}
     </p>
-    <v-form class="flex flex-col gap-3" @submit.prevent="submit">
-      <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
-      <v-text-field v-model="form.name" :label="t('Name')" :prefix="parent ? `${parent}/` : undefined" :hint="t('In URLs: letters, digits, - _ and .')" autofocus />
-      <v-text-field v-model="form.fullName" :label="t('Display name (optional)')" />
-      <v-text-field v-model="form.description" :label="t('Description (optional)')" />
-      <v-btn type="submit" color="primary" size="large" class="self-start" :loading="busy" :text="parent ? t('Create subgroup') : t('Create organization')" />
-    </v-form>
+    <form novalidate class="flex flex-col gap-3" @submit.prevent="submit">
+      <app-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+      <app-text-field v-model="form.name" :label="t('Name')" :prefix="parent ? `${parent}/` : undefined" :hint="t('In URLs: letters, digits, - _ and .')" autofocus />
+      <app-text-field v-model="form.fullName" :label="t('Display name (optional)')" />
+      <app-text-field v-model="form.description" :label="t('Description (optional)')" />
+      <app-btn type="submit" color="primary" size="large" class="self-start" :loading="busy" :text="parent ? t('Create subgroup') : t('Create organization')" />
+    </form>
   </div>
 </template>

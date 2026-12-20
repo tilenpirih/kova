@@ -15,7 +15,7 @@ Slovene: _kovati_, to forge.
 
 [![License][badge-license]][license] &nbsp;
 [![Nuxt][badge-nuxt]][nuxt] &nbsp;
-[![Vuetify][badge-vuetify]][vuetify] &nbsp;
+[![vuetify0][badge-vuetify]][vuetify] &nbsp;
 [![SQLite][badge-sqlite]][node-sqlite] &nbsp;
 [![Docker][badge-docker]](#run-it)
 
@@ -86,8 +86,9 @@ lighter than both, with a UI you don't mind spending the day in.
   80 MB of RAM idle; the image caps the heap at 192 MB.
 - **Plain git on disk.** Repositories are ordinary bare repos in a folder. Stop Kova and they still clone; copy one in
   and it shows up, ready to adopt.
-- **A modern UI.** Vuetify 4 (Material 3), a virtualized file tree from [trees][trees] and a real diff viewer from
-  [diffs][diffs]: thousands of files and long diffs stay smooth. ⌘K goes anywhere, and phones get their own layouts.
+- **A modern UI.** Material 3 on [vuetify0][vuetify] (headless, light on the wire), a virtualized file tree from
+  [trees][trees] and a real diff viewer from [diffs][diffs]: thousands of files and long diffs stay smooth. ⌘K goes
+  anywhere, and phones get their own layouts.
 - **Work tracking included.** Boards per repository and per organization, a stopwatch, time reports with an hourly
   rate. What small teams usually bolt on with another tool.
 - **GitHub's shapes.** GitHub's URLs, its webhook JSON and its commit status API, so the CI and chat integrations you
@@ -476,7 +477,7 @@ push.
 
 - **App:** Nuxt 4 (SSR) and Nitro: the UI, the JSON API and git's HTTP protocol in one process (or one per core,
   `KOVA_WORKERS`)
-- **UI:** Vuetify 4, UnoCSS, [trees][trees] for the file tree, [diffs][diffs] for code and diffs (Shiki), Pinia
+- **UI:** vuetify0 (`@vuetify/v0`), UnoCSS, [trees][trees] for the file tree, [diffs][diffs] for code and diffs (Shiki), Pinia
 - **Git:** the `git` CLI, spawned
 - **Database:** SQLite through Node's built-in `node:sqlite`, plain SQL, no ORM
 - **SSH:** an embedded `ssh2` server, keys straight from the database
@@ -584,7 +585,7 @@ events go, styling, dates.
 ## Acknowledgements
 
 - **[trees][trees] and [diffs][diffs]** by Pierre: the file tree and the code and diff views, the heart of the UI.
-- **[Nuxt][nuxt]**, **[Vuetify][vuetify]**, **[UnoCSS](https://unocss.dev/)**: the app and its look.
+- **[Nuxt][nuxt]**, **[vuetify0][vuetify]**, **[UnoCSS](https://unocss.dev/)**: the app and its look.
 - **[git](https://git-scm.com/)**: `merge-tree`, `replay` and friends do the hard parts without a worktree.
 - **[ssh2](https://github.com/mscdex/ssh2)**: the SSH server inside the same process.
 - **[Material Color Utilities](https://github.com/material-foundation/material-color-utilities)**: a whole Material 3
@@ -616,13 +617,13 @@ source. Components it depends on keep their own licenses.
 [trees]: https://trees.software
 [diffs]: https://diffs.com
 [nuxt]: https://nuxt.com/
-[vuetify]: https://vuetifyjs.com/
+[vuetify]: https://0.vuetifyjs.com/
 [node-sqlite]: https://nodejs.org/api/sqlite.html
 
 <!-- badges -->
 
 [badge-license]: https://img.shields.io/badge/license-AGPL--3.0-2F6BDB?style=for-the-badge&labelColor=1a1a1a
 [badge-nuxt]: https://img.shields.io/badge/Nuxt-4-00DC82?style=for-the-badge&logo=nuxt&logoColor=white&labelColor=1a1a1a
-[badge-vuetify]: https://img.shields.io/badge/Vuetify-4-1867C0?style=for-the-badge&logo=vuetify&logoColor=white&labelColor=1a1a1a
+[badge-vuetify]: https://img.shields.io/badge/vuetify0-1-1867C0?style=for-the-badge&logo=vuetify&logoColor=white&labelColor=1a1a1a
 [badge-sqlite]: https://img.shields.io/badge/SQLite-node%3Asqlite-003B57?style=for-the-badge&logo=sqlite&logoColor=white&labelColor=1a1a1a
 [badge-docker]: https://img.shields.io/badge/Docker-one%20container-2496ED?style=for-the-badge&logo=docker&logoColor=white&labelColor=1a1a1a

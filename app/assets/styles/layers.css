@@ -1,7 +1,77 @@
 /* The layers' order is declared in nuxt.config.ts, in a <style> at the top of <head>. */
 
-/* The UnoCSS reset is off, so drop the browser's heading and paragraph margins: spacing comes from gap and m-* classes. */
-@layer uno-base {
+/* What Vuetify's reset and base styles gave every page, in the lowest layer: utilities and components beat it. */
+@layer base {
+  html {
+    box-sizing: border-box;
+    -webkit-text-size-adjust: 100%;
+    tab-size: 4;
+    margin: 0;
+    font-family: var(--v-font-body);
+    line-height: 1.5;
+    font-size: 1rem;
+    overflow-x: hidden;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+  }
+  body {
+    margin: 0;
+    background: rgb(var(--v-theme-background));
+    color: color-mix(
+      in srgb,
+      rgb(var(--v-theme-on-background)) calc(var(--v-high-emphasis-opacity) * 100%),
+      transparent
+    );
+  }
+  *,
+  ::before,
+  ::after {
+    background-repeat: no-repeat;
+    box-sizing: inherit;
+  }
+  ::before,
+  ::after {
+    text-decoration: inherit;
+    vertical-align: inherit;
+  }
+  input {
+    border-radius: 0;
+  }
+  [disabled] {
+    cursor: default;
+  }
+  [type='search'] {
+    -webkit-appearance: textfield;
+    outline-offset: -2px;
+  }
+  [type='search']::-webkit-search-cancel-button,
+  [type='search']::-webkit-search-decoration {
+    -webkit-appearance: none;
+  }
+  button,
+  input,
+  optgroup,
+  select,
+  textarea {
+    font: inherit;
+  }
+  button,
+  [type='button'],
+  [type='reset'],
+  [type='submit'],
+  [role='button'] {
+    cursor: pointer;
+    color: inherit;
+  }
+  [aria-busy='true'] {
+    cursor: progress;
+  }
+  [aria-disabled='true'] {
+    cursor: default;
+  }
+  /* No reset of the browser's heading and paragraph margins otherwise: spacing comes from gap and m-* classes. */
   h1,
   h2,
   h3,
@@ -13,8 +83,264 @@
   }
 }
 
-/* @nuxt/fonts finds the families in these --font-* variables and self-hosts them. Vuetify reads --v-font-*;
-   UnoCSS's font-body / font-heading / font-code too. The code font is for the trees, diffs and file views. */
+/* What Vuetify derived from a theme's colours (plugins/theme.ts writes the colours themselves), the same in every
+   theme of the mode. */
+[data-theme='light'] {
+  --v-border-color: 0, 0, 0;
+  --v-border-opacity: 0.12;
+  --v-shadow-color: 0, 0, 0;
+  --v-high-emphasis-opacity: 0.87;
+  /* Vuetify's 0.6 leaves field labels, hints and card subtitles under 4.5:1; 0.75 passes on every surface. */
+  --v-medium-emphasis-opacity: 0.75;
+  --v-disabled-opacity: 0.38;
+  --v-hover-opacity: 0.04;
+  --v-focus-opacity: 0.12;
+  --v-selected-opacity: 0.08;
+  --v-activated-opacity: 0.12;
+  --v-pressed-opacity: 0.12;
+  --v-theme-overlay-multiplier: 1;
+  --v-theme-surface-variant: 66, 66, 66;
+  --v-theme-on-surface-variant: 238, 238, 238;
+  --v-theme-kbd: 238, 238, 238;
+  --v-theme-on-kbd: 0, 0, 0;
+  --v-overlay-color: black;
+}
+[data-theme='dark'] {
+  --v-border-color: 255, 255, 255;
+  --v-border-opacity: 0.12;
+  --v-shadow-color: 0, 0, 0;
+  --v-high-emphasis-opacity: 1;
+  --v-medium-emphasis-opacity: 0.75;
+  --v-disabled-opacity: 0.5;
+  --v-hover-opacity: 0.04;
+  --v-focus-opacity: 0.12;
+  --v-selected-opacity: 0.08;
+  --v-activated-opacity: 0.12;
+  --v-pressed-opacity: 0.16;
+  --v-theme-overlay-multiplier: 1;
+  --v-theme-surface-variant: 200, 200, 200;
+  --v-theme-on-surface-variant: 0, 0, 0;
+  --v-theme-kbd: 66, 66, 66;
+  --v-theme-on-kbd: 255, 255, 255;
+  --v-overlay-color: black;
+}
+/* A part of the page in the other mode (Site administration's theme preview) takes its colours, not just the
+   variables: they don't cascade from <html> by themselves. */
+[data-theme] {
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* The ripple (app/utils/ui.ts) on buttons, list items, chips and tabs; Vuetify's VDivider as <hr class="divider">;
+   the selection controls' shared parts. */
+@layer components {
+  .divider {
+    display: block;
+    flex: 1 1 100%;
+    height: 0;
+    max-height: 0;
+    margin: 0;
+    border: 0 solid currentColor;
+    border-top-width: thin;
+    color: inherit;
+    opacity: var(--v-border-opacity);
+  }
+  .divider--vertical {
+    display: inline-flex;
+    align-self: stretch;
+    width: 0;
+    max-width: 0;
+    height: auto;
+    max-height: 100%;
+    margin-left: -1px;
+    border-top-width: 0;
+    border-right-width: thin;
+    vertical-align: text-bottom;
+  }
+  .ripple {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .ripple__wave {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0;
+  }
+  .ripple__wave--in {
+    opacity: 0.25;
+    transition:
+      translate 0.25s cubic-bezier(0, 0, 0.2, 1),
+      scale 0.25s cubic-bezier(0, 0, 0.2, 1),
+      opacity 0.1s cubic-bezier(0, 0, 0.2, 1);
+  }
+  .ripple__wave--out {
+    opacity: 0;
+    transition: opacity 0.3s cubic-bezier(0, 0, 0.2, 1);
+  }
+
+  /* Vuetify's VSelectionControl: <app-checkbox>, <app-radio>, <app-switch>. A native input over the icon, opacity 0. */
+  .selection-input {
+    flex: 1 1 auto;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+  .selection-input--density-default {
+    --selection-size: 40px;
+    --selection-height: 56px;
+  }
+  .selection-input--density-comfortable {
+    --selection-size: 36px;
+    --selection-height: 48px;
+  }
+  .selection-input--density-compact {
+    --selection-size: 28px;
+    --selection-height: 40px;
+  }
+  .selection-control {
+    position: relative;
+    display: flex;
+    flex: 1 0;
+    align-items: center;
+    contain: layout;
+    user-select: none;
+  }
+  .checkbox .selection-control,
+  .switch .selection-control {
+    min-height: var(--selection-height);
+  }
+  .selection-control--disabled {
+    opacity: var(--v-disabled-opacity);
+    pointer-events: none;
+  }
+  .selection-control__input {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--selection-size);
+    height: var(--selection-size);
+    border-radius: 50%;
+  }
+  .selection-control__input input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .selection-control__input::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 100%;
+    background-color: currentColor;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .selection-control__input:hover::before {
+    opacity: calc(var(--v-hover-opacity) * var(--v-theme-overlay-multiplier));
+  }
+  .selection-control__input:has(input:focus-visible)::before {
+    opacity: calc(var(--v-focus-opacity) * var(--v-theme-overlay-multiplier));
+  }
+  .selection-control__input > .icon {
+    opacity: var(--v-medium-emphasis-opacity);
+  }
+  /* Vuetify gives a disabled control no colour, picked or not. */
+  .selection-control--dirty:not(.selection-control--disabled) .selection-control__input {
+    color: rgb(var(--v-theme-primary));
+  }
+  .selection-control--dirty .selection-control__input > .icon {
+    opacity: 1;
+  }
+  .selection-control__label {
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    min-width: 0;
+    overflow: hidden;
+    color: rgb(from currentColor r g b / 1);
+    font-size: 1rem;
+    letter-spacing: 0.009375em;
+    white-space: normal;
+    word-break: break-word;
+    cursor: pointer;
+  }
+  /* <transition name="expand">: Vuetify's VExpandTransition, its height to and from nothing. */
+  .expand-enter-active,
+  .expand-leave-active {
+    overflow: hidden;
+    transition: height 0.3s cubic-bezier(0.25, 0.8, 0.5, 1);
+    interpolate-size: allow-keywords;
+  }
+  .expand-enter-from,
+  .expand-leave-to {
+    height: 0;
+  }
+
+  /* v-tooltip (plugins/directives.ts): Vuetify's VTooltip, location top, offset 10. */
+  .tooltip {
+    position: fixed;
+    position-anchor: --tooltip;
+    position-area: top;
+    position-try-fallbacks: flip-block;
+    inset: auto;
+    margin: 0 0 10px;
+    max-width: min(30rem, calc(100vw - 24px));
+    padding: 5px 16px;
+    overflow-wrap: break-word;
+    border: 0;
+    border-radius: 4px;
+    background: rgb(var(--v-theme-surface-variant));
+    color: rgb(var(--v-theme-on-surface-variant));
+    font-size: 0.875rem;
+    line-height: 1.6;
+    pointer-events: none;
+    opacity: 0;
+    transform: scale(0.8);
+    transform-origin: bottom center;
+    transition:
+      opacity 75ms cubic-bezier(0.4, 0, 1, 1),
+      transform 75ms cubic-bezier(0.4, 0, 1, 1),
+      overlay 75ms allow-discrete,
+      display 75ms allow-discrete;
+  }
+  .tooltip:popover-open {
+    opacity: 1;
+    transform: none;
+    transition-duration: 150ms;
+    transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+  }
+  @starting-style {
+    .tooltip:popover-open {
+      opacity: 0;
+      transform: scale(0.8);
+    }
+  }
+
+  .selection-input__details {
+    min-height: 22px;
+    padding: 6px 16px 0;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    letter-spacing: 0.0333333333em;
+    opacity: var(--v-medium-emphasis-opacity);
+  }
+}
+
+/* @nuxt/fonts finds the families in these --font-* variables and self-hosts them. The page and its components read
+   --v-font-*; UnoCSS's font-body / font-heading / font-code too. The code font is for the trees, diffs and file views. */
 :root {
   /* Two widths: pages, and a form on its own (or a form's column on a page, left where the page's content starts). */
   --page-max: 80rem;
@@ -27,7 +353,7 @@
 }
 
 /* A thin divider line on plain elements, in the theme's border colour. (No CSS reset runs, so UnoCSS border-*
-   classes set only a width; Vuetify components have their own `border` prop.) */
+   classes set only a width; the app's components have their own `border` prop.) */
 .hairline {
   border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
@@ -41,7 +367,7 @@
   border-right: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 
-/* @pierre/trees and @pierre/diffs draw in shadow roots, which inherit custom properties: Vuetify's theme and fonts. */
+/* @pierre/trees and @pierre/diffs draw in shadow roots, which inherit custom properties: the theme and fonts. */
 .repo-tree {
   --trees-bg-override: transparent;
   --trees-fg-override: rgb(var(--v-theme-on-surface));
@@ -59,39 +385,13 @@
   --diffs-font-family: var(--v-font-code);
   --diffs-header-font-family: var(--v-font-body);
 }
-/* The tree and the diffs follow the device's light/dark (color-scheme: light dark) unless told: follow Vuetify's
+/* The tree and the diffs follow the device's light/dark (color-scheme: light dark) unless told: follow the page's
    instead. The code editor relies on it (themeType 'system'). */
-.v-theme--light :is(file-tree-container, diffs-container) {
+[data-theme='light'] :is(file-tree-container, diffs-container) {
   color-scheme: light;
 }
-.v-theme--dark :is(file-tree-container, diffs-container) {
+[data-theme='dark'] :is(file-tree-container, diffs-container) {
   color-scheme: dark;
-}
-
-/* A tab with `to` takes its colour only while its own route is active (VBtn), but /issues/2 is still the Issues tab:
-   the tabs' model picks the tab, so the colour follows that. Every v-tabs here is color="primary". */
-.v-tab--selected {
-  color: rgb(var(--v-theme-primary));
-}
-
-/* toast() (app/utils/toast.ts): a container colour, its border and icon in the strong colour of the same kind. */
-.toast .v-snackbar__wrapper {
-  border: 1px solid rgba(var(--toast), 0.6);
-}
-.toast .v-snackbar__prepend .v-icon {
-  color: rgb(var(--toast));
-}
-.toast--success {
-  --toast: var(--v-theme-success);
-}
-.toast--info {
-  --toast: var(--v-theme-info);
-}
-.toast--warning {
-  --toast: var(--v-theme-warning);
-}
-.toast--error {
-  --toast: var(--v-theme-error);
 }
 
 /* Admin → Branding → Every colour: plain <button>s, and no reset takes the browser's look off them. */
@@ -104,41 +404,6 @@
 .color-swatch:hover,
 .color-swatch:focus-visible {
   background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
-}
-
-/* The phone's bottom navigation as Material 3's navigation bar: the current place marked by a pill behind its icon. */
-.v-bottom-navigation .v-btn--active > .v-btn__overlay {
-  opacity: 0;
-}
-.v-bottom-navigation .v-btn .v-btn__prepend {
-  padding: 4px 20px;
-  border-radius: 16px;
-  transition: background-color 0.2s;
-}
-.v-bottom-navigation .v-btn--active .v-btn__prepend {
-  background: rgb(var(--v-theme-secondary-container));
-  color: rgb(var(--v-theme-on-secondary-container));
-}
-
-/* Vuetify keeps a card's title and subtitle on one line and cuts the rest: on a phone that loses what they say. */
-.v-card-title,
-.v-card-subtitle {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-/* A button that is only its icon on phones, where a toolbar has no room for its words (give it an aria-label). */
-@media (max-width: 599.98px) {
-  .v-btn.icon-on-phone {
-    min-width: 0;
-    padding-inline: 10px;
-  }
-  .v-btn.icon-on-phone .v-btn__content {
-    display: none;
-  }
-  .v-btn.icon-on-phone .v-btn__prepend {
-    margin-inline: 0;
-  }
 }
 
 /* A branch name, as in a pull request's "into main ← feature". */
@@ -297,15 +562,9 @@ pre.highlighted code span,
   font-style: var(--shiki-light-font-style);
   font-weight: var(--shiki-light-font-weight);
 }
-.v-theme--dark pre.highlighted code span,
-.v-theme--dark .shiki-line span {
+[data-theme='dark'] pre.highlighted code span,
+[data-theme='dark'] .shiki-line span {
   color: var(--shiki-dark);
   font-style: var(--shiki-dark-font-style);
   font-weight: var(--shiki-dark-font-weight);
-}
-
-/* Empty states: a headline the size of a page title; Vuetify's display size is louder than the page around it. */
-.v-empty-state__headline {
-  font-size: 1.5rem;
-  line-height: 2rem;
 }

@@ -36,23 +36,23 @@ async function fork() {
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="480">
-    <v-card :title="t('Fork {name}', { name: `${repo.owner}/${repo.name}` })" :prepend-icon="mdiSourceFork">
-      <v-card-text class="flex flex-col gap-3">
+  <app-dialog v-model="open" max-width="480">
+    <app-card :title="t('Fork {name}', { name: `${repo.owner}/${repo.name}` })" :prepend-icon="mdiSourceFork">
+      <div class="card-text flex flex-col gap-3">
         <p class="text-body-medium text-medium-emphasis">
           {{ t('Your own copy of its branches and tags, to change without write access here. Then offer the changes back with a pull request.') }}
         </p>
-        <v-alert v-if="orgs && !owners.length" type="info" variant="tonal" density="compact" :text="t('It\'s yours already: an organization you\'re in could fork it.')" />
-        <v-form v-else id="fork-form" class="flex flex-col gap-3" @submit.prevent="fork">
-          <v-select v-model="form.owner" :items="owners" :label="t('Owner')" hide-details />
-          <v-text-field v-model="form.name" :label="t('Name')" hide-details />
-        </v-form>
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn :text="t('Cancel')" @click="open = false" />
-        <v-btn type="submit" form="fork-form" color="primary" variant="flat" :loading="busy" :disabled="!form.owner || !form.name.trim()" :text="t('Fork')" />
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+        <app-alert v-if="orgs && !owners.length" type="info" variant="tonal" density="compact" :text="t('It\'s yours already: an organization you\'re in could fork it.')" />
+        <form v-else id="fork-form" novalidate class="flex flex-col gap-3" @submit.prevent="fork">
+          <app-select v-model="form.owner" :items="owners" :label="t('Owner')" hide-details />
+          <app-text-field v-model="form.name" :label="t('Name')" hide-details />
+        </form>
+      </div>
+      <div class="card-actions">
+        <div class="flex-grow-1" />
+        <app-btn slim variant="text" :text="t('Cancel')" @click="open = false" />
+        <app-btn slim type="submit" form="fork-form" color="primary" variant="flat" :loading="busy" :disabled="!form.owner || !form.name.trim()" :text="t('Fork')" />
+      </div>
+    </app-card>
+  </app-dialog>
 </template>

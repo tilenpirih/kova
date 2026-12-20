@@ -46,26 +46,27 @@ async function submit() {
 <template>
   <div class="overflow-auto">
     <div class="page-container py-6">
-      <v-form class="flex flex-col gap-3 max-w-[var(--page-narrow)]" @submit.prevent="submit">
-        <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
-        <v-text-field v-model="form.title" :label="t('Title')" autofocus />
+      <form novalidate class="flex flex-col gap-3 max-w-[var(--page-narrow)]" @submit.prevent="submit">
+        <app-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
+        <app-text-field v-model="form.title" :label="t('Title')" autofocus />
         <markdown-editor v-model="form.body" :owner="owner" :repo="name" :rows="10" @submit="form.title && submit()" />
         <div v-if="canWrite" class="flex flex-wrap gap-3">
-          <v-select v-model="form.labels" :items="labels ?? []" item-title="name" item-value="id" :label="t('Labels')" multiple chips closable-chips class="min-w-64" hide-details />
-          <v-autocomplete
-            v-model="form.assignees" v-model:search="assigneeSearch" :items="[...new Set([...form.assignees, ...(people ?? []).map(p => p.name)])]" :label="t('Assignees')"
+          <app-select v-model="form.labels" :items="labels ?? []" item-title="name" item-value="id" :label="t('Labels')" multiple chips closable-chips class="min-w-64" hide-details />
+          <app-select
+            v-model="form.assignees"
+            v-model:search="assigneeSearch" autocomplete :items="[...new Set([...form.assignees, ...(people ?? []).map(p => p.name)])]" :label="t('Assignees')"
             multiple chips closable-chips class="min-w-56"
             hide-details
           />
         </div>
         <div class="flex flex-wrap items-center gap-3">
-          <v-btn type="submit" color="primary" size="large" :loading="busy" :disabled="!form.title" :text="t('Open issue')" />
-          <v-checkbox
+          <app-btn type="submit" color="primary" size="large" :loading="busy" :disabled="!form.title" :text="t('Open issue')" />
+          <app-checkbox
             v-model="form.confidential" :label="t('Confidential')" density="compact" hide-details
             :title="t('Only you, the people on it and those who can write to the repository see it')"
           />
         </div>
-      </v-form>
+      </form>
     </div>
   </div>
 </template>

@@ -16,9 +16,9 @@ const label = computed(() => unread.value ? t('Notifications, {count} unread', {
 </script>
 
 <template>
-  <v-btn icon to="/notifications" :aria-label="label" :title="label">
-    <v-badge :model-value="unread > 0" :content="unread > 99 ? '99+' : unread" color="primary">
-      <v-icon :icon="unread ? mdiBell : mdiBellOutline" />
-    </v-badge>
-  </v-btn>
+  <app-btn icon variant="text" to="/notifications" :aria-label="label" :title="label">
+    <app-badge :model-value="unread > 0" :content="unread > 99 ? '99+' : unread" color="primary">
+      <app-icon :icon="unread ? mdiBell : mdiBellOutline" />
+    </app-badge>
+  </app-btn>
 </template>

@@ -7,12 +7,12 @@ const emit = defineEmits<{ pick: [action: string] }>()
 </script>
 
 <template>
-  <v-card elevation="8" min-width="160" class="py-1" data-file-tree-context-menu-root="true">
-    <v-list density="compact" class="py-0" slim>
-      <v-list-item
+  <app-card elevation="8" min-width="160" class="py-1" data-file-tree-context-menu-root="true">
+    <app-list density="compact" class="py-0" slim>
+      <app-list-item
         v-for="i in items" :key="i.action" :prepend-icon="i.icon" :title="i.title" :base-color="i.danger ? 'error' : undefined"
         @click="emit('pick', i.action)"
       />
-    </v-list>
-  </v-card>
+    </app-list>
+  </app-card>
 </template>

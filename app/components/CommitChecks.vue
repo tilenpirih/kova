@@ -14,18 +14,18 @@ const expected = computed(() => props.required.filter(c => !props.checks.some(x 
     <div v-for="c in checks" :key="c.context" class="flex items-center gap-2 py-1 text-body-medium min-w-0">
       <check-icon :state="c.state" :size="18" class="shrink-0" />
       <span class="font-500 shrink-0">{{ c.context }}</span>
-      <v-chip v-if="required.includes(c.context)" size="x-small" label variant="tonal" :text="t('Required')" class="shrink-0" />
+      <app-chip v-if="required.includes(c.context)" size="x-small" label variant="tonal" :text="t('Required')" class="shrink-0" />
       <span class="text-medium-emphasis truncate">{{ c.description }}</span>
-      <v-spacer />
-      <v-btn
+      <div class="flex-grow-1" />
+      <app-btn
         v-if="c.targetUrl" :href="c.targetUrl" target="_blank" rel="noopener noreferrer" :append-icon="mdiOpenInNew" size="small" variant="text"
         :text="t('Details')" class="shrink-0"
       />
     </div>
     <div v-for="c in expected" :key="c" class="flex items-center gap-2 py-1 text-body-medium">
-      <v-icon :icon="mdiCircleOutline" size="18" class="text-medium-emphasis" />
+      <app-icon :icon="mdiCircleOutline" size="18" class="text-medium-emphasis" />
       <span class="font-500">{{ c }}</span>
-      <v-chip size="x-small" label variant="tonal" :text="t('Required')" />
+      <app-chip size="x-small" label variant="tonal" :text="t('Required')" />
       <span class="text-medium-emphasis">{{ t('Expected: waiting for it to report') }}</span>
     </div>
   </div>

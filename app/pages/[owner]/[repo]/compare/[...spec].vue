@@ -65,21 +65,23 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <v-autocomplete
+        <app-select
+          autocomplete
           :model-value="base" :items="repo.branches" :label="t('Into')" :prepend-inner-icon="mdiSourceBranch" density="compact" hide-details class="w-full sm:w-64 sm:flex-none"
           @update:model-value="(b: string) => b && choose(b, head)"
         />
-        <v-icon :icon="mdiArrowLeft" class="hidden sm:block" />
-        <v-autocomplete
+        <app-icon :icon="mdiArrowLeft" class="hidden sm:block" />
+        <app-select
+          autocomplete
           :model-value="head || null" :items="heads" :label="t('From')" :prepend-inner-icon="mdiSourceBranch" density="compact" hide-details
           class="w-full sm:w-64 sm:flex-none" :placeholder="t('The branch with the changes')" persistent-placeholder @update:model-value="(h: string) => h && choose(base, h)"
         />
       </div>
 
-      <v-progress-linear v-if="status === 'pending'" indeterminate />
-      <v-alert v-if="error" type="warning" variant="tonal" :text="errorMessage(error)" />
+      <app-progress-linear v-if="status === 'pending'" indeterminate />
+      <app-alert v-if="error" type="warning" variant="tonal" :text="errorMessage(error)" />
       <template v-else-if="data && ready">
-        <v-alert v-if="data.open" type="info" variant="tonal">
+        <app-alert v-if="data.open" type="info" variant="tonal">
           <i18n-t tag="span" keypath="{pull} already asks to merge {head} into {base}.">
             <template #pull>
               <nuxt-link :to="repoPath(owner, name, 'pull', String(data.open))" class="text-primary">#{{ data.open }}</nuxt-link>
@@ -91,47 +93,51 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
               {{ base }}
             </template>
           </i18n-t>
-        </v-alert>
-        <v-alert v-else-if="!data.commits.length" type="info" variant="tonal" :text="t('{base} already has everything on {head}.', { base, head })" />
+        </app-alert>
+        <app-alert v-else-if="!data.commits.length" type="info" variant="tonal" :text="t('{base} already has everything on {head}.', { base, head })" />
         <template v-else>
           <div class="flex items-center gap-2 text-body-medium">
-            <v-icon :icon="data.conflicts.length ? mdiAlertOutline : mdiCheckCircle" :color="data.conflicts.length ? 'warning' : 'success'" />
+            <app-icon :icon="data.conflicts.length ? mdiAlertOutline : mdiCheckCircle" :color="data.conflicts.length ? 'warning' : 'success'" />
             <span v-if="data.conflicts.length">{{ t('Conflicts in {files}: you can still open it, and resolve them on the branch.', { files: data.conflicts.join(', ') }) }}</span>
             <span v-else>{{ t('Merges cleanly.') }}</span>
           </div>
-          <v-card variant="outlined" class="border-outline-variant">
-            <v-form class="flex flex-col gap-3 p-4" @submit.prevent="open">
-              <v-text-field v-model="form.title" :label="t('Title')" hide-details />
+          <app-card variant="outlined" class="border-outline-variant">
+            <form novalidate class="flex flex-col gap-3 p-4" @submit.prevent="open">
+              <app-text-field v-model="form.title" :label="t('Title')" hide-details />
               <markdown-editor v-model="form.body" :owner="owner" :repo="name" :rows="6" :placeholder="t('What it changes and why. Fixes #12 closes that issue when it\'s merged.')" @submit="form.title && open()" />
               <div class="flex flex-wrap items-center gap-2">
-                <v-switch v-model="form.draft" :label="t('Draft: not ready to merge yet')" hide-details density="compact" />
-                <v-spacer />
-                <v-btn type="submit" color="primary" :prepend-icon="mdiSourcePull" :loading="busy" :disabled="!form.title.trim()" :text="t('Open pull request')" />
+                <app-switch v-model="form.draft" :label="t('Draft: not ready to merge yet')" hide-details density="compact" />
+                <div class="flex-grow-1" />
+                <app-btn type="submit" color="primary" :prepend-icon="mdiSourcePull" :loading="busy" :disabled="!form.title.trim()" :text="t('Open pull request')" />
               </div>
-            </v-form>
-          </v-card>
+            </form>
+          </app-card>
           <h2 class="text-title-medium">
             {{ t('{count} commit | {count} commits', data.commits.length) }}
           </h2>
-          <v-card variant="outlined" class="border-outline-variant">
-            <v-list class="py-0" density="compact">
-              <v-list-item v-for="c in data.commits" :key="c.sha" :to="repoPath(owner, name, 'commit', c.sha)" class="hairline-b">
+          <app-card variant="outlined" class="border-outline-variant">
+            <app-list class="py-0" density="compact">
+              <app-list-item v-for="c in data.commits" :key="c.sha" :to="repoPath(owner, name, 'commit', c.sha)" class="hairline-b">
                 <template #prepend>
                   <user-avatar :name="c.author" :size="24" class="mr-3" />
                 </template>
-                <v-list-item-title>{{ c.subject }}</v-list-item-title>
-                <v-list-item-subtitle>{{ c.author }} · {{ timeAgo(c.date) }}</v-list-item-subtitle>
-              </v-list-item>
-            </v-list>
-          </v-card>
+                <div class="list-item-title">
+                  {{ c.subject }}
+                </div>
+                <div class="list-item-subtitle">
+                  {{ c.author }} · {{ timeAgo(c.date) }}
+                </div>
+              </app-list-item>
+            </app-list>
+          </app-card>
           <div class="flex items-center">
             <h2 class="text-title-medium flex-1">
               {{ t('Files changed') }}
             </h2>
-            <v-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
-              <v-btn value="split" :text="t('Split')" size="small" />
-              <v-btn value="unified" :text="t('Unified')" size="small" />
-            </v-btn-toggle>
+            <app-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
+              <app-btn value="split" :text="t('Split')" size="small" />
+              <app-btn value="unified" :text="t('Unified')" size="small" />
+            </app-btn-toggle>
           </div>
         </template>
       </template>

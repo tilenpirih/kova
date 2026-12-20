@@ -33,7 +33,7 @@ const items = computed(() => [
         </span>
       </span>
       <span class="flex items-center gap-1 px-1 text-body-small truncate">
-        <v-icon v-if="model === i.value" :icon="mdiCheck" size="14" color="primary" />{{ i.title }}
+        <app-icon v-if="model === i.value" :icon="mdiCheck" size="14" color="primary" />{{ i.title }}
       </span>
     </button>
   </div>

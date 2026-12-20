@@ -56,9 +56,9 @@ async function resetLink(u: { id: number, name: string, email: string }) {
 
 <template>
   <div class="flex flex-col gap-4">
-    <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" closable @click:close="error = ''" />
+    <app-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" closable @click:close="error = ''" />
     <div class="overflow-x-auto hairline rounded-lg">
-      <v-table>
+      <app-table>
         <thead>
           <tr>
             <th>{{ t('User') }}</th><th>{{ t('Email') }}</th><th>{{ t('Repos') }}</th><th>{{ t('2FA') }}</th><th>{{ t('Joined') }}</th><th>{{ t('Admin') }}</th><th />
@@ -71,83 +71,85 @@ async function resetLink(u: { id: number, name: string, email: string }) {
                 <nuxt-link :to="`/${u.name}`" class="text-primary flex items-center gap-2">
                   <user-avatar :name="u.name" :size="24" :tooltip="false" />{{ u.name }}
                 </nuxt-link>
-                <v-chip v-if="u.disabled" size="x-small" variant="tonal" color="error" :text="t('Off')" />
+                <app-chip v-if="u.disabled" size="x-small" variant="tonal" color="error" :text="t('Off')" />
               </span>
             </td>
             <td>{{ u.email }}</td>
             <td>{{ u.repos }}</td>
-            <td><v-icon v-if="u.twoFactor" :icon="mdiShieldCheckOutline" color="success" size="18" :aria-label="t('On')" /></td>
+            <td><app-icon v-if="u.twoFactor" :icon="mdiShieldCheckOutline" color="success" size="18" :aria-label="t('On')" /></td>
             <td class="whitespace-nowrap">
               {{ timeAgo(u.createdAt) }}
             </td>
             <td>
-              <v-switch :model-value="u.isAdmin" :disabled="u.id === me?.id" hide-details density="compact" @update:model-value="(v: boolean | null) => patch(u.id, { isAdmin: !!v })" />
+              <app-switch :model-value="u.isAdmin" :disabled="u.id === me?.id" hide-details density="compact" @update:model-value="(v: boolean | null) => patch(u.id, { isAdmin: !!v })" />
             </td>
             <td>
-              <v-menu v-if="u.id !== me?.id">
+              <app-menu v-if="u.id !== me?.id">
                 <template #activator="{ props: menu }">
-                  <v-btn v-bind="menu" :icon="mdiDotsVertical" size="small" variant="text" :aria-label="t('{name}: more', { name: u.name })" />
+                  <app-btn v-bind="menu" :icon="mdiDotsVertical" size="small" variant="text" :aria-label="t('{name}: more', { name: u.name })" />
                 </template>
-                <v-list density="compact">
-                  <v-list-item v-if="!u.disabled" :prepend-icon="mdiLockReset" :title="t('Link to set a new password')" @click="resetLink(u)" />
-                  <v-list-item
+                <app-list density="compact">
+                  <app-list-item v-if="!u.disabled" :prepend-icon="mdiLockReset" :title="t('Link to set a new password')" @click="resetLink(u)" />
+                  <app-list-item
                     v-if="u.disabled" :prepend-icon="mdiAccountOutline" :title="t('Turn the account back on')"
                     @click="patch(u.id, { disabled: false })"
                   />
-                  <v-list-item
+                  <app-list-item
                     v-else :prepend-icon="mdiAccountOffOutline" :title="t('Turn the account off')" :subtitle="t('Signed out everywhere; their work stays')"
                     base-color="error" @click="patch(u.id, { disabled: true })"
                   />
-                </v-list>
-              </v-menu>
+                </app-list>
+              </app-menu>
             </td>
           </tr>
         </tbody>
-      </v-table>
+      </app-table>
     </div>
 
     <div class="grid gap-4 md:grid-cols-2">
-      <v-card variant="outlined" class="border-outline-variant" :title="t('Invite by email')" :subtitle="t('A link to make their account, with this address. It works for 7 days, also while sign-up is closed.')">
-        <v-form class="flex flex-col gap-2 px-4 pb-4" @submit.prevent="sendInvite">
-          <v-text-field v-model="invite.email" :label="t('Email')" type="email" hide-details density="compact" />
+      <app-card variant="outlined" class="border-outline-variant" :title="t('Invite by email')" :subtitle="t('A link to make their account, with this address. It works for 7 days, also while sign-up is closed.')">
+        <form novalidate class="flex flex-col gap-2 px-4 pb-4" @submit.prevent="sendInvite">
+          <app-text-field v-model="invite.email" :label="t('Email')" type="email" hide-details density="compact" />
           <div class="flex flex-wrap items-center gap-2">
-            <v-checkbox v-model="invite.isAdmin" :label="t('As an admin')" hide-details density="compact" />
-            <v-spacer />
-            <v-btn type="submit" color="primary" :prepend-icon="mdiEmailFastOutline" :disabled="!invite.email.includes('@')" :text="t('Invite')" />
+            <app-checkbox v-model="invite.isAdmin" :label="t('As an admin')" hide-details density="compact" />
+            <div class="flex-grow-1" />
+            <app-btn type="submit" color="primary" :prepend-icon="mdiEmailFastOutline" :disabled="!invite.email.includes('@')" :text="t('Invite')" />
           </div>
-        </v-form>
+        </form>
         <template v-if="invites.length">
-          <v-divider />
-          <v-list density="compact" class="py-0">
-            <v-list-subheader>{{ t('Not taken up yet') }}</v-list-subheader>
-            <v-list-item
+          <hr class="divider">
+          <app-list density="compact" class="py-0">
+            <div class="list-subheader">
+              {{ t('Not taken up yet') }}
+            </div>
+            <app-list-item
               v-for="i in invites" :key="i.id" :title="i.email"
               :subtitle="[i.isAdmin && t('Admin'), t('by {name}', { name: i.invitedBy ?? t('someone') }), t('works until {date}', { date: dates.date(i.expiresAt) })].filter(Boolean).join(' · ')"
             >
               <template #append>
-                <v-btn :icon="mdiDeleteOutline" size="small" variant="text" :aria-label="t('Take back the invite for {email}', { email: i.email })" @click="revoke(i.id)" />
+                <app-btn :icon="mdiDeleteOutline" size="small" variant="text" :aria-label="t('Take back the invite for {email}', { email: i.email })" @click="revoke(i.id)" />
               </template>
-            </v-list-item>
-          </v-list>
+            </app-list-item>
+          </app-list>
         </template>
-      </v-card>
+      </app-card>
 
-      <v-card variant="outlined" class="border-outline-variant" :title="t('Add a user')" :subtitle="t('With a password you give them. Works while sign-up is closed, too.')">
-        <v-form class="flex flex-col gap-2 px-4 pb-4" @submit.prevent="create">
+      <app-card variant="outlined" class="border-outline-variant" :title="t('Add a user')" :subtitle="t('With a password you give them. Works while sign-up is closed, too.')">
+        <form novalidate class="flex flex-col gap-2 px-4 pb-4" @submit.prevent="create">
           <div class="grid gap-2 sm:grid-cols-2">
-            <v-text-field v-model="form.name" :label="t('Username')" hide-details density="compact" />
-            <v-text-field v-model="form.email" :label="t('Email')" type="email" hide-details density="compact" />
+            <app-text-field v-model="form.name" :label="t('Username')" hide-details density="compact" />
+            <app-text-field v-model="form.email" :label="t('Email')" type="email" hide-details density="compact" />
           </div>
           <div class="flex gap-2">
-            <v-password-input v-model="form.password" :label="t('Password')" autocomplete="new-password" hide-details density="compact" />
-            <v-btn type="submit" color="primary" :text="t('Add user')" />
+            <app-password-input v-model="form.password" :label="t('Password')" autocomplete="new-password" hide-details density="compact" />
+            <app-btn type="submit" color="primary" :text="t('Add user')" />
           </div>
-        </v-form>
-      </v-card>
+        </form>
+      </app-card>
     </div>
 
-    <v-dialog v-model="shownOpen" max-width="560">
-      <v-card v-if="shown" :title="shown.title">
+    <app-dialog v-model="shownOpen" max-width="560">
+      <app-card v-if="shown" :title="shown.title">
         <div class="flex flex-col gap-3 px-4 pb-2">
           <i18n-t v-if="shown.mailed" keypath="Sent to {email}. You can also give them the link yourself:" tag="p" class="text-body-medium">
             <template #email>
@@ -159,16 +161,16 @@ async function resetLink(u: { id: number, name: string, email: string }) {
               <b>{{ shown.to }}</b>
             </template>
           </i18n-t>
-          <v-text-field :model-value="shown.url" readonly hide-details density="compact" class="font-code" @focus="($event.target as HTMLInputElement).select()">
+          <app-text-field :model-value="shown.url" readonly hide-details density="compact" class="font-code" @focus="($event.target as HTMLInputElement).select()">
             <template #append-inner>
-              <v-btn :icon="mdiContentCopy" size="small" variant="text" :aria-label="copied ? t('Copied') : t('Copy the link')" @click="copy(shown.url)" />
+              <app-btn :icon="mdiContentCopy" size="small" variant="text" :aria-label="copied ? t('Copied') : t('Copy the link')" @click="copy(shown.url)" />
             </template>
-          </v-text-field>
+          </app-text-field>
         </div>
-        <v-card-actions>
-          <v-btn :text="t('Done')" @click="shown = undefined" />
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+        <div class="card-actions">
+          <app-btn slim variant="text" :text="t('Done')" @click="shown = undefined" />
+        </div>
+      </app-card>
+    </app-dialog>
   </div>
 </template>

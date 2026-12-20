@@ -20,22 +20,22 @@ const { data } = await useFetch<{ counts: { open: number, closed: number }, page
   <div class="overflow-auto">
     <div class="page-container py-6 flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
-        <v-btn-toggle :model-value="state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(s: string) => router.replace({ query: { state: s } })">
-          <v-btn value="open" :prepend-icon="mdiSourcePull" :text="t('{count} Open', { count: data?.counts.open ?? 0 })" />
-          <v-btn value="closed" :prepend-icon="mdiCheck" :text="t('{count} Closed', { count: data?.counts.closed ?? 0 })" />
-        </v-btn-toggle>
-        <v-spacer />
-        <v-btn v-if="user && repo.branches.length > 1" :to="repoPath(owner, name, 'compare')" :prepend-icon="mdiPlus" color="primary" :text="t('New pull request')" />
+        <app-btn-toggle :model-value="state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(s: string) => router.replace({ query: { state: s } })">
+          <app-btn value="open" :prepend-icon="mdiSourcePull" :text="t('{count} Open', { count: data?.counts.open ?? 0 })" />
+          <app-btn value="closed" :prepend-icon="mdiCheck" :text="t('{count} Closed', { count: data?.counts.closed ?? 0 })" />
+        </app-btn-toggle>
+        <div class="flex-grow-1" />
+        <app-btn v-if="user && repo.branches.length > 1" :to="repoPath(owner, name, 'compare')" :prepend-icon="mdiPlus" color="primary" :text="t('New pull request')" />
       </div>
       <template v-if="data?.pulls.length">
-        <v-card variant="outlined" class="border-outline-variant">
-          <v-list class="py-0">
+        <app-card variant="outlined" class="border-outline-variant">
+          <app-list class="py-0">
             <issue-row v-for="p in data.pulls" :key="p.number" :issue="p" />
-          </v-list>
-        </v-card>
+          </app-list>
+        </app-card>
         <list-pages :pages="data.pages" />
       </template>
-      <v-empty-state
+      <app-empty-state
         v-else-if="data" :icon="state === 'open' ? mdiSourcePull : mdiSourceMerge" :headline="state === 'open' ? t('No open pull requests') : t('No closed pull requests')"
         :text="state !== 'open' ? undefined : repo.branches.length > 1 ? t('Push a branch, then open a pull request to merge it.') : t('Push a second branch to open a pull request from it.')"
       />

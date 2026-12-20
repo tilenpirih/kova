@@ -2,13 +2,12 @@
 import { File } from '@pierre/diffs'
 import { Editor } from '@pierre/diffs/edit'
 
-// A file to edit: @pierre/diffs' File with its Editor attached, highlighted by the file's name in Vuetify's light or
+// A file to edit: @pierre/diffs' File with its Editor attached, highlighted by the file's name in the page's light or
 // dark theme. v-model is the text.
 const props = defineProps<{ name: string }>()
 const text = defineModel<string>({ required: true })
 // The editor's tokenizer (themeType 'system' below) re-reads the page's color-scheme whenever <html>'s attributes
-// change, and a Vuetify theme switch changes none: this one tells it.
-useHead({ htmlAttrs: { 'data-theme': useTheme().name } })
+// change: a theme switch changes its data-theme (plugins/theme.ts).
 
 let root: HTMLElement | undefined
 let file: File<undefined, undefined> | undefined

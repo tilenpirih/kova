@@ -1,32 +1,29 @@
-import { mdiAlertOutline, mdiCheckCircleOutline, mdiCloseCircleOutline, mdiInformationOutline } from '@mdi/js'
+export type ToastKind = 'success' | 'info' | 'warning' | 'error'
 
-interface Toast { text: string, color: string, class: string, timerColor: string, prependIcon: string, timeout?: number }
+interface Toast { id: number, text: string, kind: ToastKind, timeout: number }
 
-/** Waiting to be shown by the <v-snackbar-queue> in app.vue, which takes them off as it shows them. */
+/** Shown by <app-toasts> in app.vue, newest last; it takes each off when its timer runs out or it is dismissed. */
 export const toasts = ref<Toast[]>([])
 
-const ICONS = { success: mdiCheckCircleOutline, info: mdiInformationOutline, warning: mdiAlertOutline, error: mdiCloseCircleOutline }
+let lastId = 0
 
-function show(color: keyof typeof ICONS) {
+function show(kind: ToastKind) {
   return (message: unknown, options: { timeout?: number } = {}) => {
     // Module state: on the server it would pile up across requests.
-    if (import.meta.client) {
-      toasts.value.push({
-        text: typeof message === 'string' ? message : errorMessage(message),
-        // Material 3's container colours, the border and icon in the strong one (layers.css .toast), as TIM's toasts.
-        color: `${color}-container`,
-        class: `toast toast--${color}`,
-        timerColor: color,
-        prependIcon: ICONS[color],
-        timeout: color === 'error' ? 8000 : 4000,
-        ...options,
-      })
-    }
+    if (!import.meta.client)
+      return
+    const text = typeof message === 'string' ? message : errorMessage(message)
+    // Four at most: a fifth pushes the oldest out.
+    toasts.value = [...toasts.value.slice(-3), { id: ++lastId, text, kind, timeout: kind === 'error' ? 8000 : 4000, ...options }]
   }
 }
 
+export function dismissToast(id: number) {
+  toasts.value = toasts.value.filter(item => item.id !== id)
+}
+
 /**
- * Stacked notifications (Vuetify's snackbar queue: collapsed, open on hover, paused while hovered):
+ * Stacked notifications (collapsed, open on hover, paused while hovered):
  *   toast.success('Saved')
  *   $fetch(…).catch(toast.error)   // an error shows its API message (errorMessage)
  */

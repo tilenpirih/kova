@@ -78,7 +78,7 @@ function pretty(json: string) {
 </script>
 
 <template>
-  <v-card
+  <app-card
     variant="outlined" class="border-outline-variant" :title="t('Webhooks')"
     :subtitle="t('A POST to a URL when something happens here, in GitHub\'s format: CI servers and chat bots understand it.')"
   >
@@ -86,7 +86,7 @@ function pretty(json: string) {
       <template v-for="h in hooks" :key="h.id">
         <!-- The URL and what it gets first; the controls beside it, or under it on a phone. -->
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 hairline-b">
-          <v-icon
+          <app-icon
             :icon="h.lastStatus === undefined ? mdiCircleOutline : ok(h.lastStatus) ? mdiCheckCircle : mdiAlertCircle"
             :color="h.lastStatus === undefined ? undefined : ok(h.lastStatus) ? 'success' : 'error'"
             :aria-label="h.lastStatus === undefined ? t('Nothing sent yet') : h.lastStatus === null ? t('Last delivery: no answer') : t('Last delivery: {status}', { status: h.lastStatus })"
@@ -100,72 +100,72 @@ function pretty(json: string) {
             </div>
           </div>
           <div class="flex items-center ml-auto">
-            <v-switch
+            <app-switch
               :model-value="h.active" density="compact" hide-details color="primary" class="mr-1" :aria-label="h.active ? t('Pause') : t('Resume')"
               @update:model-value="act(h, { action: 'active', active: !!$event })"
             />
-            <v-btn :icon="mdiSend" variant="text" size="small" :aria-label="t('Send a ping')" :title="t('Send a ping')" @click="act(h, { action: 'ping' })" />
-            <v-btn
+            <app-btn :icon="mdiSend" variant="text" size="small" :aria-label="t('Send a ping')" :title="t('Send a ping')" @click="act(h, { action: 'ping' })" />
+            <app-btn
               :icon="mdiHistory" :variant="open === h.id ? 'tonal' : 'text'" size="small" :aria-expanded="open === h.id" :aria-label="t('Deliveries')"
               :title="t('Deliveries')" @click="toggle(h.id)"
             />
-            <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete the webhook to {url}', { url: h.url })" @click="remove(h)" />
+            <app-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete the webhook to {url}', { url: h.url })" @click="remove(h)" />
           </div>
         </div>
-        <v-expand-transition>
+        <transition name="expand">
           <div v-if="open === h.id" class="hairline-b bg-surface-container-low">
             <p v-if="!deliveries.length" class="p-4 text-body-medium text-medium-emphasis">
               {{ t('Nothing sent yet.') }}
             </p>
-            <v-expansion-panels v-else variant="accordion" flat tile>
-              <v-expansion-panel v-for="d in deliveries" :key="d.id" bg-color="transparent">
-                <v-expansion-panel-title class="py-2">
+            <app-expansion-panels v-else tile>
+              <app-expansion-panel v-for="d in deliveries" :key="d.id" bg-color="transparent" title-class="py-2">
+                <template #title>
                   <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
-                    <v-chip :color="ok(d.status) ? 'success' : 'error'" size="small" label :text="d.status === null ? t('No answer') : String(d.status)" />
+                    <app-chip :color="ok(d.status) ? 'success' : 'error'" size="small" label :text="d.status === null ? t('No answer') : String(d.status)" />
                     <span class="font-code text-body-small">{{ d.event }}</span>
                     <span class="text-body-small text-medium-emphasis" :title="dates.datetime(d.createdAt)">{{ t('{when} · {ms} ms', { when: dates.ago(d.createdAt), ms: d.durationMs }) }}</span>
                   </div>
-                </v-expansion-panel-title>
-                <v-expansion-panel-text>
+                </template>
+                <template #default>
                   <div class="flex flex-col gap-2">
                     <div class="flex items-center gap-2 text-label-medium">
                       {{ t('Sent') }}
                       <span class="font-code text-medium-emphasis truncate">{{ d.guid }}</span>
-                      <v-spacer />
-                      <v-btn :prepend-icon="mdiReplay" size="small" variant="tonal" :text="t('Send again')" @click="act(h, { action: 'redeliver', delivery: d.id })" />
+                      <div class="flex-grow-1" />
+                      <app-btn :prepend-icon="mdiReplay" size="small" variant="tonal" :text="t('Send again')" @click="act(h, { action: 'redeliver', delivery: d.id })" />
                     </div>
                     <pre class="payload">{{ pretty(d.payload) }}</pre>
                     <span class="text-label-medium">{{ t('Answer') }}</span>
                     <pre class="payload">{{ d.response || '(empty)' }}</pre>
                   </div>
-                </v-expansion-panel-text>
-              </v-expansion-panel>
-            </v-expansion-panels>
+                </template>
+              </app-expansion-panel>
+            </app-expansion-panels>
           </div>
-        </v-expand-transition>
+        </transition>
       </template>
     </div>
-    <v-form class="flex flex-col gap-3 p-4" @submit.prevent="add">
-      <v-text-field v-model="form.url" :label="t('Payload URL')" placeholder="ci.example.com/hook" hide-details="auto" />
+    <form novalidate class="flex flex-col gap-3 p-4" @submit.prevent="add">
+      <app-text-field v-model="form.url" :label="t('Payload URL')" placeholder="ci.example.com/hook" hide-details="auto" />
       <div class="flex flex-wrap items-center gap-3">
-        <v-btn-toggle v-model="form.format" mandatory density="compact" variant="outlined" divided color="primary">
-          <v-btn v-for="f in FORMATS" :key="f.value" :value="f.value" :text="f.title" size="small" />
-        </v-btn-toggle>
+        <app-btn-toggle v-model="form.format" mandatory density="compact" variant="outlined" divided color="primary">
+          <app-btn v-for="f in FORMATS" :key="f.value" :value="f.value" :text="f.title" size="small" />
+        </app-btn-toggle>
         <span class="text-body-small text-medium-emphasis">{{ FORMATS.find(f => f.value === form.format)?.hint }}</span>
       </div>
-      <v-password-input
+      <app-password-input
         v-if="form.format === 'github'" v-model="form.secret" :label="t('Secret (optional)')" autocomplete="new-password"
         :hint="t('Signs each payload (X-Hub-Signature-256), so the other end knows it\'s from here')" persistent-hint
       />
       <div>
         <span class="text-label-medium text-medium-emphasis">{{ t('Send on') }}</span>
-        <v-chip-group v-model="form.events" multiple column selected-class="text-primary">
-          <v-chip v-for="e in EVENTS" :key="e.value" :value="e.value" :text="e.title" filter variant="outlined" />
-        </v-chip-group>
+        <app-chip-group v-model="form.events" multiple column selected-class="text-primary">
+          <app-chip v-for="e in EVENTS" :key="e.value" :value="e.value" :text="e.title" filter variant="outlined" />
+        </app-chip-group>
       </div>
-      <v-btn type="submit" color="primary" :prepend-icon="mdiPlus" class="self-start" :loading="adding" :disabled="!form.url || !form.events.length" :text="t('Add webhook')" />
-    </v-form>
-  </v-card>
+      <app-btn type="submit" color="primary" :prepend-icon="mdiPlus" class="self-start" :loading="adding" :disabled="!form.url || !form.events.length" :text="t('Add webhook')" />
+    </form>
+  </app-card>
 </template>
 
 <style scoped>

@@ -54,7 +54,7 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
 <template>
   <div class="diff-thread font-body">
     <button v-if="resolvedBy && !open" type="button" class="resolved-bar flex items-center gap-2 w-full px-3 py-2 text-body-small text-medium-emphasis" @click="open = true">
-      <v-icon :icon="mdiCheckCircleOutline" color="success" size="16" />
+      <app-icon :icon="mdiCheckCircleOutline" color="success" size="16" />
 
       <i18n-t tag="span" keypath="Resolved by {name} · {count} comment | Resolved by {name} · {count} comments" :plural="comments().length">
         <template #name>
@@ -64,8 +64,8 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
           {{ comments().length }}
         </template>
       </i18n-t>
-      <v-spacer />
-      <v-icon :icon="mdiChevronDown" size="16" />
+      <div class="flex-grow-1" />
+      <app-icon :icon="mdiChevronDown" size="16" />
     </button>
     <template v-else>
       <div v-for="c in comments()" :key="c.id" class="flex flex-col gap-1 px-3 py-2 hairline-b">
@@ -74,19 +74,19 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
           <b>{{ c.author ?? t('Someone') }}</b>
           <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
           <span v-if="c.startLine" class="text-medium-emphasis">{{ t('lines {startLine}–{line}', { startLine: c.startLine, line: c.line }) }}</span>
-          <v-chip v-if="outdated(c)" size="x-small" variant="outlined" :text="t('Outdated')" />
-          <v-chip v-if="c.pending" size="x-small" color="warning" variant="tonal" :text="t('Pending')" :title="t('Only you see it until you submit your review')" />
-          <v-spacer />
-          <v-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" :aria-label="t('Delete comment')" @click="emit('remove', c.id)" />
+          <app-chip v-if="outdated(c)" size="x-small" variant="outlined" :text="t('Outdated')" />
+          <app-chip v-if="c.pending" size="x-small" color="warning" variant="tonal" :text="t('Pending')" :title="t('Only you see it until you submit your review')" />
+          <div class="flex-grow-1" />
+          <app-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" :aria-label="t('Delete comment')" @click="emit('remove', c.id)" />
         </div>
         <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
         <div v-highlight class="markdown-body text-body-medium" v-html="c.html" />
         <div v-if="suggestionOf(c.source)" class="suggestion rounded-lg overflow-hidden hairline">
           <div class="flex items-center gap-2 px-3 py-1 text-label-medium bg-surface-container">
-            <v-icon :icon="mdiFileReplaceOutline" size="16" />
+            <app-icon :icon="mdiFileReplaceOutline" size="16" />
             {{ t('Suggested change') }}
-            <v-spacer />
-            <v-btn
+            <div class="flex-grow-1" />
+            <app-btn
               v-if="canApply() && c.side === 'additions'" size="x-small" variant="tonal" color="primary" :disabled="outdated(c)"
               :title="outdated(c) ? t('The branch changed since: it may not fit any more') : t('Commit this change to the branch')"
               :text="t('Apply')" @click="emit('apply', c.id)"
@@ -102,35 +102,35 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
         </div>
       </div>
       <div v-if="composing()" class="flex flex-col gap-2 p-3">
-        <v-textarea
+        <app-textarea
           v-model="text" :placeholder="lines?.() ? t('Comment on lines {lines} (markdown)', { lines: lines!() }) : t('Comment on this line (markdown)')" rows="3" auto-grow hide-details autofocus density="compact"
           @keydown.ctrl.enter="text.trim() && send(reviewing())" @keydown.meta.enter="text.trim() && send(reviewing())"
         />
         <div class="flex items-center gap-2">
-          <v-btn
+          <app-btn
             v-if="lineText() !== null" :prepend-icon="mdiPencilBoxOutline" variant="text" size="small" :text="t('Suggest a change')"
             :title="t('Propose new text for this line; the author can apply it with one click')" @click="suggest"
           />
-          <v-spacer />
-          <v-btn variant="text" size="small" :text="t('Cancel')" @click="emit('cancel')" />
+          <div class="flex-grow-1" />
+          <app-btn variant="text" size="small" :text="t('Cancel')" @click="emit('cancel')" />
           <template v-if="review">
-            <v-btn
+            <app-btn
               :variant="reviewing() ? 'outlined' : 'flat'" :color="reviewing() ? undefined : 'primary'" size="small" :disabled="busy || !text.trim()"
               :text="t('Add single comment')" @click="send(false)"
             />
-            <v-btn
+            <app-btn
               :variant="reviewing() ? 'flat' : 'outlined'" :color="reviewing() ? 'primary' : undefined" size="small" :loading="busy" :disabled="!text.trim()"
               :text="reviewing() ? t('Add to review') : t('Start a review')" :title="t('Kept until you submit your review, then sent at once')" @click="send(true)"
             />
           </template>
-          <v-btn v-else color="primary" size="small" :loading="busy" :disabled="!text.trim()" :text="t('Comment')" @click="send(false)" />
+          <app-btn v-else color="primary" size="small" :loading="busy" :disabled="!text.trim()" :text="t('Comment')" @click="send(false)" />
         </div>
       </div>
       <div v-else-if="comments().length" class="flex items-center gap-1 px-3 py-1">
-        <v-btn v-if="canComment" variant="text" size="small" :text="t('Reply')" @click="emit('reply')" />
-        <v-spacer />
-        <v-btn v-if="resolvedBy" variant="text" size="small" :text="t('Fold')" @click="open = false" />
-        <v-btn
+        <app-btn v-if="canComment" variant="text" size="small" :text="t('Reply')" @click="emit('reply')" />
+        <div class="flex-grow-1" />
+        <app-btn v-if="resolvedBy" variant="text" size="small" :text="t('Fold')" @click="open = false" />
+        <app-btn
           v-if="canResolve()" variant="text" size="small" :prepend-icon="resolvedBy ? undefined : mdiCheckCircleOutline"
           :text="resolvedBy ? t('Unresolve') : t('Resolve')" @click="emit('resolve', !resolvedBy); open = false"
         />

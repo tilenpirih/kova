@@ -17,9 +17,9 @@ async function stop() {
     <h1 class="text-headline-small">
       {{ t('Time tracking') }}
     </h1>
-    <v-card v-if="timer" variant="tonal" color="primary">
+    <app-card v-if="timer" variant="tonal" color="primary">
       <div class="flex flex-wrap items-center gap-3 p-4">
-        <v-icon :icon="mdiTimerOutline" size="32" />
+        <app-icon :icon="mdiTimerOutline" size="32" />
         <div class="flex-1 min-w-0">
           <div class="text-headline-small font-code">
             {{ elapsed ? formatDuration(elapsed, { clock: true }) : '…' }}
@@ -28,9 +28,9 @@ async function stop() {
             {{ timer.owner }}/{{ timer.repo }}#{{ timer.number }} {{ timer.title }}
           </nuxt-link>
         </div>
-        <v-btn :prepend-icon="mdiStop" color="error" variant="flat" :text="t('Stop')" @click="stop" />
+        <app-btn :prepend-icon="mdiStop" color="error" variant="flat" :text="t('Stop')" @click="stop" />
       </div>
-    </v-card>
+    </app-card>
     <p class="text-body-medium text-medium-emphasis">
       {{ t('Time from every repository you work on: your own, and your teams\' if you can push to them.') }}
     </p>

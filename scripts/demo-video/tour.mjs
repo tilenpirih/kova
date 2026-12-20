@@ -436,7 +436,7 @@ async function phonePage(page) {
 
 const tab = (page, name) => page.getByRole('tab', { name: new RegExp(`^${name}\\b`) })
 /** A field of an issue's sidebar, by the heading over it (its combobox is named by its value). */
-const side = (page, heading) => page.getByRole('complementary').locator('.v-input').nth(['Assignees', 'Labels', 'Milestone'].indexOf(heading)).locator('.v-field').first()
+const side = (page, heading) => page.getByRole('complementary').locator('.input').nth(['Assignees', 'Labels', 'Milestone'].indexOf(heading)).locator('.field').first()
 
 const scenes = {
   async intro(b) {
@@ -601,7 +601,7 @@ const scenes = {
       await h.pause(2000)
       await h.say('Milestones: due dates and how far along each one is.')
       await h.click(h.box('Milestone'))
-      await h.click(page.locator('.v-overlay--active').getByText('All milestones'))
+      await h.click(page.locator(':is(.dialog[open], :popover-open)').getByText('All milestones'))
       await page.waitForURL(/\/milestones/)
       await h.hydrated()
       await h.pause(2500)
@@ -1035,7 +1035,7 @@ const scenes = {
       await h.say('Webhooks: GitHub\'s format for CI servers, or Slack and Discord. Every delivery is kept, and can go again.')
       await h.click(page.getByRole('button', { name: 'Deliveries' }).nth(1))
       await h.pause(800)
-      await h.click(page.locator('.v-expansion-panel-title').first())
+      await h.click(page.locator('.expansion-panel-title').first())
       await h.pause(3500)
     })
     await scene(b, { name: 'chat', role: 'KOVA', setup: page => chatPage(page, chat) }, async (page, h) => {
@@ -1068,7 +1068,7 @@ const scenes = {
       await h.pause(2500)
       await h.say('A new repository, for the organization or herself, public or private, with a README to clone right away.')
       await h.click(page.getByRole('button', { name: 'Create' }))
-      await h.click(page.locator('.v-overlay--active').getByRole('link', { name: 'New repository' }))
+      await h.click(page.locator(':is(.dialog[open], :popover-open)').getByRole('link', { name: 'New repository' }))
       await page.waitForURL(/\/new/)
       await h.hydrated()
       await h.choose('Owner', 'acme')
@@ -1315,7 +1315,7 @@ const scenes = {
     } }, async (page, h) => {
       await h.say('Snippets: a few files that don\'t need a repository, with their own history, cloned like one.', 1000)
       await h.click(page.getByRole('button', { name: 'Create' }))
-      await h.click(page.locator('.v-overlay--active').getByRole('link', { name: 'New snippet' }))
+      await h.click(page.locator(':is(.dialog[open], :popover-open)').getByRole('link', { name: 'New snippet' }))
       await page.waitForURL(/\/snippets\/new/)
       await h.hydrated()
       await h.type(h.field('Title'), 'Backup the Kova volume', { delay: 40 })
