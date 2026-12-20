@@ -377,8 +377,8 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
                 <app-btn color="primary" :text="t('Save')" @click="saveEdit" />
               </div>
             </div>
-            <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-            <article v-else v-highlight class="markdown-body px-4 py-3" @change="issue.canEdit && tick($event, api, issue.source)" v-html="(issue.canEdit ? tickable(issue.html) : issue.html) || `<p><em>${t('No description.')}</em></p>`" />
+            <!-- Sanitized on the server (server/utils/markdown.ts). <raw-html>, not v-html: RawHtml.ts. -->
+            <raw-html v-else v-highlight class="markdown-body px-4 py-3" tag="article" :html="(issue.canEdit ? tickable(issue.html) : issue.html) || `<p><em>${t('No description.')}</em></p>`" @change="issue.canEdit && tick($event, api, issue.source)" />
           </app-card>
 
           <template v-for="c in issue.thread" :key="c.id">
@@ -412,8 +412,8 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
                   <app-btn color="primary" :disabled="!commentDraft.trim()" :text="t('Save')" @click="saveComment" />
                 </div>
               </div>
-              <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server -->
-              <article v-else-if="c.html" v-highlight class="markdown-body px-4 py-3" @change="c.mine && tick($event, `${api}/comments/${c.id}`, c.source)" v-html="c.mine ? tickable(c.html) : c.html" />
+              <!-- Sanitized on the server. <raw-html>, not v-html: RawHtml.ts. -->
+              <raw-html v-else-if="c.html" v-highlight class="markdown-body px-4 py-3" tag="article" :html="c.mine ? tickable(c.html) : c.html" @change="c.mine && tick($event, `${api}/comments/${c.id}`, c.source)" />
             </app-card>
             <div v-else class="flex flex-wrap items-center gap-x-2 pl-4 text-body-small text-medium-emphasis">
               <app-icon
@@ -478,7 +478,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             <span class="text-label-large text-medium-emphasis">{{ t('Assignees') }}</span>
             <app-select
               v-if="issue.canWrite"
-              v-model:search="assigneeSearch" autocomplete :model-value="issue.assignees" :items="[...new Set([...issue.assignees, ...(people ?? []).map(p => p.name)])]"
+              v-model:search="assigneeSearch" :aria-label="t('Assignees')" autocomplete :model-value="issue.assignees" :items="[...new Set([...issue.assignees, ...(people ?? []).map(p => p.name)])]"
               multiple chips closable-chips :placeholder="t('No one')" density="compact" hide-details @update:model-value="(assignees: string[]) => patch({ assignees })"
             >
               <template #chip="{ props: chip, item }">
@@ -502,7 +502,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           <div class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">{{ t('Labels') }}</span>
             <app-select
-              v-if="issue.canWrite" :model-value="issue.labels.map(l => l.id)" :items="labels ?? []" item-title="name" item-value="id" multiple
+              v-if="issue.canWrite" :model-value="issue.labels.map(l => l.id)" :aria-label="t('Labels')" :items="labels ?? []" item-title="name" item-value="id" multiple
               :placeholder="t('None')" density="compact" hide-details @update:model-value="(ids: number[]) => patch({ labels: ids })"
             >
               <template #selection="{ item }">
@@ -531,7 +531,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           <div v-if="issue.canWrite || issue.milestone" class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">{{ t('Milestone') }}</span>
             <app-select
-              v-if="issue.canWrite" :model-value="issue.milestone?.id ?? null"
+              v-if="issue.canWrite" :model-value="issue.milestone?.id ?? null" :aria-label="t('Milestone')"
               :items="[...(milestones ?? []), ...(issue.milestone && !milestones?.some(m => m.id === issue!.milestone!.id) ? [issue.milestone] : [])]"
               item-title="title" item-value="id" :placeholder="t('None')" density="compact" hide-details clearable
               @update:model-value="(milestone: number | null) => patch({ milestone })"
@@ -560,6 +560,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
               <app-progress-linear
                 v-if="issue.estimateMinutes" :model-value="issue.spentSeconds / 60 / issue.estimateMinutes * 100" rounded height="6"
                 :color="issue.spentSeconds / 60 > issue.estimateMinutes ? 'error' : 'primary'"
+                :aria-label="t('{percent}% of the estimate', { percent: Math.round(issue.spentSeconds / 60 / issue.estimateMinutes * 100) })"
               />
               <app-text-field
                 v-model="estimateText" :label="t('Estimate')" placeholder="e.g. 4h" density="compact" hide-details

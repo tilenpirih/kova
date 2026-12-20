@@ -106,6 +106,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   (shared/utils/zoneOffset.ts), no dayjs timezone plugin: `local()` is the wall clock as a UTC dayjs, for formatting and
   calendar arithmetic only; back to an instant through `toUtc`.
 - No link inside a link (`app-list-item :to` around an `app-btn :to`): the browser splits it and hydration fails.
+- HTML the server renders into a page (markdown): `<raw-html :html>`, not `v-html`. Vue 3.5 sets a template's v-html
+  again on hydration, so the text is painted twice and Lighthouse's LCP moves to after the scripts (RawHtml.ts).
 - No `//` in a static template attribute (`placeholder="https://…"`): vue-tsc misreads everything after it and reports
   bogus `.value` errors on later bindings. Leave the URL out or bind it from the script.
 - Dates: `timeAgo`, `fullDate`, `authorDay` (app/utils/time.ts) read git's timestamp as is, so the server and the

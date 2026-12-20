@@ -434,8 +434,9 @@ defineExpose({ focused })
     top: 50%;
     transform: translateY(-50%);
   }
-  .field--active .field-label {
-    visibility: hidden;
+  /* Clipped, not hidden: it stays the input's name for screen readers (the floating copy is aria-hidden). */
+  .field--active .field-label:not(.field-label--floating) {
+    clip-path: inset(50%);
   }
   .field-label--floating {
     position: static;
@@ -451,7 +452,6 @@ defineExpose({ focused })
   }
   .field--active .field-label--floating {
     display: block;
-    visibility: visible;
   }
   .field--focused .field-label,
   .field--error .field-label {

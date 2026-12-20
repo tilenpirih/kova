@@ -65,7 +65,7 @@ function onClick() {
     :type="to || href || (tag !== 'button') ? undefined : 'button'"
     :disabled="disabled && !to && !href ? true : undefined"
     :aria-busy="loading || undefined"
-    :aria-pressed="ticket ? selected : undefined"
+    :aria-pressed="ticket && !to && !href ? selected : undefined"
     :tabindex="loading ? -1 : undefined"
     class="btn"
     :class="[`btn--${variant}`, `btn--size-${size}`, `btn--density-${density}`, {

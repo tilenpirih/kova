@@ -94,8 +94,8 @@ async function removeAsset(r: Release, id: number) {
             <span v-if="r.author" class="flex items-center gap-1"><user-avatar :name="r.author" :size="18" />{{ r.author }}</span>
             <span :title="fullDate(r.createdAt)">{{ timeAgo(r.createdAt) }}</span>
           </div>
-          <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-          <article v-if="r.body" v-highlight class="markdown-body" v-html="r.html" />
+          <!-- Sanitized on the server (server/utils/markdown.ts). <raw-html>, not v-html: RawHtml.ts. -->
+          <raw-html v-if="r.body" v-highlight class="markdown-body" tag="article" :html="r.html" />
 
           <div class="flex flex-col">
             <span class="text-label-large text-medium-emphasis mb-1">{{ t('Files') }}</span>

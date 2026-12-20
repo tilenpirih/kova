@@ -154,8 +154,8 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
                 </template>
               </app-list-item>
             </app-list>
-            <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-            <div v-else v-highlight class="markdown-body" v-html="page.html" />
+            <!-- Sanitized on the server (server/utils/markdown.ts). <raw-html>, not v-html: RawHtml.ts. -->
+            <raw-html v-else v-highlight class="markdown-body" :html="page.html" />
           </template>
         </div>
 

@@ -10,7 +10,11 @@ const logo = computed(() => `/site/logo?v=${site.value.version}`)
 useHead({
   titleTemplate: title => title ? `${title} · ${site.value.name}` : site.value.name,
   link: [{ rel: 'icon', href: logo }, { rel: 'manifest', href: () => `/site/manifest.webmanifest?v=${site.value.version}` }],
-  meta: [{ name: 'theme-color', content: () => brandColor(site.value) }],
+  meta: [
+    { name: 'theme-color', content: () => brandColor(site.value) },
+    // A repository's page puts its own description over this one ([owner]/[repo].vue).
+    { name: 'description', content: () => t('{name}, a self-hosted git forge: code, issues, pull requests and CI', { name: site.value.name }) },
+  ],
 })
 // Who has a profile picture (UserAvatar), once per page load; refreshed when you change yours.
 await useFetch('/api/users/avatars', { key: 'avatars', default: () => ({}) })

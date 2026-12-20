@@ -182,7 +182,10 @@ function exportCsv() {
               <user-avatar v-if="group === 'user'" :name="key" :size="26" />
               <span class="flex-1 truncate">{{ group === 'day' ? dates.long(dates.toUtc(key, '12:00')) : key }}</span>
               <span class="hidden sm:inline text-body-small text-medium-emphasis">{{ t('{count} entry | {count} entries', g.entries.length) }}</span>
-              <app-progress-linear :model-value="g.seconds / total * 100" color="primary" rounded height="6" class="hidden sm:block max-w-32" />
+              <app-progress-linear
+                :model-value="g.seconds / total * 100" color="primary" rounded height="6" class="hidden sm:block max-w-32"
+                :aria-label="t('{percent}% of the total', { percent: Math.round(g.seconds / total * 100) })"
+              />
               <span class="text-right whitespace-nowrap">
                 <b>{{ formatDuration(g.seconds) }}</b>
                 <span class="block text-body-small text-medium-emphasis">{{ hours(g.seconds) }} h<template v-if="rate"> · {{ amount(g.seconds) }}</template></span>

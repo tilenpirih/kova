@@ -315,8 +315,8 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
                 </a>
               </template>
             </nav>
-            <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-            <article v-if="view.readme" v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="view.readme.html" />
+            <!-- Sanitized on the server (server/utils/markdown.ts). <raw-html>, not v-html: RawHtml.ts. -->
+            <raw-html v-if="view.readme" v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" tag="article" :html="view.readme.html" />
           </div>
           <aside v-if="home && about" class="about flex flex-col gap-6 p-4 text-body-medium">
             <section v-if="about.releases" class="flex flex-col gap-2">

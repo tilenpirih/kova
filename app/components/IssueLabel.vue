@@ -1,10 +1,11 @@
 <script setup lang="ts">
 const props = defineProps<{ name: string, color: string, size?: string }>()
 
-// Black or white text, whichever reads better on the label's colour (relative luminance).
+// Dark or white text, whichever contrasts more with the label's colour (WCAG: #1b1b21's luminance is 0.0112).
 const text = computed(() => {
   const [r, g, b] = [1, 3, 5].map(i => Number.parseInt(props.color.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.4 ? '#1b1b21' : '#ffffff'
+  const l = 0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05
+  return l / 0.0612 > 1.05 / l ? '#1b1b21' : '#ffffff'
 })
 </script>
 
