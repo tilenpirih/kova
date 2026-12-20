@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from 'vue-router'
 import { mdiCheck, mdiCloseCircle } from '@mdi/js'
-import { NuxtLink } from '#components'
+import { RouterLink } from 'vue-router'
 import { CHIP_GROUP } from '~/utils/ui'
 
 // Vuetify's VChip: a small label (tonal unless told), a link with `to` or `href`, or one to pick in <app-chip-group>
@@ -23,15 +23,14 @@ const emit = defineEmits<{ 'click:close': [MouseEvent] }>()
 
 const group = props.value !== undefined ? inject(CHIP_GROUP, null) : null
 const selected = computed(() => !!group?.selected(props.value))
-const tag = computed(() => props.to ? NuxtLink : props.href ? 'a' : group ? 'button' : 'span')
+const tag = computed(() => props.to ? RouterLink : props.href ? 'a' : group ? 'button' : 'span')
 const link = computed(() => !!(props.to || props.href || group))
 </script>
 
 <template>
   <component
     :is="tag"
-    :to="to"
-    :href="href"
+    v-bind="to ? { to } : { href }"
     :type="tag === 'button' ? 'button' : undefined"
     :aria-pressed="group ? selected : undefined"
     class="chip"

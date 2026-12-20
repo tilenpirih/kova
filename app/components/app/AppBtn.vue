@@ -2,7 +2,7 @@
 import type { RouteLocationRaw } from 'vue-router'
 import type { Density } from '~/utils/ui'
 import { useButtonGroup } from '@vuetify/v0'
-import { NuxtLink } from '#components'
+import { RouterLink } from 'vue-router'
 import { BTN_GROUP } from '~/utils/ui'
 
 // Vuetify's VBtn, its look and the props this app uses: variants, sizes, densities, icons, loading, the hover and focus
@@ -48,7 +48,9 @@ const color = computed(() => props.color ?? (!group?.toggle || selected.value ? 
 const active = computed(() => props.active ?? (selected.value || undefined))
 const iconOnly = computed(() => !!props.icon)
 const style = computed(() => ({ ...colorVars(color.value), width: unit(props.width), minWidth: unit(props.minWidth) }))
-const tag = computed(() => props.to ? NuxtLink : props.href ? 'a' : props.tag ?? 'button')
+// RouterLink, as Vuetify's `to`: NuxtLink would watch every link and fetch its page's code as it scrolls into view
+// (190 KB of tree and diff code on /explore).
+const tag = computed(() => props.to ? RouterLink : props.href ? 'a' : props.tag ?? 'button')
 
 function onClick() {
   if (ticket && !props.disabled)
@@ -59,8 +61,7 @@ function onClick() {
 <template>
   <component
     :is="tag"
-    :to="to"
-    :href="href"
+    v-bind="to ? { to } : { href }"
     :type="to || href || (tag !== 'button') ? undefined : 'button'"
     :disabled="disabled && !to && !href ? true : undefined"
     :aria-busy="loading || undefined"

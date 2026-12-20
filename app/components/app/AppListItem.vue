@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from 'vue-router'
 import type { Density } from '~/utils/ui'
-import { NuxtLink } from '#components'
+import { RouterLink } from 'vue-router'
 import { LIST } from '~/utils/ui'
 
 // Vuetify's VListItem: an icon (or the prepend slot), a title and subtitle (or the default slot), the append slot.
@@ -31,12 +31,12 @@ const list = inject(LIST, null)
 const pickable = computed(() => props.value !== undefined && !!list?.select)
 const picked = computed(() => pickable.value && list!.selected!(props.value))
 const link = computed(() => !!(props.to || props.href || props.onClick || pickable.value))
-const tag = computed(() => props.to ? NuxtLink : props.href ? 'a' : link.value ? 'button' : 'div')
+const tag = computed(() => props.to ? RouterLink : props.href ? 'a' : link.value ? 'button' : 'div')
 const active = computed(() => props.active ?? (picked.value || undefined))
 const nav = computed(() => !!list?.nav())
 const density = computed(() => props.density ?? list?.density() ?? 'default')
 const lines = computed(() => props.lines ?? list?.lines() ?? 'one')
-// A link's own active state: NuxtLink's class, unless `active` says otherwise.
+// A link's own active state: RouterLink's class, unless `active` says otherwise.
 const linkClasses = computed(() => props.to && active.value === undefined
   ? (props.exact ? { activeClass: '', exactActiveClass: 'list-item--active' } : { activeClass: 'list-item--active', exactActiveClass: '' })
   : { activeClass: '', exactActiveClass: '' })
@@ -55,10 +55,7 @@ function onClick(e: MouseEvent) {
 <template>
   <component
     :is="tag"
-    :to="to"
-    :href="href"
-    :replace="to ? replace : undefined"
-    v-bind="to ? linkClasses : {}"
+    v-bind="to ? { to, replace, ...linkClasses } : { href }"
     :type="tag === 'button' ? 'button' : undefined"
     :disabled="tag === 'button' && disabled ? true : undefined"
     :aria-selected="pickable ? picked : undefined"

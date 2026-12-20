@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from 'vue-router'
-import { NuxtLink } from '#components'
+import { RouterLink } from 'vue-router'
 
 // Vuetify's VCard: a surface (elevated, flat, outlined or tonal) with an optional title, subtitle and icon (a card
 // item), text, and whatever goes in. Inside, plain elements take its parts' classes: card-title, card-subtitle,
@@ -19,15 +19,14 @@ const props = withDefaults(defineProps<{
   maxWidth?: string | number
 }>(), { variant: 'elevated' })
 
-const tag = computed(() => props.to ? NuxtLink : props.href ? 'a' : 'div')
+const tag = computed(() => props.to ? RouterLink : props.href ? 'a' : 'div')
 const style = computed(() => ({ ...colorVars(props.color), minWidth: unit(props.minWidth), maxWidth: unit(props.maxWidth) }))
 </script>
 
 <template>
   <component
     :is="tag"
-    :to="to"
-    :href="href"
+    v-bind="to ? { to } : { href }"
     class="card"
     :class="[`card--${variant}`, rounded && `rounded-${rounded}`, { 'card--link': to || href, 'card--colored': color }]"
     :style="style"
