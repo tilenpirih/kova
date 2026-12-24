@@ -1,0 +1,143 @@
+diff --git a/lib/keygen.js b/lib/keygen.js
+index 570c90eef1ef6f572863bcf147f82749da4c5beb..a3fccc6a1aec83e42b621ecd904c1b4eae949dda 100644
+--- a/lib/keygen.js
++++ b/lib/keygen.js
+@@ -287,14 +287,9 @@ function parseDERs(keyType, pub, priv) {
+         throw new Error('Bad ED25519 public OID');
+       // - Attributes (absent for ED25519)
+ 
+-      let pubBin = reader.readString(Ber.BitString, true);
+-      {
+-        // Remove leading zero bytes
+-        let i = 0;
+-        for (; i < pubBin.length && pubBin[i] === 0x00; ++i);
+-        if (i > 0)
+-          pubBin = pubBin.slice(i);
+-      }
++      // Without the bit string's first byte (its unused bits). Only that one:
++      // the key itself starts with a zero one time in 256.
++      const pubBin = reader.readString(Ber.BitString, true).slice(1);
+ 
+       // Parse private key
+       reader = new Ber.Reader(priv);
+diff --git a/lib/protocol/constants.js b/lib/protocol/constants.js
+index ad7759257d6bdbcafa353dec8946258d64c14eb0..8cff8e1ef7b98356e98aecf5299ff995148bc1c9 100644
+--- a/lib/protocol/constants.js
++++ b/lib/protocol/constants.js
+@@ -32,6 +32,18 @@ const curve25519Supported = (typeof crypto.diffieHellman === 'function'
+                              && typeof crypto.generateKeyPairSync === 'function'
+                              && typeof crypto.createPublicKey === 'function');
+ 
++// Node 24.7+ with OpenSSL 3.5+: tried, as a system's own Node may be built with an older one.
++const mlkemSupported = (() => {
++  if (!curve25519Supported || typeof crypto.encapsulate !== 'function')
++    return false;
++  try {
++    const { publicKey } = crypto.generateKeyPairSync('ml-kem-768');
++    return publicKey.export({ format: 'raw-public' }).length === 1184;
++  } catch {
++    return false;
++  }
++})();
++
+ const DEFAULT_KEX = [
+   // https://tools.ietf.org/html/rfc5656#section-10.1
+   'ecdh-sha2-nistp256',
+@@ -52,6 +64,9 @@ if (curve25519Supported) {
+   DEFAULT_KEX.unshift('curve25519-sha256');
+   DEFAULT_KEX.unshift('curve25519-sha256@libssh.org');
+ }
++// https://datatracker.ietf.org/doc/draft-ietf-sshm-mlkem-hybrid-kex/
++if (mlkemSupported)
++  DEFAULT_KEX.unshift('mlkem768x25519-sha256');
+ const SUPPORTED_KEX = DEFAULT_KEX.concat([
+   // https://tools.ietf.org/html/rfc4419#section-4
+   'diffie-hellman-group-exchange-sha1',
+diff --git a/lib/protocol/kex.js b/lib/protocol/kex.js
+index 811e631b8ab78d32776e540919d25aae56d628f7..13d0486f0919352eb6fa05ec1d8754d2b70790a8 100644
+--- a/lib/protocol/kex.js
++++ b/lib/protocol/kex.js
+@@ -6,7 +6,9 @@ const {
+   createECDH,
+   createHash,
+   createPublicKey,
++  decapsulate,
+   diffieHellman,
++  encapsulate,
+   generateKeyPairSync,
+   randomFillSync,
+ } = require('crypto');
+@@ -1351,6 +1353,64 @@ const createKeyExchange = (() => {
+     }
+   }
+ 
++  // mlkem768x25519-sha256: ML-KEM-768 and X25519 side by side, what is sent and
++  // both secrets one after the other, ML-KEM's first.
++  const MLKEM_PUBLIC_LEN = 1184;
++  const MLKEM_CIPHERTEXT_LEN = 1088;
++  const rawPublicKey = (key, asymmetricKeyType) =>
++    createPublicKey({ key, format: 'raw-public', asymmetricKeyType });
++  class MLKEM768X25519Exchange extends Curve25519Exchange {
++    constructor(...args) {
++      super('sha256', ...args);
++
++      this.type = 'mlkem768x25519';
++      this._kem = null; // The client's key pair
++      this._ciphertext = null; // The server's answer to it
++    }
++    getPublicKey() {
++      const x25519 = super.getPublicKey();
++      if (this._protocol._server)
++        return Buffer.concat([this._ciphertext, x25519]);
++      if (!this._kem)
++        this._kem = generateKeyPairSync('ml-kem-768');
++      return Buffer.concat([
++        this._kem.publicKey.export({ format: 'raw-public' }),
++        x25519,
++      ]);
++    }
++    convertPublicKey(key) {
++      return key;
++    }
++    computeSecret(other) {
++      this.generateKeys();
++
++      const isServer = this._protocol._server;
++      const len = (isServer ? MLKEM_PUBLIC_LEN : MLKEM_CIPHERTEXT_LEN);
++      if (other.length !== len + 32)
++        return new Error(`Expected ${len + 32} bytes, got ${other.length}`);
++
++      try {
++        let pq;
++        if (isServer) {
++          const { sharedKey, ciphertext } =
++            encapsulate(rawPublicKey(other.slice(0, len), 'ml-kem-768'));
++          this._ciphertext = ciphertext;
++          pq = sharedKey;
++        } else {
++          pq = decapsulate(this._kem.privateKey, other.slice(0, len));
++        }
++        const classic = diffieHellman({
++          privateKey: this._keys.privateKey,
++          publicKey: rawPublicKey(other.slice(len), 'x25519'),
++        });
++        // A string in the hash, not an mpint as the other methods' secrets
++        return createHash('sha256').update(pq).update(classic).digest();
++      } catch (ex) {
++        return ex;
++      }
++    }
++  }
++
+   class ECDHExchange extends KeyExchange {
+     constructor(curveName, hashName, ...args) {
+       super(...args);
+@@ -1592,6 +1652,8 @@ const createKeyExchange = (() => {
+           if (!curve25519Supported)
+             break;
+           return new Curve25519Exchange('sha256', ...args);
++        case 'mlkem768x25519-sha256':
++          return new MLKEM768X25519Exchange(...args);
+ 
+         case 'ecdh-sha2-nistp256':
+           return new ECDHExchange('prime256v1', 'sha256', ...args);

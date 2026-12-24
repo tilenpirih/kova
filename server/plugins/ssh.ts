@@ -8,10 +8,17 @@ import ssh2 from 'ssh2'
 // git over SSH in this process: keys from the database, the same access rules as HTTP. Only git-upload-pack and
 // git-receive-pack run; anything else (a shell, another command) gets a friendly no. NUXT_PUBLIC_SSH_PORT=0 turns it off.
 
+// One key in 256 that ssh2 made came out a byte short (patches/ssh2.patch has the fix), and the site couldn't start with
+// it. Nobody ever connected to such a key, so it's made again; one unreadable for another reason still says so.
+function isShort(file: string) {
+  const key = ssh2.utils.parseKey(readFileSync(file))
+  return key instanceof Error && key.message === 'Malformed OpenSSH private key'
+}
+
 /** DATA_DIR/ssh_host_ed25519_key, made on the first start: clients remember it, so it must stay the same. */
 function hostKey(dataDir: string) {
   const file = join(dataDir, 'ssh_host_ed25519_key')
-  if (!existsSync(file)) {
+  if (!existsSync(file) || isShort(file)) {
     mkdirSync(dataDir, { recursive: true })
     writeFileSync(file, ssh2.utils.generateKeyPairSync('ed25519').private, { mode: 0o600 })
   }

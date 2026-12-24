@@ -9,6 +9,7 @@ FROM --platform=$BUILDPLATFORM node:26-alpine AS build
 WORKDIR /app
 RUN npm i -g corepack && corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
 # Scripts skipped: postinstall (nuxt prepare) needs the source, and the build prepares anyway.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . ./

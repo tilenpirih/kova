@@ -245,8 +245,8 @@ Gotchas found on the way (also in CLAUDE.md):
       upload-pack/receive-pack with the same access rules as HTTP; protocol v2, partial clones; a friendly no for a shell
 - [x] Host key (ed25519) created on first start in `DATA_DIR/ssh_host_ed25519_key`
 - [x] SSH keys in Settings (fingerprint, last used); the Clone menu offers HTTP or SSH
-- Known limit: OpenSSH 10.1+ clients warn that the key exchange isn't post-quantum (ssh2 has no ML-KEM). If that
-  matters: OpenSSH's sshd with `AuthorizedKeysCommand` pointing at the app, as Gitea's "external SSH" mode
+- [x] Post-quantum key exchange (`mlkem768x25519-sha256`, Node's own ML-KEM): a patch to ssh2 (patches/ssh2.patch), so
+      OpenSSH 10.1+ no longer warns at every fetch and push
 
 ### Phase 4: Pull requests and code review (mostly)
 

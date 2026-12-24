@@ -162,6 +162,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  ssh2: 9ed976d8d8518f3e1ff13842270dea22126a771a20aab7c813ce783fcb0669c2
+
 importers:
 
   .:
@@ -234,7 +237,7 @@ importers:
         version: 2.18.2
       ssh2:
         specifier: ^1.17.0
-        version: 1.17.0
+        version: 1.17.0(patch_hash=9ed976d8d8518f3e1ff13842270dea22126a771a20aab7c813ce783fcb0669c2)
       uqr:
         specifier: ^0.1.3
         version: 0.1.3
@@ -12305,7 +12308,7 @@ snapshots:
 
   srvx@1.0.8: {}
 
-  ssh2@1.17.0:
+  ssh2@1.17.0(patch_hash=9ed976d8d8518f3e1ff13842270dea22126a771a20aab7c813ce783fcb0669c2):
     dependencies:
       asn1: 0.2.6
       bcrypt-pbkdf: 1.0.2

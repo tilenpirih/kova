@@ -496,7 +496,8 @@ push.
 - **UI:** Vuetify 4, UnoCSS, [trees][trees] for the file tree, [diffs][diffs] for code and diffs (Shiki), Pinia
 - **Git:** the `git` CLI, spawned
 - **Database:** SQLite through Node's built-in `node:sqlite`, plain SQL, no ORM
-- **SSH:** an embedded `ssh2` server, keys straight from the database
+- **SSH:** an embedded `ssh2` server, keys straight from the database, with a small patch
+  ([patches/](patches/ssh2.patch)) for the post-quantum key exchange today's OpenSSH asks for
 
 **Repo layout**
 

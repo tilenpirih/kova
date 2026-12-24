@@ -13,6 +13,12 @@ trustPolicyExclude:
 
 shellEmulator: true
 
+patchedDependencies:
+  # Two things ssh2 1.17 lacks: the post-quantum key exchange (mlkem768x25519-sha256), without which OpenSSH 10.1+ warns
+  # at every fetch and push, and ed25519 keys made right when their public half starts with a zero byte (one in 256: a
+  # new Kova's host key among them). Once it has both, this can go: test/ssh.test.ts says so.
+  ssh2: patches/ssh2.patch
+
 allowBuilds:
   '@parcel/watcher': true
   # ssh2's optional native crypto (and cpu-features for it): it runs in plain JS without them, no compiler needed.
