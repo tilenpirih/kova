@@ -139,7 +139,7 @@ export function commitCommentEvent(repo: RepoRow, commit: { sha: string, subject
       continue
     withLocale(user.locale, () => {
       const who = actor ?? t('Someone')
-      pushTo(id, { title: `${repo.owner}/${repo.name} ${commit.sha.slice(0, 7)}`, body: t('{actor} commented: {text}', { actor: who, text: text.slice(0, 140) }), url: `/${repo.owner}/${repo.name}/commit/${commit.sha}` })
+      pushTo(id, { title: `${repo.owner}/${repo.name} ${commit.sha.slice(0, 7)}`, body: t('{actor} commented: {text}', { actor: who, text: excerpt(text, 140) }), url: `/${repo.owner}/${repo.name}/commit/${commit.sha}` })
       if (user.emailNotifications) {
         sendMail(
           user.email,

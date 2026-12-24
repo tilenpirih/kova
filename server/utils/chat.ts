@@ -1,4 +1,5 @@
 // No Nitro auto-imports in this file: test/chat.test.ts runs it with plain node.
+import { excerpt } from '../../shared/utils/excerpt.ts'
 
 /**
  * A chat message for an event, for Slack's incoming webhooks ({ text }, which Mattermost and Rocket.Chat take too) or
@@ -29,8 +30,8 @@ export function chatBody(format: 'slack' | 'discord', event: string, p: Record<s
     text += `${who} ${p.action === 'closed' && p.pull_request.merged ? 'merged' : p.action} pull request ${item(p.pull_request)}`
   }
   else if (event === 'issue_comment') {
-    const quote = String(p.comment.body).replace(/\s+/g, ' ').slice(0, 200)
-    text += `${who} commented on ${item(p.issue)}: ${plain(quote)}`
+    const quote = excerpt(String(p.comment.body), 200)
+    text += `${who} commented on ${item(p.issue)}${quote ? `: ${plain(quote)}` : ''}`
   }
   else if (event === 'release') {
     text += `${who} published ${link(p.release.name || p.release.tag_name, p.release.html_url)}`
