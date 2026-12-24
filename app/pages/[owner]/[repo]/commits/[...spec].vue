@@ -40,7 +40,7 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
       <div class="flex flex-wrap items-center gap-3">
         <ref-select class="max-w-80" :repo="repo" :current="data?.ref" @change="onRefChange" />
         <span v-if="data?.path" class="text-title-small">{{ t('History of {path}', { path: data.path }) }}</span>
-        <v-chip v-if="author" closable :text="t('By {name}', { name: author })" @click:close="router.push(here({ author: undefined }))" />
+        <v-chip v-if="author" closable :close-label="t('Remove {name}', { name: author })" :text="t('By {name}', { name: author })" @click:close="router.push(here({ author: undefined }))" />
         <v-text-field
           v-model="search" :prepend-inner-icon="mdiMagnify" data-search :placeholder="t('Search messages, or a SHA')" :aria-label="t('Search commits')" density="compact" hide-details clearable
           class="w-full sm:w-auto sm:basis-56 sm:max-w-80 sm:ml-auto"

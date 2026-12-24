@@ -124,7 +124,7 @@ async function watchRepo() {
               </template>
             </v-card-subtitle>
             <div class="flex items-center gap-1 px-4 pb-4">
-              <v-text-field :model-value="cloneUrl" readonly density="compact" hide-details class="font-code" @focus="($event.target as HTMLInputElement).select()" />
+              <v-text-field :model-value="cloneUrl" :aria-label="t('Clone URL')" readonly density="compact" hide-details class="font-code" @focus="($event.target as HTMLInputElement).select()" />
               <v-btn :icon="copied ? mdiCheckboxMarkedCircleOutline : mdiContentCopy" variant="text" :aria-label="t('Copy clone URL')" @click="copyClone" />
             </div>
           </v-card>

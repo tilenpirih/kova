@@ -179,7 +179,7 @@ async function resetLink(u: { id: number, name: string, email: string }) {
               <b>{{ shown.to }}</b>
             </template>
           </i18n-t>
-          <v-text-field :model-value="shown.url" readonly hide-details density="compact" class="font-code" @focus="($event.target as HTMLInputElement).select()">
+          <v-text-field :model-value="shown.url" :aria-label="t('Link')" readonly hide-details density="compact" class="font-code" @focus="($event.target as HTMLInputElement).select()">
             <template #append-inner>
               <v-btn :icon="mdiContentCopy" size="small" variant="text" :aria-label="copied ? t('Copied') : t('Copy the link')" @click="copy(shown.url)" />
             </template>

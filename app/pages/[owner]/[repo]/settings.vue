@@ -207,7 +207,11 @@ async function remove() {
             <v-combobox
               v-model="form.topics" :label="t('Topics')" multiple chips closable-chips :hint="t('Lowercase words with hyphens, so people find it: vue, self-hosted')"
               persistent-hint
-            />
+            >
+              <template #chip="{ props: chip, item }">
+                <v-chip v-bind="chip" :close-label="t('Remove {name}', { name: item })" />
+              </template>
+            </v-combobox>
             <v-switch v-model="form.private" :label="t('Private: only members and collaborators can see it')" hide-details />
             <v-switch v-model="form.template" :label="t('Template: new repositories can start from its files')" hide-details class="-mt-3" />
             <v-btn type="submit" color="primary" class="self-start" :text="t('Save')" />
@@ -324,7 +328,11 @@ async function remove() {
             <v-combobox
               v-model="rule.requiredChecks" :items="contexts" :label="t('Checks that must pass')" multiple chips closable-chips
               :title="t('Commit statuses from your CI (ci/build …): a pull request merges once these say success')" hide-details
-            />
+            >
+              <template #chip="{ props: chip, item }">
+                <v-chip v-bind="chip" :close-label="t('Remove {name}', { name: item })" />
+              </template>
+            </v-combobox>
             <fieldset class="border-0 m-0 p-0 self-start">
               <legend class="p-0 mb-1 text-body-medium text-medium-emphasis">
                 {{ t('To merge a pull request') }}

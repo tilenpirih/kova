@@ -345,7 +345,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
               <div class="flex flex-col gap-2 p-4">
                 <span class="text-title-small">{{ pending.length ? t('Your review: {count} comment waiting | Your review: {count} comments waiting', pending.length) : t('Your review') }}</span>
                 <v-textarea v-model="reviewForm.body" :placeholder="t('Leave a comment (optional)')" rows="3" auto-grow hide-details density="compact" />
-                <v-radio-group v-model="reviewForm.state" hide-details density="compact">
+                <v-radio-group v-model="reviewForm.state" :aria-label="t('Your review')" hide-details density="compact">
                   <v-radio value="comment" :label="t('Comment')" />
                   <v-radio value="approved" :label="t('Approve')" :disabled="!pull.canReview" />
                   <v-radio value="changes_requested" :label="t('Ask for changes')" :disabled="!pull.canReview" />
@@ -490,10 +490,10 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             <span class="text-label-large text-medium-emphasis">{{ t('Assignees') }}</span>
             <v-autocomplete
               v-if="issue.canWrite" v-model:search="assigneeSearch" :model-value="issue.assignees" :items="[...new Set([...issue.assignees, ...(people ?? []).map(p => p.name)])]"
-              multiple chips closable-chips :placeholder="t('No one')" density="compact" hide-details @update:model-value="(assignees: string[]) => patch({ assignees }, { assignees })"
+              multiple chips closable-chips :placeholder="t('No one')" :aria-label="t('Assignees')" density="compact" hide-details @update:model-value="(assignees: string[]) => patch({ assignees }, { assignees })"
             >
               <template #chip="{ props: chip, item }">
-                <v-chip v-bind="chip" size="small" class="pl-1">
+                <v-chip v-bind="chip" size="small" class="pl-1" :close-label="t('Remove {name}', { name: item })">
                   <user-avatar :name="item" :size="18" :tooltip="false" class="mr-1" />{{ item }}
                 </v-chip>
               </template>
@@ -514,7 +514,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             <span class="text-label-large text-medium-emphasis">{{ t('Labels') }}</span>
             <v-select
               v-if="issue.canWrite" :model-value="issue.labels.map(l => l.id)" :items="labels ?? []" item-title="name" item-value="id" multiple
-              :placeholder="t('None')" density="compact" hide-details @update:model-value="(ids: number[]) => patch({ labels: ids }, { labels: (labels ?? []).filter(l => ids.includes(l.id)) })"
+              :placeholder="t('None')" :aria-label="t('Labels')" density="compact" hide-details @update:model-value="(ids: number[]) => patch({ labels: ids }, { labels: (labels ?? []).filter(l => ids.includes(l.id)) })"
             >
               <template #selection="{ item }">
                 <issue-label :name="item.name" :color="item.color" size="small" class="mr-1" />
@@ -545,7 +545,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             <v-select
               v-if="issue.canWrite" :model-value="issue.milestone?.id ?? null"
               :items="[...(milestones ?? []), ...(issue.milestone && !milestones?.some(m => m.id === issue!.milestone!.id) ? [issue.milestone] : [])]"
-              item-title="title" item-value="id" :placeholder="t('None')" density="compact" hide-details clearable
+              item-title="title" item-value="id" :placeholder="t('None')" :aria-label="t('Milestone')" density="compact" hide-details clearable
               @update:model-value="(id: number | null) => patch({ milestone: id }, { milestone: milestones?.find(m => m.id === id) ?? null })"
             />
             <nuxt-link v-else :to="{ path: repoPath(owner, name, 'issues'), query: { milestone: issue.milestone!.id, state: 'all' } }" class="text-body-medium text-primary no-underline">

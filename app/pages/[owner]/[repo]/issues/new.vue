@@ -162,7 +162,11 @@ async function submit() {
           <v-autocomplete
             v-model="form.assignees" v-model:search="assigneeSearch" :items="[...new Set([...form.assignees, ...(people ?? []).map(p => p.name)])]" :label="t('Assignees')"
             multiple chips closable-chips density="compact" hide-details
-          />
+          >
+            <template #chip="{ props: chip, item }">
+              <v-chip v-bind="chip" :close-label="t('Remove {name}', { name: item })" />
+            </template>
+          </v-autocomplete>
           <v-select v-model="form.labels" :items="labels" item-title="name" item-value="id" :label="t('Labels')" multiple density="compact" hide-details>
             <template #selection="{ item }">
               <issue-label :name="item.name" :color="item.color" size="small" class="mr-1" />

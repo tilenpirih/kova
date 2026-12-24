@@ -151,7 +151,11 @@ async function removeMember(user: string) {
             <v-autocomplete
               v-model="pinned" :items="pinnable.map(r => `${r.owner}/${r.name}`)" :label="t('Repositories')" multiple chips closable-chips
               :counter="6" :rules="[(v: string[]) => v.length <= 6 || t('Six at most')]" hide-details="auto"
-            />
+            >
+              <template #chip="{ props: chip, item }">
+                <v-chip v-bind="chip" :close-label="t('Remove {name}', { name: item })" />
+              </template>
+            </v-autocomplete>
           </v-card-text>
           <v-card-actions>
             <v-spacer />
@@ -223,7 +227,7 @@ async function removeMember(user: string) {
             </v-list-item-title>
             <template #append>
               <v-select
-                v-if="owner.canManage" :model-value="m.role" :items="ROLES" density="compact" hide-details class="w-36"
+                v-if="owner.canManage" :model-value="m.role" :items="ROLES" :aria-label="t('Role')" density="compact" hide-details class="w-36"
                 @update:model-value="(role: 'owner' | 'member') => setRole(m.name, role)"
               />
               <v-chip v-else size="small" :text="roleOf(m.role)" />

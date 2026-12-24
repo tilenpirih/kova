@@ -55,7 +55,7 @@ async function remove(team: Team) {
     <v-card variant="outlined" class="border-outline-variant" :title="t('Members\' base role')" :subtitle="t('What everyone in the organization may do in all its repositories. Teams and collaborators add to it.')">
       <div class="px-4 pb-4">
         <v-select
-          :model-value="data.baseRole" :items="BASE_ROLES" :disabled="!canManage" hide-details class="max-w-md"
+          :model-value="data.baseRole" :items="BASE_ROLES" :disabled="!canManage" :aria-label="t('Members\' base role')" hide-details class="max-w-md"
           :item-props="(r: typeof BASE_ROLES[number]) => ({ title: r.title, subtitle: r.subtitle })" @update:model-value="setBaseRole"
         />
       </div>
@@ -105,12 +105,20 @@ async function remove(team: Team) {
           <v-text-field v-model="editing.name" :label="t('Name')" autofocus />
           <v-text-field v-model="editing.description" :label="t('Description')" />
           <v-select v-model="editing.role" :items="ROLES" :label="t('Role')" :item-props="(r: typeof ROLES[number]) => ({ title: r.title, subtitle: r.subtitle })" />
-          <v-autocomplete v-model="editing.members" :items="members" :label="t('People')" multiple chips closable-chips :hint="t('People in the organization')" persistent-hint />
+          <v-autocomplete v-model="editing.members" :items="members" :label="t('People')" multiple chips closable-chips :hint="t('People in the organization')" persistent-hint>
+            <template #chip="{ props: chip, item }">
+              <v-chip v-bind="chip" :close-label="t('Remove {name}', { name: item })" />
+            </template>
+          </v-autocomplete>
           <v-switch v-model="editing.allRepos" :label="t('Every repository of the organization and its subgroups, new ones too')" hide-details />
           <v-autocomplete
             v-if="!editing.allRepos" v-model="editing.repos" :items="repoPaths" :label="t('Repositories')" multiple chips
             closable-chips
-          />
+          >
+            <template #chip="{ props: chip, item }">
+              <v-chip v-bind="chip" :close-label="t('Remove {name}', { name: item })" />
+            </template>
+          </v-autocomplete>
           <button type="submit" hidden />
         </v-form>
         <v-card-actions>

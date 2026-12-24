@@ -140,7 +140,11 @@ useViewer('CommitDiff', !!data.value?.commits.length)
               <v-autocomplete
                 v-if="people.some(p => p !== user?.name)" v-model="form.reviewers" :items="people.filter(p => p !== user?.name)" :label="t('Ask for a review')"
                 multiple chips closable-chips density="compact" hide-details
-              />
+              >
+                <template #chip="{ props: chip, item }">
+                  <v-chip v-bind="chip" :close-label="t('Remove {name}', { name: item })" />
+                </template>
+              </v-autocomplete>
               <div class="flex flex-wrap items-center gap-2">
                 <v-switch v-model="form.draft" :label="t('Draft: not ready to merge yet')" hide-details density="compact" />
                 <v-spacer />

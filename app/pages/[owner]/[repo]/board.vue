@@ -191,7 +191,7 @@ const newColumn = ref('')
             @pointerdown="data?.canWrite && !isDone(col) && columnDrag.start($event, col.id)"
           >
             <v-text-field
-              v-if="renaming === col.id" v-model="renameText" density="compact" hide-details autofocus
+              v-if="renaming === col.id" v-model="renameText" :aria-label="t('Name')" density="compact" hide-details autofocus
               @keyup.enter="renameText.trim() && columns({ action: 'rename', id: col.id, name: renameText }); renaming = undefined" @keyup.esc="renaming = undefined"
             />
             <template v-else>
