@@ -1395,6 +1395,7 @@
   "Someone": "Nekdo",
   "Someone (hopefully you) asked to set a new password for {name}. The link works for a day:": "Nekdo (upajmo, da vi) je zahteval nastavitev novega gesla za {name}. Povezava deluje en dan:",
   "Someone changed this page since you opened it: copy your text, reload and try again": "Nekdo je spremenil to stran, odkar ste jo odprli: kopirajte svoje besedilo, znova naložite in poskusite še enkrat",
+  "Someone just made {tag}: reload and try again": "Nekdo je pravkar ustvaril {tag}: osvežite stran in poskusite znova",
   "Something isn't working": "Nekaj ne deluje",
   "Something new": "Nekaj novega",
   "Something went wrong": "Nekaj je šlo narobe",

@@ -1395,6 +1395,7 @@
   "Someone": "Someone",
   "Someone (hopefully you) asked to set a new password for {name}. The link works for a day:": "Someone (hopefully you) asked to set a new password for {name}. The link works for a day:",
   "Someone changed this page since you opened it: copy your text, reload and try again": "Someone changed this page since you opened it: copy your text, reload and try again",
+  "Someone just made {tag}: reload and try again": "Someone just made {tag}: reload and try again",
   "Something isn't working": "Something isn't working",
   "Something new": "Something new",
   "Something went wrong": "Something went wrong",

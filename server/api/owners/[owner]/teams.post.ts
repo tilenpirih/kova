@@ -21,9 +21,6 @@ export default defineEventHandler(async event => {
   const input = await readValidatedBody(event, body.parse)
   if (input.id && !one('SELECT 1 FROM teams WHERE id = ? AND org_id = ?', input.id, org.id))
     throw createError({ statusCode: 404, message: t('No such team') })
-  const clash = one<{ id: number }>('SELECT id FROM teams WHERE org_id = ? AND name = ?', org.id, input.name)
-  if (clash && clash.id !== input.id)
-    throw createError({ statusCode: 409, message: t('There is a team {name} already', { name: input.name }) })
   // Only people in the organization, only its own repos and its subgroups': anything else in the lists is ignored.
   const members = input.members.length
     ? all<{ id: number }>(
@@ -42,6 +39,9 @@ export default defineEventHandler(async event => {
       )
     : []
   const id = transaction(() => {
+    const clash = one<{ id: number }>('SELECT id FROM teams WHERE org_id = ? AND name = ?', org.id, input.name)
+    if (clash && clash.id !== input.id)
+      throw createError({ statusCode: 409, message: t('There is a team {name} already', { name: input.name }) })
     const id = input.id ?? insert('INSERT INTO teams (org_id, name) VALUES (?, ?)', org.id, input.name)
     run('UPDATE teams SET name = ?, description = ?, role = ?, all_repos = ? WHERE id = ?', input.name, input.description, input.role, Number(input.allRepos), id)
     run('DELETE FROM team_members WHERE team_id = ?', id)

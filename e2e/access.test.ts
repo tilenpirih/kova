@@ -180,6 +180,26 @@ test('a name git or the database can\'t take is refused, or cleaned, never a ser
   await cat('POST', `/api/repos/cat/mine/pulls/${number}/merge`, { method: 'squash' })
 })
 
+test('the same thing asked for twice at the same moment is there once, and nobody gets a server error', async () => {
+  await ann('POST', '/api/orgs', { name: 'team' })
+  const sixAtOnce = (path: string, body: object) => Promise.all(Array.from({ length: 6 }, () => ann('POST', path, body).then(() => 200, (error: Refused) => error.status)))
+  const team = { name: 'core', role: 'read', allRepos: false, members: [], repos: [] }
+  for (const [path, body] of [
+    ['/api/repos/ann/open/releases', { tag: 'v9', target: 'main', title: 'Nine' }],
+    ['/api/repos/ann/open/releases', { tag: 'work-tag', title: 'Draft', draft: true }],
+    ['/api/repos/ann/open/labels', { name: 'once', color: '#112233' }],
+    ['/api/repos/ann/open/issues/1/branch', { name: 'once', from: 'main' }],
+    ['/api/repos', { owner: 'ann', name: 'once', private: false, readme: true }],
+    ['/api/orgs', { name: 'once' }],
+    ['/api/owners/team/teams', team],
+  ] as const)
+    assert.deepEqual((await sixAtOnce(path, body)).sort(), [200, 409, 409, 409, 409, 409], path)
+  // These may be there more than once: each gets its own number or name.
+  assert.deepEqual(await sixAtOnce('/api/repos/ann/open/tokens', { name: 'ci', role: 'read' }), [200, 200, 200, 200, 200, 200])
+  const issues = await Promise.all(Array.from({ length: 6 }, () => ann('POST', '/api/repos/ann/open/issues', { title: 'Same' })))
+  assert.equal(new Set(issues.map(i => i.number)).size, 6)
+})
+
 test('a confidential issue is there for its author, whoever is assigned and the repository\'s own people', async () => {
   const { number } = await ben('POST', '/api/repos/ann/open/issues', { title: 'A hole in it', confidential: true })
   const url = `/api/repos/ann/open/issues/${number}`

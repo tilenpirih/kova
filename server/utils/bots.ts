@@ -29,10 +29,10 @@ export function createBot(scope: BotScope, base: string, name: string, role: Acc
   const key = publicKey ? freshKey(publicKey) : undefined
   const slug = `${base}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30)
   let login = `${slug}-bot`
-  for (let i = 2; one('SELECT 1 FROM users WHERE name = ?', login); i++)
-    login = `${slug}-bot-${i}`
   const token = key ? undefined : `gt_${randomBytes(24).toString('base64url')}`
   transaction(() => {
+    for (let i = 2; one('SELECT 1 FROM users WHERE name = ?', login); i++)
+      login = `${slug}-bot-${i}`
     const id = insert('INSERT INTO users (name, full_name, email_notifications) VALUES (?, ?, 0)', login, name)
     run('INSERT INTO bots (user_id, org_id, repo_id, role, created_by) VALUES (?, ?, ?, ?, ?)', id, 'orgId' in scope ? scope.orgId : null, 'repoId' in scope ? scope.repoId : null, role, createdBy)
     if (key)
