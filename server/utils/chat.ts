@@ -19,7 +19,12 @@ export function chatBody(format: 'slack' | 'discord', event: string, p: Record<s
     const commits = (p.commits ?? []) as { id: string, message: string, url: string }[]
     text += p.deleted
       ? `${who} deleted ${tag ? 'tag ' : ''}${plain(branch)}`
-      : tag ? `${who} pushed tag ${link(branch, p.compare)}` : `${who} pushed ${commits.length} ${commits.length === 1 ? 'commit' : 'commits'} to ${link(branch, p.compare)}`
+      : tag
+        ? `${who} pushed tag ${link(branch, p.compare)}`
+        // As the activity feed says it: a branch made at a commit that was here already, or one put back to such.
+        : commits.length
+          ? `${who} pushed ${commits.length} ${commits.length === 1 ? 'commit' : 'commits'} to ${link(branch, p.compare)}`
+          : `${who} ${p.created ? 'created branch' : 'pushed to'} ${link(branch, p.compare)}`
     if (!tag)
       text += commits.slice(-5).map(c => `\n${link(c.id.slice(0, 7), c.url)} ${plain(c.message.split('\n')[0]!)}`).join('')
   }

@@ -71,6 +71,8 @@ const SPOKEN = [
   [/ \+(?= )/g, ' plus'],
   [/\bci\b/g, 'C I'],
   [/README/g, 'read-me'],
+  [/CODEOWNERS/g, 'code owners'],
+  [/⋯/g, 'dots'],
   [/\bgit gc\b/g, 'git G C'],
 ]
 export const spoken = text => SPOKEN.reduce((s, [re, to]) => s.replace(re, to), text).trim()
@@ -196,6 +198,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     'a green ci/test. Patterns like release/* too.': 'a green C I slash test. Patterns like release slash star too.',
     'Drag the gutter\'s + over several lines. The + in the gutter': 'Drag the gutter\'s plus over several lines. The plus in the gutter',
     '…and commits it': 'and commits it',
+    'wait in its ⋯ menu': 'wait in its dots menu',
   }
   for (const [text, want] of Object.entries(checks)) {
     if (spoken(text) !== want)

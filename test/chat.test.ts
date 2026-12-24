@@ -11,6 +11,8 @@ it('chat messages: Slack and Discord links, merged pull requests, pushes with co
   assert.deepEqual(JSON.parse(chatBody('discord', 'pull_request', pull)), { content: '[acme/site] ann merged pull request [#3 Dark <mode>](https://x/acme/site/pull/3)', allowed_mentions: { parse: [] } })
   const push = { ref: 'refs/heads/main', compare: 'https://x/c', repository, sender, commits: [{ id: 'abcdef1234', message: 'Fix it\n\nlong', url: 'https://x/commit/abcdef1234' }] }
   assert.equal(JSON.parse(chatBody('discord', 'push', push)).content, '[acme/site] ann pushed 1 commit to [main](https://x/c)\n[abcdef1](https://x/commit/abcdef1234) Fix it')
+  assert.equal(JSON.parse(chatBody('discord', 'push', { ...push, commits: [], created: true })).content, '[acme/site] ann created branch [main](https://x/c)')
+  assert.equal(JSON.parse(chatBody('discord', 'push', { ...push, commits: [] })).content, '[acme/site] ann pushed to [main](https://x/c)')
   const tag = { ...push, ref: 'refs/tags/v1' }
   assert.equal(JSON.parse(chatBody('discord', 'push', tag)).content, '[acme/site] ann pushed tag [v1](https://x/c)')
   const comment = { repository, sender, issue: { number: 1, title: 'A', html_url: 'https://x/1' }, comment: { body: 'hey <!channel> & all' } }

@@ -23,13 +23,16 @@ const H = VIEWPORT.height * DPR
 const PW = 1920
 const PH = 1000
 const BAND = 80
+// DRY=1: nothing recorded, no waiting for the viewer or the voice: whether every step still finds what it clicks, in a
+// tenth of the time.
+export const DRY = process.env.DRY === '1'
 export const FONTS = new URL('./fonts', import.meta.url).pathname
 
 mkdirSync(OUT, { recursive: true })
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 export async function launch() {
-  if (NARRATE)
+  if (NARRATE && !DRY)
     await prepareVoice()
   // Playwright's Chromium if installed (`pnpm exec playwright-core install chromium`), else DEMO_CHROMIUM or the system's.
   const own = chromium.executablePath()
@@ -144,6 +147,8 @@ export function overlay() {
 // ─── recording ───
 
 async function startRecording(page, file) {
+  if (DRY)
+    return { now: () => 0, pause() {}, resume() {}, stop: async () => 0 }
   const cdp = await page.context().newCDPSession(page)
   // 4:4:4: full colour detail (blue links on white lose their edges at 4:2:0). out_range: JPEG frames are full range.
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS), '-i', 'pipe:0', '-vf', `scale=${W}:${H}:flags=lanczos:out_range=tv,setsar=1`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '8', '-pix_fmt', 'yuv444p', '-r', String(FPS), file], { stdio: ['pipe', 'inherit', 'inherit'] })
@@ -214,10 +219,10 @@ if (process.env.RESUME && existsSync(PROGRESS)) {
   chapters.push(...p.chapters.filter(c => c.t < offset))
   console.log(`resuming after ${clips.length} clips (${offset.toFixed(1)} s)`)
 }
-else {
+else if (!DRY) {
   rmSync(PROGRESS, { force: true })
 }
-const saveProgress = () => writeFileSync(PROGRESS, JSON.stringify({ clips, captions, chapters, offset }))
+const saveProgress = () => DRY || writeFileSync(PROGRESS, JSON.stringify({ clips, captions, chapters, offset }))
 
 /** Which scene of tour.mjs is recording: a resumed run drops its old clips. */
 let currentScene = ''
@@ -244,7 +249,7 @@ export async function scene(browser, { name, role, state, start, setup, context 
   await ctx.addInitScript(overlay)
   const page = await ctx.newPage()
   await fitWindow(page)
-  page.setDefaultTimeout(20_000)
+  page.setDefaultTimeout(DRY ? 6000 : 20_000)
   const h = helpers(page, role)
   // Loaded before the recording starts: no blank page at the start of a clip.
   if (start)
@@ -263,8 +268,12 @@ export async function scene(browser, { name, role, state, start, setup, context 
     done = true
   }
   catch (error) {
-    await page.screenshot({ path: join(OUT, 'fail.png') }).catch(() => {})
-    throw error
+    await page.screenshot({ path: join(OUT, DRY ? `fail-${name}.png` : 'fail.png') }).catch(() => {})
+    // A dry run goes on, to say everything that broke at once.
+    if (!DRY)
+      throw error
+    process.exitCode = 1
+    console.log(`  ✗ ${name}: ${error.message.split('\n').slice(0, 4).join(' ')}\n    ${error.stack.split('\n').find(l => /tour|journey|takes/.test(l))?.trim()}`)
   }
   finally {
     await sleep(400)
@@ -302,7 +311,7 @@ export function helpers(page, role) {
     // Where the cursor went: [s into the clip, x, y] at every step, for the trailer's camera to follow it.
     cursor: [],
     rec: null,
-    pause: (ms = 800) => sleep(ms),
+    pause: (ms = 800) => sleep(DRY ? Math.min(ms, 120) : ms),
     /** Leaves a slow wait out of the video: the clip jumps from before it to after it. */
     async skip(wait) {
       h.rec.pause()
@@ -318,13 +327,13 @@ export function helpers(page, role) {
       await h.settle()
       const t = h.rec?.now() ?? 0
       h.captions.push({ t, text, role })
-      reading = text ? { t, s: READ.base + text.split(/\s+/).length / READ.wordsPerSecond, voice: NARRATE && speak(text) } : null
-      return sleep(ms)
+      reading = text ? { t, s: READ.base + text.split(/\s+/).length / READ.wordsPerSecond, voice: NARRATE && !DRY && speak(text) } : null
+      return h.pause(ms)
     },
     /** Waits until the caption on screen has been readable, and said, for long enough (the page holds still meanwhile). */
     async settle() {
       const r = reading
-      if (!r || !h.rec)
+      if (!r || !h.rec || DRY)
         return
       const voice = await r.voice
       const left = r.t + Math.max(r.s, voice ? VOICE_AT + voice.duration + 0.35 : 0) - h.rec.now()
@@ -422,7 +431,7 @@ export function helpers(page, role) {
       }
       if (delay) {
         h.keys.push({ t: h.rec?.now() ?? 0, d: text.length * delay / 1000 })
-        await page.keyboard.type(text, { delay })
+        await page.keyboard.type(text, { delay: DRY ? 0 : delay })
       }
       else {
         await page.keyboard.insertText(text)
@@ -525,7 +534,7 @@ function fontB64(name) {
 
 /** A title card; `say` is what the narrator says over it (else its title), from 1 s in. */
 export async function card(browser, { title, subtitle, kicker, say = title, ms = 4500, name = 'card' }) {
-  const voice = NARRATE && await speak(say)
+  const voice = NARRATE && !DRY && await speak(say)
   if (voice)
     ms = Math.max(ms, (1 + voice.duration + 1.5) * 1000)
   await scene(browser, { name, role: 'KOVA', setup: page => page.setContent(cardHtml(title, subtitle, kicker)) }, async (page, h) => {
@@ -549,6 +558,8 @@ export const ROLES = {
 }
 
 export async function finish(file = join(OUT, 'kova-tour.mp4')) {
+  if (DRY)
+    return console.log(process.exitCode ? 'dry run: the steps marked ✗ need a look' : 'dry run: every step found what it needs')
   const list = join(OUT, 'clips.txt')
   writeFileSync(list, clips.map(c => `file '${c.file}'`).join('\n'))
   const joined = join(OUT, 'joined.mp4')

@@ -1,8 +1,10 @@
 // What the films' recordings share (tour.mjs, journey.mjs): signing in, commits from outside, real CI on a runner in
 // Docker, alice's laptop with its key and terminal, pictures drawn once.
+import { Buffer } from 'node:buffer'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { request } from 'playwright-core'
 import { BASE, OUT, sleep } from './lib.mjs'
 
 export const STATE = `${OUT}state/`
@@ -18,6 +20,27 @@ export function signIn(user) {
       throw new Error(`sign-in ${user}: ${r.status()}`)
   }
 }
+/** A signed-in API client; its session is kept, since sign-ins are limited. */
+export async function as(user) {
+  const file = `${STATE}${user}.json`
+  const api = await request.newContext({ baseURL: BASE, storageState: existsSync(file) ? file : undefined })
+  if (!existsSync(file)) {
+    const r = await api.post('/api/auth/login', { data: { login: user, password: PASSWORD } })
+    if (!r.ok())
+      throw new Error(`sign-in ${user}: ${r.status()}`)
+    await api.storageState({ path: file })
+  }
+  return {
+    api,
+    async call(method, path, data) {
+      const r = await api.fetch(`/api${path}`, { method, data })
+      if (!r.ok())
+        throw new Error(`${method} ${path}: ${r.status()} ${await r.text()}`)
+      return r.json().catch(() => null)
+    },
+  }
+}
+
 // Facts later scenes need (the issue made in one, say), kept with the sessions so a resumed run has them.
 const FACTS = `${STATE}facts.json`
 export const facts = existsSync(FACTS) ? JSON.parse(readFileSync(FACTS, 'utf8')) : {}
@@ -181,22 +204,6 @@ export async function keygen() {
     execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'alice@laptop', '-f', KEY])
 }
 
-/** Her profile picture: an illustration drawn once (no photos of real people). */
-export async function drawAvatar(browser) {
-  const file = `${STATE}avatar.png`
-  if (existsSync(file))
-    return file
-  const page = await browser.newPage({ viewport: { width: 600, height: 600 } })
-  await page.setContent(`<body style="margin:0"><svg id="a" width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a5a"/><stop offset=".55" stop-color="#ffcf8a"/><stop offset="1" stop-color="#ffe9c7"/></linearGradient></defs>
-    <rect width="512" height="512" fill="url(#sky)"/><circle cx="330" cy="200" r="70" fill="#fff4e0"/>
-    <path d="M0 360 120 230l90 90 80-120 120 150 102-70v232H0z" fill="#2f6bdb"/><path d="M0 420c90-40 170 20 256-10s170-30 256 10v92H0z" fill="#1d3f8a"/>
-  </svg></body>`)
-  await page.locator('#a').screenshot({ path: file })
-  await page.close()
-  return file
-}
-
 /** The booking screen's design, for Git LFS: a mock-up drawn once. */
 export async function drawDesign(browser) {
   const file = `${STATE}booking-screen.png`
@@ -208,7 +215,7 @@ export async function drawDesign(browser) {
     <text x="342" y="${y + 40}" font-size="16" text-anchor="end" fill="${free ? '#2f6bdb' : '#98a1b3'}">${free ? 'Free' : 'Booked'}</text>`
   await page.setContent(`<body style="margin:0"><svg id="d" width="390" height="844" viewBox="0 0 390 844" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, sans-serif">
     <rect width="390" height="844" fill="#f6f7fb"/><rect width="390" height="190" fill="#2f6bdb"/>
-    <text x="24" y="96" font-size="15" fill="#cfe0ff">Bistro Lipa · Friday 12 December</text>
+    <text x="24" y="96" font-size="15" fill="#cfe0ff">Bistro Lipa · Friday 8 January</text>
     <text x="24" y="140" font-size="32" font-weight="700" fill="#fff">Book a table</text>
     ${[['12:00', false], ['12:30', true], ['13:00', true], ['13:30', false], ['18:00', true], ['18:30', true], ['19:00', false]].map(([t, f], i) => slot(220 + i * 80, t, f)).join('')}
     <rect x="24" y="764" width="342" height="56" rx="28" fill="#ff8a3d"/><text x="195" y="799" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">Confirm 12:30 · 2 people</text>
@@ -216,6 +223,78 @@ export async function drawDesign(browser) {
   await page.locator('#d').screenshot({ path: file })
   await page.close()
   return file
+}
+
+/** Faces for the demo's people, drawn: skin, hair and a background each. */
+const FACES = {
+  alice: ['#ffb27a', '#f2c9a5', '#5b2f1d', 'long'],
+  bob: ['#7fb2ff', '#e8b48c', '#2b2b33', 'short'],
+  carol: ['#ff8fb0', '#8d5a3b', '#1d1512', 'bun'],
+  dave: ['#9bd8a4', '#f0c7a0', '#c98a3c', 'beard'],
+  erin: ['#c6a4ff', '#f6d3b8', '#b4412c', 'long'],
+  frank: ['#ffd36b', '#c98f65', '#3a2a20', 'bald'],
+  gregor: ['#6fd3d8', '#f1cba9', '#6b4a2f', 'beard'],
+  hana: ['#ffa6a0', '#f3d2b3', '#15161c', 'bob'],
+  jana: ['#a9c6ff', '#e6b28a', '#e0b25a', 'bun'],
+  mira: ['#b9e07a', '#f4d0b0', '#3c2233', 'bob'],
+}
+function face([bg, skin, hair, cut]) {
+  const back = {
+    long: `<path d="M70 118c0-46 26-74 58-74s58 28 58 74v66c0 14-12 20-24 20H94c-12 0-24-6-24-20z" fill="${hair}"/>`,
+    bob: `<path d="M68 124c0-50 26-78 60-78s60 28 60 78v28c0 10-8 14-16 14H84c-8 0-16-4-16-14z" fill="${hair}"/>`,
+    bun: `<circle cx="128" cy="42" r="24" fill="${hair}"/><path d="M76 122c0-46 22-70 52-70s52 24 52 70z" fill="${hair}"/>`,
+  }[cut] ?? ''
+  const front = {
+    short: `<path d="M82 112c-6-44 18-64 48-64s50 20 44 64c-8-22-22-30-46-30s-38 8-46 30z" fill="${hair}"/>`,
+    beard: `<path d="M82 108c-4-40 18-58 46-58s50 18 46 58c-8-20-22-26-46-26s-38 6-46 26z" fill="${hair}"/><path d="M84 130c4 44 24 56 44 56s40-12 44-56c-8 16-20 20-44 20s-36-4-44-20z" fill="${hair}"/>`,
+    bald: `<path d="M84 124c0 10 2 16 4 22M172 124c0 10-2 16-4 22" stroke="${hair}" stroke-width="7" stroke-linecap="round" fill="none"/>`,
+    long: `<path d="M84 116c0-34 18-54 44-54s44 20 44 54c-14-10-30-26-36-40-8 18-28 34-52 40z" fill="${hair}"/>`,
+    bob: `<path d="M82 118c-2-38 18-58 46-58s48 20 46 58c-6-16-12-24-20-28-18 6-46 6-60 2-6 6-10 14-12 26z" fill="${hair}"/>`,
+    bun: `<path d="M84 112c-2-34 18-52 44-52s46 18 44 52c-10-18-24-26-44-26s-34 8-44 26z" fill="${hair}"/>`,
+  }[cut]
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" fill="${bg}"/>
+    ${back}<path d="M44 256c4-46 38-62 84-62s80 16 84 62z" fill="#26365e"/><path d="M108 166h40v32c0 14-40 14-40 0z" fill="${skin}"/><path d="M108 172c8 10 32 10 40 0v10c-10 10-30 10-40 0z" fill="#0002"/>
+    <ellipse cx="128" cy="126" rx="45" ry="54" fill="${skin}"/>${front}
+    <circle cx="111" cy="126" r="5" fill="#22242e"/><circle cx="145" cy="126" r="5" fill="#22242e"/><path d="M114 150c8 8 20 8 28 0" stroke="${cut === 'beard' ? '#fff' : '#22242e'}" stroke-width="4" stroke-linecap="round" fill="none"/></svg>`
+}
+
+/** A picture two pull requests can disagree about: the app's booking screen, `after` in the new colours. */
+export async function drawScreen(browser, after) {
+  const p = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 })
+  const [ground, bar, ink, soft, accent, r] = after ? ['#101728', '#2f6bdb', '#f3f6ff', '#1b2540', '#ff8a3d', 16] : ['#e9e9e4', '#77807a', '#2c302d', '#ffffff', '#5d7f68', 2]
+  const slots = ['12:00', '12:30', '13:00', '18:00', '18:30', '19:00', '19:30', '20:00']
+  await p.setContent(`<body style="margin:0;background:${ground};color:${ink};font-family:Inter,system-ui,sans-serif">
+    <div style="height:150px;background:${bar};color:#fff;padding:34px 44px;box-sizing:border-box"><div style="font-size:18px;opacity:.8">Bistro Lipa · Friday</div><div style="font-size:44px;font-weight:800">Book a table</div></div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px;padding:30px 44px">${slots.map((s, i) => `<div style="background:${i === 5 ? accent : soft};color:${i === 5 ? '#fff' : ink};border-radius:${r}px;padding:22px 24px;font-size:26px;font-weight:700">${s}<div style="font-size:15px;font-weight:500;opacity:.7">${i % 3 === 1 ? 'Booked' : 'Free'}</div></div>`).join('')}</div>
+    <div style="margin:0 44px;background:${accent};color:#fff;border-radius:${after ? 40 : 2}px;padding:20px;text-align:center;font-size:24px;font-weight:800">Confirm 19:00 · 2 people</div></body>`)
+  const png = await p.screenshot({ type: 'png' })
+  await p.close()
+  return png
+}
+
+/** Everyone's face as their picture, but for whoever uploads their own on camera. */
+export async function drawFaces(browser, but = []) {
+  const p = await browser.newPage({ viewport: { width: 256, height: 256 }, deviceScaleFactor: 1 })
+  for (const [user, look] of Object.entries(FACES)) {
+    await p.setContent(`<body style="margin:0">${face(look)}</body>`)
+    const buffer = await p.screenshot({ clip: { x: 0, y: 0, width: 256, height: 256 } })
+    writeFileSync(`${STATE}${user}.png`, buffer)
+    if (but.includes(user))
+      continue
+    const { api } = await as(user)
+    const r = await api.post('/api/me/avatar', { multipart: { avatar: { name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(buffer) } } })
+    if (!r.ok())
+      throw new Error(`avatar ${user}: ${r.status()} ${await r.text()}`)
+  }
+  await p.close()
+}
+
+/** acme/kova is this repository, on whatever branch it was cloned from: in a film that's main. */
+export function kovaOnMain() {
+  const git = (...args) => execFileSync('git', ['-C', `${WORK}data/repos/acme/kova.git`, ...args], { encoding: 'utf8' }).trim()
+  const branch = git('symbolic-ref', '--short', 'HEAD')
+  if (branch !== 'main')
+    git('branch', '-M', branch, 'main')
 }
 
 /** git's colours as HTML. */

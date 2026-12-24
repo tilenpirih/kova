@@ -4,19 +4,17 @@
 // and leaves its own, so any of them can be recorded again alone. Into .work/out/journey/ with takes.json.
 //   scripts/demo-video/env.sh build && node scripts/demo-video/journey.mjs world   → a fresh seed, CI, faces
 //   node scripts/demo-video/journey.mjs [step…]                                    → every step, or those named
-import { Buffer } from 'node:buffer'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import process from 'node:process'
 import { DatabaseSync } from 'node:sqlite'
-import { request } from 'playwright-core'
 
 const DIR = new URL('.', import.meta.url).pathname
 process.env.DEMO_OUT ??= `${DIR}.work/out/journey/`
 process.env.DEMO_WIDTH ??= '1200'
 process.env.NARRATE ??= '0'
 const { BASE, launch, OUT, scene, setScene, sleep } = await import('./lib.mjs')
-const { CI_FILES, ciDone, commitInto, facts, KEY, keygen, PASSWORD, saveFacts, startRunner, STATE } = await import('./world.mjs')
+const { as, CI_FILES, ciDone, commitInto, drawFaces, drawScreen, facts, KEY, keygen, kovaOnMain, saveFacts, startRunner, STATE } = await import('./world.mjs')
 
 const APP = 'acme/mobile-app'
 const SITE = 'acme/website'
@@ -27,26 +25,6 @@ function env(...args) {
     process.exit(status)
 }
 
-/** A signed-in API client; its session is kept, since sign-ins are limited. */
-async function as(user) {
-  const file = `${STATE}${user}.json`
-  const api = await request.newContext({ baseURL: BASE, storageState: existsSync(file) ? file : undefined })
-  if (!existsSync(file)) {
-    const r = await api.post('/api/auth/login', { data: { login: user, password: PASSWORD } })
-    if (!r.ok())
-      throw new Error(`sign-in ${user}: ${r.status()}`)
-    await api.storageState({ path: file })
-  }
-  return {
-    api,
-    async call(method, path, data) {
-      const r = await api.fetch(`/api${path}`, { method, data })
-      if (!r.ok())
-        throw new Error(`${method} ${path}: ${r.status()} ${await r.text()}`)
-      return r.json().catch(() => null)
-    },
-  }
-}
 const page = user => ({ role: user.toUpperCase(), context: { storageState: `${STATE}${user}.json`, colorScheme: 'dark' } })
 /** The camera looks here from now on (it follows the cursor otherwise). */
 async function look(h, locator, dy = 0, dx = 0) {
@@ -71,74 +49,13 @@ import { freeSlots } from '../src/slots.ts'
 test('booked slots are left out', () => assert.deepEqual(freeSlots(540, 645, [570, 600]), [540]))
 `
 
-/** Faces for the demo's people, drawn: skin, hair and a background each. */
-const FACES = {
-  alice: ['#ffb27a', '#f2c9a5', '#5b2f1d', 'long'],
-  bob: ['#7fb2ff', '#e8b48c', '#2b2b33', 'short'],
-  carol: ['#ff8fb0', '#8d5a3b', '#1d1512', 'bun'],
-  dave: ['#9bd8a4', '#f0c7a0', '#c98a3c', 'beard'],
-  erin: ['#c6a4ff', '#f6d3b8', '#b4412c', 'long'],
-  frank: ['#ffd36b', '#c98f65', '#3a2a20', 'bald'],
-  gregor: ['#6fd3d8', '#f1cba9', '#6b4a2f', 'beard'],
-  hana: ['#ffa6a0', '#f3d2b3', '#15161c', 'bob'],
-  jana: ['#a9c6ff', '#e6b28a', '#e0b25a', 'bun'],
-  mira: ['#b9e07a', '#f4d0b0', '#3c2233', 'bob'],
-}
-function face([bg, skin, hair, cut]) {
-  const back = {
-    long: `<path d="M70 118c0-46 26-74 58-74s58 28 58 74v66c0 14-12 20-24 20H94c-12 0-24-6-24-20z" fill="${hair}"/>`,
-    bob: `<path d="M68 124c0-50 26-78 60-78s60 28 60 78v28c0 10-8 14-16 14H84c-8 0-16-4-16-14z" fill="${hair}"/>`,
-    bun: `<circle cx="128" cy="42" r="24" fill="${hair}"/><path d="M76 122c0-46 22-70 52-70s52 24 52 70z" fill="${hair}"/>`,
-  }[cut] ?? ''
-  const front = {
-    short: `<path d="M82 112c-6-44 18-64 48-64s50 20 44 64c-8-22-22-30-46-30s-38 8-46 30z" fill="${hair}"/>`,
-    beard: `<path d="M82 108c-4-40 18-58 46-58s50 18 46 58c-8-20-22-26-46-26s-38 6-46 26z" fill="${hair}"/><path d="M84 130c4 44 24 56 44 56s40-12 44-56c-8 16-20 20-44 20s-36-4-44-20z" fill="${hair}"/>`,
-    bald: `<path d="M84 124c0 10 2 16 4 22M172 124c0 10-2 16-4 22" stroke="${hair}" stroke-width="7" stroke-linecap="round" fill="none"/>`,
-    long: `<path d="M84 116c0-34 18-54 44-54s44 20 44 54c-14-10-30-26-36-40-8 18-28 34-52 40z" fill="${hair}"/>`,
-    bob: `<path d="M82 118c-2-38 18-58 46-58s48 20 46 58c-6-16-12-24-20-28-18 6-46 6-60 2-6 6-10 14-12 26z" fill="${hair}"/>`,
-    bun: `<path d="M84 112c-2-34 18-52 44-52s46 18 44 52c-10-18-24-26-44-26s-34 8-44 26z" fill="${hair}"/>`,
-  }[cut]
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" fill="${bg}"/>
-    ${back}<path d="M44 256c4-46 38-62 84-62s80 16 84 62z" fill="#26365e"/><path d="M108 166h40v32c0 14-40 14-40 0z" fill="${skin}"/><path d="M108 172c8 10 32 10 40 0v10c-10 10-30 10-40 0z" fill="#0002"/>
-    <ellipse cx="128" cy="126" rx="45" ry="54" fill="${skin}"/>${front}
-    <circle cx="111" cy="126" r="5" fill="#22242e"/><circle cx="145" cy="126" r="5" fill="#22242e"/><path d="M114 150c8 8 20 8 28 0" stroke="${cut === 'beard' ? '#fff' : '#22242e'}" stroke-width="4" stroke-linecap="round" fill="none"/></svg>`
-}
-
-/** A picture two pull requests can disagree about: the app's booking screen, `after` in the new colours. */
-async function screen(browser, after) {
-  const p = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 })
-  const [ground, bar, ink, soft, accent, r] = after ? ['#101728', '#2f6bdb', '#f3f6ff', '#1b2540', '#ff8a3d', 16] : ['#e9e9e4', '#77807a', '#2c302d', '#ffffff', '#5d7f68', 2]
-  const slots = ['12:00', '12:30', '13:00', '18:00', '18:30', '19:00', '19:30', '20:00']
-  await p.setContent(`<body style="margin:0;background:${ground};color:${ink};font-family:Inter,system-ui,sans-serif">
-    <div style="height:150px;background:${bar};color:#fff;padding:34px 44px;box-sizing:border-box"><div style="font-size:18px;opacity:.8">Bistro Lipa · Friday</div><div style="font-size:44px;font-weight:800">Book a table</div></div>
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px;padding:30px 44px">${slots.map((s, i) => `<div style="background:${i === 5 ? accent : soft};color:${i === 5 ? '#fff' : ink};border-radius:${r}px;padding:22px 24px;font-size:26px;font-weight:700">${s}<div style="font-size:15px;font-weight:500;opacity:.7">${i % 3 === 1 ? 'Booked' : 'Free'}</div></div>`).join('')}</div>
-    <div style="margin:0 44px;background:${accent};color:#fff;border-radius:${after ? 40 : 2}px;padding:20px;text-align:center;font-size:24px;font-weight:800">Confirm 19:00 · 2 people</div></body>`)
-  const png = await p.screenshot({ type: 'png' })
-  await p.close()
-  return png
-}
-
 async function world(browser) {
   env('reset')
   for (const key of Object.keys(facts))
     delete facts[key]
   mkdirSync(STATE, { recursive: true })
-  const p = await browser.newPage({ viewport: { width: 256, height: 256 }, deviceScaleFactor: 1 })
-  for (const [user, look] of Object.entries(FACES)) {
-    await p.setContent(`<body style="margin:0">${face(look)}</body>`)
-    const buffer = await p.screenshot({ clip: { x: 0, y: 0, width: 256, height: 256 } })
-    const { api } = await as(user)
-    const r = await api.post('/api/me/avatar', { multipart: { avatar: { name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(buffer) } } })
-    if (!r.ok())
-      throw new Error(`avatar ${user}: ${r.status()} ${await r.text()}`)
-  }
-  await p.close()
-  // acme/kova is this repository, on whatever branch it was cloned from: in the film that's main.
-  const kova = `${DIR}.work/data/repos/acme/kova.git`
-  const git = (...args) => execFileSync('git', ['-C', kova, ...args], { encoding: 'utf8' }).trim()
-  const branch = git('symbolic-ref', '--short', 'HEAD')
-  if (branch !== 'main')
-    git('branch', '-M', branch, 'main')
+  await drawFaces(browser)
+  kovaOnMain()
   const alice = await as('alice')
   const mira = await as('mira')
   // The seed leaves Bob's timer running; here it would only draw the eye.
@@ -334,8 +251,8 @@ const STEPS = {
 
   // Two pull requests on the website: one that changes a picture, one that conflicts with main.
   stage: async b => {
-    const before = await screen(b, false)
-    const after = await screen(b, true)
+    const before = await drawScreen(b, false)
+    const after = await drawScreen(b, true)
     commitInto(SITE, { files: { 'design/booking.png': before }, message: 'The booking screen, as it is', who: 'carol' })
     commitInto(SITE, { branch: 'design/booking', files: { 'design/booking.png': after }, message: 'The booking screen in the new colours', who: 'carol' })
     const footer = line => `<template>\n  <footer>\n    <p>Acme Studio · Trubarjeva 10, Ljubljana</p>\n    <p>${line}</p>\n  </footer>\n</template>\n`
