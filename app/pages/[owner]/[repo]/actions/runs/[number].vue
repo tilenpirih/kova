@@ -15,7 +15,7 @@ const DONE = ['success', 'failure', 'cancelled', 'skipped']
 interface Step { name: string, result: string | null, startedAt: string | null, stoppedAt: string | null, logIndex: number, logLength: number }
 interface Job { id: number, key: string, name: string, needs: string[], runsOn: string[], status: string, runner: string | null, steps: Step[], logLines: number, startedAt: string | null, stoppedAt: string | null }
 interface Artifact { id: number, name: string, size: number, expiresAt: string }
-interface Run { number: number, workflow: string, name: string, event: string, ref: string, sha: string, title: string, actor: string | null, status: string, createdAt: string, startedAt: string | null, stoppedAt: string | null, pull: number | null, held: number, untrusted: number, jobs: Job[], artifacts: Artifact[] }
+interface Run { number: number, workflow: string, name: string, event: string, ref: string, sha: string, title: string, actor: string | null, status: string, createdAt: string, startedAt: string | null, stoppedAt: string | null, pull: number | null, held: number, untrusted: number, concurrency: string | null, queued: number, waitsFor: number | null, replacedBy: number | null, jobs: Job[], artifacts: Artifact[] }
 const { data: run, error, refresh } = await useLiveFetch<Run>(() => `${api}/runs/${route.params.number}`)
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
@@ -122,7 +122,7 @@ async function act(action: 'cancel' | 'rerun' | 'approve') {
   <div ref="page" class="overflow-auto">
     <div v-if="run" class="page-container py-6 flex flex-col gap-4">
       <div class="flex flex-wrap items-start gap-3">
-        <run-status :status="run.held ? 'held' : run.status" size="28" class="mt-1" />
+        <run-status :status="run.held ? 'held' : run.queued ? 'queued' : run.status" size="28" class="mt-1" />
         <div class="flex-1 min-w-48">
           <h1 class="text-headline-small">
             {{ run.title || run.name }} <span class="text-medium-emphasis">#{{ run.number }}</span>
@@ -163,6 +163,26 @@ async function act(action: 'cancel' | 'rerun' | 'approve') {
         {{ t('From a fork: it gets no secrets or variables, and its token only reads.') }}
       </p>
 
+      <!-- One at a time: the workflow's concurrency. -->
+      <p v-if="run.queued || (run.status === 'cancelled' && run.replacedBy)" class="text-body-medium">
+        <i18n-t v-if="run.queued" keypath="One run of {group} at a time: it waits for {run}.">
+          <template #group>
+            <code>{{ run.concurrency }}</code>
+          </template>
+          <template #run>
+            <nuxt-link :to="`/${owner}/${name}/actions/runs/${run.waitsFor}`" class="text-primary">#{{ run.waitsFor }}</nuxt-link>
+          </template>
+        </i18n-t>
+        <i18n-t v-else keypath="Cancelled for a newer run of {group}: {run}.">
+          <template #group>
+            <code>{{ run.concurrency }}</code>
+          </template>
+          <template #run>
+            <nuxt-link :to="`/${owner}/${name}/actions/runs/${run.replacedBy}`" class="text-primary">#{{ run.replacedBy }}</nuxt-link>
+          </template>
+        </i18n-t>
+      </p>
+
       <div class="grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
         <div class="flex flex-col gap-4 self-start min-w-0">
           <v-card variant="outlined" class="border-outline-variant">
@@ -199,6 +219,9 @@ async function act(action: 'cancel' | 'rerun' | 'approve') {
             <v-card-subtitle>
               <template v-if="run.held">
                 {{ t('Waiting for approval to run') }}
+              </template>
+              <template v-else-if="run.queued && job.status === 'blocked'">
+                {{ t('Waiting for another run') }}
               </template>
               <template v-else-if="job.status === 'blocked'">
                 {{ t('Waits for {jobs}', { jobs: job.needs.join(', ') }) }}

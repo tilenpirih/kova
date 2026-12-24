@@ -48,10 +48,13 @@ export default defineEventHandler(async event => {
     wfRun.id,
   )
   const pull = wfRun.issueId ? one<{ number: number }>('SELECT number FROM issues WHERE id = ?', wfRun.issueId) : undefined
-  const { payload: _, ...rest } = wfRun
+  // The run of its group it waits for.
+  const before = wfRun.queued ? one<{ number: number }>('SELECT number FROM action_runs WHERE repo_id = ? AND concurrency = ? AND id <> ? AND queued = 0 AND held = 0 AND stopped_at IS NULL', repo.id, wfRun.concurrency, wfRun.id) : undefined
+  const { payload: _, cancels: _c, ...rest } = wfRun
   return {
     ...rest,
     pull: pull?.number ?? null,
+    waitsFor: before?.number ?? null,
     artifacts: runArtifacts(wfRun.id).map(a => ({ id: a.id, name: a.name, size: a.size, expiresAt: a.expiresAt })),
     jobs: jobs.map(({ payload: _p, outputs: _o, ...j }) => ({ ...j, needs: JSON.parse(j.needs) as string[], runsOn: JSON.parse(j.runsOn) as string[], steps: JSON.parse(j.steps) })),
   }

@@ -246,17 +246,17 @@ board columns that snap. Installable as an app.</sub></td>
 
 ### Around it
 
-| Capability          | Detail                                                                                                                                                                                                                                     |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Activity**        | A feed of what happened in the repositories you watch, and on each profile, with a calendar of the year; Atom feeds of a repository's releases and commits                                                                                 |
-| **Notifications**   | An inbox for mentions, assignments and news in what you opened, commented on or watch, and email if you want it                                                                                                                            |
-| **Webhooks**        | GitHub's JSON and headers (Gitea's too), signed, for pushes, issues, pull requests, releases and CI runs, with a delivery log and redelivery; or chat messages for Slack, Mattermost, Rocket.Chat and Discord                              |
-| **CI**              | GitHub Actions workflows run by act_runner or Forgejo's runner: matrices, needs, secrets (a repository's or a whole organization's), artifacts, logs live and in colour, re-runs, schedules; results as checks, and a badge for the README |
-| **Commit statuses** | GitHub's API for an outside CI to report to; shown on pull requests, commits and commit lists                                                                                                                                              |
-| **Wiki**            | Per repository, markdown pages with `[[links]]` and history, a git repository of its own to clone and push                                                                                                                                 |
-| **API**             | The JSON API the pages use, described as OpenAPI at `/api/openapi.json` ([docs/api.md](docs/api.md))                                                                                                                                       |
-| **AI assistants**   | An MCP server at `/api/mcp`: Claude Code, Cursor and the like read code, CI logs, issues and pull requests, and write, review and merge as you, with a token                                                                               |
-| **Your way**        | English or Slovenian; light, dark or as the device; eleven themes; your time zone and date and time formats; keyboard shortcuts (`?` lists them)                                                                                           |
+| Capability          | Detail                                                                                                                                                                                                                                                           |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Activity**        | A feed of what happened in the repositories you watch, and on each profile, with a calendar of the year; Atom feeds of a repository's releases and commits                                                                                                       |
+| **Notifications**   | An inbox for mentions, assignments and news in what you opened, commented on or watch, and email if you want it                                                                                                                                                  |
+| **Webhooks**        | GitHub's JSON and headers (Gitea's too), signed, for pushes, issues, pull requests, releases and CI runs, with a delivery log and redelivery; or chat messages for Slack, Mattermost, Rocket.Chat and Discord                                                    |
+| **CI**              | GitHub Actions workflows run by act_runner or Forgejo's runner: matrices, needs, secrets (a repository's or a whole organization's), artifacts, logs live and in colour, re-runs, schedules, `concurrency` groups; results as checks, and a badge for the README |
+| **Commit statuses** | GitHub's API for an outside CI to report to; shown on pull requests, commits and commit lists                                                                                                                                                                    |
+| **Wiki**            | Per repository, markdown pages with `[[links]]` and history, a git repository of its own to clone and push                                                                                                                                                       |
+| **API**             | The JSON API the pages use, described as OpenAPI at `/api/openapi.json` ([docs/api.md](docs/api.md))                                                                                                                                                             |
+| **AI assistants**   | An MCP server at `/api/mcp`: Claude Code, Cursor and the like read code, CI logs, issues and pull requests, and write, review and merge as you, with a token                                                                                                     |
+| **Your way**        | English or Slovenian; light, dark or as the device; eleven themes; your time zone and date and time formats; keyboard shortcuts (`?` lists them)                                                                                                                 |
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
 
@@ -348,7 +348,8 @@ docker run -d --name kova-runner --restart unless-stopped \
 
 Workflows start on `push` (branch, tag and path filters), `pull_request` (opened, synchronize, reopened),
 `workflow_dispatch` ("Run workflow" in the Actions tab, with its inputs) and `schedule` (cron, in UTC, from the default
-branch). Matrices, `needs` and job `if: always()` work;
+branch). Matrices, `needs` and job `if: always()` work, and so do a workflow's `run-name` and `concurrency`: one run of a
+group at a time, the newest waiting for it or, with `cancel-in-progress`, taking its place;
 `uses:` actions come from GitHub; the job's token (`github.token`) clones and pushes its repository. Secrets and variables are in
 repository Settings. Each job's result is a commit status, so pull requests show it and a protected branch can require
 it. An organization has secrets and variables too, for every repository in it and its subgroups; the nearest one of a

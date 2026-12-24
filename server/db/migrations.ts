@@ -1149,4 +1149,14 @@ export const MIGRATIONS = [
   `
   ALTER TABLE comments ADD COLUMN patch TEXT;
   `,
+
+  // 64: a workflow's `concurrency`: the group its run is in, whether it stops the others of it (cancel-in-progress), or
+  // waits for one (queued), and the number of the run that took its place.
+  `
+  ALTER TABLE action_runs ADD COLUMN concurrency TEXT COLLATE NOCASE;
+  ALTER TABLE action_runs ADD COLUMN cancels INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE action_runs ADD COLUMN queued INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE action_runs ADD COLUMN replaced_by INTEGER;
+  CREATE INDEX action_runs_group ON action_runs (repo_id, concurrency) WHERE concurrency IS NOT NULL AND stopped_at IS NULL;
+  `,
 ]

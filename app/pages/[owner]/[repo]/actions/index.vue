@@ -13,7 +13,7 @@ const dates = useDates()
 const canWrite = props.repo.access !== 'read' && !props.repo.archived
 useHead({ title: () => `${t('Actions')} · ${owner}/${name}` })
 
-interface Run { id: number, number: number, workflow: string, name: string, event: string, ref: string, sha: string, title: string, actor: string | null, status: string, held: number, createdAt: string, startedAt: string | null, stoppedAt: string | null }
+interface Run { id: number, number: number, workflow: string, name: string, event: string, ref: string, sha: string, title: string, actor: string | null, status: string, held: number, queued: number, createdAt: string, startedAt: string | null, stoppedAt: string | null }
 interface WorkflowFile { path: string, name: string, error: string | null, dispatch: boolean, inputs: Record<string, { description?: string, default?: string }> }
 const query = computed(() => ({ workflow: route.query.workflow, page: route.query.page }))
 const { data, refresh } = await useLiveFetch<{ runs: Run[], more: boolean, branch: string | null, workflows: WorkflowFile[], runners: boolean }>(`${api}/runs`, { query })
@@ -94,7 +94,7 @@ async function dispatch() {
           <v-list class="py-0" role="group">
             <v-list-item v-for="r in data.runs" :key="r.id" :to="`/${owner}/${name}/actions/runs/${r.number}`" lines="two" class="hairline-b">
               <template #prepend>
-                <run-status :status="r.held ? 'held' : r.status" class="mr-3" />
+                <run-status :status="r.held ? 'held' : r.queued ? 'queued' : r.status" class="mr-3" />
               </template>
               <v-list-item-title class="font-medium">
                 {{ r.title || r.name }}

@@ -2,7 +2,7 @@ import type { Workflow } from '../server/utils/workflows.ts'
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { parse } from 'yaml'
-import { afterNeeds, cronMatches, filterPattern, HEAD_START_MS, matrixCombinations, parseWorkflow, pickJob, planJobs, runsOn, schedules } from '../server/utils/workflows.ts'
+import { afterNeeds, cronMatches, filterPattern, HEAD_START_MS, matrixCombinations, parseWorkflow, pickJob, planJobs, runSettings, runsOn, schedules } from '../server/utils/workflows.ts'
 
 const wf = (text: string) => parseWorkflow(text, '.github/workflows/ci.yml') as Workflow
 
@@ -113,4 +113,14 @@ it('schedule: cron in UTC, ranges, steps, lists, names; day of month or weekday 
   assert.ok(!runsOn(nightly, { event: 'schedule', ref: 'refs/heads/main', at: at('2026-12-14T04:00:00Z') }))
   const pushOnly = parseWorkflow('on: push\njobs: { a: { runs-on: x, steps: [] } }', 'p.yml') as Workflow
   assert.ok(!runsOn(pushOnly, { event: 'schedule', ref: 'refs/heads/main', at: at('2026-12-14T03:00:00Z') }))
+})
+
+it('a run\'s title and concurrency group, their expressions worked out', () => {
+  const settings = (yaml: string) => runSettings(parseWorkflow(`${yaml}\non: push\njobs: {a: {runs-on: x}}`, 'w.yml') as Workflow, { github: { ref: 'refs/heads/main', workflow: 'CI' }, inputs: {}, vars: {} })
+  const e = (source: string) => `$` + `{{ ${source} }}`
+  assert.deepEqual(settings(''), { title: '', group: '', cancels: false })
+  assert.deepEqual(settings(`run-name: Build ${e('github.ref')}\nconcurrency: pages`), { title: 'Build refs/heads/main', group: 'pages', cancels: false })
+  assert.deepEqual(settings(`concurrency:\n  group: ${e('github.workflow')}-${e('github.head_ref || github.ref')}\n  cancel-in-progress: true`), { title: '', group: 'CI-refs/heads/main', cancels: true })
+  assert.equal(settings(`concurrency:\n  group: x\n  cancel-in-progress: ${e(`github.ref != 'refs/heads/main'`)}`).cancels, false)
+  assert.throws(() => settings(`concurrency: ${e('matrix.os')}`))
 })

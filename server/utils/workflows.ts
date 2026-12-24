@@ -1,5 +1,6 @@
 import type { Matcher, Piece } from './glob.ts'
 import { parse, stringify } from 'yaml'
+import { fill, isTrue } from './expressions.ts'
 import { ANYTHING, char, FOLDERS, IN_NAME, matcher, maybe, oneOf, repeated } from './glob.ts'
 
 // GitHub Actions workflows, as far as the server's part goes: which events start one, and its jobs, each matrix
@@ -248,13 +249,24 @@ export function planJobs(workflow: Workflow): PlannedJob[] {
       return {
         key,
         name,
-        needs: (list(job.needs) ?? []).filter(n => n in jobs),
+        needs: (list(job.needs) ?? []).filter(n => Object.hasOwn(jobs, n)),
         runsOn,
         condition: typeof job.if === 'string' ? job.if : job.if === undefined ? '' : String(job.if),
         payload: stringify({ ...rest, jobs: { [key]: single } }),
       }
     })
   })
+}
+
+/** What a workflow says of the run itself: its title (run-name) and its concurrency group, their expressions worked out. */
+export function runSettings(workflow: Workflow, contexts: Record<string, unknown>) {
+  const { 'run-name': name, concurrency } = workflow.raw
+  const { group, 'cancel-in-progress': cancels } = concurrency && typeof concurrency === 'object' ? concurrency : { group: concurrency }
+  return {
+    title: typeof name === 'string' ? fill(name, contexts).trim().slice(0, 250) : '',
+    group: ['string', 'number'].includes(typeof group) ? fill(String(group), contexts).trim().slice(0, 400) : '',
+    cancels: isTrue(cancels, contexts),
+  }
 }
 
 /** Step names for a job's log, from its workflow (the runner reports results by index). */
