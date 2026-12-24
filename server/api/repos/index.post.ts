@@ -67,6 +67,8 @@ const body = z.object({
   description: z.string().trim().max(500).default(''),
   private: z.boolean().default(false),
   readme: z.boolean().default(true),
+  /** Start from this repository's files (owner/name, marked as a template), without its history. */
+  template: z.string().max(500).optional(),
   /** Import: a copy of this repository's branches and tags instead of an empty one. */
   importUrl: z.url({ protocol: /^https?$/ }).optional(),
   /** For a private one: a username and a password or token, used once and not kept. */
@@ -97,22 +99,42 @@ export default defineEventHandler(async event => {
     if (!user.isAdmin && !await isPublicHost(url.hostname))
       throw createError({ statusCode: 400, message: t('{hostname} isn\'t on the internet: only admins import from this network', { hostname: url.hostname }) })
   }
+  const at = input.template?.lastIndexOf('/') ?? -1
+  const template = input.template ? findRepoOrMoved(input.template.slice(0, at), input.template.slice(at + 1)) : undefined
+  // One they can't see isn't there, as anywhere else.
+  if (input.template && (!template?.template || !accessTo(template, user)))
+    throw createError({ statusCode: 400, message: t('No template {name}', { name: input.template }) })
+  const me = { name: user.fullName || user.name, email: user.email }
   const { id, dir } = await makeRepo(user, owner, input, async dir => {
+    if (template) {
+      const from = repoDir(useRuntimeConfig().dataDir, template.owner, template.name)!
+      const refs = await listRefs(from)
+      const branch = await defaultBranch(from, refs)
+      const sha = refs.find(r => r.kind === 'branch' && r.name === branch)?.commit
+      if (!branch || !sha)
+        throw createError({ statusCode: 400, message: t('{name} has no files to start from', { name: input.template! }) })
+      await startFrom(from, sha, dir, branch, me)
+      return linkLfs(from, dir)
+    }
     if (!url)
       return gitInit(dir)
     await cloneBare(url.href, dir, input.importAuth).catch((error: Error) => {
       throw createError({ statusCode: 400, message: t('Import failed: {message}', { message: error.message }) })
     })
   })
-  audit(event, 'repo.created', { type: 'repo', id, name: `${owner.name}/${input.name}` }, { private: input.private, ...input.importUrl && { import: input.importUrl, mirror: input.mirror } })
+  audit(event, 'repo.created', { type: 'repo', id, name: `${owner.name}/${input.name}` }, { private: input.private, ...template && { template: input.template }, ...input.importUrl && { import: input.importUrl, mirror: input.mirror } })
   if (input.importUrl) {
     run('UPDATE repos SET pushed_at = ?, mirror_url = ?, mirror_synced_at = ? WHERE id = ?', now(), input.mirror ? input.importUrl : null, input.mirror ? now() : null, id)
     await refreshSchedules(id, dir).catch(() => {})
     housekeepSoon(dir)
   }
+  else if (template) {
+    run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), id)
+    await refreshSchedules(id, dir).catch(() => {})
+  }
   else if (input.readme) {
     const readme = `# ${input.name}\n${input.description ? `\n${input.description}\n` : ''}`
-    await commitFirstFile(dir, 'README.md', readme, { name: user.fullName || user.name, email: user.email })
+    await commitFirstFile(dir, 'README.md', readme, me)
     run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), id)
   }
   return { owner: owner.name, name: input.name }

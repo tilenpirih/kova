@@ -530,6 +530,8 @@ export async function createPull(dir: string, repo: RepoRow, authorId: number, p
   })
   await git(dir, ['update-ref', `refs/pull/${number}/head`, pr.head.commit])
   issueEvent(repo, id, 'opened', authorId)
+  if (!pr.draft)
+    await askCodeOwners(dir, repo, id, authorId)
   return number
 }
 

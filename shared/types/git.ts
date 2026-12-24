@@ -33,6 +33,8 @@ export interface Repo {
   watching: boolean
   /** Read-only for everyone; admins can still open its settings. */
   archived: boolean
+  /** New repos can start from its files ("Use this template"). */
+  template: boolean
   /** A pull mirror: where its branches come from, when they last did, what went wrong last. */
   mirror: { url: string, syncedAt: string | null, error: string | null } | null
   /** The repo it's a fork of, if the viewer can see it. */
@@ -74,6 +76,17 @@ export interface RepoView {
 export interface CommitDetail extends Commit {
   parents: string[]
   body: string
+  /** Signed, and what that says; null: it isn't. */
+  signature: SignatureState | null
+}
+
+/** A commit's signature: with a key of the account the committer's address belongs to (verified), or not. */
+export interface SignatureState {
+  verified: boolean
+  /** Whose key it is; null: no one's here, or a kind that isn't read (GPG). */
+  by: string | null
+  /** The SSH key's; null for other kinds. */
+  fingerprint: string | null
 }
 
 /** A branch or tag on the branches page: its commit, and for a branch how far it is from the default one. */

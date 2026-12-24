@@ -24,7 +24,7 @@ const SECTIONS = [
   { value: 'ci', title: t('CI'), icon: mdiPlayCircleOutline },
 ]
 
-const form = reactive({ description: props.repo.description, private: props.repo.private, topics: [...props.repo.topics] })
+const form = reactive({ description: props.repo.description, private: props.repo.private, template: props.repo.template, topics: [...props.repo.topics] })
 async function save(body: Record<string, unknown> = form) {
   try {
     await $fetch(api, { method: 'PATCH', body })
@@ -197,6 +197,7 @@ async function remove() {
               persistent-hint
             />
             <v-switch v-model="form.private" :label="t('Private: only members and collaborators can see it')" hide-details />
+            <v-switch v-model="form.template" :label="t('Template: new repositories can start from its files')" hide-details class="-mt-3" />
             <v-btn type="submit" color="primary" class="self-start" :text="t('Save')" />
           </v-form>
         </v-card>

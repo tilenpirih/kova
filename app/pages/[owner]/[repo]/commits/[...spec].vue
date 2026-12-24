@@ -62,6 +62,10 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
                 <div class="text-title-small break-words">
                   <a data-row :href="repoPath(owner, name, 'commit', c.sha)" class="text-on-surface no-underline hover:underline">{{ c.subject }}</a>
                   <check-icon :state="data?.checks[c.sha]" class="ml-1 align-text-bottom" />
+                  <i
+                    v-if="data?.verified[c.sha]" class="i-mdiCheckDecagram size-4 ml-1 align-text-bottom text-success" role="img" :aria-label="t('Verified')"
+                    :title="t('Verified: signed with {name}\'s SSH key', { name: data.verified[c.sha]! })"
+                  />
                 </div>
                 <div class="text-[.875rem] leading-4 tracking-[.0178571em] opacity-[var(--v-medium-emphasis-opacity)]">
                   <i18n-t tag="span" keypath="{name} committed {when}">

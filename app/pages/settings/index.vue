@@ -386,12 +386,12 @@ async function disableTotp() {
         </v-card>
       </template>
 
-      <v-card v-if="section === 'keys'" variant="outlined" class="border-outline-variant" :title="t('SSH keys')" :subtitle="t('Clone and push over SSH with one of these, no password asked.')">
+      <v-card v-if="section === 'keys'" variant="outlined" class="border-outline-variant" :title="t('SSH keys')" :subtitle="t('Clone and push over SSH with one of these, no password asked. Commits you sign with one show as verified.')">
         <div class="flex flex-col gap-3 px-4 pb-4">
           <v-list v-if="keys?.length" density="compact" class="py-0">
             <v-list-item
               v-for="k in keys" :key="k.id" :prepend-icon="mdiKeyChainVariant" :title="k.name" lines="three"
-              :subtitle="[k.type, k.fingerprint, t('added {when}', { when: dates.ago(k.createdAt) }), k.lastUsedAt ? t('last used {when}', { when: dates.ago(k.lastUsedAt) }) : t('never used')].join(' · ')"
+              :subtitle="[k.type, t('added {when}', { when: dates.ago(k.createdAt) }), k.lastUsedAt ? t('last used {when}', { when: dates.ago(k.lastUsedAt) }) : t('never used'), k.fingerprint].join(' · ')"
             >
               <template #append>
                 <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: k.name })" @click="deleteKey(k.id, k.name)" />

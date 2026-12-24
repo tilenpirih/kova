@@ -16,5 +16,7 @@ export default defineEventHandler(async event => {
     ? await log(dir, bySha.commit, { count: 1 })
     : await log(dir, at.commit, { path: at.path, skip: (page - 1) * PER_PAGE, count: PER_PAGE + 1, message, author })
   const shown = commits.slice(0, PER_PAGE)
-  return { ref: at.ref, path: at.path, commits: shown, more: commits.length > PER_PAGE, checks: combinedStates(repo.id, shown.map(c => c.sha)) }
+  const shas = shown.map(c => c.sha)
+  const signatures = await commitSignatures(dir, shas)
+  return { ref: at.ref, path: at.path, commits: shown, more: commits.length > PER_PAGE, checks: combinedStates(repo.id, shas), verified: Object.fromEntries(shas.filter(s => signatures[s]?.verified).map(s => [s, signatures[s]!.by!])) }
 })

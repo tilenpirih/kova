@@ -59,7 +59,6 @@ const onTreeSelect = (id: string) => navigateTo(link(id.endsWith('/') ? 'tree' :
 const onRefChange = (ref: string) => navigateTo(link(blaming.value ? 'blame' : view.value?.type ?? 'tree', view.value?.path, ref))
 const archive = (format: 'zip' | 'tar.gz') => `${repoPath(owner, name, 'archive', view.value?.ref)}.${format}`
 
-const IMAGE = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|bmp)$/i
 const blob = computed(() => view.value?.blob)
 const { copy } = useClipboard({ legacy: true })
 const items = computed<CodeViewItem<undefined>[]>(() => blob.value?.content == null
@@ -309,8 +308,8 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
           <article v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="blob.html" />
         </div>
         <code-view v-else-if="items.length" :key="blob.sha" class="flex-1 min-h-0" :items="items" :selected-lines="lines" @select="onLines" />
-        <div v-else-if="IMAGE.test(view!.path)" class="flex-1 overflow-auto p-6 flex justify-center items-start">
-          <img :src="link('raw', view!.path)" :alt="view!.path" class="max-w-full">
+        <div v-else-if="isPicture(view!.path)" class="flex-1 overflow-auto p-6 flex justify-center items-start">
+          <img :src="link('raw', view!.path)" :alt="view!.path" class="picture max-w-full">
         </div>
         <v-empty-state
           v-else :icon="mdiFileOutline" :headline="blob.binary ? t('Binary file') : t('File too big to show')"

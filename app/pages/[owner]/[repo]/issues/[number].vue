@@ -353,6 +353,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
         </div>
         <commit-diff
           class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch?head=${pull.headSha}`" :diff-style="diffStyle"
+          :picture="(side, path) => pictureUrl(owner, name, side === 'after' ? pull!.headSha : pull!.mergeBase, path)"
           :threads="lineComments" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" :can-resolve="issue.canWrite || (!!user && issue.author === user.name)"
           :can-apply="issue.canWrite && !pull.mergedAt && issue.state === 'open'" :viewed="user ? viewed : undefined" review :reviewing="pending.length > 0"
           :on-comment="commentOnLine" @remove="deleteComment" @resolve="resolveThread" @apply="applySuggestion" @viewed="markViewed"

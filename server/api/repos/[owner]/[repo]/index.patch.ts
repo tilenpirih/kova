@@ -6,6 +6,8 @@ const body = z.object({
   // GitHub's rule: lowercase letters, digits and hyphens, up to 35 characters, 20 at most.
   topics: z.array(z.string().trim().toLowerCase().regex(/^[a-z\d][a-z\d-]{0,34}$/, { error: () => t('Topics: letters, digits and hyphens') })).max(20).optional(),
   archived: z.boolean().optional(),
+  /** New repositories can start from its files. */
+  template: z.boolean().optional(),
   /** The branch pages open on, clones check out, and pull requests go into: HEAD. */
   defaultBranch: z.string().min(1).optional(),
 })
@@ -22,10 +24,11 @@ export default defineEventHandler(async event => {
   }
   const archivedAt = input.archived === undefined ? repo.archivedAt : input.archived ? (repo.archivedAt ?? now()) : null
   run(
-    'UPDATE repos SET description = coalesce(?, description), private = coalesce(?, private), topics = coalesce(?, topics), archived_at = ? WHERE id = ?',
+    'UPDATE repos SET description = coalesce(?, description), private = coalesce(?, private), topics = coalesce(?, topics), template = coalesce(?, template), archived_at = ? WHERE id = ?',
     input.description ?? null,
     input.private === undefined ? null : Number(input.private),
     input.topics ? [...new Set(input.topics)].join(' ') : null,
+    input.template === undefined ? null : Number(input.template),
     archivedAt,
     repo.id,
   )

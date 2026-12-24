@@ -7,5 +7,5 @@ export default defineEventHandler(async (event): Promise<CommitDetail> => {
   const meta = await git(dir, ['show', '-s', '--format=%P%x1f%an%x1f%ae%x1f%aI%x1f%B', sha])
   const [parents = '', author = '', email = '', date = '', message = ''] = meta.split('\x1F')
   const [subject = '', ...body] = message.trim().split('\n')
-  return { sha, parents: parents.split(' ').filter(Boolean), author, email, date, subject, body: body.join('\n').trim() }
+  return { sha, parents: parents.split(' ').filter(Boolean), author, email, date, subject, body: body.join('\n').trim(), signature: (await commitSignatures(dir, [sha]))[sha] ?? null }
 })

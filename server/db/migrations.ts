@@ -1064,4 +1064,9 @@ export const MIGRATIONS = [
   ) WITHOUT ROWID;
   CREATE INDEX issue_mentions_source ON issue_mentions (source_id);
   `,
+
+  // 56: a repo new ones can start from, with its files and no history ("Use this template").
+  `
+  ALTER TABLE repos ADD COLUMN template INTEGER NOT NULL DEFAULT 0;
+  `,
 ]

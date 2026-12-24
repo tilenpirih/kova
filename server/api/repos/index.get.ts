@@ -39,6 +39,14 @@ defineRouteMeta({
       },
       {
         in: 'query',
+        name: 'template',
+        description: 'Only templates',
+        schema: {
+          type: 'boolean',
+        },
+      },
+      {
+        in: 'query',
         name: 'q',
         description: 'Words in the name, description or topics',
         schema: {

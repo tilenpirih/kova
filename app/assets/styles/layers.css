@@ -191,6 +191,11 @@
   }
 }
 
+/* A picture from a repo: a checkerboard shows where it's see-through. */
+.picture {
+  background: repeating-conic-gradient(rgba(var(--v-theme-on-surface), 0.08) 0 25%, transparent 0 50%) 50% / 16px 16px;
+}
+
 /* A branch name, as in a pull request's "into main ← feature". */
 .branch-chip {
   font-family: var(--v-font-code);

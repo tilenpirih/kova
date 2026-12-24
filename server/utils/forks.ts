@@ -30,7 +30,7 @@ export function forkCount(repoId: number, user?: SessionUser) {
 }
 
 /** Git LFS objects go with a fork, hardlinked as git's own (the layout of lfs.ts). */
-async function linkLfs(from: string, to: string) {
+export async function linkLfs(from: string, to: string) {
   const root = join(from, 'lfs', 'objects')
   const files = await readdir(root, { recursive: true, withFileTypes: true }).catch(() => [])
   for (const f of files.filter(f => f.isFile())) {

@@ -6,7 +6,7 @@ import { lookup } from 'node:dns/promises'
 import { readdir, readFile, rm, stat } from 'node:fs/promises'
 import { BlockList, isIP } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 
@@ -100,6 +100,19 @@ export async function cloneBare(url: string, dir: string, auth?: { username: str
 export async function cloneLocal(from: string, dir: string) {
   await run('git', ['clone', '--bare', '--local', '--quiet', '--', from, dir], { env: gitEnv, timeout: 600_000 })
   await run('git', ['--git-dir', dir, 'remote', 'remove', 'origin'], { env: gitEnv })
+}
+
+/**
+ * A new repo from a commit (a full SHA) of another one on this disk: its files as one first commit on `branch`, without
+ * the history they come from. Its objects are read from there while the commit is made and packed here, then only here.
+ */
+export async function startFrom(from: string, sha: string, dir: string, branch: string, author: Person, message = 'Initial commit') { // i18n: a commit message, as git words it
+  await gitInit(dir)
+  const env = { GIT_ALTERNATE_OBJECT_DIRECTORIES: join(resolve(from), 'objects') }
+  const commit = (await git(dir, ['commit-tree', `${sha}^{tree}`], { input: message, env: { ...who(author), ...env } })).trim()
+  await git(dir, ['symbolic-ref', 'HEAD', `refs/heads/${branch}`])
+  await git(dir, ['update-ref', `refs/heads/${branch}`, commit, ''], { env })
+  await git(dir, ['repack', '-a', '-d', '--quiet'], { env, timeout: 600_000 })
 }
 
 /**

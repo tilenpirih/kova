@@ -6,7 +6,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { cloneBare, cloneLocal, commitFiles, commitTally, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, renameBranch, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
+import { cloneBare, cloneLocal, commitFiles, commitTally, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, renameBranch, repoDir, repoSize, resolveSpec, startFrom, treeEntry, updateRef } from '../server/utils/git.ts'
 import './t.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
@@ -419,6 +419,21 @@ it('lastCommits: through a merge as `git log -1 -- path` answers it', async () =
   assert.deepEqual(Object.fromEntries(Object.entries(last).map(([name, c]) => [name, c.sha])), { 'kept.txt': kept, 'both.txt': merge, 'dropped.txt': first })
   for (const name of ['kept.txt', 'both.txt', 'dropped.txt'])
     assert.equal(last[name]!.sha, run('log', '-1', '--format=%H', '--', name))
+})
+
+it('a repo from a template: its files as one commit, no history, nothing shared', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'template-'))
+  const from = join(root, 'from.git')
+  const made = join(root, 'made.git')
+  execFileSync('git', ['clone', '--bare', '-q', dir, from])
+  await startFrom(from, head, made, 'trunk', { name: 'M', email: 'm@x' })
+  rmSync(from, { recursive: true, force: true })
+  assert.equal(await defaultBranch(made, await listRefs(made)), 'trunk')
+  assert.equal((await git(made, ['log', '--format=%an %s'])).trim(), 'M Initial commit')
+  assert.equal(await git(made, ['rev-parse', 'trunk^{tree}']), await git(dir, ['rev-parse', `${head}^{tree}`]))
+  assert.equal((await git(made, ['fsck', '--no-progress', '--no-dangling'])).trim(), '')
+  await assert.rejects(git(made, ['cat-file', '-e', head]), 'the old commits stay behind')
+  rmSync(root, { recursive: true, force: true })
 })
 
 it('forks: a local clone of branches and tags with no remote, a fork\'s branch fetched into its upstream, either deletable', async () => {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RepoSummary } from '#shared/types/git'
 import { mdiDownloadOutline, mdiLockOutline, mdiWeb } from '@mdi/js'
 
 definePageMeta({ middleware: 'auth' })
@@ -15,6 +16,10 @@ const form = reactive({
   private: false,
   readme: true,
 })
+// Start from a template's files: "Use this template" on its page leads here. The choice is there once any is.
+const { data: templates } = await useFetch<RepoSummary[]>('/api/repos', { query: { template: '' }, default: () => [] })
+const template = ref(route.query.template ? String(route.query.template) : null)
+const templateNames = computed(() => [...new Set([...(templates.value.map(r => `${r.owner}/${r.name}`)), ...(template.value ? [template.value] : [])])])
 const error = ref('')
 const busy = ref(false)
 
@@ -39,7 +44,7 @@ async function submit() {
     // "github.com/owner/name" works too.
     const url = cloneUrl.value.trim().replace(/^(?!https?:\/\/)/, 'https://')
     const importAuth = importUser.value && importToken.value ? { username: importUser.value, password: importToken.value } : undefined
-    const body = importing.value ? { ...form, readme: false, importUrl: url, importAuth, mirror: mirror.value } : form
+    const body = importing.value ? { ...form, readme: false, importUrl: url, importAuth, mirror: mirror.value } : template.value ? { ...form, readme: false, template: template.value } : form
     const repo = await $fetch<{ owner: string, name: string }>('/api/repos', { method: 'POST', body })
     await navigateTo(repoPath(repo.owner, repo.name))
   }
@@ -115,7 +120,11 @@ async function submit() {
           </template>
         </v-radio>
       </v-radio-group>
-      <v-checkbox v-if="!importing" v-model="form.readme" :label="t('Start with a README (so it can be cloned right away)')" hide-details />
+      <v-autocomplete
+        v-if="!importing && templateNames.length" v-model="template" :items="templateNames" :label="t('Start from a template (optional)')" clearable
+        :hint="t('Its files, without its history')" :persistent-hint="!!template"
+      />
+      <v-checkbox v-if="!importing && !template" v-model="form.readme" :label="t('Start with a README (so it can be cloned right away)')" hide-details />
       <v-btn type="submit" color="primary" size="large" class="self-start" :loading="busy" :text="importing ? t('Import repository') : t('Create repository')" />
     </v-form>
   </div>

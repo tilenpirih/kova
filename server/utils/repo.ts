@@ -27,11 +27,13 @@ export interface RepoRow {
   mirrorError: string | null
   /** The repo it's a fork of; null for one of its own, or once that's deleted. */
   forkId: number | null
+  /** New repos can start from its files. */
+  template: number
 }
 
 export const REPO_COLUMNS = `r.id, r.owner_id AS ownerId, o.name AS owner, o.kind AS ownerKind, r.name, r.description, r.private,
   r.created_at AS createdAt, r.pushed_at AS pushedAt, r.topics, r.archived_at AS archivedAt,
-  r.mirror_url AS mirrorUrl, r.mirror_synced_at AS mirrorSyncedAt, r.mirror_error AS mirrorError, r.fork_id AS forkId,
+  r.mirror_url AS mirrorUrl, r.mirror_synced_at AS mirrorSyncedAt, r.mirror_error AS mirrorError, r.fork_id AS forkId, r.template,
   (SELECT count(*) FROM stars WHERE repo_id = r.id) AS stars`
 
 const RANK: Record<Access, number> = { read: 1, write: 2, maintain: 3, admin: 4 }
@@ -246,6 +248,8 @@ export function findRepos(user: SessionUser | undefined, query: Record<string, u
   }
   if (on('mine') && user)
     and('r.id IN (SELECT repo_id FROM repo_access WHERE user_id = ?)', user.id)
+  if (on('template'))
+    and('r.template = 1')
   for (const word of String(query.q ?? '').split(/\s+/).filter(Boolean).slice(0, 10))
     and(`(o.name || '/' || r.name || ' ' || r.description || ' ' || r.topics) LIKE ? ESCAPE '\\'`, `%${word.replace(/[%_\\]/g, '\\$&')}%`)
   const from = `FROM repos r JOIN users o ON o.id = r.owner_id WHERE ${where.join(' AND ')}`

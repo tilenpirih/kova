@@ -14,6 +14,8 @@ import DiffThread from './DiffThread.vue'
 const props = defineProps<{
   src: string
   diffStyle: 'split' | 'unified'
+  /** Where its pictures are, before and after: a function from the side and a path to their URL. */
+  picture?: (side: 'before' | 'after', path: string) => string | undefined
   threads?: IssueComment[]
   canComment?: boolean
   canResolve?: boolean
@@ -114,6 +116,35 @@ function viewedBox(f: FileDiffMetadata) {
   return label
 }
 watch(() => props.viewed, () => files.value.forEach(f => boxes.get(f.name) && (boxes.get(f.name)!.checked = isViewed(f))))
+// A changed picture's button there: git's diff says no more of it than that it differs.
+const comparing = shallowRef<{ name: string, before?: string, after?: string }>()
+const pictureButtons = new Map<string, HTMLButtonElement>()
+function pictureButton(f: FileDiffMetadata) {
+  if (!props.picture || !isPicture(f.name))
+    return undefined
+  let button = pictureButtons.get(f.name)
+  if (!button) {
+    button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'viewed-box'
+    button.textContent = f.type === 'new' || f.type === 'deleted' ? t('See the picture') : t('Compare the pictures')
+    button.addEventListener('click', () => comparing.value = {
+      name: f.name,
+      before: f.type === 'new' ? undefined : props.picture!('before', f.prevName ?? f.name),
+      after: f.type === 'deleted' ? undefined : props.picture!('after', f.name),
+    })
+    pictureButtons.set(f.name, button)
+  }
+  return button
+}
+function headerMetadata(f: FileDiffMetadata) {
+  const parts = [pictureButton(f), viewedBox(f)].filter(e => !!e)
+  if (parts.length < 2)
+    return parts[0]
+  const both = document.createElement('span')
+  both.append(...parts)
+  return both
+}
 const paths = computed(() => files.value.map(f => f.name))
 const gitStatus = computed(() => files.value.map(f => ({ path: f.name, status: STATUS[f.type] })))
 const target = ref<{ id: string }>()
@@ -169,6 +200,7 @@ onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
 <template>
   <v-progress-linear v-if="status === 'pending'" indeterminate />
   <v-empty-state v-else-if="error" :headline="t('Couldn\'t load the changes')" :text="errorMessage(error)" />
+  <v-empty-state v-else-if="data?.patch === ''" :headline="t('No files changed')" />
   <v-empty-state v-else-if="!data?.patch" :headline="t('Too big to show here')" :text="t('Browse its files instead, or clone the repository.')" />
   <div v-else class="flex">
     <aside class="hidden md:flex w-72 shrink-0 flex-col hairline-r">
@@ -184,8 +216,9 @@ onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
     <code-view
       class="flex-1 min-w-0" :items="items" :diff-style="diffStyle" :scroll-to="target"
       :render-annotation="threads || canComment ? renderAnnotation : undefined" :on-gutter-click="canComment ? startComment : undefined"
-      :render-header-metadata="viewed ? viewedBox : undefined"
+      :render-header-metadata="viewed || picture ? headerMetadata : undefined"
     />
+    <picture-diff v-if="comparing" v-bind="comparing" @close="comparing = undefined" />
   </div>
 </template>
 
@@ -196,7 +229,10 @@ onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
   align-items: center;
   gap: 0.375rem;
   padding: 0.125rem 0.5rem;
+  border: 0;
   border-radius: 6px;
+  background: none;
+  color: inherit;
   font: 500 0.75rem/1.5 var(--v-font-body);
   cursor: pointer;
   user-select: none;

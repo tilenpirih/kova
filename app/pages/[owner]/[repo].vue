@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAlertCircleOutline, mdiArchiveOutline, mdiBookOpenPageVariantOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiEye, mdiEyeOutline, mdiHistory, mdiLockOutline, mdiPlayCircleOutline, mdiSourceFork, mdiSourcePull, mdiSourceRepository, mdiStar, mdiStarOutline, mdiSync, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArchiveOutline, mdiBookOpenPageVariantOutline, mdiCheckboxMarkedCircleOutline, mdiCodeTags, mdiCogOutline, mdiContentCopy, mdiContentDuplicate, mdiEye, mdiEyeOutline, mdiHistory, mdiLockOutline, mdiPlayCircleOutline, mdiSourceFork, mdiSourcePull, mdiSourceRepository, mdiStar, mdiStarOutline, mdiSync, mdiTimerOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // A repo's header and tabs; the tab's page fills the rest of the window and scrolls inside itself.
 const route = useRoute()
@@ -93,8 +93,12 @@ async function watchRepo() {
           :aria-pressed="repo.starred" @click="user && star()"
         />
         <v-btn
-          :to="user ? undefined : '/login'" :prepend-icon="mdiSourceFork" variant="outlined" size="small" class="shrink-0 icon-on-phone" :text="String(repo.forks)"
+          :to="user ? undefined : '/login'" :prepend-icon="mdiSourceFork" variant="outlined" size="small" class="shrink-0 icon-on-phone" :class="{ 'lt-sm:hidden': repo.template }" :text="String(repo.forks)"
           :aria-label="t('Fork ({count})', { count: repo.forks })" :title="t('Fork: your own copy, to change and offer back')" @click="forking = !!user"
+        />
+        <v-btn
+          v-if="repo.template" :to="{ path: '/new', query: { template: `${owner}/${name}` } }" :prepend-icon="mdiContentDuplicate" variant="tonal" color="primary" size="small"
+          class="shrink-0 icon-on-phone" :text="t('Use this template')" :aria-label="t('Use this template')" :title="t('A new repository with these files and a history of its own')"
         />
         <v-menu :close-on-content-click="false">
           <template #activator="{ props }">

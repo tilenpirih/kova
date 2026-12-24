@@ -64,6 +64,7 @@ const { diffStyle, chosen, narrow } = useDiffStyle()
           </template>
         </i18n-t>
         <code class="font-code">{{ commit.sha }}</code>
+        <signature-chip v-if="commit.signature" :signature="commit.signature" />
         <v-spacer />
         <v-btn-toggle v-if="!narrow" v-model="chosen" mandatory density="compact" variant="outlined" divided color="primary">
           <v-btn value="split" :text="t('Split')" size="small" />
@@ -74,7 +75,7 @@ const { diffStyle, chosen, narrow } = useDiffStyle()
     </header>
     <commit-diff
       class="flex-1 min-h-0" :src="`/api/repos/${owner}/${name}/commit/${commit.sha}/patch`" :diff-style="diffStyle"
-      :threads="comments" :can-comment="!!user && !repo.archived" :on-comment="comment" @remove="remove"
+      :picture="(side, path) => pictureUrl(owner, name, side === 'after' ? commit!.sha : commit!.parents[0], path)" :threads="comments" :can-comment="!!user && !repo.archived" :on-comment="comment" @remove="remove"
     />
   </div>
 </template>

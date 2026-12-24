@@ -153,6 +153,7 @@ const { diffStyle, chosen, narrow } = useDiffStyle()
     <commit-diff
       v-if="data && ready && data.commits.length" :key="`${base}...${head}`" class="hairline-t min-h-[60dvh]"
       :src="`${api}/compare/patch?base=${encodeURIComponent(base)}&head=${encodeURIComponent(head)}`" :diff-style="diffStyle"
+      :picture="(side, path) => pictureUrl(owner, name, side === 'after' ? data!.headSha : data!.mergeBase, path)"
     />
   </div>
 </template>

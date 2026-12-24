@@ -36,3 +36,9 @@ export function pullHeadPath(owner: string, name: string, pull: { head: string, 
 
 /** The key of a repo's own data ([repo].vue): `refreshNuxtData(repoKey(…))` when what its header or tabs show changed. */
 export const repoKey = (owner: string, name: string) => `repo:${owner}/${name}`.toLowerCase()
+
+/** A file the browser can show as a picture. */
+export const isPicture = (path: string) => /\.(?:png|jpe?g|gif|webp|avif|svg|ico|bmp)$/i.test(path)
+
+/** That picture as it is at a commit, from the repo's raw files. */
+export const pictureUrl = (owner: string, name: string, sha: string | null | undefined, path: string) => sha ? repoPath(owner, name, 'raw', sha, path) : undefined

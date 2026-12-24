@@ -87,7 +87,10 @@ export default defineEventHandler(async event => {
   if (open)
     throw createError({ statusCode: 409, message: t('#{number} already asks to merge {name} into {name2}', { number: open, name: input.head, name2: base.name }) })
   const number = await createPull(dir, repo, user.id, { title: input.title, body: input.body, head, base: base.name, draft: input.draft })
-  if (input.reviewers.length)
-    askReviewers(repo, { id: one<{ id: number }>('SELECT id FROM issues WHERE repo_id = ? AND number = ?', repo.id, number)!.id, authorId: user.id }, input.reviewers, user.id)
+  if (input.reviewers.length) {
+    const { id } = one<{ id: number }>('SELECT id FROM issues WHERE repo_id = ? AND number = ?', repo.id, number)!
+    // With the code owners asked already.
+    askReviewers(repo, { id, authorId: user.id }, [...askedReviewers(id), ...input.reviewers], user.id)
+  }
   return { number }
 })
