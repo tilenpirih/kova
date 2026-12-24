@@ -145,8 +145,8 @@ export async function forkMoved(repo: RepoRow, moved: PushedRef, userId: number 
       await carryComments(dir, [pull], was, sha)
       pullMovedHook(upstream, pull.issueId, was, sha, userId)
       autoMergeMoved(upstream, pull, sha, userId)
-      await dropApprovals(dir, upstream, pull, { old: was, sha }, userId)
-      await askCodeOwners(dir, upstream, pull.issueId, userId, { old: was, sha })
+      await dropApprovals(dir, upstream, pull.issueId, userId, sha)
+      await askCodeOwners(dir, upstream, pull.issueId, userId, { head: sha, before: { head: was } })
       actionsOnPull(upstream, pull.issueId, 'synchronize', userId)
     }
   }

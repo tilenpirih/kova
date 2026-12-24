@@ -73,6 +73,10 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   `assignedEvent`, `pushEvent`, `releaseEvent`): it feeds the activity table, notifications (and their emails) and
   webhooks at once. Anything that moves a branch (push, merge, web edit, applied suggestion, resolved conflicts,
   mirror fetch) calls `refMoved`, which also closes "Fixes #12" issues.
+- Patterns people write (workflow filters, CODEOWNERS): pieces for `matcher` (server/utils/glob.ts), never a `RegExp`
+  built from their text, which a few stars and a long name keep busy for minutes.
+- Approvals: a rule that drops them asks `stillApproved` (pulls.ts) at the moment they count, so no path a change comes
+  by has to remember to.
 - Runtime config on the server: `useRuntimeConfig()`, never `useRuntimeConfig(event)`, which deep-copies the whole
   config and reads every key's env var again on each request (a quarter of an API call's CPU once i18n's config joined).
 - Workers: `KOVA_WORKERS` runs a process per core (server/cluster.mjs), so what a module keeps in memory is per

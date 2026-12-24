@@ -24,7 +24,7 @@ const body = z.object({
 /** The same change to many issues of a repo, for people with write access: how many it reached. */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
-  const { repo } = await openRepo(event, 'write')
+  const { dir, repo } = await openRepo(event, 'write')
   const input = await readValidatedBody(event, body.parse)
   const see = seeConfidential(user)
   const issues = all<IssueRow & { merged: number }>(
@@ -52,6 +52,8 @@ export default defineEventHandler(async event => {
     if (Object.values(change).every(v => v === undefined))
       continue
     changeIssue(repo, issue, change, user.id)
+    if (change.state === 'open')
+      await dropApprovals(dir, repo, issue.id, user.id)
     changed++
   }
   return { changed }

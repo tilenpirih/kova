@@ -21,7 +21,9 @@ export default defineEventHandler(async event => {
     const like = openPullLike(repo.id, pull, to.name)
     if (like)
       throw createError({ statusCode: 409, message: t('#{number} already asks to merge {name} into {name2}', { number: like, name: headLabel(pull), name2: to.name }) })
-    changeBase(issue.id, pull.base, to.name, user.id)
+    // Agreed to for the other branch: off before anything else may set it going.
+    setAutoMerge(issue.id, null)
+    await changeBase(dir, repo, issue.id, { name: pull.base, commit: (await refSha(dir, `refs/heads/${pull.base}`)) ?? '' }, to.name, user.id)
   }
   if (reviewers) {
     if (pull.mergedAt || issue.closedAt)
@@ -35,8 +37,5 @@ export default defineEventHandler(async event => {
       await askCodeOwners(dir, repo, issue.id, user.id)
     await tryAutoMerge(issue.id)
   }
-  // Agreed to for the other branch.
-  if (base !== undefined && base !== pull.base)
-    setAutoMerge(issue.id, null)
   return { ok: true }
 })

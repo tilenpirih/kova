@@ -59,23 +59,23 @@ function ownerPeople(owner: string) {
 
 /**
  * Asks the owners of the files a pull request changes for a review (CODEOWNERS on its base branch), those who may give
- * one: when it opens, when a draft is ready, and when a push (`moved`) reaches files of others than before. Never
- * throws: a file no one can read is no reason not to open it.
+ * one: when it opens, when a draft is ready, and when a push or another base (`before`: the head or the base it had)
+ * reaches files of others than before. Never throws: a file no one can read is no reason not to open it.
  */
-export async function askCodeOwners(dir: string, repo: RepoRow, issueId: number, actorId: number | null, moved?: { old: string, sha: string }) {
+export async function askCodeOwners(dir: string, repo: RepoRow, issueId: number, actorId: number | null, { head, before }: { head?: string, before?: { base?: string, head?: string } } = {}) {
   try {
     const pull = findPull(issueId)
-    const { authorId, number } = one<{ authorId: number | null, number: number }>('SELECT author_id AS authorId, number FROM issues WHERE id = ?', issueId)!
-    if (moved && pull?.draft)
+    if (!pull || (before && pull.draft))
       return
-    const base = pull && (await listRefs(dir)).find(r => r.kind === 'branch' && r.name === pull.base)?.commit
-    const rules = base ? await codeOwnersAt(dir, base) : []
-    if (!rules.length)
-      return
-    const owners = async (head: string) => ownersOf(rules, await changedPaths(dir, base!, head))
+    const authorId = one<{ authorId: number | null }>('SELECT author_id AS authorId FROM issues WHERE id = ?', issueId)?.authorId
+    const at = { base: await refSha(dir, `refs/heads/${pull.base}`), head: head ?? await headCommit(dir, pull) }
+    const owners = async ({ base, head }: typeof at) => {
+      const rules = base && head ? await codeOwnersAt(dir, base) : []
+      return rules.length ? ownersOf(rules, await changedPaths(dir, base!, head!)) : []
+    }
     // Those it asked before have answered, or been left out by someone: not again at every push.
-    const before = moved ? await owners(moved.old) : []
-    const people = (await owners(moved?.sha ?? (await refSha(dir, `refs/pull/${number}/head`))!)).filter(o => !before.includes(o)).slice(0, 50).flatMap(owner => {
+    const asked = before ? await owners({ ...at, ...before }).catch(() => []) : []
+    const people = (await owners(at)).filter(o => !asked.includes(o)).slice(0, 50).flatMap(owner => {
       const { team, people } = ownerPeople(owner)
       const able = people.filter(p => p.id !== authorId && hasAccess(accessTo(repo, p), 'write'))
       return team ? able.slice(0, PER_TEAM) : able
@@ -116,23 +116,23 @@ export async function ownersMissing(dir: string, repo: RepoRow, authorId: number
 }
 
 /**
- * New commits came to a pull request: where its base branch says so, the approvals given before them don't count any
- * more, and those who gave them are asked again. Unless it changes the same lines as before: a rebase, or its base
- * merged in.
+ * New commits came to a pull request, or it goes into another branch, or it was opened again: where its base branch
+ * says so, those who approved something else than what it changes now are asked again. That their approval doesn't
+ * count is pullDetail's to see (reviews), whatever happens here. The same lines after a rebase, or with its base merged
+ * in, stay approved.
  */
-export async function dropApprovals(dir: string, repo: RepoRow, pull: { issueId: number, base: string }, moved: { old: string, sha: string }, actorId: number | null) {
-  if (!ruleFor(protectionRules(repo.id), pull.base)?.dropApprovals)
+export async function dropApprovals(dir: string, repo: RepoRow, issueId: number, actorId: number | null, head?: string) {
+  const pull = findPull(issueId)
+  if (!pull || !ruleFor(protectionRules(repo.id), pull.base)?.dropApprovals || !one('SELECT 1 FROM issues WHERE id = ? AND closed_at IS NULL', issueId))
     return
-  const approved = all<{ id: number }>('SELECT DISTINCT author_id AS id FROM comments WHERE issue_id = ? AND kind = \'approved\' AND stale = 0 AND author_id IS NOT NULL', pull.issueId)
-  if (!approved.length)
+  const approvals = all<{ id: number, by: number, patch: string | null }>('SELECT id, author_id AS "by", patch FROM comments WHERE issue_id = ? AND kind = \'approved\' AND stale = 0 AND author_id IS NOT NULL', issueId)
+  const at = approvals.length ? head ?? await headCommit(dir, pull) : null
+  if (!at)
     return
-  const patch = async (head: string) => {
-    const from = (await git(dir, ['merge-base', `refs/heads/${pull.base}`, head])).trim()
-    return rangePatch(dir, from, head)
-  }
-  const [before, after] = await Promise.all([patch(moved.old), patch(moved.sha)]).catch(() => [null, null])
-  if (before && after && samePatch(before, after))
-    return
-  run('UPDATE comments SET stale = 1 WHERE issue_id = ? AND kind = \'approved\'', pull.issueId)
-  ask(repo, pull.issueId, approved.map(p => userById(p.id)).filter(p => !!p && hasAccess(accessTo(repo, p), 'write')) as Asked[], actorId)
+  const now = await approvalOf(dir, pull.base, await refSha(dir, `refs/heads/${pull.base}`), at)
+  const old = approvals.filter(a => !a.patch || !stillApproved(a.patch, now))
+  transaction(() => old.forEach(a => run('UPDATE comments SET stale = 1 WHERE id = ?', a.id)))
+  const still = new Set(approvals.filter(a => !old.includes(a)).map(a => a.by))
+  const people = [...new Set(old.map(a => a.by))].filter(id => !still.has(id)).map(id => userById(id))
+  ask(repo, issueId, people.filter(p => !!p && hasAccess(accessTo(repo, p), 'write')) as Asked[], actorId)
 }

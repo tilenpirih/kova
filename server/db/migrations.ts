@@ -1144,4 +1144,9 @@ export const MIGRATIONS = [
   ) WITHOUT ROWID;
   CREATE INDEX gpg_signing_keys_key ON gpg_signing_keys (gpg_key);
   `,
+
+  // 63: what an approval was of (pulls.ts approvalOf), to tell whether the pull request still is that.
+  `
+  ALTER TABLE comments ADD COLUMN patch TEXT;
+  `,
 ]

@@ -170,12 +170,12 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
     for (const pull of pulls) {
       pullMovedHook(repo, pull.issueId, old, sha, userId)
       autoMergeMoved(repo, pull, sha, userId)
-      await dropApprovals(dir, repo, pull, moved, userId)
-      await askCodeOwners(dir, repo, pull.issueId, userId, moved)
+      await dropApprovals(dir, repo, pull.issueId, userId, sha)
+      await askCodeOwners(dir, repo, pull.issueId, userId, { head: sha, before: { head: old } })
     }
   }
   if (ref.startsWith('refs/heads/') && zero.test(sha))
-    retargetPulls(repo, ref.slice(11), userId)
+    await retargetPulls(dir, repo, ref.slice(11), old, userId)
   // Pull requests from this repo's branch into the repo it's a fork of.
   await forkMoved(repo, moved, userId).catch(error => console.warn(`[forks] ${dir}: ${(error as Error).message}`))
   pushEvent(repo, moved, commits, userId)
@@ -205,14 +205,19 @@ export function openPullLike(repoId: number, pull: { head: string, headRepoId: n
   )?.number
 }
 
-/** An open pull request asks for its merge into another branch from now on, with a line in its thread saying so. */
-export function changeBase(issueId: number, from: string, to: string, userId: number | null) {
+/**
+ * An open pull request asks for its merge into another branch from now on, with a line in its thread saying so. What it
+ * changes there may be more than what was approved, and touch files of others.
+ */
+export async function changeBase(dir: string, repo: RepoRow, issueId: number, from: { name: string, commit: string }, to: string, userId: number | null) {
   transaction(() => {
     run('UPDATE pull_requests SET base = ? WHERE issue_id = ?', to, issueId)
     run('UPDATE issues SET updated_at = ? WHERE id = ?', now(), issueId)
     // No branch has a space in its name.
-    run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'base\')', issueId, userId, `${from} ${to}`)
+    run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'base\')', issueId, userId, `${from.name} ${to}`)
   })
+  await dropApprovals(dir, repo, issueId, userId)
+  await askCodeOwners(dir, repo, issueId, userId, { before: { base: from.commit } })
 }
 
 /**
@@ -220,7 +225,7 @@ export function changeBase(issueId: number, from: string, to: string, userId: nu
  * once A is merged and deleted), as on GitHub. One whose own branch that is, or with such a pull request open already,
  * stays as it is.
  */
-function retargetPulls(repo: RepoRow, branch: string, userId: number | null) {
+async function retargetPulls(dir: string, repo: RepoRow, branch: string, was: string, userId: number | null) {
   const to = one<{ base: string }>(
     `SELECT p.base FROM pull_requests p JOIN issues i ON i.id = p.issue_id
      WHERE i.repo_id = ? AND p.head = ? AND p.head_owner IS NULL AND p.merged_at IS NOT NULL ORDER BY p.merged_at DESC LIMIT 1`,
@@ -237,7 +242,7 @@ function retargetPulls(repo: RepoRow, branch: string, userId: number | null) {
   )
   for (const pull of pulls) {
     if ((pull.head !== to || pull.headOwner) && !openPullLike(repo.id, pull, to))
-      changeBase(pull.issueId, branch, to, userId)
+      await changeBase(dir, repo, pull.issueId, { name: branch, commit: was }, to, userId)
   }
 }
 
@@ -352,24 +357,57 @@ export async function refSha(dir: string, ref: string) {
   return (await git(dir, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).catch(() => '')).trim() || null
 }
 
+/** The commit an open pull request's branch is at; a fork's, as it was last brought here. */
+export function headCommit(dir: string, pull: Pick<PullRow, 'issueId' | 'head' | 'headOwner'>) {
+  return refSha(dir, pull.headOwner ? `refs/pull/${one<{ number: number }>('SELECT number FROM issues WHERE id = ?', pull.issueId)!.number}/head` : `refs/heads/${pull.head}`)
+}
+
 /** Commits on b that aren't on a, and the other way round. */
 async function counts(dir: string, a: string, b: string) {
   const [behind = 0, ahead = 0] = (await git(dir, ['rev-list', '--left-right', '--count', `${a}...${b}`])).trim().split(/\s+/).map(Number)
   return { ahead, behind }
 }
 
+const changes = memo<string>(256)
+
+/**
+ * What someone approves: a pull request's head, the branch it goes into (its name and commit), and what it changes
+ * there as a key (too big for one: the head again). No branch has a space in its name.
+ */
+export async function approvalOf(dir: string, base: string, baseSha: string | null, head: string) {
+  const from = baseSha && (await git(dir, ['merge-base', baseSha, head]).catch(() => '')).trim()
+  const key = from && await changes(`${dir}\0${from}\0${head}`, async () => {
+    const patch = await rangePatch(dir, from, head)
+    return patch === null ? head : patchKey(patch)
+  })
+  return `${head} ${base} ${key || head}`
+}
+
+/**
+ * Whether an approval is of what the pull request is now: the same commits into the same branch (some of which may have
+ * got there another way), or the same change (after a rebase, or with its base merged in).
+ */
+export function stillApproved(approval: string, now: string) {
+  const [[head, base, key], [headNow, baseNow, keyNow]] = [approval.split(' '), now.split(' ')]
+  return key === keyNow || (head === headNow && base === baseNow)
+}
+
 /**
  * Each reviewer's last word: approved or changes requested. Its author's own reviews don't count, nor an approval of
- * what it was before (stale).
+ * what it was before: marked so (stale) or, where a rule asks for that (`now`: its approvalOf), of something else.
  */
-function reviews(issueId: number, authorId: number | null) {
-  const rows = all<{ name: string, kind: string }>(
-    `SELECT u.name, c.kind FROM comments c JOIN users u ON u.id = c.author_id
+async function reviews(issueId: number, authorId: number | null, now?: () => Promise<string>) {
+  let rows = all<{ name: string, kind: string, patch: string | null }>(
+    `SELECT u.name, c.kind, c.patch FROM comments c JOIN users u ON u.id = c.author_id
      WHERE c.issue_id = ? AND c.author_id IS NOT ? AND c.stale = 0 AND c.id = (
        SELECT max(id) FROM comments c2 WHERE c2.issue_id = c.issue_id AND c2.author_id = c.author_id AND c2.kind IN ('approved', 'changes_requested'))`,
     issueId,
     authorId,
   )
+  if (now && rows.some(r => r.kind === 'approved' && r.patch)) {
+    const it = await now()
+    rows = rows.filter(r => r.kind !== 'approved' || !r.patch || stillApproved(r.patch, it))
+  }
   return { approvals: rows.filter(r => r.kind === 'approved').map(r => r.name), changesRequested: rows.filter(r => r.kind === 'changes_requested').map(r => r.name) }
 }
 
@@ -460,7 +498,7 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
     state = conflicts.length ? 'conflicts' : 'clean'
   }
 
-  const { approvals, changesRequested } = reviews(issue.id, issue.authorId)
+  const { approvals, changesRequested } = await reviews(issue.id, issue.authorId, !merged && headSha && rule?.dropApprovals ? () => approvalOf(dir, pull.base, baseSha, headSha) : undefined)
   const asked = askedReviewers(issue.id)
   const requiredApprovals = rule?.requiredApprovals ?? 0
   const checks = headSha ? commitChecks(repo.id, headSha) : []

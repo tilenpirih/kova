@@ -98,7 +98,7 @@ defineRouteMeta({
  */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
-  const { repo, access, issue } = await openIssue(event)
+  const { dir, repo, access, issue } = await openIssue(event)
   const input = await readValidatedBody(event, issueChange.parse)
   const writer = hasAccess(access, 'write')
   const author = issue.authorId === user.id
@@ -107,5 +107,8 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: 403, message: t('You need write access to this repository') })
 
   changeIssue(repo, issue, input, user.id)
+  // Commits that came to a pull request while it was closed.
+  if (issue.closedAt)
+    await dropApprovals(dir, repo, issue.id, user.id)
   return { ok: true }
 })
