@@ -62,6 +62,7 @@ export function issueEvent(repo: RepoRow, issueId: number, action: 'opened' | 'c
   const activityId = record(repo.id, actorId, kind, issueId)
   const text = action === 'opened' ? one<{ body: string }>('SELECT body FROM issues WHERE id = ?', issueId)?.body ?? '' : ''
   notify(repo, issueId, activityId, actorId, text)
+  noteMentions(repo, issueId, actorId, text)
   issueHook(repo, issueId, action, actorId)
   if (pull && action !== 'closed')
     actionsOnPull(repo, issueId, action, actorId)
@@ -72,6 +73,7 @@ export function commentEvent(repo: RepoRow, issueId: number, commentId: number, 
   const comment = one<{ body: string, kind: string }>('SELECT body, kind FROM comments WHERE id = ?', commentId)!
   const activityId = record(repo.id, actorId, comment.kind === 'comment' ? 'comment' : 'review', issueId, { comment: commentId, review: comment.kind })
   notify(repo, issueId, activityId, actorId, comment.body)
+  noteMentions(repo, issueId, actorId, comment.body)
   // ponytail: reviews go out as issue_comment too; GitHub's pull_request_review event if a tool needs it.
   commentHook(repo, issueId, commentId, actorId)
 }

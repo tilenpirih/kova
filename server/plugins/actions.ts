@@ -7,6 +7,7 @@ export default defineNitroPlugin(() => {
     return
   // Every repo's crons, read once: from then on refMoved keeps them (actions.ts refreshSchedules).
   refreshAllSchedules()
+  void autoMergeAll()
   let done = Math.floor(Date.now() / 60_000)
   let busy = false
   setInterval(async () => {

@@ -81,6 +81,8 @@ export function changeIssue(repo: RepoRow, issue: Pick<IssueRow, 'id' | 'closedA
     }
   })
   assignedEvent(repo, issue.id, added, userId)
+  if (input.body)
+    noteMentions(repo, issue.id, userId, input.body)
   if (changed)
     issueEvent(repo, issue.id, changed === 'closed' ? 'closed' : 'reopened', userId)
 }

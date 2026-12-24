@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Commit, Repo } from '#shared/types/git'
-import type { IssueDetail, Label, Milestone, Reaction } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiFileDocumentMultipleOutline, mdiHistory, mdiLockOutline, mdiPencilOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
+import type { IssueComment, IssueDetail, Label, Milestone, Reaction } from '#shared/types/issues'
+import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiFileDocumentMultipleOutline, mdiHistory, mdiLinkVariant, mdiLockOutline, mdiPencilOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -24,9 +24,10 @@ if (issue.value && !!pull.value !== route.path.includes('/pull/'))
 useHead({ title: () => `${issue.value?.title} · ${pull.value ? t('Pull request') : t('Issue')} #${number.value}` })
 // Closed, merged or open again: the counts on the repo's tabs.
 watch(() => issue.value?.state, () => refreshNuxtData(repoKey(owner, name)))
-// What others did meanwhile: looked up when you come back to the page, and while its checks run.
+// What others did meanwhile: looked up when you come back to the page, and while its checks run or it waits
+// to merge by itself.
 useRefreshOnReturn(refresh)
-useRefreshWhile(refresh, () => !!pull.value && issue.value?.state === 'open' && pull.value.checks.some(c => c.state === 'pending'))
+useRefreshWhile(refresh, () => !!pull.value && issue.value?.state === 'open' && (!!pull.value.autoMerge || pull.value.checks.some(c => c.state === 'pending')))
 
 // A pull request's tabs, in the URL: ?tab=commits, ?tab=files.
 const router = useRouter()
@@ -223,14 +224,21 @@ async function deleteComment(id: number) {
 }
 
 const dates = useDates()
-// "acme/site#12": where a moved issue went, or came from.
-function movedLink(ref: string) {
+// "acme/site#12": where a moved issue went, or came from; where one was mentioned.
+function movedLink(ref: string, isPull = false) {
   const [path = '', n = ''] = ref.split('#')
   const at = path.lastIndexOf('/')
-  return repoPath(path.slice(0, at), path.slice(at + 1), 'issues', n)
+  return repoPath(path.slice(0, at), path.slice(at + 1), isPull ? 'pull' : 'issues', n)
 }
-const eventText = (kind: string) => ({ closed: t('closed this'), reopened: t('reopened this'), merged: t('merged this') } as Record<string, string>)[kind] ?? kind
-const EVENT_ICONS: Record<string, string> = { merged: mdiSourceMerge, moved_to: mdiTruckDeliveryOutline, moved_from: mdiTruckDeliveryOutline, closed: mdiCheckCircleOutline, base: mdiSourceBranch }
+const eventText = (kind: string) => ({ closed: t('closed this'), reopened: t('reopened this'), merged: t('merged this'), mentioned: t('mentioned this in') } as Record<string, string>)[kind] ?? kind
+const EVENT_ICONS: Record<string, string> = { merged: mdiSourceMerge, moved_to: mdiTruckDeliveryOutline, moved_from: mdiTruckDeliveryOutline, closed: mdiCheckCircleOutline, base: mdiSourceBranch, mentioned: mdiLinkVariant }
+function fromIcon({ isPull, state }: NonNullable<IssueComment['from']>) {
+  if (state === 'merged')
+    return { icon: mdiSourceMerge, color: 'tertiary', text: t('Merged') }
+  if (state === 'closed')
+    return { icon: isPull ? mdiCloseCircle : mdiCheckCircleOutline, color: isPull ? 'error' : 'tertiary', text: t('Closed') }
+  return { icon: isPull ? mdiSourcePull : mdiAlertCircleOutline, color: 'success', text: t('Open') }
+}
 const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squashed'), rebase: t('rebased') } as Record<string, string>)[how] ?? how
 </script>
 
@@ -407,6 +415,12 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
               </i18n-t>
               <template v-else>
                 {{ eventText(c.kind) }}
+              </template>
+              <template v-if="c.from">
+                <v-icon :icon="fromIcon(c.from).icon" :color="fromIcon(c.from).color" size="16" :title="fromIcon(c.from).text" />
+                <nuxt-link :to="movedLink(`${c.from.repo}#${c.from.number}`, c.from.isPull)" class="row-link min-w-0 wrap-anywhere">
+                  <span class="text-on-surface">{{ c.from.title }}</span> {{ c.from.repo === `${owner}/${name}` ? '' : c.from.repo }}#{{ c.from.number }}
+                </nuxt-link>
               </template>
               <template v-if="c.kind === 'merged' && c.source">
                 ({{ mergeHow(c.source) }})

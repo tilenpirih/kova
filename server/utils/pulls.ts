@@ -124,8 +124,10 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
       ref.slice(11),
     )
     await carryComments(dir, pulls, old, sha).catch(error => console.warn(`[pulls] ${dir}: ${(error as Error).message}`))
-    for (const pull of pulls)
+    for (const pull of pulls) {
       pullMovedHook(repo, pull.issueId, old, sha, userId)
+      autoMergeMoved(repo, pull, sha, userId)
+    }
   }
   if (ref.startsWith('refs/heads/') && zero.test(sha))
     retargetPulls(repo, ref.slice(11), userId)
@@ -273,6 +275,10 @@ export interface PullRow {
   headOwner: string | null
   /** The fork's owner/name now; null while it's no fork's, or the fork is gone. */
   headRepo: string | null
+  /** Set to merge once it may (autoMerge.ts): how, by whom, and the head it was set on. */
+  autoMerge: 'merge' | 'squash' | 'rebase' | null
+  autoMergeBy: number | null
+  autoMergeSha: string | null
 }
 
 /** SQL for a pull request's fork columns (`p` is pull_requests): the PullRow fields headRepoId, headOwner, headRepo. */
@@ -286,7 +292,7 @@ export const headLabel = (pull: Pick<PullRow, 'head' | 'headOwner'>) => pull.hea
 export function findPull(issueId: number) {
   return one<PullRow>(
     `SELECT p.issue_id AS issueId, p.head, p.base, p.draft, p.head_sha AS headSha, p.merge_base AS mergeBase, p.merge_sha AS mergeSha,
-       p.merged_at AS mergedAt, u.name AS mergedBy, ${FORK_COLUMNS}
+       p.merged_at AS mergedAt, u.name AS mergedBy, p.auto_merge AS autoMerge, p.auto_merge_by AS autoMergeBy, p.auto_merge_sha AS autoMergeSha, ${FORK_COLUMNS}
      FROM pull_requests p LEFT JOIN users u ON u.id = p.merged_by WHERE p.issue_id = ?`,
     issueId,
   )
@@ -397,6 +403,9 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
   const requiredChecks = rule?.requiredChecks ?? []
   const mergeLevel = rule?.mergeLevel ?? 'write'
   const base = pull.base
+  // What time brings: approvals and checks. Checks no rule asks for count too, once someone wants it merged after them.
+  const waits = state === 'clean' && !pull.draft
+    && (approvals.length < requiredApprovals || (!!requiredApprovals && !!changesRequested.length) || !!checksBlock(checks, requiredChecks) || checks.some(c => c.state === 'pending'))
   const blocked = !user
     ? t('Sign in to merge')
     : repo.mirrorUrl
@@ -450,6 +459,8 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
     checks,
     requiredChecks,
     blocked,
+    autoMerge: pull.autoMerge && !merged ? { method: pull.autoMerge, by: pull.autoMergeBy ? userById(pull.autoMergeBy)?.name ?? null : null } : null,
+    canAutoMerge: waits && !!user && !repo.mirrorUrl && hasAccess(access, mergeLevel),
     canReview: !!user && user.id !== issue.authorId && hasAccess(access, 'write') && !merged && !issue.closedAt,
     // ponytail: a fork's branch is its owner's to delete, in the fork.
     canDeleteBranch: !fromFork && (merged || !!issue.closedAt) && !!headNow && hasAccess(access, 'write') && pull.head !== defaultBranchName && (!headRule || headRule.allowDeletion),
@@ -487,14 +498,16 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
       sha = await commitTree(dir, tree!, [base, head], `Merge pull request #${issue.number} from ${headLabel(pull)}\n\n${issue.title}\n`, me)
     }
   }
-  await updateRef(dir, `refs/heads/${pull.base}`, sha, base).catch(() => {
-    throw createError({ statusCode: 409, message: t('{base} moved while merging: try again', { base: pull.base }) })
-  })
-
   // "Fixes #12" counts once it's on the default branch (GitHub's rule), as for a push.
   const onDefault = pull.base === await defaultBranch(dir, await listRefs(dir))
   const messages = onDefault ? await git(dir, ['log', '--format=%B', `${mergeBase}..${head}`]).catch(() => '') : ''
   const fixes = onDefault ? [...`${issue.title}\n${issue.body}\n${messages}`.matchAll(CLOSING)].map(m => Number(m[1])) : []
+  // Nothing slow between the branch moving and the database saying so: who looks in between sees an open pull request
+  // with nothing left to merge.
+  await updateRef(dir, `refs/heads/${pull.base}`, sha, base).catch(() => {
+    throw createError({ statusCode: 409, message: t('{base} moved while merging: try again', { base: pull.base }) })
+  })
+
   transaction(() => {
     run('UPDATE pull_requests SET head_sha = ?, base_sha = ?, merge_base = ?, merge_sha = ?, merged_at = ?, merged_by = ? WHERE issue_id = ?', head, base, mergeBase, sha, now(), user.id, issue.id)
     run('UPDATE issues SET closed_at = ?, updated_at = ? WHERE id = ?', now(), now(), issue.id)

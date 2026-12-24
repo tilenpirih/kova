@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PullDetail } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiCheckCircle, mdiChevronDown, mdiCloseCircle, mdiPencilCircleOutline, mdiSourceBranchRemove, mdiSourceBranchSync, mdiSourceMerge, mdiUndoVariant } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiCheckCircle, mdiChevronDown, mdiClockCheckOutline, mdiCloseCircle, mdiPencilCircleOutline, mdiSourceBranchRemove, mdiSourceBranchSync, mdiSourceMerge, mdiUndoVariant } from '@mdi/js'
 
 // The bottom of a pull request's conversation: can it merge, what's missing, and the button (merge commit, squash or
 // rebase, the last choice remembered). After it's in: who merged it, and the head branch's delete button.
@@ -11,12 +11,17 @@ const emit = defineEmits<{ changed: [] }>()
 const api = computed(() => `/api/repos/${props.owner}/${props.name}/pulls/${props.number}`)
 
 const METHODS = [
-  { value: 'merge', title: t('Create a merge commit'), hint: t('All its commits, and a merge commit on top') },
-  { value: 'squash', title: t('Squash and merge'), hint: t('One commit with all its changes') },
-  { value: 'rebase', title: t('Rebase and merge'), hint: t('Its commits on top of the base, one by one') },
+  { value: 'merge', title: t('Create a merge commit'), hint: t('All its commits, and a merge commit on top'), later: t('Merge when ready'), set: t('It merges by itself once it\'s ready, with a merge commit.') },
+  { value: 'squash', title: t('Squash and merge'), hint: t('One commit with all its changes'), later: t('Squash when ready'), set: t('It merges by itself once it\'s ready, squashed into one commit.') },
+  { value: 'rebase', title: t('Rebase and merge'), hint: t('Its commits on top of the base, one by one'), later: t('Rebase when ready'), set: t('It merges by itself once it\'s ready, rebased onto the base.') },
 ] as const
 const method = useCookie<typeof METHODS[number]['value']>('merge-method', { default: () => 'merge', maxAge: 365 * 86_400 })
 const selectedMethod = computed({ get: () => [method.value], set: (picked: typeof method.value[]) => method.value = picked[0] ?? 'merge' })
+const how = (value: string) => METHODS.find(m => m.value === value) ?? METHODS[0]
+// Waiting for approvals or checks: it can be set to merge by itself then. The merge button does that while it can't
+// merge yet; with checks still running that no rule asks for, both are there.
+const canWait = computed(() => props.pull.canAutoMerge && !props.pull.autoMerge)
+const later = computed(() => canWait.value && !!props.pull.blocked)
 const busy = ref(false)
 async function act(fn: () => Promise<unknown>, done: string) {
   busy.value = true
@@ -33,6 +38,20 @@ async function act(fn: () => Promise<unknown>, done: string) {
   }
 }
 const merge = () => act(() => $fetch(`${api.value}/merge`, { method: 'POST', body: { method: method.value } }), t('Merged'))
+// By itself, once the approvals and checks it waits for are in.
+async function mergeWhenReady() {
+  busy.value = true
+  try {
+    const { merged } = await $fetch<{ merged: boolean }>(`${api.value}/auto-merge`, { method: 'PUT', body: { method: method.value } })
+    toast.success(merged ? t('Merged') : t('It merges once it\'s ready'))
+    emit('changed')
+  }
+  catch (e) {
+    toast.error(e)
+  }
+  busy.value = false
+}
+const dontMerge = () => act(() => $fetch(`${api.value}/auto-merge`, { method: 'DELETE' }), t('It won\'t merge by itself'))
 const ready = () => act(() => $fetch(api.value, { method: 'PATCH', body: { draft: false } }), t('Ready for review'))
 // A merged one undone: a new pull request with one commit reverting it all.
 async function revert() {
@@ -140,16 +159,34 @@ const checks = computed(() => {
           <commit-checks :checks="pull.checks" :required="pull.requiredChecks" />
         </div>
       </template>
+      <template v-if="pull.autoMerge">
+        <v-divider />
+        <div class="flex flex-wrap items-center gap-2 px-4 py-3">
+          <v-icon :icon="mdiClockCheckOutline" color="success" size="20" />
+          <span class="flex-1 min-w-48 text-body-medium">
+            {{ how(pull.autoMerge.method).set }}
+            <template v-if="pull.autoMerge.by">{{ t('Set by {name}.', { name: pull.autoMerge.by }) }}</template>
+          </span>
+          <v-btn v-if="canWrite" variant="text" size="small" :loading="busy" :text="t('Cancel')" @click="dontMerge" />
+        </div>
+      </template>
       <v-divider />
       <div class="flex flex-wrap items-center gap-2 p-4">
         <span v-if="pull.blocked" class="flex-1 min-w-48 text-body-small text-medium-emphasis">{{ pull.blocked }}.</span>
         <v-spacer v-else />
         <v-btn v-if="pull.draft && canEdit" variant="outlined" :loading="busy" :text="t('Ready for review')" @click="ready" />
-        <v-btn-group v-if="!pull.draft" color="success" variant="flat" divided density="comfortable">
-          <v-btn :prepend-icon="mdiSourceMerge" :disabled="!!pull.blocked" :loading="busy" :text="METHODS.find(m => m.value === method)!.title" @click="merge" />
+        <v-btn
+          v-if="canWait && !later" :prepend-icon="mdiClockCheckOutline" variant="outlined" color="success" :loading="busy" :text="how(method).later"
+          :title="t('By itself, once its approvals and checks are in')" @click="mergeWhenReady"
+        />
+        <v-btn-group v-if="!pull.draft && !(pull.autoMerge && pull.blocked)" color="success" :variant="later ? 'tonal' : 'flat'" divided density="comfortable">
+          <v-btn
+            :prepend-icon="later ? mdiClockCheckOutline : mdiSourceMerge" :disabled="!!pull.blocked && !later" :loading="busy" :text="later ? how(method).later : how(method).title"
+            :title="later ? t('By itself, once its approvals and checks are in') : undefined" @click="later ? mergeWhenReady() : merge()"
+          />
           <v-menu location="bottom end">
             <template #activator="{ props: menu }">
-              <v-btn v-bind="menu" :icon="mdiChevronDown" :disabled="!!pull.blocked" size="small" :aria-label="t('How to merge')" />
+              <v-btn v-bind="menu" :icon="mdiChevronDown" :disabled="!!pull.blocked && !later" size="small" :aria-label="t('How to merge')" />
             </template>
             <v-list v-model:selected="selectedMethod" density="compact" color="primary" mandatory>
               <v-list-item v-for="m in METHODS" :key="m.value" :value="m.value" :title="m.title" :subtitle="m.hint" />

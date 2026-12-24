@@ -62,6 +62,7 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
     issue.id,
     user?.id ?? 0,
   ).map(({ authorId, pending, edited, ...c }) => ({ ...c, pending: !!pending, edited: !!edited, mine: !!user && user.id === authorId, html: ['comment', 'approved', 'changes_requested'].includes(c.kind) ? render(c.source) : '', reactions: reactions.get(c.id) ?? [], canEdit: canWrite || (!!user && user.id === authorId) }))
+  const mentions = mentionsOf(issue.id, user)
   // Tracked time is the team's business: shown to those with write access, and to each person their own.
   const time: TimeEntry[] = canWrite || user
     ? all<TimeEntry>(
@@ -81,7 +82,8 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
     source: issue.body,
     html: render(issue.body),
     reactions: reactions.get(0) ?? [],
-    thread,
+    // Comments stay in the order they were written in; the mentions go between them by their time.
+    thread: mentions.length ? [...thread, ...mentions].sort((a, b) => a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0) : thread,
     time,
     canWrite,
     canEdit: canWrite || (!!user && user.id === issue.authorId),

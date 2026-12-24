@@ -1,7 +1,7 @@
 import type { Token } from 'markdown-it'
 import MarkdownIt from 'markdown-it'
 import sanitizeHtml from 'sanitize-html'
-import { MENTION } from '../../shared/utils/mentions.ts'
+import { ISSUE_REFERENCE, MENTION } from '../../shared/utils/mentions.ts'
 
 // No Nitro auto-imports in this file: test/markdown.test.ts runs it with plain node.
 
@@ -29,9 +29,8 @@ export interface References {
 // Not `references`: markdown-it keeps the text's own [name]: links under that name.
 interface Env { refs?: References, anchors?: boolean }
 
-const REPO = '(?:[\\w-][\\w.-]*/)+[\\w-][\\w.-]*'
 // @name, acme/site#12 or #12, a full SHA.
-const REFERENCE = new RegExp(`${MENTION.source}|(?<![\\w@/.#&-])(${REPO})?#(\\d+)\\b|(?<![\\w/.#-])([0-9a-f]{40})(?![\\w-])`, 'g')
+const REFERENCE = new RegExp(`${MENTION.source}|${ISSUE_REFERENCE.source}|(?<![\\w/.#-])([0-9a-f]{40})(?![\\w-])`, 'g')
 
 /** A text token split at its references, each a link. */
 function linkReferences(token: Token, { repo, people }: References, Make: typeof Token): Token[] {

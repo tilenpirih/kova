@@ -26,5 +26,7 @@ export default defineEventHandler(async event => {
     return insert('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, ?)', issue.id, user.id, input.body, input.state)
   })
   commentEvent(repo, issue.id, id, user.id)
+  if (input.state === 'approved')
+    await tryAutoMerge(issue.id)
   return { ok: true }
 })

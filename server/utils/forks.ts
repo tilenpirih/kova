@@ -133,6 +133,7 @@ export async function forkMoved(repo: RepoRow, moved: PushedRef, userId: number 
     if (was && sha && was !== sha) {
       await carryComments(dir, [pull], was, sha)
       pullMovedHook(upstream, pull.issueId, was, sha, userId)
+      autoMergeMoved(upstream, pull, sha, userId)
     }
   }
 }

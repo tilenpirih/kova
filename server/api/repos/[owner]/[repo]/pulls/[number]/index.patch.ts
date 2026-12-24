@@ -30,5 +30,10 @@ export default defineEventHandler(async event => {
   }
   if (draft !== undefined)
     run('UPDATE pull_requests SET draft = ? WHERE issue_id = ?', draft ? 1 : 0, issue.id)
+  if (draft === false)
+    await tryAutoMerge(issue.id)
+  // Agreed to for the other branch.
+  if (base !== undefined && base !== pull.base)
+    setAutoMerge(issue.id, null)
   return { ok: true }
 })

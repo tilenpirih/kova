@@ -1046,4 +1046,22 @@ export const MIGRATIONS = [
     PRIMARY KEY (org_id, secret, name)
   );
   `,
+
+  // 55: a pull request set to merge once it may (its method, who by, and the head they set it on); which issues and
+  // pull requests mention an issue, for the lines in its thread.
+  `
+  ALTER TABLE pull_requests ADD COLUMN auto_merge TEXT;
+  ALTER TABLE pull_requests ADD COLUMN auto_merge_by INTEGER REFERENCES users ON DELETE SET NULL;
+  ALTER TABLE pull_requests ADD COLUMN auto_merge_sha TEXT;
+  CREATE INDEX pull_requests_auto_merge ON pull_requests (issue_id) WHERE auto_merge IS NOT NULL;
+  CREATE TABLE issue_mentions (
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    -- Where it's mentioned: in that one's text or comments.
+    source_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    actor_id INTEGER REFERENCES users ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    PRIMARY KEY (issue_id, source_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX issue_mentions_source ON issue_mentions (source_id);
+  `,
 ]

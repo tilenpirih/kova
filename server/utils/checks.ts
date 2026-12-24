@@ -55,4 +55,6 @@ export function setCommitStatus(repoId: number, sha: string, s: { context: strin
     s.targetUrl,
     s.creatorId ?? null,
   )
+  if (s.state === 'success')
+    autoMergeAt(repoId, sha)
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { headingSlug, renderMarkdown } from '../server/utils/markdown.ts'
-import { mentionsIn } from '../shared/utils/mentions.ts'
+import { issuesIn, mentionsIn } from '../shared/utils/mentions.ts'
 
 const people = new Map([['bob', 'bob'], ['ann.lee', 'Ann.Lee']])
 const comment = (text: string) => renderMarkdown(text, { repo: 'acme/site', ref: 'main', dir: '', rootIsRepo: false, references: { repo: 'acme/site', people } }).trim()
@@ -10,6 +10,11 @@ const readme = (text: string) => renderMarkdown(text, { repo: 'acme/site', ref: 
 it('mentions: names, not addresses, packages, links or the full stop after them', () => {
   assert.deepEqual(mentionsIn('@bob, (@ann.lee) and @bob. Then @carol...'), ['bob', 'ann.lee', 'carol'])
   assert.deepEqual(mentionsIn('me@acme.com @types/node [@dave](https://x/dave) a/@b @x@y'), [])
+})
+
+it('issues a text names: here, elsewhere, by their address; each once', () => {
+  assert.deepEqual(issuesIn('Fixes #12, see #12 and acme/platform/api#3. Not a#4, x/#5 or &#39;'), [{ repo: undefined, number: 12 }, { repo: 'acme/platform/api', number: 3 }])
+  assert.deepEqual(issuesIn('https://git.acme.com/acme/site/pull/7#comment-1 https://other.com/a/b/issues/8', 'https://git.acme.com'), [{ repo: 'acme/site', number: 7 }])
 })
 
 it('references: people who are here, issues, commits; not in code, links or URLs', () => {

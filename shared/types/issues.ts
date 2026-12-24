@@ -106,6 +106,10 @@ export interface PullDetail extends PullSummary {
   requiredChecks: string[]
   /** Why the viewer can't merge it now; null: they can. */
   blocked: string | null
+  /** Set to merge by itself once its checks and approvals are in: how, and whose decision it was. */
+  autoMerge: { method: 'merge' | 'squash' | 'rebase', by: string | null } | null
+  /** The viewer may set that: it only waits for approvals or checks. */
+  canAutoMerge: boolean
   canReview: boolean
   canDeleteBranch: boolean
 }
@@ -126,7 +130,8 @@ export interface IssueComment {
   html: string
   /**
    * 'comment'; a review: 'approved', 'changes_requested'; or an event: 'closed' (body: the pull request that fixed it),
-   * 'reopened', 'merged' (body: how), 'base' (a pull request's base branch changed; body: "from to").
+   * 'reopened', 'merged' (body: how), 'base' (a pull request's base branch changed; body: "from to"), 'mentioned' (in
+   * another issue or pull request, `from`).
    */
   kind: string
   createdAt: string
@@ -146,6 +151,8 @@ export interface IssueComment {
   edited?: boolean
   mine?: boolean
   reactions?: Reaction[]
+  /** Where it was mentioned. */
+  from?: { repo: string, number: number, title: string, state: 'open' | 'closed' | 'merged', isPull: boolean }
 }
 
 export interface TimeEntry {
