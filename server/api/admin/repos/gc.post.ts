@@ -11,5 +11,6 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: 404, message: t('Repository not found') })
   const before = await repoSize(dir)
   await git(dir, ['gc', '--quiet'], { timeout: 10 * 60_000 })
+  forgetSize(dir)
   return { before, after: await repoSize(dir) }
 })

@@ -32,7 +32,7 @@ const when = computed(() => {
 </script>
 
 <template>
-  <a :href="repoPath(issue.owner, issue.repo, issue.pull ? 'pull' : 'issues', String(issue.number))" class="issue-row hairline-b flex items-start gap-3 px-4 py-2.5 no-underline text-on-surface">
+  <a :href="repoPath(issue.owner, issue.repo, issue.pull ? 'pull' : 'issues', String(issue.number))" class="issue-row row-link hairline-b flex items-start gap-3 px-4 py-2.5">
     <span class="size-5 mt-0.5 shrink-0" :class="look.icon" role="img" :aria-label="look.label" :title="look.label" />
     <span class="flex-1 min-w-0">
       <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -58,16 +58,6 @@ const when = computed(() => {
 </template>
 
 <style scoped>
-.issue-row:hover {
-  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
-}
-.issue-row:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: -2px;
-}
-.issue-row:last-child {
-  border-bottom: 0;
-}
 .draft {
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 999px;

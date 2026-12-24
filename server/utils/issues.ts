@@ -115,6 +115,11 @@ const ISSUE_COLUMNS = `i.id, ro.name AS owner, r.name AS repo, i.number, i.title
 const ISSUE_JOINS = `FROM issues i JOIN repos r ON r.id = i.repo_id JOIN users ro ON ro.id = r.owner_id
   LEFT JOIN users a ON a.id = i.author_id LEFT JOIN milestones m ON m.id = i.milestone_id
   LEFT JOIN pull_requests p ON p.issue_id = i.id`
+/** ISSUE_JOINS with only the tables `where` names, for counting: SQLite makes every join of an aggregate, used or not. */
+function countJoins(where: string[]) {
+  const uses = (alias: string) => new RegExp(`\\b${alias}\\.`).test(where.join(' '))
+  return `FROM issues i ${uses('r') || uses('ro') ? 'JOIN repos r ON r.id = i.repo_id JOIN users ro ON ro.id = r.owner_id ' : ''}${uses('a') ? 'LEFT JOIN users a ON a.id = i.author_id ' : ''}${uses('m') ? 'LEFT JOIN milestones m ON m.id = i.milestone_id ' : ''}LEFT JOIN pull_requests p ON p.issue_id = i.id`
+}
 
 type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone' | 'assignees' | 'pull' | 'confidential'> & {
   id: number
@@ -175,7 +180,7 @@ export function queryIssues(repoId: number | null, where: string[] = [], params:
 /** How many issues match, as queryIssues takes them. */
 export function countIssues(repoId: number | null, where: string[] = [], params: SQLInputValue[] = []) {
   return one<{ n: number }>(
-    `SELECT count(*) AS n ${ISSUE_JOINS} WHERE ${[repoId ? 'i.repo_id = ?' : '1', ...where].join(' AND ')}`,
+    `SELECT count(*) AS n ${countJoins(where)} WHERE ${[repoId ? 'i.repo_id = ?' : '1', ...where].join(' AND ')}`,
     ...(repoId ? [repoId] : []),
     ...params,
   )!.n
@@ -210,15 +215,15 @@ export function listIssues(repoId: number, user: SessionUser | undefined, query:
   // By name, as GitHub's API (and the list's URL, which reads better than an id).
   const labels = String(query.labels ?? '').split(',').map(l => l.trim()).filter(Boolean)
   if (labels.includes('-'))
-    and('i.id NOT IN (SELECT issue_id FROM issue_labels)')
+    and('NOT EXISTS (SELECT 1 FROM issue_labels il WHERE il.issue_id = i.id)')
   for (const label of labels.filter(l => l !== '-'))
     and('i.id IN (SELECT il.issue_id FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE l.name = ?)', label)
   if (query.assignee === '-')
-    and('i.id NOT IN (SELECT issue_id FROM issue_assignees)')
+    and('NOT EXISTS (SELECT 1 FROM issue_assignees ia WHERE ia.issue_id = i.id)')
   else if (query.assignee)
     and('i.id IN (SELECT ia.issue_id FROM issue_assignees ia JOIN users u ON u.id = ia.user_id WHERE u.name = ?)', String(query.assignee))
   if (query.author)
-    and('a.name = ?', String(query.author))
+    and('i.author_id = (SELECT id FROM users WHERE name = ?)', String(query.author))
   if (query.milestone === '-')
     and('i.milestone_id IS NULL')
   else if (query.milestone)
@@ -230,7 +235,7 @@ export function listIssues(repoId: number, user: SessionUser | undefined, query:
   }
   const counts = one<{ open: number, closed: number }>(
     `SELECT count(*) FILTER (WHERE i.closed_at IS NULL) AS open, count(*) FILTER (WHERE i.closed_at IS NOT NULL) AS closed
-     ${ISSUE_JOINS} WHERE i.repo_id = ? AND ${where.join(' AND ')}`,
+     ${countJoins(where)} WHERE i.repo_id = ? AND ${where.join(' AND ')}`,
     repoId,
     ...params,
   )!

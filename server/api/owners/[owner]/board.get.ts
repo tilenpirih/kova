@@ -10,14 +10,17 @@ export default defineEventHandler(event => {
   const org = openOwner(event)
   if (org.kind !== 'org')
     throw createError({ statusCode: 404, message: t('No such organization') })
-  const boards = all<RepoRow>(
+  const roles = accessToAll(user)
+  const repos = all<RepoRow>(
     `SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id
      WHERE r.owner_id IN (SELECT org_id FROM org_tree WHERE ancestor_id = ?) AND r.archived_at IS NULL ORDER BY o.name, r.name`,
     org.id,
   )
-    .map(repo => ({ repo, access: accessTo(repo, user) }))
+    .map(repo => ({ repo, access: roles(repo) }))
     .filter(r => r.access)
-    .map(({ repo, access }) => ({ repo, path: repo.owner === org.name ? repo.name : `${repo.owner.slice(org.name.length + 1)}/${repo.name}`, canWrite: hasAccess(access, 'write'), columns: boardColumns(repo, hasAccess(access, 'write')) }))
+    .map(({ repo, access }) => ({ repo, path: repo.owner === org.name ? repo.name : `${repo.owner.slice(org.name.length + 1)}/${repo.name}`, canWrite: hasAccess(access, 'write') }))
+  const columns = boardColumnsOf(repos.map(r => ({ id: r.repo.id, canWrite: r.canWrite })))
+  const boards = repos.map(r => ({ ...r, repoId: r.repo.id, columns: columns.get(r.repo.id) ?? [] }))
   // Column names in board order; the "done" ones last.
   const middle = new Set<string>()
   const done = new Set<string>()
@@ -32,11 +35,7 @@ export default defineEventHandler(event => {
   const filter = boardFilter(query, user)
   /** A column's cards across the repos: in each repo's column of that name. */
   function page(name: string, offset: number) {
-    const parts = shown.flatMap(b => {
-      const c = b.columns.find(c => c.name === name)
-      return c ? [inColumn(b.repo.id, b.columns, c.id)] : []
-    })
-    const { total, issues } = columnPage(parts, done.has(name), filter, offset)
+    const { total, issues } = columnPage(inColumns(shown, c => c.name === name), done.has(name), filter, offset)
     const columnId = (i: BoardCard) => boards.find(b => b.repo.owner === i.owner && b.repo.name === i.repo)?.columns.find(c => c.name === name)?.id ?? null
     return { total, issues: issues.map(i => ({ ...i, column: name, columnId: columnId(i) })) }
   }

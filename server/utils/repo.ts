@@ -134,6 +134,21 @@ export function accessTo(repo: RepoRow, user?: SessionUser, { archive = true } =
   return access && archive && repo.archivedAt ? 'read' : access
 }
 
+/** accessTo for many repos, in one query: a function from a repo to the user's access (an archived one is read-only). */
+export function accessToAll(user?: SessionUser) {
+  const roles = new Map<number, Access>()
+  if (user && !user.isAdmin) {
+    for (const { repoId, role } of all<{ repoId: number, role: Access }>('SELECT repo_id AS repoId, role FROM repo_access WHERE user_id = ?', user.id)) {
+      if (!hasAccess(roles.get(repoId), role))
+        roles.set(repoId, role)
+    }
+  }
+  return (repo: RepoRow): Access | undefined => {
+    const access = user?.isAdmin ? 'admin' : roles.get(repo.id) ?? (repo.private ? undefined : 'read')
+    return access && repo.archivedAt ? 'read' : access
+  }
+}
+
 function roleIn(repo: RepoRow, user?: SessionUser): Access | undefined {
   if (user?.isAdmin)
     return 'admin'

@@ -41,6 +41,23 @@
   border-right: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 
+/* A row of a long list that is a plain link (followLink on the list): hover, focus and no line under the last. */
+.row-link {
+  color: rgb(var(--v-theme-on-surface));
+  text-decoration: none;
+}
+.row-link:hover {
+  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
+}
+.row-link:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
+}
+.row-link.hairline-b:last-child,
+.hairline-b:last-child:has(> .row-link) {
+  border-bottom: 0;
+}
+
 /* @pierre/trees and @pierre/diffs draw in shadow roots, which inherit custom properties: Vuetify's theme and fonts. */
 .repo-tree {
   --trees-bg-override: transparent;

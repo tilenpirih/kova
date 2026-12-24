@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { NotificationItem } from '#shared/types/site'
-import { mdiAlertCircleOutline, mdiBellOffOutline, mdiCheck, mdiCheckAll, mdiCheckCircleOutline, mdiEmailOpenOutline, mdiEmailOutline, mdiEyeOffOutline, mdiSourceCommit, mdiSourceMerge, mdiSourcePull, mdiSourceRepository } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiBellOffOutline, mdiCheckAll, mdiEmailOpenOutline, mdiEyeOffOutline, mdiSourcePull, mdiSourceRepository } from '@mdi/js'
 
 // Your notifications: issues, pull requests and commits you follow (yours, assigned, mentioned, commented on, or in a
 // repo you watch) where something new happened. Opening one reads it.
@@ -44,12 +44,12 @@ const DONE: Record<string, string> = {
 }
 function icon(n: NotificationItem) {
   if (!n.issue)
-    return { icon: mdiSourceCommit, color: undefined }
+    return 'i-mdiSourceCommit'
   if (n.issue.state === 'merged')
-    return { icon: mdiSourceMerge, color: 'tertiary' }
+    return 'i-mdiSourceMerge text-tertiary'
   if (n.issue.pull)
-    return { icon: mdiSourcePull, color: n.issue.state === 'open' ? 'success' : 'error' }
-  return n.issue.state === 'open' ? { icon: mdiAlertCircleOutline, color: 'success' } : { icon: mdiCheckCircleOutline, color: 'tertiary' }
+    return n.issue.state === 'open' ? 'i-mdiSourcePull text-success' : 'i-mdiSourcePull text-error'
+  return n.issue.state === 'open' ? 'i-mdiAlertCircleOutline text-success' : 'i-mdiCheckCircleOutline text-tertiary'
 }
 // To the comment it's about, when it is about one.
 function link(n: NotificationItem) {
@@ -124,37 +124,37 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
         </p>
       </template>
     </template>
-    <v-card v-else-if="items.length" variant="outlined" class="border-outline-variant">
-      <v-list class="py-0">
-        <!-- The row links to the issue; the read button sits beside it, not inside the link. -->
-        <div v-for="n in items" :key="n.id" class="flex items-center hairline-b" :class="{ 'bg-surface-container-low': n.unread }">
-          <v-list-item :to="link(n)" class="flex-1 min-w-0 py-2" @click="n.unread = false">
-            <template #prepend>
-              <v-icon v-bind="icon(n)" class="mr-1" />
-            </template>
-            <div class="text-body-small text-medium-emphasis">
+    <!-- Plain rows (see IssueRow). Each links to its issue; the read button sits beside the link, not in it. -->
+    <div v-else-if="items.length" class="hairline rounded overflow-hidden" @click="followLink">
+      <div v-for="n in items" :key="n.id" class="flex items-center hairline-b" :class="{ 'bg-surface-container-low': n.unread }">
+        <a :href="link(n)" class="row-link flex-1 min-w-0 flex items-center gap-4 px-4 py-2" @click="n.unread = false">
+          <span class="size-6 shrink-0" :class="icon(n)" />
+          <span class="flex-1 min-w-0">
+            <span class="block text-body-small text-medium-emphasis break-words">
               {{ n.owner }}/{{ n.repo }} {{ n.issue ? `#${n.issue.number}` : n.commit!.sha.slice(0, 7) }}
-            </div>
-            <div class="title text-body-large" :class="n.unread ? 'font-600' : 'text-medium-emphasis'">
+            </span>
+            <span class="title text-body-large" :class="n.unread ? 'font-600' : 'text-medium-emphasis'">
               {{ n.issue?.title ?? n.commit!.subject }}
-            </div>
-            <div class="text-body-small text-medium-emphasis">
+            </span>
+            <span class="block text-body-small text-medium-emphasis">
               <template v-if="n.last">
                 <span v-if="n.last.kind === 'ci_failed'" class="text-error">{{ t('CI failed') }}</span><template v-else>
                   {{ n.last.actor ?? t('Someone') }} {{ DONE[n.last.kind] ?? n.last.kind }}
                 </template> ·
               </template>
               <span :title="dates.datetime(n.updatedAt)">{{ dates.ago(n.updatedAt) }}</span>
-            </div>
-          </v-list-item>
-          <v-chip size="small" variant="tonal" :text="REASONS[n.reason] ?? n.reason" class="hidden sm:flex shrink-0" />
-          <v-btn
-            :icon="n.unread ? mdiCheck : mdiEmailOutline" variant="text" size="small" class="mx-2 shrink-0"
-            :aria-label="n.unread ? t('Mark read') : t('Mark unread')" :title="n.unread ? t('Mark read') : t('Mark unread')" @click="mark([n.id], n.unread)"
-          />
-        </div>
-      </v-list>
-    </v-card>
+            </span>
+          </span>
+        </a>
+        <span class="reason hidden sm:block shrink-0 text-label-medium">{{ REASONS[n.reason] ?? n.reason }}</span>
+        <button
+          type="button" class="read mx-2 shrink-0" :aria-label="n.unread ? t('Mark read') : t('Mark unread')" :title="n.unread ? t('Mark read') : t('Mark unread')"
+          @click="mark([n.id], n.unread)"
+        >
+          <span class="size-5" :class="n.unread ? 'i-mdiCheck' : 'i-mdiEmailOutline'" />
+        </button>
+      </div>
+    </div>
     <v-empty-state
       v-else :icon="showAll ? mdiBellOffOutline : mdiEmailOpenOutline" :headline="showAll ? t('No notifications yet') : t('All caught up')"
       :text="t('You hear about issues, pull requests and commits that are yours, assigned to you, mention you or have your comments, and everything in repositories you watch.')"
@@ -168,5 +168,24 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.reason {
+  background: rgba(var(--v-theme-on-surface), 0.1);
+  border-radius: 999px;
+  padding: 0.25em 0.9em;
+}
+.read {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.read:hover {
+  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
 }
 </style>

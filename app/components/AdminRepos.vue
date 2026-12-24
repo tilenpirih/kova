@@ -6,6 +6,8 @@ import { mdiBroom, mdiDatabaseOutline, mdiFileImageOutline, mdiSourceRepository 
 // repositories on disk the database doesn't know (copied in, or from before accounts): adopting registers them.
 const dates = useDates()
 const { data, refresh: refreshSizes } = await useLiveFetch('/api/admin/repos')
+// With thousands of repositories, their sizes come in as they're measured.
+useRefreshWhile(refreshSizes, () => !!data.value?.measuring, 3)
 const { data: unadopted, refresh } = await useLiveFetch('/api/admin/unadopted')
 const error = ref('')
 async function adopt(owner: string, name: string) {
@@ -60,7 +62,10 @@ async function gc(owner: string, name: string) {
           <v-chip v-if="item.archivedAt" size="x-small" variant="tonal" color="warning" :text="t('Archived')" class="ml-1" />
         </template>
         <template #[`item.bytes`]="{ item }">
-          {{ formatBytes(item.bytes) }}
+          <template v-if="item.bytes !== null">
+            {{ formatBytes(item.bytes) }}
+          </template>
+          <span v-else class="text-disabled">…</span>
         </template>
         <template #[`item.pushedAt`]="{ item }">
           <span v-if="item.pushedAt" :title="dates.datetime(item.pushedAt)">{{ dates.ago(item.pushedAt) }}</span>

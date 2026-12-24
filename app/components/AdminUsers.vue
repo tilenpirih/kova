@@ -5,14 +5,10 @@ import { mdiAccountOffOutline, mdiAccountOutline, mdiContentCopy, mdiDeleteOutli
 // someone leaves: they can't sign in, their work and tracked time stay), and adding someone directly.
 const me = useUser()
 const dates = useDates()
-const { data: users, refresh } = await useLiveFetch('/api/admin/users')
+const route = useRoute()
+const search = useQuerySearch()
+const { data, refresh } = await useLiveFetch('/api/admin/users', { query: computed(() => ({ q: route.query.q, page: route.query.page })) })
 const { data: invites, refresh: refreshInvites } = await useLiveFetch('/api/admin/invites', { default: () => [] })
-// By name or email, once there are more than fit a screen.
-const search = ref('')
-const found = computed(() => {
-  const q = (search.value ?? '').trim().toLowerCase()
-  return (users.value ?? []).filter(u => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q))
-})
 const error = ref('')
 const form = reactive({ name: '', email: '', password: '' })
 
@@ -74,7 +70,7 @@ async function resetLink(u: { id: number, name: string, email: string }) {
   <div class="flex flex-col gap-4">
     <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" closable @click:close="error = ''" />
     <v-text-field
-      v-if="(users?.length ?? 0) > 12" v-model="search" :label="t('Name or email')" :prepend-inner-icon="mdiMagnify" density="compact" hide-details clearable
+      v-if="route.query.q || (data?.count ?? 0) > 12" v-model="search" :label="t('Name or email')" :prepend-inner-icon="mdiMagnify" density="compact" hide-details clearable
       class="flex-none sm:max-w-100"
     />
     <div class="overflow-x-auto hairline rounded-lg">
@@ -85,7 +81,7 @@ async function resetLink(u: { id: number, name: string, email: string }) {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="u in found" :key="u.id" :class="{ 'text-medium-emphasis': u.disabled }">
+          <tr v-for="u in data?.users" :key="u.id" :class="{ 'text-medium-emphasis': u.disabled }">
             <td>
               <span class="flex items-center gap-2">
                 <nuxt-link :to="`/${u.name}`" class="text-primary no-underline hover:underline flex items-center gap-2">
@@ -124,7 +120,11 @@ async function resetLink(u: { id: number, name: string, email: string }) {
           </tr>
         </tbody>
       </v-table>
+      <p v-if="!data?.count" class="px-4 py-6 text-center text-body-medium text-medium-emphasis">
+        {{ t('No one matches “{q}”', { q: String(route.query.q ?? '') }) }}
+      </p>
     </div>
+    <list-pages v-if="data" :pages="data.pages" />
 
     <div class="grid gap-4 md:grid-cols-2">
       <v-card variant="outlined" class="border-outline-variant" :title="t('Invite by email')" :subtitle="t('A link to make their account, with this address. It works for 7 days, also while sign-up is closed.')">
