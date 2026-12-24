@@ -2,8 +2,9 @@ import type { H3Event } from 'h3'
 import type { SessionUser } from '#shared/types/site'
 import type { PushedRef } from './pulls'
 import type { RepoRow } from './repo'
-import { link, mkdir, readdir } from 'node:fs/promises'
-import { dirname, join, relative } from 'node:path'
+import { existsSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 
 // Forks (migration 49): someone's own copy of a repo, to change without write access and offer back as a pull request.
 // A fork is a local clone (git.ts cloneLocal), its objects hardlinked: no room taken until it moves on, and either one
@@ -29,16 +30,11 @@ export function forkCount(repoId: number, user?: SessionUser) {
   return one<{ n: number }>(`SELECT count(*) AS n FROM repos r WHERE r.fork_id = ? AND ${visible.where}`, repoId, ...visible.params)!.n
 }
 
-/** Git LFS objects go with a fork, hardlinked as git's own (the layout of lfs.ts). */
+/** Git LFS objects go with a fork, hardlinked as git's own. */
 export async function linkLfs(from: string, to: string) {
-  const root = join(from, 'lfs', 'objects')
-  const files = await readdir(root, { recursive: true, withFileTypes: true }).catch(() => [])
-  for (const f of files.filter(f => f.isFile())) {
-    const path = join(f.parentPath, f.name)
-    const target = join(to, 'lfs', 'objects', relative(root, path))
-    await mkdir(dirname(target), { recursive: true })
-    await link(path, target).catch(() => {})
-  }
+  const files = await readdir(join(from, 'lfs', 'objects'), { recursive: true }).catch(() => [])
+  for (const oid of files.map(f => basename(f)).filter(f => LFS_OID.test(f)))
+    await linkLfsObject(from, to, oid)
 }
 
 /**
@@ -97,6 +93,15 @@ export async function openSide(event: H3Event, repo: RepoRow, dir: string, spec:
   return { ...await openHead(event, repo, dir, spec), branch: true }
 }
 
+/** The Git LFS files that a fork's commits add, into the upstream's `dir`: git brings only the pointers. */
+export async function bringLfs(dir: string, fork: RepoRow, sha: string) {
+  const forkDir = repoDir(dataDir(), fork.owner, fork.name)!
+  if (!existsSync(join(forkDir, 'lfs')))
+    return
+  for (const oid of await lfsObjectsNew(dir, sha))
+    await linkLfsObject(forkDir, dir, oid)
+}
+
 /**
  * A fork's pull request's head now: the fork's branch, brought into refs/pull/<n>/head if it moved. null when the fork
  * or its branch is gone (refs/pull/<n>/head keeps what it was).
@@ -116,6 +121,7 @@ export async function syncForkPull(dir: string, number: number, pull: { head: st
       await git(dir, ['update-ref', ref, branch.commit])
     else
       await fetchLocal(dir, forkDir, branch.name, ref)
+    await bringLfs(dir, fork, branch.commit)
   }
   return branch.commit
 }

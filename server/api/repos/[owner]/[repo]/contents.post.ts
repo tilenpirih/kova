@@ -37,7 +37,15 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: 409, message: t('{target} has changed since you opened it: copy your changes, reload and try again', { target }) })
   await openCommit(dir, input.parent)
 
-  const changes = input.changes.map(c => 'from' in c || c.content === null || !c.base64 ? c : { path: c.path, content: Buffer.from(c.content, 'base64') })
+  const written = input.changes.flatMap(c => 'from' in c || c.content === null ? [] : [c.path])
+  // ponytail: a file moved in or out of LFS's paths stays as it is, pointer or not.
+  const inLfs = written.length ? await lfsPaths(dir, input.parent, written) : new Set<string>()
+  const changes = await Promise.all(input.changes.map(async (c): Promise<FileChange> => {
+    if ('from' in c || c.content === null)
+      return c
+    const content = c.base64 ? Buffer.from(c.content, 'base64') : c.content
+    return { path: c.path, content: inLfs.has(c.path) ? await lfsClean(dir, content) : content }
+  }))
   const me = { name: user.fullName || user.name, email: user.email }
   const sha = await commitFiles(dir, input.parent, changes, input.message, me).catch((error: Error) => {
     throw createError({ statusCode: 400, message: error.message.split('\n')[0] })

@@ -21,13 +21,7 @@ const original = view.value?.path ?? ''
 const path = ref(creating ? (original ? `${original}/` : '') : original)
 const text = ref(creating ? '' : view.value?.blob?.content ?? '')
 const fileName = computed(() => path.value.split('/').at(-1) ?? '')
-const editable = computed(() => creating ? view.value?.type === 'tree' : view.value?.blob?.content != null && !view.value.blob.fixed)
-
-const whyNot = computed(() => ({
-  lfs: t('Git LFS keeps this file: change it in a clone and push.'),
-  encoding: t('This file isn\'t in UTF-8: change it in your editor, which knows its encoding, and push.'),
-  other: t('This file is binary or too big to edit here.'),
-})[view.value?.blob?.fixed ?? 'other'])
+const editable = computed(() => creating ? view.value?.type === 'tree' : view.value?.blob?.content != null && !view.value.blob.foreign)
 
 const dialog = ref(false)
 const defaultMessage = computed(() => creating ? t('Create {name}', { name: fileName.value }) : path.value !== original ? t('Rename {from} to {to}', { from: original, to: path.value }) : t('Update {name}', { name: fileName.value }))
@@ -64,7 +58,7 @@ const back = () => navigateTo(repoPath(owner, name, creating ? 'tree' : 'blob', 
   <div class="flex flex-col">
     <v-alert v-if="error" type="warning" variant="tonal" class="m-4 flex-none" :text="errorMessage(error)" />
     <v-alert v-else-if="!branch" type="info" variant="tonal" class="m-4 flex-none" :text="t('Only a branch can be edited: switch to one first.')" />
-    <v-alert v-else-if="!editable" type="info" variant="tonal" class="m-4 flex-none" :text="whyNot" />
+    <v-alert v-else-if="!editable" type="info" variant="tonal" class="m-4 flex-none" :text="view?.blob?.foreign ? t('This file isn\'t in UTF-8: change it in your editor, which knows its encoding, and push.') : t('This file is binary or too big to edit here.')" />
     <template v-else>
       <div class="flex flex-wrap items-center gap-2 px-4 py-2 hairline-b">
         <v-chip :prepend-icon="mdiSourceBranch" variant="outlined" size="small" :text="branch" />

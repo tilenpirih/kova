@@ -611,6 +611,10 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
   const head = detail.headSha!
   const mergeBase = detail.mergeBase!
   const me = { name: user.fullName || user.name, email: user.email }
+  // Brought as it was pushed (syncForkPull); once more, as from here on the fork may go.
+  const fork = pull.headRepoId ? repoById(pull.headRepoId) : undefined
+  if (fork)
+    await bringLfs(dir, fork, head)
   let sha: string | undefined
   if (method === 'rebase') {
     sha = await rebaseOnto(dir, pull.base, mergeBase, head, me)

@@ -157,9 +157,26 @@ test('suggestions applied together are one commit, and an old encoding\'s bytes 
   const raw = await fetch(`${site.base}/${REPO}/raw/words/old.txt`)
   assert.deepEqual([...new Uint8Array(await raw.arrayBuffer())], [0xE8, 0x0A, 0x63, 0x0A])
   // The editor in the browser would write it back as UTF-8.
-  assert.equal((await ben('GET', `${R}/view?spec=words/old.txt`)).blob.fixed, 'encoding')
+  assert.equal((await ben('GET', `${R}/view?spec=words/old.txt`)).blob.foreign, true)
   const { thread } = await look(n)
   assert.deepEqual(thread.filter((c: { id: number }) => [first, last, old].includes(c.id)).map((c: { resolvedBy: string }) => c.resolvedBy), ['ben', 'ben', 'ben'])
+})
+
+test('a picture for Git LFS goes there, from the browser too, and from a fork to stay', async () => {
+  const L = '/api/repos/ann/art'
+  await ann('POST', '/api/repos', { owner: 'ann', name: 'art', private: false, readme: true })
+  await commit(ann, 'ann/art', 'main', { '.gitattributes': '*.psd filter=lfs diff=lfs merge=lfs -text\n' })
+  const { name } = await cat('POST', `${L}/forks`, { owner: 'cat' })
+  const theirs = `cat/${name}`
+  const bytes = Buffer.from([0, 1, 2, 0xE8])
+  await cat('POST', `/api/repos/${theirs}/contents`, { branch: 'main', parent: await tip(cat, theirs, 'main'), newBranch: 'cover', message: 'Cover', changes: [{ path: 'cover.psd', content: bytes.toString('base64'), base64: true }] })
+  const { patch } = await cat('GET', `/api/repos/${theirs}/commit/${await tip(cat, theirs, 'cover')}/patch`)
+  assert.match(patch, /^\+oid sha256:[0-9a-f]{64}$/m)
+  const { number } = await cat('POST', `${L}/pulls`, { title: 'Cover', head: 'cat:cover', base: 'main' })
+  await ann('POST', `${L}/pulls/${number}/merge`, { method: 'squash' })
+  await cat('DELETE', `/api/repos/${theirs}`, { confirm: theirs })
+  const raw = await fetch(`${site.base}/ann/art/raw/main/cover.psd`)
+  assert.deepEqual(Buffer.from(await raw.arrayBuffer()), bytes)
 })
 
 test('merging closes the issues it says it fixes', async () => {

@@ -71,9 +71,9 @@ export interface RepoView {
   readme?: { path: string, html: string } | null
   /**
    * content: null when binary or too big to show. html: a markdown file rendered, or a CSV one's table (its first `cut`
-   * rows). fixed: why it can't be edited here though its text shows (kept by Git LFS, or not in UTF-8).
+   * rows). foreign: text in an encoding that isn't UTF-8, which an editor here would write back as another.
    */
-  blob?: { sha: string, size: number, binary: boolean, content: string | null, fixed?: 'lfs' | 'encoding', html?: string, cut?: number }
+  blob?: { sha: string, size: number, binary: boolean, content: string | null, foreign?: boolean, html?: string, cut?: number }
 }
 
 export interface CommitDetail extends Commit {
