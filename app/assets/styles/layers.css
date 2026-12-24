@@ -275,6 +275,31 @@ devframes-onboard {
 .markdown-body img {
   max-width: 100%;
 }
+/* Narrower than its width says, its height goes along. (A badge that names its height alone keeps it.) */
+.markdown-body img[width][height] {
+  height: auto;
+}
+/* Mermaid's diagrams (app/utils/diagrams.ts): drawn once for each theme. */
+.markdown-body figure {
+  margin: 0;
+}
+.v-theme--light .diagram-dark,
+.v-theme--dark .diagram-light {
+  display: none;
+}
+.markdown-body .diagram-error {
+  margin-top: 0.5em;
+  font-family: var(--v-font-code);
+  font-size: 0.875em;
+  white-space: pre-wrap;
+  color: rgb(var(--v-theme-error));
+}
+/* Footnotes: smaller, under a line. */
+.markdown-body .footnotes {
+  margin-top: 2em;
+  border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  font-size: 0.875em;
+}
 /* Opens large with a click (PictureViewer.vue); one in a link is the link's. */
 .markdown-body img:not(a img) {
   cursor: zoom-in;

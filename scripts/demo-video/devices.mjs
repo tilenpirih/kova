@@ -36,7 +36,7 @@ async function devicesPage(page, path) {
 const all = (page, fn) => Promise.all(Object.keys(DEVICES).map(id => page.frameLocator(`#${id}`).locator('body').evaluate(fn)))
 // One column along: its width and the gap (the tablet and the phone snap to it).
 function nextColumn(body) {
-  const row = body.querySelector('.overflow-x-auto')
+  const row = body.querySelector('main .overflow-x-auto:has(section)')
   row.scrollBy({ left: row.querySelector('.relative.flex').children[0].offsetWidth + 12, behavior: 'smooth' })
 }
 const down = body => (document.scrollingElement ?? body).scrollBy({ top: 420, behavior: 'smooth' })

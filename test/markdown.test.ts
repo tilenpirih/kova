@@ -50,3 +50,28 @@ it('tasks keep their line, scripts and handlers go', () => {
   assert.equal(comment('<b onclick="x()">hi</b><script>x()</script>'), '<p><b>hi</b></p>')
   assert.doesNotMatch(comment('<p class="alert-title evil">x</p>'), /evil/)
 })
+
+it('emoji by their names, not in code, addresses or times', () => {
+  assert.equal(comment('Shipped :tada: :+1:'), '<p>Shipped 🎉 👍</p>')
+  assert.equal(comment('`:tada:` :nosuchthing: 10:30:45 :) 8)'), '<p><code>:tada:</code> :nosuchthing: 10:30:45 :) 8)</p>')
+  assert.equal(comment('see http://x.com/:tada:/a'), '<p>see <a href="http://x.com/:tada:/a">http://x.com/:tada:/a</a></p>')
+})
+
+it('footnotes: at the end, there and back, each comment\'s its own', () => {
+  const file = readme('Fast[^why].\n\n[^why]: Because.')
+  assert.match(file, /<sup><a href="#user-content-fn1" id="user-content-fnref1">\[1\]<\/a><\/sup>/)
+  assert.match(file, /<section class="footnotes">.*<li id="user-content-fn1">.*Because\..*href="#user-content-fnref1"/s)
+  const ids = (html: string) => [...html.matchAll(/ id="([^"]+)"/g)].map(m => m[1]!)
+  const [one, two] = [comment('A[^1]\n\n[^1]: One'), comment('B[^1]\n\n[^1]: Two')]
+  assert.equal(new Set([...ids(one), ...ids(two)]).size, 4)
+  // Each link leads to an id in the same text.
+  for (const html of [one, file]) {
+    for (const [, to] of html.matchAll(/href="#([^"]+)"/g))
+      assert.ok(ids(html).includes(to!), to)
+  }
+  assert.equal(comment('not one: [^x]'), '<p>not one: [^x]</p>')
+})
+
+it('a Mermaid diagram stays code here, for the browser to draw', () => {
+  assert.equal(comment('```mermaid\ngraph TD; A-->B\n```'), '<pre><code class="language-mermaid">graph TD; A--&gt;B\n</code></pre>')
+})

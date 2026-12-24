@@ -34,6 +34,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   detached until its data arrives): anything that measures waits for `isConnected` (CodeEditor.client.vue).
   In a page use them as `<lazy-commit-diff>`, `<lazy-repo-tree>` … with `useViewer` (its preloading): they are 200 KB of
   scripts that most pages, and the links to them, don't need.
+- A dynamic `import()` in something every page has (a plugin, the layout) is still fetched ahead by every page: Nuxt
+  lists it as a prefetch. Large and rarely needed: take it out in nuxt.config's `build:manifest`, as Mermaid is.
 - Git: everything through `server/utils/git.ts` (spawned with an argument array, never a shell string, user config
   ignored, literal pathspecs). `--end-of-options` before user-supplied refs, `--` before paths; refs and SHAs from URLs
   go through `resolveSpec`/`openCommit` first. `pnpm test` covers it. Spawning costs the event loop ~2 ms: what a full

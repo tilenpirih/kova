@@ -204,14 +204,14 @@ board columns that snap. Installable as an app.</sub></td>
 
 ### Code
 
-| Capability    | Detail                                                                                                                                                                                                                            |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **File tree** | The whole repository at a commit, virtualized and searchable; 4,000 files load in about 25 ms                                                                                                                                     |
-| **Files**     | Highlighted, line links (`#L10-L20`) and permalinks, blame, history, raw and download, images; READMEs and other Markdown rendered, with a menu of their headings; the repository's license, named                                |
-| **History**   | Commits grouped by day, searched by word, SHA or author; a commit's changed files as a tree beside all its diffs, split or unified; comments on its lines; signed ones (SSH) verified; insights: commits a week and who made them |
-| **Refs**      | Branches and tags with ahead/behind, renamed or compared (any two branches, tags or commits), archives to download, releases with files, download counts and notes written from what was merged                                   |
-| **Search**    | ⌘K for files, branches, issues, repositories, people and settings; code search per repository (`git grep`)                                                                                                                        |
-| **Editing**   | Edit, create, upload, rename, move and delete files, by the tree's context menu or dragging in it; one commit, to the branch or to a new one with a pull request                                                                  |
+| Capability    | Detail                                                                                                                                                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **File tree** | The whole repository at a commit, virtualized and searchable; 4,000 files load in about 25 ms                                                                                                                                      |
+| **Files**     | Highlighted, line links (`#L10-L20`) and permalinks, blame, history, raw and download, images; READMEs and other Markdown rendered, with Mermaid diagrams, footnotes and a menu of their headings; the repository's license, named |
+| **History**   | Commits grouped by day, searched by word, SHA or author; a commit's changed files as a tree beside all its diffs, split or unified; comments on its lines; signed ones (SSH) verified; insights: commits a week and who made them  |
+| **Refs**      | Branches and tags with ahead/behind, renamed or compared (any two branches, tags or commits), archives to download, releases with files, download counts and notes written from what was merged                                    |
+| **Search**    | ⌘K for files, branches, issues, repositories, people and settings; code search per repository (`git grep`)                                                                                                                         |
+| **Editing**   | Edit, create, upload, rename, move and delete files, by the tree's context menu or dragging in it; one commit, to the branch or to a new one with a pull request                                                                   |
 
 ### Pull requests
 

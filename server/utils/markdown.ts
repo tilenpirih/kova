@@ -1,5 +1,8 @@
 import type { Token } from 'markdown-it'
+import { createHash } from 'node:crypto'
 import MarkdownIt from 'markdown-it'
+import { full as emoji } from 'markdown-it-emoji'
+import footnotes from 'markdown-it-footnote'
 import sanitizeHtml from 'sanitize-html'
 import { ISSUE_REFERENCE, MENTION } from '../../shared/utils/mentions.ts'
 
@@ -8,6 +11,12 @@ import { ISSUE_REFERENCE, MENTION } from '../../shared/utils/mentions.ts'
 // HTML in READMEs is common (centred logos, badges, <details>), so it's allowed through and then sanitized: no scripts,
 // styles, event handlers or javascript: links.
 const md = new MarkdownIt({ html: true, linkify: true })
+// :tada: as GitHub names them. Not ":)" and the like: 8) is the end of a list as often.
+md.use(emoji, { shortcuts: {} })
+// [^1] and its text at the end. Several comments share a page: their notes are told apart by `docId`.
+md.use(footnotes)
+// Without its <hr>: the section has a line of its own (layers.css).
+md.renderer.rules.footnote_block_open = () => '<section class="footnotes">\n<ol>\n'
 // A task's line in the source on its <li>, from markdown-it's own map (which tells a list from code or a quote), so the
 // issue page can tick it by changing that line (toggleTask, shared/utils/tasks.ts).
 md.renderer.rules.list_item_open = (tokens, i, options, _env, self) => {
@@ -27,7 +36,7 @@ export interface References {
 }
 
 // Not `references`: markdown-it keeps the text's own [name]: links under that name.
-interface Env { refs?: References, anchors?: boolean }
+interface Env { refs?: References, anchors?: boolean, docId?: string }
 
 // @name, acme/site#12 or #12, a full SHA.
 const REFERENCE = new RegExp(`${MENTION.source}|${ISSUE_REFERENCE.source}|(?<![\\w/.#-])([0-9a-f]{40})(?![\\w-])`, 'g')
@@ -151,7 +160,7 @@ export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = tr
   }
   // A link to a place on this page: ids carry the prefix, so it does too.
   const href = (url: string) => /^#./.test(url) && !url.startsWith(`#${ID}`) ? `#${ID}${url.slice(1).toLowerCase()}` : inRepo('blob', url)
-  const html = sanitizeHtml(md.render(source, { refs: references, anchors } satisfies Env), {
+  const html = sanitizeHtml(md.render(source, { refs: references, anchors, docId: anchors || !source.includes('[^') ? undefined : createHash('sha1').update(source).digest('hex').slice(0, 8) } satisfies Env), {
     allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'del', 'details', 'summary', 'picture', 'source'],
     allowedAttributes: {
       'a': ['href', 'name', 'title'],
@@ -161,7 +170,7 @@ export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = tr
       'li': ['data-line'],
       '*': ['align', 'id'],
     },
-    allowedClasses: { blockquote: ['alert', 'alert-*'], p: ['alert-title'] },
+    allowedClasses: { blockquote: ['alert', 'alert-*'], p: ['alert-title'], section: ['footnotes'] },
     transformTags: {
       'a': (tag, attribs) => ({ tagName: tag, attribs: attribs.href ? { ...attribs, href: href(attribs.href) } : attribs }),
       // A README's pictures wait until they're near: a demo GIF of megabytes held up the page's scripts. Not in comments,

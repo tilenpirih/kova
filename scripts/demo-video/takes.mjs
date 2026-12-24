@@ -23,7 +23,7 @@ if (!existsSync(`${DIR}.work/ckpt/takes.tar`))
   spawnSync('bash', [`${DIR}env.sh`, 'save', 'takes'], { stdio: 'inherit', env })
 const load = () => spawnSync('bash', [`${DIR}env.sh`, 'load', 'takes'], { stdio: 'inherit', env })
 
-const column = (page, name) => page.locator('section.board-column').filter({ has: page.locator('header span', { hasText: new RegExp(`^${name}$`) }) }).first()
+const column = (page, name) => page.locator('main section').filter({ has: page.locator('header span', { hasText: new RegExp(`^${name}$`) }) }).first()
 /**
  * Where the trailer's camera should look from now (it follows the cursor otherwise): a point among the cursor's,
  * `dy` px under the element's middle (to take in what opens under a field).
@@ -43,7 +43,7 @@ async function palette(page, h, text) {
 const TAKES = {
   // A card from In progress to Done: dropped there, its issue closes.
   'board-done': b => scene(b, { name: 'board-done', role: 'ALICE', context: alice, start: '/acme/website/board', setup: async page => {
-    await page.locator('.overflow-x-auto').filter({ has: page.locator('section.board-column') }).first().evaluate(e => e.scrollTo({ left: e.scrollWidth }))
+    await page.locator('main .overflow-x-auto:has(section)').first().evaluate(e => e.scrollTo({ left: e.scrollWidth }))
     await sleep(500)
   } }, async (page, h) => {
     await h.pause(400)

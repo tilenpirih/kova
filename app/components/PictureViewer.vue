@@ -35,7 +35,8 @@ onKeyStroke(['ArrowLeft', 'ArrowRight'], e => {
     <div v-if="shown" class="relative flex flex-col h-full text-white bg-black/86" @click.self="open = false">
       <div class="flex items-center gap-1 p-2">
         <span class="flex-1 min-w-0 truncate px-2 text-body-medium">{{ shown.alt }}<template v-if="pictures.length > 1"> · {{ at + 1 }}/{{ pictures.length }}</template></span>
-        <v-btn :href="shown.src" target="_blank" :icon="mdiOpenInNew" variant="text" size="small" :aria-label="t('Open in a new tab')" :title="t('Open in a new tab')" />
+        <!-- A diagram is a data: URL, which browsers open in no tab. -->
+        <v-btn v-if="!shown.src.startsWith('data:')" :href="shown.src" target="_blank" :icon="mdiOpenInNew" variant="text" size="small" :aria-label="t('Open in a new tab')" :title="t('Open in a new tab')" />
         <v-btn :icon="mdiClose" variant="text" size="small" :aria-label="t('Close')" :title="t('Close')" @click="open = false" />
       </div>
       <div class="flex-1 min-h-0 flex overflow-auto p-4 pt-0" @click.self="open = false">

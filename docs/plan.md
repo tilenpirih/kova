@@ -629,6 +629,8 @@ Features:
 - [x] Two-factor sign-in required of admins or everyone; who may sign up; an announcement; settings in parts, which ⌘K
       finds along with people; keyboard shortcuts
 - [x] MCP: code, commits, CI logs, merging, and commits without a clone
+- [x] Markdown: Mermaid diagrams (app/utils/diagrams.ts: drawn in the browser, loaded only for a page that has one, as
+      pictures in both themes' colours), `:tada:` and footnotes
 
 Performance, measured on 82,000 issues (40,000 in one repository) and 5,000 repositories, before → after: an issue list
 150 → 51 ms (its API 70 → 14), the pull requests' 143 → 52, an organization's board of 500 repositories 744 → 232,
@@ -640,7 +642,6 @@ Known limits:
 - [ ] GPG and X.509 signatures only show as signed, not verified (`signatures.ts`)
 - [ ] A repository called `insights` inside a subgroup is hidden by the page of that name: every word in `REPO_WORDS` is
 - [ ] Cards dragged between the same two for ever run out of numbers between them (some fifty times; board.vue)
-- Left out: Mermaid (a megabyte of script for a picture a page), emoji shortcodes, footnotes
 
 ### Before release: every feature by hand (2026-12-03)
 
