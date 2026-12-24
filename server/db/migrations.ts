@@ -1085,4 +1085,26 @@ export const MIGRATIONS = [
   ALTER TABLE action_runs ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX action_runs_held ON action_runs (issue_id) WHERE held = 1;
   `,
+
+  // 59: what else a protected branch may ask of a pull request into it; an approval from before the last changes
+  // (stale), which no longer counts where a rule says so.
+  `
+  ALTER TABLE protected_branches ADD COLUMN drop_approvals INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE protected_branches ADD COLUMN owners_approve INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE protected_branches ADD COLUMN threads_resolved INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE protected_branches ADD COLUMN up_to_date INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE comments ADD COLUMN stale INTEGER NOT NULL DEFAULT 0;
+  `,
+
+  // 60: tags only some may make, move or delete (v*), as releases are made from them.
+  `
+  CREATE TABLE protected_tags (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER NOT NULL REFERENCES repos ON DELETE CASCADE,
+    pattern TEXT NOT NULL,
+    -- maintain, admin; none: no one, until the rule is gone.
+    level TEXT NOT NULL,
+    UNIQUE (repo_id, pattern)
+  );
+  `,
 ]

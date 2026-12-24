@@ -419,3 +419,10 @@ pre.highlighted code span,
   font-size: 1.5rem;
   line-height: 2rem;
 }
+
+/* A list row whose second line says what the row is about: all of it, not cut after a line. */
+.whole-subtitle .v-list-item-subtitle {
+  -webkit-line-clamp: unset;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

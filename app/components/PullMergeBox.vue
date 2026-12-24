@@ -37,7 +37,7 @@ async function act(fn: () => Promise<unknown>, done: string) {
     busy.value = false
   }
 }
-const merge = () => act(() => $fetch(`${api.value}/merge`, { method: 'POST', body: { method: method.value } }), t('Merged'))
+const merge = () => act(() => $fetch(`${api.value}/merge`, { method: 'POST', body: { method: method.value, sha: props.pull.headSha } }), t('Merged'))
 // By itself, once the approvals and checks it waits for are in.
 async function mergeWhenReady() {
   busy.value = true
@@ -52,6 +52,7 @@ async function mergeWhenReady() {
   busy.value = false
 }
 const dontMerge = () => act(() => $fetch(`${api.value}/auto-merge`, { method: 'DELETE' }), t('It won\'t merge by itself'))
+const update = (method: 'merge' | 'rebase') => act(() => $fetch(`${api.value}/update`, { method: 'POST', body: { method } }), t('{head} is up to date with {base}', { head: props.pull.head, base: props.pull.base }))
 const ready = () => act(() => $fetch(api.value, { method: 'PATCH', body: { draft: false } }), t('Ready for review'))
 // A merged one undone: a new pull request with one commit reverting it all.
 async function revert() {
@@ -82,6 +83,8 @@ const checks = computed(() => {
     lines.push({ ok: false, text: t('The {branch} branch is gone.', { branch: p.headSha ? base : head }) })
   else if (p.state === 'empty')
     lines.push({ ok: null, text: t('{base} already has these commits.', { base }) })
+  else if (p.outdated)
+    lines.push({ ok: false, text: t('{count} commit behind {base}: it has to be brought up to date. | {count} commits behind {base}: it has to be brought up to date.', { base, count: p.behind }, p.behind) })
   else if (p.behind)
     lines.push({ ok: true, text: t('No conflicts with {base}; {count} commit behind it. | No conflicts with {base}; {count} commits behind it.', { base, count: p.behind }, p.behind) })
   else
@@ -100,6 +103,10 @@ const checks = computed(() => {
         : t('{have} of {count} approval. | {have} of {count} approvals.', { have, count: required }, required)
     lines.push({ ok: have >= required, text })
   }
+  for (const owners of p.missingOwners)
+    lines.push({ ok: false, text: t('Its files are {owners}\'s: waiting for that approval.', { owners: owners.join(' / ') }) })
+  if (p.openThreads)
+    lines.push({ ok: false, text: t('{count} review thread to resolve. | {count} review threads to resolve.', { count: p.openThreads }, p.openThreads) })
   if (p.draft)
     lines.push({ ok: null, text: t('A draft: not ready to merge yet.') })
   return lines
@@ -154,6 +161,21 @@ const checks = computed(() => {
           v-if="pull.state === 'conflicts'" :to="{ path: $route.path, query: { tab: 'conflicts' } }" :prepend-icon="mdiSourceBranchSync" variant="tonal" color="warning"
           size="small" class="self-start ml-7" :text="t('Resolve conflicts')"
         />
+        <v-menu v-if="pull.canUpdate" location="bottom start">
+          <template #activator="{ props: menu }">
+            <v-btn
+              v-bind="menu" :prepend-icon="mdiSourceBranchSync" :append-icon="mdiChevronDown" variant="tonal" :color="pull.outdated ? 'primary' : undefined"
+              size="small" class="self-start ml-7" :loading="busy" :text="t('Update branch')"
+            />
+          </template>
+          <v-list density="compact">
+            <v-list-item :title="t('Merge {base} into it', { base: pull.base })" :subtitle="t('One more commit, which brings the new ones')" @click="update('merge')" />
+            <v-list-item
+              :title="t('Rebase it onto {base}', { base: pull.base })" :disabled="!pull.canUpdate.rebase"
+              :subtitle="pull.canUpdate.rebase ? t('Its commits on top: a force-push') : t('{head} is protected: no force-push', { head: pull.head })" @click="update('rebase')"
+            />
+          </v-list>
+        </v-menu>
       </div>
       <template v-if="pull.checks.length || pull.requiredChecks.length">
         <v-divider />

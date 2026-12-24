@@ -162,7 +162,7 @@ function postComment(close?: boolean) {
 }
 function review(state: 'approved' | 'changes_requested') {
   return act(state, async () => {
-    await $fetch(`${pullApi.value}/review`, { method: 'POST', body: { state, body: comment.value } })
+    await $fetch(`${pullApi.value}/review`, { method: 'POST', body: { state, body: comment.value, sha: pull.value?.headSha ?? undefined } })
     comment.value = ''
   })
 }
@@ -178,7 +178,7 @@ const pending = computed(() => issue.value?.thread.filter(c => c.pending) ?? [])
 const reviewMenu = ref(false)
 const reviewForm = reactive({ state: 'comment' as 'comment' | 'approved' | 'changes_requested', body: '' })
 async function submitReview() {
-  if (await act('review', () => $fetch(`${pullApi.value}/review`, { method: 'POST', body: reviewForm }))) {
+  if (await act('review', () => $fetch(`${pullApi.value}/review`, { method: 'POST', body: { ...reviewForm, sha: pull.value?.headSha ?? undefined } }))) {
     Object.assign(reviewForm, { state: 'comment', body: '' })
     reviewMenu.value = false
     toast.success(t('Review sent'))
@@ -202,6 +202,13 @@ async function discardReview() {
 async function commentOnLine(at: { path: string, line: number, startLine?: number, side: 'additions' | 'deletions', body: string, pending: boolean }) {
   return act('line', () => $fetch(`${api.value}/comments`, { method: 'POST', body: at }))
 }
+const canResolve = computed(() => !!issue.value && (issue.value.canWrite || (!!user.value && issue.value.author === user.value.name)))
+// In the conversation a thread is resolved at its first comment: an outdated one is nowhere else.
+const threadOf = (c: { path: string | null, line: number | null, side: string | null, commitSha: string | null }) => `${c.path}\0${c.side}\0${c.line}\0${c.commitSha}`
+const threadStarts = computed(() => {
+  const seen = new Set<string>()
+  return new Set(issue.value?.thread.filter(c => c.path && c.line && !c.pending && !seen.has(threadOf(c)) && seen.add(threadOf(c))).map(c => c.id))
+})
 const resolveThread = (at: { path: string, line: number, side: string, commitSha: string | null, resolved: boolean }) => act('resolve', () => $fetch(`${pullApi.value}/threads`, { method: 'POST', body: at }))
 async function applySuggestion(comment: number) {
   if (await act('apply', () => $fetch(`${pullApi.value}/suggestion`, { method: 'POST', body: { comment } })))
@@ -356,7 +363,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
         <lazy-commit-diff
           class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch?head=${pull.headSha}`" :diff-style="diffStyle"
           :picture="(side, path) => pictureUrl(owner, name, side === 'after' ? pull!.headSha : pull!.mergeBase, path)"
-          :threads="lineComments" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" :can-resolve="issue.canWrite || (!!user && issue.author === user.name)"
+          :threads="lineComments" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" :can-resolve="canResolve"
           :can-apply="issue.canWrite && !pull.mergedAt && issue.state === 'open'" :viewed="user ? viewed : undefined" review :reviewing="pending.length > 0"
           :on-comment="commentOnLine" @remove="deleteComment" @resolve="resolveThread" @apply="applySuggestion" @viewed="markViewed"
         />
@@ -379,20 +386,25 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           <template v-for="c in issue.thread" :key="c.id">
             <comment-card
               v-if="['comment', 'approved', 'changes_requested'].includes(c.kind)" :anchor="`comment-${c.id}`" :author="c.author" :created-at="c.createdAt" :source="c.source" :html="c.html"
-              :class="c.kind === 'approved' ? 'border-success' : c.kind === 'changes_requested' ? 'border-error' : undefined"
+              :class="c.kind === 'approved' ? !c.stale && 'border-success' : c.kind === 'changes_requested' ? 'border-error' : undefined"
               :reactions="c.pending ? undefined : c.reactions" :ticking="c.mine" :can-edit="c.mine" :can-delete="c.canEdit" :edited="c.edited" :editing="editingComment === c.id"
               @tick="c.mine && tick($event, `${api}/comments/${c.id}`, c.source)" @react="(emoji, on) => react(c.id, emoji, on)" @quote="quote"
               @edit="editingComment = c.id; commentDraft = c.source" @remove="deleteComment(c.id)"
             >
               <template #verdict>
-                <span v-if="c.kind === 'approved'" class="flex items-center gap-1 text-success"><v-icon :icon="mdiCheckCircle" size="16" />{{ t('approved these changes') }}</span>
+                <span v-if="c.kind === 'approved'" class="flex items-center gap-1" :class="c.stale ? 'text-medium-emphasis' : 'text-success'"><v-icon :icon="mdiCheckCircle" size="16" />{{ t('approved these changes') }}</span>
                 <span v-else-if="c.kind === 'changes_requested'" class="flex items-center gap-1 text-error"><v-icon :icon="mdiCloseCircle" size="16" />{{ t('asked for changes') }}</span>
               </template>
               <template #about>
                 <span v-if="outdated(c)" class="text-medium-emphasis font-code truncate min-w-0">{{ c.path }}:{{ lines(c) }}</span>
                 <nuxt-link v-else-if="c.path" :to="{ path: route.path, query: { tab: 'files' } }" class="text-primary font-code truncate min-w-0">{{ c.path }}:{{ lines(c) }}</nuxt-link>
                 <v-chip v-if="outdated(c)" size="x-small" variant="outlined" :text="t('Outdated')" :title="t('The lines it was on have changed since')" />
+                <v-chip v-if="c.stale" size="x-small" variant="outlined" :text="t('Before the last changes')" :title="t('It changed since: this approval doesn\'t count any more')" />
                 <v-chip v-if="c.resolvedBy" size="x-small" variant="tonal" color="success" :text="t('Resolved by {name}', { name: c.resolvedBy })" />
+                <v-btn
+                  v-if="threadStarts.has(c.id) && canResolve" variant="text" size="x-small" :text="c.resolvedBy ? t('Unresolve') : t('Resolve')"
+                  @click="resolveThread({ path: c.path!, line: c.line!, side: c.side!, commitSha: c.commitSha, resolved: !c.resolvedBy })"
+                />
                 <v-chip v-if="c.pending" size="x-small" variant="tonal" color="warning" :text="t('Pending')" />
               </template>
               <markdown-editor v-model="commentDraft" :owner="owner" :repo="name" :people="talking" :rows="4" autofocus @submit="saveComment" />

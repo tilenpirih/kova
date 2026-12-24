@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import type { Access } from '#shared/types/git'
-import type { ProtectionRule, PullDetail } from '#shared/types/issues'
+import type { ProtectionRule, PullDetail, TagRule } from '#shared/types/issues'
 import type { SessionUser } from '#shared/types/site'
 import type { Hunk } from './hunks'
 import type { RepoRow } from './repo'
@@ -13,16 +13,27 @@ import { join, resolve } from 'node:path'
 // Pull requests and protected branches. A pull request is an issue (issues.ts) with a pull_requests row; merging
 // happens in git without a worktree (git.ts mergeTree, commitTree, rebaseOnto, updateRef).
 
-type RuleRow = Omit<ProtectionRule, 'allowForcePush' | 'allowDeletion' | 'requiredChecks'> & { allowForcePush: number, allowDeletion: number, requiredChecks: string }
+type Switch = 'allowForcePush' | 'allowDeletion' | 'dropApprovals' | 'ownersApprove' | 'threadsResolved' | 'upToDate'
+type RuleRow = Omit<ProtectionRule, Switch | 'requiredChecks'> & Record<Switch, number> & { requiredChecks: string }
 
 /** A repo's protected branches, exact names first: a name wins over a pattern that also matches, as on GitLab. */
 export function protectionRules(repoId: number): ProtectionRule[] {
   return all<RuleRow>(
     `SELECT id, pattern, push_level AS pushLevel, merge_level AS mergeLevel, required_approvals AS requiredApprovals,
-       allow_force_push AS allowForcePush, allow_deletion AS allowDeletion, required_checks AS requiredChecks
+       allow_force_push AS allowForcePush, allow_deletion AS allowDeletion, required_checks AS requiredChecks,
+       drop_approvals AS dropApprovals, owners_approve AS ownersApprove, threads_resolved AS threadsResolved, up_to_date AS upToDate
      FROM protected_branches WHERE repo_id = ? ORDER BY instr(pattern, '*') > 0, pattern`,
     repoId,
-  ).map(r => ({ ...r, allowForcePush: !!r.allowForcePush, allowDeletion: !!r.allowDeletion, requiredChecks: JSON.parse(r.requiredChecks) as string[] }))
+  ).map(r => ({
+    ...r,
+    requiredChecks: JSON.parse(r.requiredChecks) as string[],
+    allowForcePush: !!r.allowForcePush,
+    allowDeletion: !!r.allowDeletion,
+    dropApprovals: !!r.dropApprovals,
+    ownersApprove: !!r.ownersApprove,
+    threadsResolved: !!r.threadsResolved,
+    upToDate: !!r.upToDate,
+  }))
 }
 
 export const ruleFor = (rules: ProtectionRule[], branch: string) => rules.find(r => matchesPattern(r.pattern, branch))
@@ -37,6 +48,17 @@ export function canPushTo(repoId: number, access: Access, branch: string) {
     return false
   const rule = ruleFor(protectionRules(repoId), branch)
   return hasAccess(access, 'write') && (!rule || reaches(access, rule.pushLevel))
+}
+
+/** A repo's protected tags, exact names first. */
+export function tagRules(repoId: number) {
+  return all<TagRule>('SELECT id, pattern, level FROM protected_tags WHERE repo_id = ? ORDER BY instr(pattern, \'*\') > 0, pattern', repoId)
+}
+
+/** Whether someone may make, move or delete a tag: a release makes one too. */
+export function canTag(repoId: number, access: Access, tag: string) {
+  const rule = tagRules(repoId).find(r => matchesPattern(r.pattern, tag))
+  return hasAccess(access, 'write') && (!rule || reaches(access, rule.level))
 }
 
 /**
@@ -62,7 +84,10 @@ export function receivePackHook(dataDir: string, repoId: number, access: Access)
     write('post-receive', '#!/bin/sh\n# Written by the app on start (server/utils/pulls.ts): what a push changed, for the app to read.\nexec cat >> "$FORGE_PUSHED"\n')
     hooksDir = dir
   }
-  const rules = protectionRules(repoId).map(r => ({ pattern: r.pattern, push: reaches(access, r.pushLevel), force: r.allowForcePush, delete: r.allowDeletion }))
+  const rules = [
+    ...protectionRules(repoId).map(r => ({ pattern: r.pattern, push: reaches(access, r.pushLevel), force: r.allowForcePush, delete: r.allowDeletion })),
+    ...tagRules(repoId).map(r => ({ tag: true, pattern: r.pattern, push: reaches(access, r.level) })),
+  ]
   const pushed = join(tmpdir(), `kova-pushed-${randomBytes(8).toString('hex')}`)
   return { args: ['-c', `core.hooksPath=${dir}`], env: { FORGE_RULES: JSON.stringify(rules), FORGE_PUSHED: pushed }, pushed }
 }
@@ -116,8 +141,9 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
     for (const c of commits)
       closeIssues(repo, [...c.message.matchAll(CLOSING)].map(m => Number(m[1])), userId, c.id)
   }
+  let pulls: { issueId: number, base: string }[] = []
   if (ref.startsWith('refs/heads/') && !zero.test(old) && !zero.test(sha)) {
-    const pulls = all<{ issueId: number, base: string }>(
+    pulls = all<{ issueId: number, base: string }>(
       `SELECT p.issue_id AS issueId, p.base FROM pull_requests p JOIN issues i ON i.id = p.issue_id
        WHERE i.repo_id = ? AND p.head = ? AND p.head_owner IS NULL AND p.merged_at IS NULL AND i.closed_at IS NULL`,
       repo.id,
@@ -127,6 +153,7 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
     for (const pull of pulls) {
       pullMovedHook(repo, pull.issueId, old, sha, userId)
       autoMergeMoved(repo, pull, sha, userId)
+      await dropApprovals(dir, repo, pull, moved, userId)
       await askCodeOwners(dir, repo, pull.issueId, userId, moved)
     }
   }
@@ -141,6 +168,10 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
   // A CI job's own push (its token) starts no workflows: a workflow that pushes would run forever (GitHub's rule).
   if (!ci)
     await actionsOnRefMoved(dir, repo, userId, moved, commits)
+  // One that only waited to be brought up to date. After its CI has begun, so it waits for that.
+  const rules = pulls.length ? protectionRules(repo.id) : []
+  for (const pull of pulls.filter(p => ruleFor(rules, p.base)?.upToDate))
+    void tryAutoMerge(pull.issueId)
 }
 
 /** An open pull request for the same branches as one into `base` would be, if there is one: its number. */
@@ -310,11 +341,14 @@ async function counts(dir: string, a: string, b: string) {
   return { ahead, behind }
 }
 
-/** Each reviewer's last word: approved or changes requested. Its author's own reviews don't count. */
+/**
+ * Each reviewer's last word: approved or changes requested. Its author's own reviews don't count, nor an approval of
+ * what it was before (stale).
+ */
 function reviews(issueId: number, authorId: number | null) {
   const rows = all<{ name: string, kind: string }>(
     `SELECT u.name, c.kind FROM comments c JOIN users u ON u.id = c.author_id
-     WHERE c.issue_id = ? AND c.author_id IS NOT ? AND c.id = (
+     WHERE c.issue_id = ? AND c.author_id IS NOT ? AND c.stale = 0 AND c.id = (
        SELECT max(id) FROM comments c2 WHERE c2.issue_id = c.issue_id AND c2.author_id = c.author_id AND c2.kind IN ('approved', 'changes_requested'))`,
     issueId,
     authorId,
@@ -331,10 +365,10 @@ export function reviewStates(issueIds: number[]) {
   // Each reviewer's last word, as in reviews().
   const rows = all<{ id: number, kind: string }>(
     `SELECT id, kind FROM (
-       SELECT c.issue_id AS id, c.kind, row_number() OVER (PARTITION BY c.issue_id, c.author_id ORDER BY c.id DESC) AS nth
+       SELECT c.issue_id AS id, c.kind, c.stale, row_number() OVER (PARTITION BY c.issue_id, c.author_id ORDER BY c.id DESC) AS nth
        FROM comments c JOIN issues i ON i.id = c.issue_id
        WHERE c.issue_id IN (${list}) AND c.kind IN ('approved', 'changes_requested') AND c.author_id IS NOT i.author_id AND c.author_id IS NOT NULL
-     ) WHERE nth = 1`,
+     ) WHERE nth = 1 AND stale = 0`,
     ...issueIds,
   )
   for (const { id, kind } of rows) {
@@ -346,6 +380,18 @@ export function reviewStates(issueIds: number[]) {
       states.set(id, 'waiting')
   }
   return states
+}
+
+/** Review threads (the comments on one line) that no one marked resolved. */
+function openThreads(issueId: number) {
+  return one<{ n: number }>(
+    `SELECT count(*) AS n FROM (
+       SELECT DISTINCT path, side, line, coalesce(commit_sha, '') AS sha FROM comments WHERE issue_id = ? AND path IS NOT NULL AND line IS NOT NULL AND pending = 0
+     ) c LEFT JOIN resolved_threads t ON t.issue_id = ? AND t.path = c.path AND t.side = c.side AND t.line = c.line AND t.commit_sha = c.sha
+     WHERE t.issue_id IS NULL`,
+    issueId,
+    issueId,
+  )!.n
 }
 
 export interface PullContext {
@@ -403,33 +449,43 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
   const checks = headSha ? commitChecks(repo.id, headSha) : []
   const requiredChecks = rule?.requiredChecks ?? []
   const mergeLevel = rule?.mergeLevel ?? 'write'
-  const base = pull.base
-  // What time brings: approvals and checks. Checks no rule asks for count too, once someone wants it merged after them.
-  const waits = state === 'clean' && !pull.draft
-    && (approvals.length < requiredApprovals || (!!requiredApprovals && !!changesRequested.length) || !!checksBlock(checks, requiredChecks) || checks.some(c => c.state === 'pending'))
-  const blocked = !user
-    ? t('Sign in to merge')
-    : repo.mirrorUrl
-      ? t('A mirror: its branches come from {url}', { url: repo.mirrorUrl })
-      : !hasAccess(access, mergeLevel)
-          ? { write: t('Only people with write access can merge into {base}', { base }), maintain: t('Only maintainers can merge into {base}', { base }), admin: t('Only admins can merge into {base}', { base }) }[mergeLevel]
-          : state === 'conflicts'
-            ? t('It has conflicts with the base branch')
-            : state === 'gone'
-              ? t('A branch it needs was deleted')
-              : state === 'empty'
-                ? t('Nothing to merge: the base already has these commits')
-                : state === 'merged'
-                  ? t('It\'s merged')
-                  : state === 'closed'
-                    ? t('It\'s closed')
-                    : pull.draft
-                      ? t('It\'s still a draft')
-                      : requiredApprovals && changesRequested.length
-                        ? t('{people} asked for changes', { people: listOf(changesRequested) })
-                        : approvals.length < requiredApprovals
-                          ? t('It needs {count} more approval | It needs {count} more approvals', { count: requiredApprovals - approvals.length })
-                          : checksBlock(checks, requiredChecks)
+  const open = state === 'clean' || state === 'conflicts'
+  const missingOwners = open && rule?.ownersApprove ? await ownersMissing(dir, repo, issue.authorId, approvals, baseSha!, headSha!) : []
+  const threads = open && rule?.threadsResolved ? openThreads(issue.id) : 0
+  const outdated = open && !!rule?.upToDate && behind > 0
+  /** What time brings: approvals, checks and the rest its base branch asks for. */
+  const waitsFor = () => {
+    if (changesRequested.length && (requiredApprovals || rule?.ownersApprove))
+      return t('{people} asked for changes', { people: listOf(changesRequested) })
+    if (approvals.length < requiredApprovals)
+      return t('It needs {count} more approval | It needs {count} more approvals', { count: requiredApprovals - approvals.length })
+    if (missingOwners.length)
+      return t('It needs an approval from {owners}, whose files it changes', { owners: listOf(missingOwners.map(o => o.join(' / '))) })
+    if (threads)
+      return t('{count} review thread is still open | {count} review threads are still open', { count: threads })
+    if (outdated)
+      return t('It has to be brought up to date with {base} first', { base: pull.base })
+    return checksBlock(checks, requiredChecks)
+  }
+  const blocks = () => {
+    const { base } = pull
+    if (!user)
+      return t('Sign in to merge')
+    if (repo.mirrorUrl)
+      return t('A mirror: its branches come from {url}', { url: repo.mirrorUrl })
+    if (!hasAccess(access, mergeLevel))
+      return { write: t('Only people with write access can merge into {base}', { base }), maintain: t('Only maintainers can merge into {base}', { base }), admin: t('Only admins can merge into {base}', { base }) }[mergeLevel]
+    switch (state) {
+      case 'conflicts': return t('It has conflicts with the base branch')
+      case 'gone': return t('A branch it needs was deleted')
+      case 'empty': return t('Nothing to merge: the base already has these commits')
+      case 'merged': return t('It\'s merged')
+      case 'closed': return t('It\'s closed')
+    }
+    return pull.draft ? t('It\'s still a draft') : waitsFor()
+  }
+  // Checks no rule asks for count too, once someone wants it merged after them.
+  const waits = state === 'clean' && !pull.draft && (!!waitsFor() || checks.some(c => c.state === 'pending'))
   const headRule = ruleFor(rules, pull.head)
   const defaultBranchName = await defaultBranch(dir, await listRefs(dir))
   return {
@@ -457,10 +513,15 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
       ...changesRequested.filter(name => !asked.includes(name)).map(name => ({ name, state: 'changes_requested' as const })),
     ].sort((a, b) => a.name.localeCompare(b.name)),
     requiredApprovals,
+    missingOwners,
+    openThreads: threads,
+    outdated,
+    // ponytail: a fork's branch is its owner's to update, in the fork ("Sync fork").
+    canUpdate: state === 'clean' && behind && !fromFork && user && canPushTo(repo.id, access, pull.head) ? { rebase: !headRule || headRule.allowForcePush } : null,
     checks,
     requiredChecks,
     heldRuns: fromFork && !merged ? heldRuns(issue.id).map(r => ({ number: r.number, name: r.name })) : [],
-    blocked,
+    blocked: blocks(),
     autoMerge: pull.autoMerge && !merged ? { method: pull.autoMerge, by: pull.autoMergeBy ? userById(pull.autoMergeBy)?.name ?? null : null } : null,
     canAutoMerge: waits && !!user && !repo.mirrorUrl && hasAccess(access, mergeLevel),
     canReview: !!user && user.id !== issue.authorId && hasAccess(access, 'write') && !merged && !issue.closedAt,
@@ -469,14 +530,21 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
   }
 }
 
+/** Refuses a verdict on a pull request that got new commits since the page (`seen`: the head it showed). */
+export function stillAt({ headSha }: PullDetail, seen?: string) {
+  if (seen && headSha && seen !== headSha)
+    throw createError({ statusCode: 409, message: t('New commits came in the meantime: look at them first') })
+}
+
 /**
  * Merges a pull request into its base: a merge commit, one squashed commit, or its commits rebased on top. Checked
  * again first (someone may have pushed); the base moves only if it's still where it was. Closes the issues it says it
  * fixes.
  */
-export async function mergePull(context: PullContext & { user: SessionUser }, method: 'merge' | 'squash' | 'rebase') {
+export async function mergePull(context: PullContext & { user: SessionUser }, method: 'merge' | 'squash' | 'rebase', seen?: string) {
   const { dir, repo, issue, pull, user } = context
   const detail = await pullDetail(context)
+  stillAt(detail, seen)
   if (detail.blocked)
     throw createError({ statusCode: 409, message: detail.blocked })
   const base = detail.baseSha!
@@ -522,6 +590,40 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
   return { sha }
 }
 
+/**
+ * Brings the base's new commits into a pull request's branch: by a merge commit, or its commits rebased onto the base.
+ * In a user's name, who may push to it.
+ */
+export async function updatePull(context: PullContext & { user: SessionUser }, method: 'merge' | 'rebase') {
+  const { dir, repo, pull, user } = context
+  const { canUpdate, behind, state, headSha, baseSha, mergeBase } = await pullDetail(context)
+  if (state === 'conflicts')
+    throw createError({ statusCode: 409, message: t('It has conflicts with the base branch') })
+  if (!behind || state !== 'clean')
+    throw createError({ statusCode: 409, message: t('There is nothing to update') })
+  if (!canUpdate || (method === 'rebase' && !canUpdate.rebase))
+    throw createError({ statusCode: 403, message: t('You can\'t change {head} here', { head: headLabel(pull) }) })
+  const me = { name: user.fullName || user.name, email: user.email }
+  const head = headSha!
+  const base = baseSha!
+  let sha: string | undefined
+  if (method === 'rebase') {
+    sha = await rebaseOnto(dir, pull.base, mergeBase!, head, me)
+    if (!sha)
+      throw createError({ statusCode: 409, message: t('Its commits don\'t apply on the base one by one: merge the base into it instead') })
+  }
+  else {
+    const { tree } = await mergeTree(dir, head, base)
+    sha = await commitTree(dir, tree!, [head, base], `Merge branch '${pull.base}' into ${pull.head}`, me) // i18n: a commit message, worded as git words it
+  }
+  await updateRef(dir, `refs/heads/${pull.head}`, sha, head).catch(() => {
+    throw createError({ statusCode: 409, message: t('{head} moved meanwhile: try again', { head: pull.head }) })
+  })
+  run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), repo.id)
+  await refMoved(dir, repo, user.id, { old: head, sha, ref: `refs/heads/${pull.head}` }).catch(() => {})
+  return { sha }
+}
+
 /** A new pull request (its branches checked already) with refs/pull/<n>/head, and the event. Its number. */
 export async function createPull(dir: string, repo: RepoRow, authorId: number, pr: { title: string, body: string, head: { name: string, commit: string, fork?: RepoRow | null }, base: string, draft?: boolean }) {
   const { number, id } = transaction(() => {
@@ -560,7 +662,7 @@ const MAX_PATCH = 8 * 1024 * 1024
 
 /** The diff from the merge base to the head, as a pull request shows it; null when too big. */
 export async function rangePatch(dir: string, from: string, to: string) {
-  return git(dir, ['diff', '--find-renames', '--no-color', '--no-ext-diff', '--no-textconv', from, to], { maxBuffer: MAX_PATCH })
+  return git(dir, ['diff', '--full-index', '--find-renames', '--no-color', '--no-ext-diff', '--no-textconv', from, to], { maxBuffer: MAX_PATCH })
     .catch((error: { code?: string }) => {
       if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
         return null

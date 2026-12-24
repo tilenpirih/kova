@@ -168,6 +168,13 @@ it('pre-receive hook: protected branches refuse what the rules don\'t allow', ()
   assert.equal(push([{ pattern: 'main', push: true, force: true }], `+${first}:refs/heads/main`), 'ok')
   assert.equal(push([{ pattern: 'ma*', push: true }], ':refs/heads/main'), 'main is protected: it can\'t be deleted.')
   assert.equal(push([{ pattern: 'main', push: false }], `${main}:refs/heads/other`), 'ok', 'other branches are free')
+  const versions = [{ pattern: '*', push: true }, { tag: true, pattern: 'v*', push: false }]
+  assert.equal(push(versions, `${first}:refs/tags/v1`), 'v1 is protected: you can\'t make it.')
+  assert.equal(push(versions, `${first}:refs/tags/nightly`), 'ok', 'other tags are free')
+  assert.equal(push([{ tag: true, pattern: 'v*', push: true }], `${first}:refs/tags/v1`), 'ok')
+  assert.equal(push(versions, `+${main}:refs/tags/v1`), 'v1 is protected: you can\'t move it.')
+  assert.equal(push(versions, ':refs/tags/v1'), 'v1 is protected: you can\'t delete it.')
+  assert.equal(push([{ tag: true, pattern: '*', push: false }], `${main}:refs/heads/v1`), 'ok', 'a rule for tags is none for branches')
 })
 
 it('grep: lines with the text as typed, any case, grouped by file; none is an empty list', async () => {

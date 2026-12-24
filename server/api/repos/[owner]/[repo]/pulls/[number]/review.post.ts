@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-const body = z.object({ state: z.enum(['comment', 'approved', 'changes_requested']), body: z.string().max(65_536).default('') })
+const body = z.object({ state: z.enum(['comment', 'approved', 'changes_requested']), body: z.string().max(65_536).default(''), sha: z.string().optional() })
 
 /**
  * A review: approve, ask for changes (not on your own pull request), or just comment; it sends the line comments
@@ -10,8 +10,14 @@ export default defineEventHandler(async event => {
   const user = requireUser(event)
   const { issue, context, repo } = await openPull(event)
   const input = await readValidatedBody(event, body.parse)
-  if (input.state !== 'comment' && !(await pullDetail(context)).canReview)
-    throw createError({ statusCode: 403, message: issue.authorId === user.id ? t('Not on your own pull request') : t('You can\'t review this pull request') })
+  if (input.state !== 'comment') {
+    const detail = await pullDetail(context)
+    if (!detail.canReview)
+      throw createError({ statusCode: 403, message: issue.authorId === user.id ? t('Not on your own pull request') : t('You can\'t review this pull request') })
+    // An approval is of the commits its page showed.
+    if (input.state === 'approved')
+      stillAt(detail, input.sha)
+  }
   const id = transaction(() => {
     const pending = all<{ id: number }>('SELECT id FROM comments WHERE issue_id = ? AND author_id = ? AND pending = 1 ORDER BY id', issue.id, user.id)
     if (input.state === 'comment' && !input.body.trim() && !pending.length)

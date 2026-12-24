@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { it } from 'node:test'
-import { moveLines, parseHunks } from '../server/utils/hunks.ts'
+import { moveLines, parseHunks, samePatch } from '../server/utils/hunks.ts'
 
 /** git's own -U0 diff of two versions of a file. */
 function diff(before: string[], after: string[]) {
@@ -35,4 +36,36 @@ it('moveLines: lines above that change move it, its own lines changing make it o
 it('parseHunks: a count left out is one; binary files have no lines', () => {
   assert.deepEqual(parseHunks('@@ -3 +3,0 @@\n-c\n'), [{ oldStart: 3, oldCount: 1, newStart: 3, newCount: 0 }])
   assert.equal(parseHunks('Binary files a/x.png and b/x.png differ\n'), null)
+})
+
+it('samePatch: the same change elsewhere in the file is the same; another change, or another binary, is not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'patch-'))
+  const git = (...args: string[]) => spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).stdout.trim()
+  const lines = Array.from({ length: 30 }, (_, i) => `line ${i}`)
+  const commit = (files: Record<string, string | Buffer>) => {
+    for (const [name, content] of Object.entries(files))
+      writeFileSync(join(dir, name), content)
+    git('add', '.')
+    git('commit', '-qm', 'x')
+    return git('rev-parse', 'HEAD')
+  }
+  const patch = (from: string, to: string) => git('diff', '--full-index', from, to)
+  git('init', '-q')
+  const base = commit({ 'a.txt': lines.join('\n'), 'b.bin': Buffer.from([0, 1]) })
+  const change = (l: string[], text: string) => l.map(x => x === 'line 20' ? text : x).join('\n')
+  const one = commit({ 'a.txt': change(lines, 'new') })
+  // The base got two lines at the top, and the change came along.
+  const longer = ['first', 'second', ...lines]
+  const moved = commit({ 'a.txt': longer.join('\n') })
+  const again = commit({ 'a.txt': change(longer, 'new') })
+  const other = commit({ 'a.txt': change(longer, 'newer') })
+  assert.equal(samePatch(patch(base, one), patch(moved, again)), true)
+  assert.equal(samePatch(patch(base, one), patch(moved, other)), false)
+  const picture = commit({ 'b.bin': Buffer.from([0, 2]) })
+  const another = commit({ 'b.bin': Buffer.from([0, 3]) })
+  assert.equal(samePatch(patch(other, picture), patch(other, another)), false)
+  // A line of the file that looks like git's own is the file's.
+  const tricky = commit({ 'a.txt': 'index 1\n' })
+  const trickier = commit({ 'a.txt': 'index 2\n' })
+  assert.equal(samePatch(patch(another, tricky), patch(another, trickier)), false)
 })

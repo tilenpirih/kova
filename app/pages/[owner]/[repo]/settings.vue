@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
-import type { ProtectionRule } from '#shared/types/issues'
-import { mdiAccountMultipleOutline, mdiAccountPlusOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiCogOutline, mdiDeleteOutline, mdiPencilOutline, mdiPlayCircleOutline, mdiShieldLockOutline, mdiSourceBranch, mdiSwapHorizontal, mdiSync, mdiWebhook } from '@mdi/js'
+import type { ProtectionRule, TagRule } from '#shared/types/issues'
+import { mdiAccountMultipleOutline, mdiAccountPlusOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiCogOutline, mdiDeleteOutline, mdiPencilOutline, mdiPlayCircleOutline, mdiShieldLockOutline, mdiSourceBranch, mdiSwapHorizontal, mdiSync, mdiTagOutline, mdiWebhook } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 const ROLES = repoRoles()
@@ -18,7 +18,7 @@ const admin = props.repo.access === 'admin'
 const SECTIONS = [
   ...(admin || props.repo.mirror ? [{ value: 'general', title: t('General'), icon: mdiCogOutline }] : []),
   ...(admin ? [{ value: 'access', title: t('Access'), icon: mdiAccountMultipleOutline }] : []),
-  { value: 'branches', title: t('Branches'), icon: mdiSourceBranch },
+  { value: 'branches', title: t('Branches and tags'), icon: mdiSourceBranch },
   { value: 'webhooks', title: t('Webhooks'), icon: mdiWebhook },
   { value: 'mirrors', title: t('Push mirrors'), icon: mdiSync },
   { value: 'ci', title: t('CI'), icon: mdiPlayCircleOutline },
@@ -94,7 +94,7 @@ const PUSH_LEVELS = [
 const MERGE_LEVELS = PUSH_LEVELS.slice(1)
 const APPROVALS = Array.from({ length: 11 }, (_, n) => ({ title: n ? String(n) : t('None'), value: n }))
 const { data: rules, refresh: refreshRules } = await useLiveFetch<ProtectionRule[]>(`${api}/protection`)
-const emptyRule = () => ({ pattern: props.repo.defaultBranch ?? 'main', pushLevel: 'none', mergeLevel: 'write', requiredApprovals: 0, requiredChecks: [] as string[], allowForcePush: false, allowDeletion: false })
+const emptyRule = () => ({ pattern: props.repo.defaultBranch ?? 'main', pushLevel: 'none', mergeLevel: 'write', requiredApprovals: 0, requiredChecks: [] as string[], dropApprovals: false, ownersApprove: false, threadsResolved: false, upToDate: false, allowForcePush: false, allowDeletion: false })
 // Contexts the repo's CI has reported, to require.
 const { data: contexts } = await useFetch<string[]>(`${api}/statuses`, { default: () => [] })
 const rule = reactive(emptyRule())
@@ -103,6 +103,10 @@ function ruleSummary(r: ProtectionRule) {
   return [
     t('Push: {push} · merge: {merge}', { push: levelName(r.pushLevel), merge: levelName(r.mergeLevel) }),
     r.requiredApprovals && t('{count} approval | {count} approvals', { count: r.requiredApprovals }, r.requiredApprovals),
+    r.dropApprovals && t('approved again after changes'),
+    r.ownersApprove && t('code owners approve'),
+    r.threadsResolved && t('threads resolved'),
+    r.upToDate && t('up to date'),
     r.requiredChecks.length && t('checks: {checks}', { checks: r.requiredChecks.join(', ') }),
     r.allowForcePush && t('force-push allowed'),
     r.allowDeletion && t('can be deleted'),
@@ -124,6 +128,21 @@ async function removeRule({ id, pattern }: ProtectionRule) {
     return
   await $fetch(`${api}/protection/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refreshRules()
+}
+
+// Protected tags: a release is made from one, so who makes them.
+const TAG_LEVELS = PUSH_LEVELS.filter(l => l.value !== 'write').map(l => l.value === 'none' ? { ...l, title: t('No one') } : l)
+const { data: tagRules, refresh: refreshTagRules } = await useLiveFetch<TagRule[]>(`${api}/protection/tags`)
+const tagRule = reactive({ pattern: 'v*', level: 'maintain' })
+async function saveTagRule() {
+  await $fetch(`${api}/protection/tags`, { method: 'POST', body: tagRule }).then(() => toast.success(t('Saved')), toast.error)
+  await refreshTagRules()
+}
+async function removeTagRule({ id, pattern }: TagRule) {
+  if (!await confirmed({ title: t('Unprotect {pattern}?', { pattern }), text: t('Everyone with write access can make, move and delete these tags then.'), action: t('Unprotect') }))
+    return
+  await $fetch(`${api}/protection/tags/${id}`, { method: 'DELETE' }).catch(toast.error)
+  await refreshTagRules()
 }
 
 // A pull mirror: fetch now, or stop and keep it as a repository of its own.
@@ -292,7 +311,7 @@ async function remove() {
         >
           <v-list v-if="rules?.length" class="py-0">
             <v-list-item
-              v-for="r in rules" :key="r.id" :prepend-icon="mdiShieldLockOutline" lines="three" class="hairline-b"
+              v-for="r in rules" :key="r.id" :prepend-icon="mdiShieldLockOutline" class="hairline-b whole-subtitle"
               :subtitle="ruleSummary(r)"
             >
               <template #title>
@@ -309,15 +328,44 @@ async function remove() {
             <v-select v-model="rule.pushLevel" :items="PUSH_LEVELS" :label="t('Who can push')" hide-details />
             <v-select v-model="rule.mergeLevel" :items="MERGE_LEVELS" :label="t('Who can merge pull requests')" hide-details />
             <v-select v-model="rule.requiredApprovals" :items="APPROVALS" :label="t('Approvals needed to merge')" hide-details />
-            <div class="flex flex-col justify-center gap-1">
+            <v-combobox
+              v-model="rule.requiredChecks" :items="contexts" :label="t('Checks that must pass')" multiple chips closable-chips
+              :title="t('Commit statuses from your CI (ci/build …): a pull request merges once these say success')" hide-details
+            />
+            <fieldset class="switches">
+              <legend>{{ t('To merge a pull request') }}</legend>
+              <v-switch v-model="rule.dropApprovals" :label="t('New changes need approving again')" color="primary" hide-details density="compact" />
+              <v-switch v-model="rule.ownersApprove" :label="t('Code owners approve their files')" color="primary" hide-details density="compact" />
+              <v-switch v-model="rule.threadsResolved" :label="t('All review threads are resolved')" color="primary" hide-details density="compact" />
+              <v-switch v-model="rule.upToDate" :label="t('It has the latest commits of the branch')" color="primary" hide-details density="compact" />
+            </fieldset>
+            <fieldset class="switches">
+              <legend>{{ t('Whoever can push') }}</legend>
               <v-switch v-model="rule.allowForcePush" :label="t('Allow force-push')" color="primary" hide-details density="compact" />
               <v-switch v-model="rule.allowDeletion" :label="t('Allow deleting it')" color="primary" hide-details density="compact" />
-            </div>
-            <v-combobox
-              v-model="rule.requiredChecks" :items="contexts" :label="t('Checks that must pass')" multiple chips closable-chips class="sm:col-span-2"
-              :hint="t('Commit statuses from your CI (ci/build …): a pull request merges once these say success')" persistent-hint
-            />
+            </fieldset>
             <v-btn type="submit" color="primary" :prepend-icon="mdiShieldLockOutline" class="justify-self-start" :disabled="!rule.pattern" :text="t('Protect')" />
+          </v-form>
+        </v-card>
+        <v-card
+          variant="outlined" class="border-outline-variant" :title="t('Protected tags')"
+          :subtitle="t('Who may still make, move or delete these tags, by a push or with a release. Like v* for every version.')"
+        >
+          <v-list v-if="tagRules?.length" class="py-0">
+            <v-list-item v-for="r in tagRules" :key="r.id" :prepend-icon="mdiTagOutline" class="hairline-b" :subtitle="TAG_LEVELS.find(l => l.value === r.level)?.title">
+              <template #title>
+                <span class="font-code">{{ r.pattern }}</span>
+              </template>
+              <template #append>
+                <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="t('Edit {pattern}', { pattern: r.pattern })" @click="Object.assign(tagRule, { pattern: r.pattern, level: r.level })" />
+                <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Unprotect {pattern}', { pattern: r.pattern })" @click="removeTagRule(r)" />
+              </template>
+            </v-list-item>
+          </v-list>
+          <v-form class="grid items-center gap-3 p-4 sm:grid-cols-2" @submit.prevent="saveTagRule">
+            <v-combobox v-model="tagRule.pattern" :items="repo.tags" :label="t('Tag or pattern')" hide-details />
+            <v-select v-model="tagRule.level" :items="TAG_LEVELS" :label="t('Who still may')" hide-details />
+            <v-btn type="submit" color="primary" :prepend-icon="mdiShieldLockOutline" class="justify-self-start" :disabled="!tagRule.pattern" :text="t('Protect')" />
           </v-form>
         </v-card>
       </template>
@@ -359,3 +407,18 @@ async function remove() {
     </section-pages>
   </div>
 </template>
+
+<style scoped>
+.switches {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  align-self: start;
+}
+.switches legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 14px;
+  opacity: 0.7;
+}
+</style>

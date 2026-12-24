@@ -102,8 +102,23 @@ export interface ProtectionRule {
   requiredApprovals: number
   /** Status contexts that must be 'success' on a pull request's head before it merges. */
   requiredChecks: string[]
+  /** New changes take back the approvals given before them. */
+  dropApprovals: boolean
+  /** Each file with owners (CODEOWNERS) needs one of them to approve. */
+  ownersApprove: boolean
+  /** Every review thread is resolved. */
+  threadsResolved: boolean
+  /** It has all of the base's commits, so what was checked is what goes in. */
+  upToDate: boolean
   allowForcePush: boolean
   allowDeletion: boolean
+}
+
+/** Protected tags: only these people make, move or delete them. */
+export interface TagRule {
+  id: number
+  pattern: string
+  level: 'none' | 'maintain' | 'admin'
 }
 
 /** Where a pull request stands, and what the viewer may do with it. */
@@ -125,6 +140,14 @@ export interface PullDetail extends PullSummary {
   /** Those who reviewed it, by their last word, and those asked to who haven't yet. */
   reviewers: { name: string, state: 'waiting' | 'approved' | 'changes_requested' }[]
   requiredApprovals: number
+  /** Where the base branch asks for them: code owners who haven't approved, one of each needed (@ana or @org/team). */
+  missingOwners: string[][]
+  /** Where the base branch wants them resolved: how many review threads aren't. */
+  openThreads: number
+  /** The base branch takes only what has all its commits, and this doesn't. */
+  outdated: boolean
+  /** The viewer may bring the base's new commits in, by a merge or a rebase; null: they can't, or there are none. */
+  canUpdate: { rebase: boolean } | null
   /** What an outside CI says about its head, and which of them the base branch needs. */
   checks: CommitCheck[]
   requiredChecks: string[]
@@ -134,7 +157,7 @@ export interface PullDetail extends PullSummary {
   blocked: string | null
   /** Set to merge by itself once its checks and approvals are in: how, and whose decision it was. */
   autoMerge: { method: 'merge' | 'squash' | 'rebase', by: string | null } | null
-  /** The viewer may set that: it only waits for approvals or checks. */
+  /** The viewer may set that: it only waits for approvals, checks and the like. */
   canAutoMerge: boolean
   canReview: boolean
   canDeleteBranch: boolean
@@ -171,6 +194,8 @@ export interface IssueComment {
   commitSha: string | null
   /** A line comment's thread was marked resolved, by them. */
   resolvedBy?: string | null
+  /** An approval of what it was before the last changes: it doesn't count any more. */
+  stale?: boolean
   /** A line comment waiting in its author's review, which only they see. */
   pending?: boolean
   /** Changed since it was written; written by the viewer, who may edit it. */

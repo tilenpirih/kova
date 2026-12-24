@@ -10,6 +10,7 @@ useHead({ title: () => `${t('Pull requests')} · ${props.repo.owner}/${props.rep
 
 <template>
   <div class="overflow-auto">
+    <pushed-branches :repo="repo" class="page-container pt-6 pb-0" />
     <issue-list :repo="repo" kind="pulls">
       <template #actions>
         <v-btn v-if="user && repo.branches.length" :to="repoPath(repo.owner, repo.name, 'compare')" :prepend-icon="mdiPlus" color="primary" :text="t('New pull request')" />

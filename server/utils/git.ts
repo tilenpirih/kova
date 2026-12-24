@@ -740,7 +740,7 @@ export function matchesPattern(pattern: string, branch: string) {
 
 /**
  * The pre-receive hook git runs for HTTP and SSH pushes (core.hooksPath on their command line, never in the repos).
- * The app decides what this person may do and passes it in FORGE_RULES (JSON: [{ pattern, push, force, delete }]);
+ * The app decides what this person may do and passes it in FORGE_RULES (JSON: [{ pattern, push, force, delete }], and { tag, pattern, push });
  * the hook only looks at what git knows: is the branch deleted, is it a force push. The file has no extension, so
  * Node reads it as CommonJS or, under a package.json with "type": "module" (a data folder inside this project), as
  * an ES module: process.getBuiltinModule works in both. `node` is the server's own executable.
@@ -756,10 +756,17 @@ const ancestor = (a, b) => { try { execFileSync('git', ['merge-base', '--is-ance
 const refused = []
 for (const line of process.getBuiltinModule('node:fs').readFileSync(0, 'utf8').split('\\n').filter(Boolean)) {
   const [old, sha, ref] = line.split(' ')
+  if (ref.startsWith('refs/tags/')) {
+    const tag = ref.slice(10)
+    const rule = rules.find(r => r.tag && match(r.pattern, tag))
+    if (rule && !rule.push)
+      refused.push(tag + ' is protected: you can\\'t ' + (zero.test(old) ? 'make' : zero.test(sha) ? 'delete' : 'move') + ' it.')
+    continue
+  }
   if (!ref.startsWith('refs/heads/'))
     continue
   const branch = ref.slice(11)
-  const rule = rules.find(r => match(r.pattern, branch))
+  const rule = rules.find(r => !r.tag && match(r.pattern, branch))
   if (!rule)
     continue
   if (zero.test(sha)) {

@@ -28,3 +28,13 @@ export function moveLines(hunks: Hunk[], from: number, to: number): [number, num
   }
   return [from + shift, to + shift]
 }
+
+/**
+ * Whether two `git diff --full-index` patches make the same change: compared without where their lines are and, for
+ * text, without the blobs' names, so a base that moved on elsewhere in the files leaves it the same.
+ */
+export function samePatch(a: string, b: string) {
+  // Lines of the files start with a space, + or -, so none of theirs is taken for one of git's.
+  const change = (patch: string) => patch.replace(/^@@ .*$/gm, '@@').replace(/^index .*\n(?!Binary files )/gm, '')
+  return change(a) === change(b)
+}

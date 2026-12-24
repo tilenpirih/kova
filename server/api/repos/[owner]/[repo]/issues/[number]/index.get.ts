@@ -49,9 +49,9 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
   const render = (source: string) => renderIssueText(source, { owner: repo.owner, name: repo.name }, ref)
   const reactions = reactionsOf(issue.id, user)
   // Pending review comments: their author's only.
-  const thread = all<Omit<IssueComment, 'html' | 'canEdit' | 'pending' | 'edited' | 'mine'> & { authorId: number | null, pending: number, edited: number }>(
+  const thread = all<Omit<IssueComment, 'html' | 'canEdit' | 'pending' | 'edited' | 'stale' | 'mine'> & { authorId: number | null, pending: number, edited: number, stale: number }>(
     `SELECT c.id, u.name AS author, c.author_id AS authorId, c.body AS source, c.kind, c.created_at AS createdAt,
-       c.path, c.line, c.start_line AS startLine, c.side, c.commit_sha AS commitSha, c.pending,
+       c.path, c.line, c.start_line AS startLine, c.side, c.commit_sha AS commitSha, c.pending, c.stale,
        c.edited_at IS NOT NULL AS edited,
        CASE WHEN t.issue_id IS NOT NULL THEN coalesce(ru.name, 'someone') END AS resolvedBy
      FROM comments c LEFT JOIN users u ON u.id = c.author_id
@@ -61,7 +61,7 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
      WHERE c.issue_id = ? AND (c.pending = 0 OR c.author_id = ?) ORDER BY c.id`,
     issue.id,
     user?.id ?? 0,
-  ).map(({ authorId, pending, edited, ...c }) => ({ ...c, pending: !!pending, edited: !!edited, mine: !!user && user.id === authorId, html: ['comment', 'approved', 'changes_requested'].includes(c.kind) ? render(c.source) : '', reactions: reactions.get(c.id) ?? [], canEdit: canWrite || (!!user && user.id === authorId) }))
+  ).map(({ authorId, pending, edited, stale, ...c }) => ({ ...c, pending: !!pending, edited: !!edited, stale: !!stale, mine: !!user && user.id === authorId, html: ['comment', 'approved', 'changes_requested'].includes(c.kind) ? render(c.source) : '', reactions: reactions.get(c.id) ?? [], canEdit: canWrite || (!!user && user.id === authorId) }))
   const mentions = mentionsOf(issue.id, user)
   // Tracked time is the team's business: shown to those with write access, and to each person their own.
   const time: TimeEntry[] = canWrite || user

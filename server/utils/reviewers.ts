@@ -72,10 +72,10 @@ export async function askCodeOwners(dir: string, repo: RepoRow, issueId: number,
     const rules = base ? await codeOwnersAt(dir, base) : []
     if (!rules.length)
       return
-    const owners = async (head: string) => ownersOf(rules, (await git(dir, ['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`])).split('\0').filter(Boolean))
+    const owners = async (head: string) => ownersOf(rules, await changedPaths(dir, base!, head))
     // Those it asked before have answered, or been left out by someone: not again at every push.
     const before = moved ? await owners(moved.old) : []
-    const people = (await owners(moved?.sha ?? `refs/pull/${number}/head`)).filter(o => !before.includes(o)).slice(0, 50).flatMap(owner => {
+    const people = (await owners(moved?.sha ?? (await refSha(dir, `refs/pull/${number}/head`))!)).filter(o => !before.includes(o)).slice(0, 50).flatMap(owner => {
       const { team, people } = ownerPeople(owner)
       const able = people.filter(p => p.id !== authorId && hasAccess(accessTo(repo, p), 'write'))
       return team ? able.slice(0, PER_TEAM) : able
@@ -85,4 +85,54 @@ export async function askCodeOwners(dir: string, repo: RepoRow, issueId: number,
   catch (error) {
     console.warn(`[code owners] ${repo.owner}/${repo.name}: ${(error as Error).message}`)
   }
+}
+
+const changed = memo<string[]>(256)
+
+/** The files changed since `head` left `base` (full SHAs both). */
+function changedPaths(dir: string, base: string, head: string) {
+  return changed(`${dir}\0${base}\0${head}`, async () => (await git(dir, ['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`])).split('\0').filter(Boolean))
+}
+
+/**
+ * Whose approval a pull request still needs where its base branch asks for the code owners': for the files each entry
+ * of CODEOWNERS covers, one of its owners. Files whose owners can't review (no one by that name here, no write access,
+ * or only its author) need no one: it could never go in.
+ */
+export async function ownersMissing(dir: string, repo: RepoRow, authorId: number | null, approvals: string[], base: string, head: string) {
+  const rules = await codeOwnersAt(dir, base)
+  if (!rules.length)
+    return []
+  const groups = new Map<string, string[]>()
+  for (const path of await changedPaths(dir, base, head)) {
+    const owners = ownersOf(rules, [path])
+    if (owners.length)
+      groups.set(owners.join(' '), owners)
+  }
+  return [...groups.values()].filter(owners => {
+    const able = owners.flatMap(o => ownerPeople(o).people).filter(p => p.id !== authorId && hasAccess(accessTo(repo, p), 'write'))
+    return able.length && !able.some(p => approvals.includes(p.name))
+  })
+}
+
+/**
+ * New commits came to a pull request: where its base branch says so, the approvals given before them don't count any
+ * more, and those who gave them are asked again. Unless it changes the same lines as before: a rebase, or its base
+ * merged in.
+ */
+export async function dropApprovals(dir: string, repo: RepoRow, pull: { issueId: number, base: string }, moved: { old: string, sha: string }, actorId: number | null) {
+  if (!ruleFor(protectionRules(repo.id), pull.base)?.dropApprovals)
+    return
+  const approved = all<{ id: number }>('SELECT DISTINCT author_id AS id FROM comments WHERE issue_id = ? AND kind = \'approved\' AND stale = 0 AND author_id IS NOT NULL', pull.issueId)
+  if (!approved.length)
+    return
+  const patch = async (head: string) => {
+    const from = (await git(dir, ['merge-base', `refs/heads/${pull.base}`, head])).trim()
+    return rangePatch(dir, from, head)
+  }
+  const [before, after] = await Promise.all([patch(moved.old), patch(moved.sha)]).catch(() => [null, null])
+  if (before && after && samePatch(before, after))
+    return
+  run('UPDATE comments SET stale = 1 WHERE issue_id = ? AND kind = \'approved\'', pull.issueId)
+  ask(repo, pull.issueId, approved.map(p => userById(p.id)).filter(p => !!p && hasAccess(accessTo(repo, p), 'write')) as Asked[], actorId)
 }

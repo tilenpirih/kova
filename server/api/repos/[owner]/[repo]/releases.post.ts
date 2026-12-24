@@ -24,6 +24,8 @@ export default defineEventHandler(async event => {
   if (!refs.some(r => r.kind === 'tag' && r.name === input.tag)) {
     if (!await isRefName(`refs/tags/${input.tag}`))
       throw createError({ statusCode: 400, message: t('"{tag}" can\'t be a tag\'s name', { tag: input.tag }) })
+    if (!canTag(repo.id, access, input.tag))
+      throw createError({ statusCode: 403, message: t('{tag} is protected: you can\'t make it', { tag: input.tag }) })
     const target = input.target || await defaultBranch(dir, refs)
     if (!target)
       throw createError({ statusCode: 400, message: t('The repository is empty: push something to tag first') })

@@ -294,6 +294,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
         </div>
       </div>
 
+      <pushed-branches v-if="home" :repo="repo" class="px-4 py-3 hairline-b" />
       <div v-if="view?.last" class="flex items-center gap-2 px-4 py-2 hairline-b text-body-small min-w-0">
         <span class="font-500 shrink-0">{{ view.last.author }}</span>
         <nuxt-link :to="repoPath(owner, name, 'commit', view.last.sha)" class="text-medium-emphasis no-underline truncate">
