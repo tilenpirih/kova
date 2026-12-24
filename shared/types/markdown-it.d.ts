@@ -5,6 +5,12 @@ declare module 'markdown-it-emoji' {
   export const full: (md: MarkdownIt, options: { shortcuts?: Record<string, string | string[]> }) => void
 }
 
+declare module 'markdown-it-emoji/lib/data/full.mjs' {
+  /** Every emoji by its names on GitHub. */
+  const emoji: Record<string, string>
+  export default emoji
+}
+
 declare module 'markdown-it-footnote' {
   import type MarkdownIt from 'markdown-it'
 

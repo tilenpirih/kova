@@ -632,7 +632,7 @@ Features:
 - [x] CI badges at GitHub's address (`…/actions/workflows/ci.yml/badge.svg`), copied from the Actions page
 - [x] Commits signed with GPG verified too (openpgp.ts: node's crypto, no library), with the keys in Settings → Keys
 - [x] Markdown: Mermaid diagrams (app/utils/diagrams.ts: drawn in the browser, loaded only for a page that has one, as
-      pictures in both themes' colours), `:tada:` and footnotes
+      pictures in both themes' colours), `:tada:` (suggested as it's typed) and footnotes
 
 Performance, measured on 82,000 issues (40,000 in one repository) and 5,000 repositories, before → after: an issue list
 150 → 51 ms (its API 70 → 14), the pull requests' 143 → 52, an organization's board of 500 repositories 744 → 232,

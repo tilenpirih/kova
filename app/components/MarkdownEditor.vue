@@ -92,20 +92,30 @@ const TOOLS = [
 const mod = /Mac|iPhone|iPad/.test(import.meta.client ? navigator.platform : '') ? '⌘' : 'Ctrl+'
 
 // @ and #: who, or which issue, in a list under the cursor as they're typed. Not in a wiki, where they link to nothing.
-interface Suggestion { insert: string, title: string, subtitle?: string, icon?: string }
+// :ta gives 🎉, everywhere.
+interface Suggestion { insert: string, title: string, subtitle?: string, icon?: string, emoji?: string }
 const suggestions = shallowRef<{ items: Suggestion[], start: number, left: number, top: number }>()
 const active = ref(0)
 const writing = useTemplateRef<HTMLElement>('writing')
-/** The word being typed before the cursor, when it starts with @ or #. */
+/** The word being typed before the cursor, when it starts with @, # or : (and two letters: a colon alone is a colon). */
 function typed(el: HTMLTextAreaElement) {
   const before = el.value.slice(0, el.selectionStart)
-  const word = /(?:^|[\s(])([@#])([\w.-]*)$/.exec(before)
+  const word = /(?:^|[\s(])(?:([@#])([\w.-]*)|(:)([\w+-]{2,}))$/.exec(before)
+  const [sign, q] = [word?.[1] ?? word?.[3], word?.[2] ?? word?.[4] ?? '']
   // In a code block it stays text.
-  if (!word || el.selectionStart !== el.selectionEnd || before.split('\n').filter(line => /^\s{0,3}```/.test(line)).length % 2)
+  if (!sign || (sign !== ':' && (props.wiki || !user.value)) || el.selectionStart !== el.selectionEnd || before.split('\n').filter(line => /^\s{0,3}```/.test(line)).length % 2)
     return
-  return { sign: word[1]!, q: word[2]!, start: el.selectionStart - word[2]!.length - 1 }
+  return { sign, q, start: el.selectionStart - q.length - 1 }
 }
 async function find(sign: string, q: string): Promise<Suggestion[]> {
+  if (sign === ':') {
+    const { default: emoji } = await import('markdown-it-emoji/lib/data/full.mjs')
+    const names = Object.keys(emoji).filter(name => name.includes(q.toLowerCase()))
+    // Those that start with it first, the shortest (the plainest) on top; one emoji once, whatever its other names.
+    const rank = (name: string) => (name.startsWith(q.toLowerCase()) ? 0 : 100) + name.length
+    const best = Map.groupBy(names.sort((a, b) => rank(a) - rank(b)), name => emoji[name]!)
+    return [...best].slice(0, 8).map(([char, [name]]) => ({ insert: char, title: `:${name}:`, emoji: char }))
+  }
   if (sign === '#') {
     const found = await $fetch<{ number: number, title: string, closed: number, pull: number }[]>(`/api/repos/${props.owner}/${props.repo}/issues/suggest`, { query: { q } })
     return found.map(i => ({ insert: `#${i.number}`, title: i.title, subtitle: `#${i.number}`, icon: i.pull ? mdiSourcePull : i.closed ? mdiCheckCircleOutline : mdiAlertCircleOutline }))
@@ -118,7 +128,7 @@ async function find(sign: string, q: string): Promise<Suggestion[]> {
 const suggest = useDebounceFn(async () => {
   const el = textarea()
   const word = el && typed(el)
-  if (!word || !user.value)
+  if (!word)
     return suggestions.value = undefined
   const items = await find(word.sign, word.q).catch((): Suggestion[] => [])
   // Typed on, or gone elsewhere, while it was looked up.
@@ -260,7 +270,7 @@ function onPick(event: Event) {
     <div v-if="tab === 'write'" ref="writing" class="relative">
       <v-textarea
         ref="field" v-model="text" :placeholder="placeholder ?? t('Markdown: **bold**, `code`, - lists, #12 for an issue, {\'@\'}name for a person')"
-        :rows="rows ?? 6" :autofocus="autofocus" auto-grow variant="plain" hide-details class="px-3" @keydown="onKeydown" @input="wiki || suggest()"
+        :rows="rows ?? 6" :autofocus="autofocus" auto-grow variant="plain" hide-details class="px-3" @keydown="onKeydown" @input="suggest()"
         @click="suggestions = undefined" @blur="suggestions = undefined"
       />
       <!-- Pressing the mouse on it would take the focus, and with it the list, before the click. -->
@@ -269,7 +279,8 @@ function onPick(event: Event) {
           v-for="(item, i) in suggestions.items" :key="item.insert" role="option" :aria-selected="i === active" class="flex items-center gap-2 px-3 py-1.5 text-body-medium cursor-pointer"
           :class="{ 'bg-secondary-container text-on-secondary-container': i === active }" @mousemove="active = i" @click="choose(item)"
         >
-          <v-icon v-if="item.icon" :icon="item.icon" size="18" class="shrink-0" />
+          <span v-if="item.emoji" class="w-5 text-center shrink-0" aria-hidden="true">{{ item.emoji }}</span>
+          <v-icon v-else-if="item.icon" :icon="item.icon" size="18" class="shrink-0" />
           <user-avatar v-else :name="item.title" :size="20" :tooltip="false" />
           <span class="truncate">{{ item.title }}</span>
           <span class="text-body-small shrink-0 ml-auto opacity-75">{{ item.subtitle }}</span>

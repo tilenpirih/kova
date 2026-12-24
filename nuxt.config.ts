@@ -48,7 +48,7 @@ export default defineNuxtConfig({
     // Pre-bundled up front, or dev bundles them the first time a page meets them and loads a second copy of Vue: dayjs
     // and its plugins (CommonJS), and the lazily loaded cropper.
     optimizeDeps: {
-      include: ['dayjs', 'dayjs/plugin/relativeTime', 'dayjs/plugin/utc', 'dayjs/plugin/localizedFormat', 'dayjs/locale/en', 'dayjs/locale/sl', 'vue-advanced-cropper', 'mermaid'],
+      include: ['dayjs', 'dayjs/plugin/relativeTime', 'dayjs/plugin/utc', 'dayjs/plugin/localizedFormat', 'dayjs/locale/en', 'dayjs/locale/sl', 'vue-advanced-cropper', 'mermaid', 'markdown-it-emoji/lib/data/full.mjs'],
     },
   },
   // The families are named in layers.css (--font-ui, --font-code), self-hosted at build time.
@@ -66,8 +66,9 @@ export default defineNuxtConfig({
         const viewer = /^(?:CodeView|CommitDiff|RepoTree)\.client$/.exec(chunk.name ?? '')?.[0]
         if (viewer && chunk.resourceType === 'script')
           manifest[`components/${viewer}.vue`] ??= chunk
-        // Not fetched ahead on every page, half a megabyte that only one with a diagram needs (app/utils/diagrams.ts).
-        chunk.dynamicImports = chunk.dynamicImports?.filter(id => !id.includes('/mermaid/'))
+        // Not fetched ahead on every page, half a megabyte that only one with a diagram needs (app/utils/diagrams.ts);
+        // nor every emoji's name, for whoever types a colon (MarkdownEditor).
+        chunk.dynamicImports = chunk.dynamicImports?.filter(id => !/\/mermaid\/|\/markdown-it-emoji\//.test(id))
       }
     },
   },
