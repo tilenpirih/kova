@@ -32,9 +32,13 @@ export interface RunRow {
   createdAt: string
   startedAt: string | null
   stoppedAt: string | null
+  /** From a fork: no secrets, and a token that only reads. */
+  untrusted: number
+  /** Waits for someone who can write here to let it run; its jobs are blocked until then. */
+  held: number
 }
 export const RUN_COLUMNS = `id, repo_id AS repoId, number, workflow, name, event, ref, sha, title, actor_id AS actorId, issue_id AS issueId,
-  payload, status, created_at AS createdAt, started_at AS startedAt, stopped_at AS stoppedAt`
+  payload, status, created_at AS createdAt, started_at AS startedAt, stopped_at AS stoppedAt, untrusted, held`
 
 export interface JobRow {
   id: number
@@ -167,6 +171,9 @@ export interface RunEvent {
   at?: Date
   /** A run again: its triggers let it through once, they aren't asked again. */
   again?: boolean
+  /** From a fork (RunRow), and whether it waits to be let run. */
+  untrusted?: boolean
+  held?: boolean
 }
 
 /**
@@ -208,7 +215,7 @@ function createRun(repo: RepoRow, file: string, workflow: Workflow, e: RunEvent)
   const runId = transaction(() => {
     const number = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM action_runs WHERE repo_id = ?', repo.id)!.n
     const runId = insert(
-      'INSERT INTO action_runs (repo_id, number, workflow, name, event, ref, sha, title, actor_id, issue_id, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO action_runs (repo_id, number, workflow, name, event, ref, sha, title, actor_id, issue_id, payload, untrusted, held) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       repo.id,
       number,
       file,
@@ -220,6 +227,8 @@ function createRun(repo: RepoRow, file: string, workflow: Workflow, e: RunEvent)
       e.actorId,
       e.issueId ?? null,
       JSON.stringify(e.payload),
+      Number(!!e.untrusted),
+      Number(!!e.held),
     )
     for (const j of jobs) {
       insert(
@@ -231,7 +240,7 @@ function createRun(repo: RepoRow, file: string, workflow: Workflow, e: RunEvent)
         JSON.stringify(j.runsOn),
         j.condition,
         j.payload,
-        j.needs.length ? 'blocked' : 'waiting',
+        j.needs.length || e.held ? 'blocked' : 'waiting',
       )
     }
     return runId
@@ -242,6 +251,8 @@ function createRun(repo: RepoRow, file: string, workflow: Workflow, e: RunEvent)
 
 const CHECK_STATE: Record<JobStatus, 'pending' | 'success' | 'failure' | 'error'> = { blocked: 'pending', waiting: 'pending', running: 'pending', success: 'success', skipped: 'success', failure: 'failure', cancelled: 'error' }
 const DESCRIPTION: Record<JobStatus, string> = { blocked: 'Waiting for the jobs it needs', waiting: 'Waiting for a runner', running: 'Running', success: 'Successful', skipped: 'Skipped', failure: 'Failed', cancelled: 'Cancelled' } // i18n: commit statuses, which tools read through the API as GitHub's
+
+const HELD = 'Waiting for approval to run' // i18n: a commit status too
 
 /** Each job of a run as a status on its commit: "<workflow> / <job> (<event>)", linking to the job. */
 function publishStatuses(runId: number) {
@@ -254,7 +265,7 @@ function publishStatuses(runId: number) {
     setCommitStatus(repo.id, wfRun.sha, {
       context: `${wfRun.name} / ${job.name} (${wfRun.event})`,
       state: CHECK_STATE[job.status],
-      description: `${DESCRIPTION[job.status]}${job.status === 'success' || job.status === 'failure' ? took : ''}`,
+      description: wfRun.held ? HELD : `${DESCRIPTION[job.status]}${job.status === 'success' || job.status === 'failure' ? took : ''}`,
       targetUrl: `${siteUrl()}/${repo.owner}/${repo.name}/actions/runs/${wfRun.number}?job=${job.id}`,
     })
   }
@@ -367,9 +378,9 @@ function taskFor(job: JobRow, token: string) {
       gitea_default_actions_url: 'https://github.com',
       forgejo_default_actions_url: 'https://github.com',
     },
-    secrets: { ...jobSecrets(repo.id, true), GITHUB_TOKEN: token, GITEA_TOKEN: token, FORGEJO_TOKEN: token },
+    secrets: { ...(wfRun.untrusted ? {} : jobSecrets(repo.id, true)), GITHUB_TOKEN: token, GITEA_TOKEN: token, FORGEJO_TOKEN: token },
     needs,
-    vars: jobSecrets(repo.id, false),
+    vars: wfRun.untrusted ? {} : jobSecrets(repo.id, false),
   }
 }
 
@@ -425,8 +436,25 @@ export async function appendLog(runner: RunnerRow, taskId: number, index: number
   return job.logLines + fresh.length
 }
 
+/** Lets a held run go: its jobs that need no other wait for a runner. Whether it was held. */
+export function approveRun(runId: number) {
+  const was = transaction(() => {
+    const { changes } = run('UPDATE action_runs SET held = 0 WHERE id = ? AND held = 1', runId)
+    if (changes)
+      run(`UPDATE action_jobs SET status = 'waiting', updated_at = ? WHERE run_id = ? AND status = 'blocked' AND needs = '[]'`, now(), runId)
+    return !!changes
+  })
+  if (was)
+    publishStatuses(runId)
+  return was
+}
+
+/** The runs of a pull request (from a fork) that wait to be let run. */
+export const heldRuns = (issueId: number) => all<{ id: number, number: number, name: string }>('SELECT id, number, name FROM action_runs WHERE issue_id = ? AND held = 1 ORDER BY id', issueId)
+
 /** Stops a run: jobs not done are cancelled (a running one when its runner next reports). */
 export function cancelRun(runId: number) {
+  run('UPDATE action_runs SET held = 0 WHERE id = ?', runId)
   run(`UPDATE action_jobs SET status = 'cancelled', stopped_at = ? WHERE run_id = ? AND status IN ('blocked', 'waiting', 'running')`, now(), runId)
   settle(runId)
 }
@@ -445,14 +473,15 @@ export async function rerun(repo: RepoRow, dir: string, old: RunRow, actorId: nu
     issueId: old.issueId ?? undefined,
     title: old.title,
     workflow: old.workflow,
+    untrusted: !!old.untrusted,
   })
   return id
 }
 
-/** A job's token (GITHUB_TOKEN) while it runs: its repo, for git to let it clone and push. */
+/** A job's token (GITHUB_TOKEN) while it runs: its repo, for git to let it clone, and push unless it's a fork's. */
 export function jobByToken(token: string) {
-  return one<{ id: number, repoId: number }>(
-    `SELECT j.id, r.repo_id AS repoId FROM action_jobs j JOIN action_runs r ON r.id = j.run_id WHERE j.token_hash = ? AND j.status = 'running'`,
+  return one<{ id: number, repoId: number, untrusted: number }>(
+    `SELECT j.id, r.repo_id AS repoId, r.untrusted FROM action_jobs j JOIN action_runs r ON r.id = j.run_id WHERE j.token_hash = ? AND j.status = 'running'`,
     hashToken(token),
   )
 }
@@ -502,27 +531,40 @@ export async function actionsOnRefMoved(dir: string, repo: RepoRow, actorId: num
     moved.ref.slice(11),
   )
   for (const p of pulls)
-    await pullRuns(dir, repo, p.issueId, 'synchronize', actorId, moved.sha, paths)
+    await pullRuns(dir, repo, p.issueId, 'synchronize', actorId, moved.sha)
 }
 
-/** A pull request opened or reopened: its pull_request workflows, from its head commit. Never throws. */
+/**
+ * A pull request opened, reopened, or (from a fork) pushed to: its pull_request workflows, from its head commit. Never
+ * throws. A fork's workflow is anyone's code on these runners, so it gets no secrets, and unless both its author and
+ * whoever did this can write here, it waits for someone who can to let it run (approveRun), again after each push.
+ */
 export function actionsOnPull(repo: RepoRow, issueId: number, action: string, actorId: number | null) {
   const pull = findPull(issueId)
   const dir = repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)!
-  // ponytail: a fork's pull request runs no CI here. Its workflow is anyone's code on these runners, with this repo's
-  // secrets; GitHub's way is a run without secrets that a maintainer approves first.
-  if (!pull || pull.headOwner || !one('SELECT 1 FROM action_runners LIMIT 1'))
+  if (!pull || !one('SELECT 1 FROM action_runners LIMIT 1'))
     return
-  git(dir, ['rev-parse', '--verify', '--quiet', `refs/heads/${pull.head}`])
-    .then(out => pullRuns(dir, repo, issueId, action, actorId, out.trim()))
+  const { authorId, number } = one<{ authorId: number | null, number: number }>('SELECT author_id AS authorId, number FROM issues WHERE id = ?', issueId)!
+  const trusted = (id: number | null) => {
+    const user = id ? userById(id) : undefined
+    return !!user && hasAccess(accessTo(repo, user), 'write')
+  }
+  const fork = pull.headOwner ? { untrusted: true, held: !trusted(authorId) || !trusted(actorId) } : undefined
+  // What waited for the commit before this one isn't worth a look any more.
+  for (const old of fork ? heldRuns(issueId) : [])
+    cancelRun(old.id)
+  git(dir, ['rev-parse', '--verify', '--quiet', fork ? `refs/pull/${number}/head` : `refs/heads/${pull.head}`])
+    .then(out => pullRuns(dir, repo, issueId, action, actorId, out.trim(), fork))
     .catch(error => console.warn(`[actions] ${repo.owner}/${repo.name}: ${(error as Error).message}`))
 }
 
-async function pullRuns(dir: string, repo: RepoRow, issueId: number, action: string, actorId: number | null, sha: string, paths?: string[]) {
+async function pullRuns(dir: string, repo: RepoRow, issueId: number, action: string, actorId: number | null, sha: string, fork?: Pick<RunEvent, 'untrusted' | 'held'>) {
   const pull = findPull(issueId)!
   const issue = one<{ number: number, title: string }>('SELECT number, title FROM issues WHERE id = ?', issueId)!
   // Runs check out refs/pull/<n>/head, as on Gitea: kept at the head they test.
   await git(dir, ['update-ref', `refs/pull/${issue.number}/head`, sha])
+  // Path filters look at everything the pull request changes, as GitHub's do; unknown lets them through.
+  const paths = await git(dir, ['diff', '--name-only', '-z', `refs/heads/${pull.base}...${sha}`, '--']).then(out => out.split('\0').filter(Boolean), () => undefined)
   await startRuns(repo, dir, {
     event: 'pull_request',
     action,
@@ -534,6 +576,7 @@ async function pullRuns(dir: string, repo: RepoRow, issueId: number, action: str
     actorId,
     issueId,
     title: issue.title,
+    ...fork,
   })
 }
 

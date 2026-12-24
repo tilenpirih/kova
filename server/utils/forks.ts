@@ -122,7 +122,7 @@ export async function syncForkPull(dir: string, number: number, pull: { head: st
 
 /**
  * A branch of `repo` moved: the open pull requests from it into the repo it's a fork of follow, their review threads
- * too. Their CI doesn't run (actionsOnPull says why).
+ * too, and their CI runs once it's let (actionsOnPull).
  */
 export async function forkMoved(repo: RepoRow, moved: PushedRef, userId: number | null) {
   if (!repo.forkId || !moved.ref.startsWith('refs/heads/'))
@@ -146,6 +146,7 @@ export async function forkMoved(repo: RepoRow, moved: PushedRef, userId: number 
       pullMovedHook(upstream, pull.issueId, was, sha, userId)
       autoMergeMoved(upstream, pull, sha, userId)
       await askCodeOwners(dir, upstream, pull.issueId, userId, { old: was, sha })
+      actionsOnPull(upstream, pull.issueId, 'synchronize', userId)
     }
   }
 }

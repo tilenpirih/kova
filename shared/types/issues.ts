@@ -128,6 +128,8 @@ export interface PullDetail extends PullSummary {
   /** What an outside CI says about its head, and which of them the base branch needs. */
   checks: CommitCheck[]
   requiredChecks: string[]
+  /** CI runs of a fork's pull request that wait for someone who can write to let them run. */
+  heldRuns: { number: number, name: string }[]
   /** Why the viewer can't merge it now; null: they can. */
   blocked: string | null
   /** Set to merge by itself once its checks and approvals are in: how, and whose decision it was. */

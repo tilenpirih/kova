@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiCancel, mdiCheckCircle, mdiCircleOutline, mdiClockOutline, mdiCloseCircle, mdiDebugStepOver, mdiProgressClock } from '@mdi/js'
+import { mdiAccountClockOutline, mdiCancel, mdiCheckCircle, mdiCircleOutline, mdiClockOutline, mdiCloseCircle, mdiDebugStepOver, mdiProgressClock } from '@mdi/js'
 
 // A CI run's, job's or step's state as an icon (server/utils/actions.ts JobStatus; a step's result is one of the done ones).
 const props = withDefaults(defineProps<{ status?: string | null, size?: number | string }>(), { status: null, size: 18 })
@@ -7,6 +7,7 @@ const props = withDefaults(defineProps<{ status?: string | null, size?: number |
 const LOOK: Record<string, { icon: string, color?: string, label: string }> = {
   blocked: { icon: mdiCircleOutline, label: t('Waiting for the jobs it needs') },
   waiting: { icon: mdiClockOutline, color: 'warning', label: t('Waiting for a runner') },
+  held: { icon: mdiAccountClockOutline, color: 'warning', label: t('Waiting for approval to run') },
   running: { icon: mdiProgressClock, color: 'warning', label: t('Running') },
   success: { icon: mdiCheckCircle, color: 'success', label: t('Successful') },
   failure: { icon: mdiCloseCircle, color: 'error', label: t('Failed') },

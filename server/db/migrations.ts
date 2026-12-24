@@ -1077,4 +1077,12 @@ export const MIGRATIONS = [
   ALTER TABLE push_mirrors ADD COLUMN internal INTEGER NOT NULL DEFAULT 1;
   ALTER TABLE repos ADD COLUMN mirror_internal INTEGER NOT NULL DEFAULT 1;
   `,
+
+  // 58: CI for pull requests from forks: no secrets and a token that only reads (untrusted), and held until someone who
+  // can write lets it run, unless its author can.
+  `
+  ALTER TABLE action_runs ADD COLUMN untrusted INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE action_runs ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX action_runs_held ON action_runs (issue_id) WHERE held = 1;
+  `,
 ]

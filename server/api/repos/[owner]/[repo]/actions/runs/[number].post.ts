@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
-const body = z.object({ action: z.enum(['cancel', 'rerun']) })
+const body = z.object({ action: z.enum(['cancel', 'rerun', 'approve']) })
 
-/** Cancels a wfRun, or runs its workflow again (a new wfRun). */
+/** Cancels a run, runs its workflow again (a new run), or lets one from a fork go (RunRow.held). */
 export default defineEventHandler(async event => {
   const { repo, dir } = await openRepo(event, 'write')
   const user = requireUser(event)
@@ -12,6 +12,11 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: 404, message: t('No such run') })
   if (action === 'cancel') {
     cancelRun(wfRun.id)
+    return { number: wfRun.number }
+  }
+  if (action === 'approve') {
+    if (!approveRun(wfRun.id))
+      throw createError({ statusCode: 409, message: t('It isn\'t waiting for approval any more') })
     return { number: wfRun.number }
   }
   const id = await rerun(repo, dir, wfRun, user.id)

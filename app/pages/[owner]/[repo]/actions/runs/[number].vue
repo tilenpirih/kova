@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
-import { mdiCancel, mdiChevronDown, mdiChevronRight, mdiDeleteOutline, mdiDownload, mdiPackageVariantClosed, mdiRefresh, mdiSourceCommit, mdiSourcePull } from '@mdi/js'
+import { mdiAccountClockOutline, mdiCancel, mdiChevronDown, mdiChevronRight, mdiDeleteOutline, mdiDownload, mdiPackageVariantClosed, mdiRefresh, mdiSourceCommit, mdiSourcePull } from '@mdi/js'
 
 // /owner/repo/actions/runs/<n>: a CI run's jobs, and the one picked (?job=<id>) with its steps, each opening to its
 // part of the log. While anything runs, the run is asked for every two seconds and the log's new lines are added.
@@ -15,7 +15,7 @@ const DONE = ['success', 'failure', 'cancelled', 'skipped']
 interface Step { name: string, result: string | null, startedAt: string | null, stoppedAt: string | null, logIndex: number, logLength: number }
 interface Job { id: number, key: string, name: string, needs: string[], runsOn: string[], status: string, runner: string | null, steps: Step[], logLines: number, startedAt: string | null, stoppedAt: string | null }
 interface Artifact { id: number, name: string, size: number, expiresAt: string }
-interface Run { number: number, workflow: string, name: string, event: string, ref: string, sha: string, title: string, actor: string | null, status: string, createdAt: string, startedAt: string | null, stoppedAt: string | null, pull: number | null, jobs: Job[], artifacts: Artifact[] }
+interface Run { number: number, workflow: string, name: string, event: string, ref: string, sha: string, title: string, actor: string | null, status: string, createdAt: string, startedAt: string | null, stoppedAt: string | null, pull: number | null, held: number, untrusted: number, jobs: Job[], artifacts: Artifact[] }
 const { data: run, error, refresh } = await useLiveFetch<Run>(() => `${api}/runs/${route.params.number}`)
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
@@ -88,7 +88,7 @@ async function deleteArtifact(a: Artifact) {
   await refresh()
 }
 
-async function act(action: 'cancel' | 'rerun') {
+async function act(action: 'cancel' | 'rerun' | 'approve') {
   try {
     const { number } = await $fetch<{ number: number }>(`${api}/runs/${route.params.number}`, { method: 'POST', body: { action } })
     if (action === 'rerun')
@@ -105,7 +105,7 @@ async function act(action: 'cancel' | 'rerun') {
   <div ref="page" class="overflow-auto">
     <div v-if="run" class="page-container py-6 flex flex-col gap-4">
       <div class="flex flex-wrap items-start gap-3">
-        <run-status :status="run.status" size="28" class="mt-1" />
+        <run-status :status="run.held ? 'held' : run.status" size="28" class="mt-1" />
         <div class="flex-1 min-w-48">
           <h1 class="text-headline-small">
             {{ run.title || run.name }} <span class="text-medium-emphasis">#{{ run.number }}</span>
@@ -132,6 +132,19 @@ async function act(action: 'cancel' | 'rerun') {
           <v-btn v-else :prepend-icon="mdiRefresh" variant="tonal" :text="t('Run again')" @click="act('rerun')" />
         </template>
       </div>
+
+      <v-alert v-if="run.held" type="warning" variant="tonal" :icon="mdiAccountClockOutline">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="flex-1 min-w-60">
+            {{ t('It comes from a fork, so it waits until someone who can write here lets it run.') }}
+            {{ canWrite ? t('Look at the changes first: they run on this site\'s runners, without its secrets.') : '' }}
+          </span>
+          <v-btn v-if="canWrite" color="warning" variant="flat" :text="t('Approve and run')" @click="act('approve')" />
+        </div>
+      </v-alert>
+      <p v-else-if="run.untrusted" class="text-body-small text-medium-emphasis">
+        {{ t('From a fork: it gets no secrets or variables, and its token only reads.') }}
+      </p>
 
       <div class="grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
         <div class="flex flex-col gap-4 self-start min-w-0">
@@ -167,7 +180,10 @@ async function act(action: 'cancel' | 'rerun') {
               <run-status :status="job.status" />{{ job.name }}
             </v-card-title>
             <v-card-subtitle>
-              <template v-if="job.status === 'blocked'">
+              <template v-if="run.held">
+                {{ t('Waiting for approval to run') }}
+              </template>
+              <template v-else-if="job.status === 'blocked'">
                 {{ t('Waits for {jobs}', { jobs: job.needs.join(', ') }) }}
               </template>
               <template v-else-if="job.status === 'waiting'">

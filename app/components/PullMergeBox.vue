@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PullDetail } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiCheckCircle, mdiChevronDown, mdiClockCheckOutline, mdiCloseCircle, mdiPencilCircleOutline, mdiSourceBranchRemove, mdiSourceBranchSync, mdiSourceMerge, mdiUndoVariant } from '@mdi/js'
+import { mdiAccountClockOutline, mdiAlertCircleOutline, mdiCheckCircle, mdiChevronDown, mdiClockCheckOutline, mdiCloseCircle, mdiPencilCircleOutline, mdiSourceBranchRemove, mdiSourceBranchSync, mdiSourceMerge, mdiUndoVariant } from '@mdi/js'
 
 // The bottom of a pull request's conversation: can it merge, what's missing, and the button (merge commit, squash or
 // rebase, the last choice remembered). After it's in: who merged it, and the head branch's delete button.
@@ -67,6 +67,8 @@ async function revert() {
     busy.value = false
   }
 }
+// A fork's CI: the runs shown here, so not one that a push since brought.
+const approveRuns = () => act(() => Promise.all(props.pull.heldRuns.map(r => $fetch(`/api/repos/${props.owner}/${props.name}/actions/runs/${r.number}`, { method: 'POST', body: { action: 'approve' } }))), t('Approved: it runs once a runner is free'))
 const deleteBranch = () => act(() => $fetch(`/api/repos/${props.owner}/${props.name}/branches/${encodeURIComponent(props.pull.head)}`, { method: 'DELETE' }), t('{name} deleted', { name: props.pull.head }))
 
 // One line per thing that matters: conflicts, approvals, draft.
@@ -157,6 +159,17 @@ const checks = computed(() => {
         <v-divider />
         <div class="px-4 py-2">
           <commit-checks :checks="pull.checks" :required="pull.requiredChecks" />
+        </div>
+      </template>
+      <template v-if="pull.heldRuns.length">
+        <v-divider />
+        <div class="flex flex-wrap items-center gap-2 px-4 py-3">
+          <v-icon :icon="mdiAccountClockOutline" color="warning" size="20" />
+          <span class="flex-1 min-w-48 text-body-medium">
+            {{ t('{count} workflow from a fork waits for approval to run. | {count} workflows from a fork wait for approval to run.', pull.heldRuns.length) }}
+            <span v-if="canWrite" class="text-medium-emphasis">{{ t('Look at the changes first: they run on this site\'s runners, without its secrets.') }}</span>
+          </span>
+          <v-btn v-if="canWrite" variant="tonal" size="small" :loading="busy" :text="t('Approve and run')" @click="approveRuns" />
         </div>
       </template>
       <template v-if="pull.autoMerge">

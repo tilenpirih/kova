@@ -459,6 +459,7 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
     requiredApprovals,
     checks,
     requiredChecks,
+    heldRuns: fromFork && !merged ? heldRuns(issue.id).map(r => ({ number: r.number, name: r.name })) : [],
     blocked,
     autoMerge: pull.autoMerge && !merged ? { method: pull.autoMerge, by: pull.autoMergeBy ? userById(pull.autoMergeBy)?.name ?? null : null } : null,
     canAutoMerge: waits && !!user && !repo.mirrorUrl && hasAccess(access, mergeLevel),

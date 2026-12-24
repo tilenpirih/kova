@@ -49,12 +49,13 @@ export default defineEventHandler(async event => {
   const target = findGitRepo(ownerName, repoName)
   const repo = target?.repo
   const user = event.context.user ?? await basicAuthUser(event)
-  // A CI job's token (actions/checkout): write access to the repo it runs for, while it runs.
+  // A CI job's token (actions/checkout): write access to the repo it runs for, while it runs; a fork's pull request's
+  // only reads.
   const ci = !!repo && event.context.ciJob?.repoId === repo.id
-  const access = ci ? 'write' : repo && accessTo(repo, user)
+  const access = ci ? (event.context.ciJob!.untrusted ? 'read' : 'write') : repo && accessTo(repo, user)
   if (!hasAccess(access, push ? 'write' : 'read')) {
     // No credentials yet: git asks for them (or its credential helper answers) and tries again.
-    if (!user) {
+    if (!user && !ci) {
       setHeader(event, 'WWW-Authenticate', `Basic realm="${event.context.site.name.replace(/"/g, '')}"`)
       throw createError({ statusCode: 401, message: t('Sign in with your username and a password or access token') })
     }

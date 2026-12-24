@@ -66,6 +66,8 @@ export function issueEvent(repo: RepoRow, issueId: number, action: 'opened' | 'c
   issueHook(repo, issueId, action, actorId)
   if (pull && action !== 'closed')
     actionsOnPull(repo, issueId, action, actorId)
+  else if (pull)
+    heldRuns(issueId).forEach(r => cancelRun(r.id))
 }
 
 /** A comment, or a review (approved, changes asked for), on an issue or pull request. */

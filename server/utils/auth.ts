@@ -11,7 +11,7 @@ declare module 'h3' {
     sessionId?: number
     site: Site
     /** A CI job's token (GITHUB_TOKEN) in Authorization: the job and its repo, while it runs (server/utils/actions.ts). */
-    ciJob?: { id: number, repoId: number }
+    ciJob?: { id: number, repoId: number, untrusted: number }
     /** The language to answer in (server/utils/i18n.ts requestLocale). */
     locale?: string
   }
@@ -130,7 +130,7 @@ export async function basicAuthUser(event: H3Event) {
   const bare = /^(?:Bearer|token) (\S+)$/i.exec(header ?? '')?.[1]
   // Only wrong tokens count towards the limit: a token is too long to guess, and an AI assistant (MCP) or a CI with a
   // good one makes many calls. Passwords count on every try.
-  // A CI job's token: no one's account, write access to its own repo only (the git endpoints check that).
+  // A CI job's token: no one's account, access to its own repo only (the git endpoints check that).
   // Schemes are case-insensitive (RFC 7235): actions/checkout sends "basic".
   const basic = /^Basic (\S+)$/i.exec(header ?? '')?.[1]
   const decoded = basic ? Buffer.from(basic, 'base64').toString() : ''
