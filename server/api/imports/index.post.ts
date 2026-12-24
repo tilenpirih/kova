@@ -17,7 +17,7 @@ export default defineEventHandler(async event => {
   const target = creatableOwner(user, owner)
   await assertReachable(user, source.url)
   // A refused token now, not once per repo later.
-  await openForge(source).me().catch((error: Error) => {
+  await openForge({ ...source, internal: user.isAdmin }).me().catch((error: Error) => {
     throw createError({ statusCode: 400, message: error.message })
   })
   return { ids: queueImports(user, target, source, [...new Set(repos)], { issues, releases, wiki }) }

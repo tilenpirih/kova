@@ -2,13 +2,13 @@ import type { Blame, Commit } from '../../shared/types/git'
 import { Buffer } from 'node:buffer'
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { lookup } from 'node:dns/promises'
 import { readdir, readFile, rm, stat } from 'node:fs/promises'
-import { BlockList, isIP } from 'node:net'
+import { isIP } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
+import { publicAddresses } from './outbound.ts'
 
 // No Nitro auto-imports in this file: test/git.test.ts runs it with plain node.
 
@@ -56,16 +56,33 @@ export async function gitInit(dir: string) {
   await run('git', ['init', '--bare', '--quiet', '--initial-branch=main', dir], { env: gitEnv })
 }
 
+/** Another server's repository, as git reaches it. */
+export interface Remote {
+  auth?: { username: string, password: string }
+  /** An admin chose the address: it may be on this network. */
+  internal?: boolean
+  /** Milliseconds; ten minutes by default. */
+  timeout?: number
+}
+
 /**
  * git's environment for talking to another server: https or http only (no file://, ext::, ssh or local paths), no
- * redirects, and credentials as a header, not in the arguments or any config file.
+ * redirects, credentials as a header, not in the arguments or any config file, and unless `internal` only an address on
+ * the internet, looked up here and pinned (the name may say something else by the time git asks).
  */
-function remoteEnv(auth?: { username: string, password: string }) {
+async function remoteEnv(address: string, { auth, internal }: Remote) {
+  const url = URL.parse(address)
+  const web = url && /^https?:$/.test(url.protocol)
+  const addresses = web && !internal ? await publicAddresses(url.hostname) : []
+  if (web && !internal && !addresses.length)
+    throw new Error(t('{host} isn\'t on the internet', { host: url.hostname }))
+  const pinned = addresses.map(a => isIP(a) === 6 ? `[${a}]` : a).join(',')
   const config = [
     ['protocol.allow', 'never'],
     ['protocol.https.allow', 'always'],
     ['protocol.http.allow', 'always'],
     ['http.followRedirects', 'false'],
+    ...(pinned && !isIP(url!.hostname.replace(/^\[|\]$/g, '')) ? [['http.curloptResolve', `${url!.hostname}:${url!.port || (url!.protocol === 'https:' ? 443 : 80)}:${pinned}`]] : []),
     ...(auth ? [['http.extraHeader', `Authorization: Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString('base64')}`]] : []), // i18n: a header
   ]
   return { ...gitEnv, GIT_CONFIG_COUNT: String(config.length), ...Object.fromEntries(config.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])) }
@@ -84,10 +101,10 @@ function complaint(error: unknown, fallback: string) {
  * A bare copy of a remote repository's branches and tags: an import (remoteEnv's rules). The remote isn't kept.
  * Throws git's own complaint.
  */
-export async function cloneBare(url: string, dir: string, auth?: { username: string, password: string }, timeout = 600_000) {
+export async function cloneBare(url: string, dir: string, remote: Remote = {}) {
   // New repository → Import clones in the request, so 10 minutes at most; migrations (imports.ts) run in the
   // background and give it longer.
-  await run('git', ['clone', '--bare', '--quiet', '--', url, dir], { env: remoteEnv(auth), timeout }).catch(error => {
+  await run('git', ['clone', '--bare', '--quiet', '--', url, dir], { env: await remoteEnv(url, remote), timeout: remote.timeout ?? 600_000 }).catch(error => {
     throw complaint(error, t('The clone failed'))
   })
   await run('git', ['--git-dir', dir, 'remote', 'remove', 'origin'], { env: gitEnv })
@@ -125,15 +142,15 @@ export async function fetchLocal(dir: string, from: string, branch: string, to?:
 }
 
 /** Refs from another server (remoteEnv's rules), no tags: an import's pull request heads. Throws git's complaint. */
-export async function fetchRefs(dir: string, url: string, refspecs: string[], auth?: { username: string, password: string }) {
-  await run('git', ['--git-dir', dir, 'fetch', '--quiet', '--no-tags', '--', url, ...refspecs], { env: remoteEnv(auth), timeout: 600_000 }).catch(error => {
+export async function fetchRefs(dir: string, url: string, refspecs: string[], remote: Remote = {}) {
+  await run('git', ['--git-dir', dir, 'fetch', '--quiet', '--no-tags', '--', url, ...refspecs], { env: await remoteEnv(url, remote), timeout: remote.timeout ?? 600_000 }).catch(error => {
     throw complaint(error, t('The fetch failed'))
   })
 }
 
 /** A pull mirror catches up: its branches and tags become the source's, deleted ones go too (remoteEnv's rules). */
-export async function fetchMirror(dir: string, url: string) {
-  await run('git', ['--git-dir', dir, 'fetch', '--prune', '--quiet', '--', url, '+refs/heads/*:refs/heads/*', '+refs/tags/*:refs/tags/*'], { env: remoteEnv(), timeout: 600_000 }).catch(error => {
+export async function fetchMirror(dir: string, url: string, remote: Remote = {}) {
+  await run('git', ['--git-dir', dir, 'fetch', '--prune', '--quiet', '--', url, '+refs/heads/*:refs/heads/*', '+refs/tags/*:refs/tags/*'], { env: await remoteEnv(url, remote), timeout: remote.timeout ?? 600_000 }).catch(error => {
     throw complaint(error, 'The fetch failed')
   })
 }
@@ -142,43 +159,10 @@ export async function fetchMirror(dir: string, url: string) {
  * A push mirror gets this repo's branches and tags as they are here, deleted ones too (remoteEnv's rules). Not
  * refs/pull/* (GitHub refuses them), nor Git LFS objects. ponytail: LFS too (git lfs push --all) if a mirror needs them.
  */
-export async function pushToMirror(dir: string, url: string, auth?: { username: string, password: string }) {
-  await run('git', ['--git-dir', dir, 'push', '--prune', '--quiet', '--', url, '+refs/heads/*:refs/heads/*', '+refs/tags/*:refs/tags/*'], { env: remoteEnv(auth), timeout: 600_000 }).catch(error => {
+export async function pushToMirror(dir: string, url: string, remote: Remote = {}) {
+  await run('git', ['--git-dir', dir, 'push', '--prune', '--quiet', '--', url, '+refs/heads/*:refs/heads/*', '+refs/tags/*:refs/tags/*'], { env: await remoteEnv(url, remote), timeout: remote.timeout ?? 600_000 }).catch(error => {
     throw complaint(error, 'The push failed')
   })
-}
-
-// Loopback, private, link-local (cloud metadata), carrier-grade NAT, unspecified.
-const INTERNAL = new BlockList()
-for (const [net, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]] as const)
-  INTERNAL.addSubnet(net, prefix, 'ipv4')
-for (const [net, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10]] as const)
-  INTERNAL.addSubnet(net, prefix, 'ipv6')
-// Nobody's address on the internet either: documentation, benchmarks, multicast, reserved; and IPv6 that carries an IPv4
-// address inside (NAT64, 6to4), which could be an internal one.
-const RESERVED = new BlockList()
-for (const [net, prefix] of [['192.0.0.0', 24], ['192.0.2.0', 24], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]] as const)
-  RESERVED.addSubnet(net, prefix, 'ipv4')
-for (const [net, prefix] of [['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001:db8::', 32], ['2002::', 16], ['ff00::', 8]] as const)
-  RESERVED.addSubnet(net, prefix, 'ipv6')
-
-/**
- * Whether every address a host name resolves to is on the internet, not this machine or its network: imports by
- * anyone but an admin may only reach those.
- */
-export async function isPublicHost(host: string) {
-  const name = host.replace(/^\[|\]$/g, '')
-  const addresses = isIP(name) ? [{ address: name }] : await lookup(name, { all: true }).catch(() => [])
-  // ponytail: checked before git connects, which looks the name up again (DNS rebinding); pin the address if that matters.
-  return addresses.length > 0 && addresses.every(({ address }) => !isInternalAddress(address) && !RESERVED.check(address, isIP(address) === 4 ? 'ipv4' : 'ipv6'))
-}
-
-/** An address on this machine or its network (loopback, private, link-local). */
-export function isInternalAddress(address: string) {
-  const v4 = address.replace(/^::ffff:/i, '')
-  if (isIP(v4) === 4)
-    return INTERNAL.check(v4, 'ipv4')
-  return isIP(address) === 6 && INTERNAL.check(address, 'ipv6')
 }
 
 /** The first commit of an empty repo: one file on main. Returns the commit's SHA. */

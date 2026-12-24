@@ -13,7 +13,7 @@ export default defineEventHandler(async event => {
   const user = requireUser(event)
   const { repo } = await openRepo(event, 'maintain')
   const input = await readValidatedBody(event, body.parse)
-  const hook = one<HookRow>('SELECT id, url, secret, events, format FROM webhooks WHERE id = ? AND repo_id = ?', Number(getRouterParam(event, 'id')), repo.id)
+  const hook = one<HookRow>('SELECT id, url, secret, events, format, internal FROM webhooks WHERE id = ? AND repo_id = ?', Number(getRouterParam(event, 'id')), repo.id)
   if (!hook)
     throw createError({ statusCode: 404, message: t('No such webhook') })
   if (input.action === 'active') {
@@ -21,8 +21,10 @@ export default defineEventHandler(async event => {
     return { ok: true }
   }
   if (input.action === 'edit') {
-    const url = await hookUrl(user, input.url)
-    run('UPDATE webhooks SET url = ?, secret = ?, events = ?, format = ? WHERE id = ?', url.href, input.secret ?? hook.secret, input.events.join(' '), input.format, hook.id)
+    // The same address stays as it was allowed: a maintainer may change the events of one an admin pointed inside.
+    const same = new URL(input.url).href === hook.url
+    const url = same ? new URL(hook.url) : await hookUrl(user, input.url)
+    run('UPDATE webhooks SET url = ?, secret = ?, events = ?, format = ?, internal = ? WHERE id = ?', url.href, input.secret ?? hook.secret, input.events.join(' '), input.format, same ? hook.internal : Number(user.isAdmin), hook.id)
     audit(event, 'repo.webhook_changed', repoTarget(repo), { url: url.origin + url.pathname })
     return { ok: true }
   }

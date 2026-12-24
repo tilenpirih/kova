@@ -86,6 +86,17 @@ export async function openHead(event: H3Event, repo: RepoRow, dir: string, spec:
   return { ...branch, fork }
 }
 
+/** One side of a comparison: a branch (`owner:branch` in a fork), else a tag or a commit; `branch` says which. */
+export async function openSide(event: H3Event, repo: RepoRow, dir: string, spec: string) {
+  const refs = spec.includes(':') ? [] : await listRefs(dir)
+  if (!refs.some(r => r.kind === 'branch' && r.name === spec)) {
+    const tag = refs.find(r => r.name === spec)
+    if (tag || /^[0-9a-f]{4,64}$/i.test(spec))
+      return { name: spec, commit: tag?.commit ?? await openCommit(dir, spec), fork: null, branch: false }
+  }
+  return { ...await openHead(event, repo, dir, spec), branch: true }
+}
+
 /**
  * A fork's pull request's head now: the fork's branch, brought into refs/pull/<n>/head if it moved. null when the fork
  * or its branch is gone (refs/pull/<n>/head keeps what it was).
@@ -134,6 +145,7 @@ export async function forkMoved(repo: RepoRow, moved: PushedRef, userId: number 
       await carryComments(dir, [pull], was, sha)
       pullMovedHook(upstream, pull.issueId, was, sha, userId)
       autoMergeMoved(upstream, pull, sha, userId)
+      await askCodeOwners(dir, upstream, pull.issueId, userId, { old: was, sha })
     }
   }
 }

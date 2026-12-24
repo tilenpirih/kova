@@ -3,7 +3,7 @@ export default defineEventHandler(async event => {
   const user = requireUser(event)
   const source = await readValidatedBody(event, importSource.parse)
   await assertReachable(user, source.url)
-  const forge = openForge(source)
+  const forge = openForge({ ...source, internal: user.isAdmin })
   const [me, repos] = await Promise.all([forge.me(), forge.repos()]).catch((error: Error) => {
     throw createError({ statusCode: 400, message: error.message })
   })

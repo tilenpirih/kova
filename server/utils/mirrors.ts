@@ -12,7 +12,7 @@ export async function syncMirror(repo: RepoRow) {
   let before: Map<string, string>
   try {
     before = refs(await listRefs(dir))
-    await fetchMirror(dir, repo.mirrorUrl)
+    await fetchMirror(dir, repo.mirrorUrl, { internal: !!repo.mirrorInternal })
     run('UPDATE repos SET mirror_synced_at = ?, mirror_error = NULL WHERE id = ?', now(), repo.id)
   }
   catch (error) {
@@ -28,14 +28,14 @@ export async function syncMirror(repo: RepoRow) {
     await refMoved(dir, repo, null, { old: before.get(ref) ?? zero, sha: after.get(ref) ?? zero, ref }).catch(() => {})
 }
 
-export interface PushMirrorRow { id: number, url: string, username: string, password: string }
+export interface PushMirrorRow { id: number, url: string, username: string, password: string, internal: number }
 
 /** Pushes the repo to its push mirrors (or the one `id`), one at a time; what went wrong is kept on each. Never throws. */
 export async function pushMirrors(repo: RepoRow, id?: number) {
   const dir = repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)
-  const mirrors = all<PushMirrorRow>('SELECT id, url, username, password FROM push_mirrors WHERE repo_id = ? AND (? IS NULL OR id = ?)', repo.id, id ?? null, id ?? null)
+  const mirrors = all<PushMirrorRow>('SELECT id, url, username, password, internal FROM push_mirrors WHERE repo_id = ? AND (? IS NULL OR id = ?)', repo.id, id ?? null, id ?? null)
   for (const m of mirrors) {
-    const error = await pushToMirror(dir!, m.url, m.password ? { username: m.username || 'git', password: m.password } : undefined).then(() => null, (e: Error) => e.message)
+    const error = await pushToMirror(dir!, m.url, { internal: !!m.internal, auth: m.password ? { username: m.username || 'git', password: m.password } : undefined }).then(() => null, (e: Error) => e.message)
     run('UPDATE push_mirrors SET synced_at = ?, error = ? WHERE id = ?', now(), error, m.id)
   }
 }

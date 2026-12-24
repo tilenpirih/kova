@@ -9,7 +9,7 @@ import { createHmac, randomUUID } from 'node:crypto'
 export const HOOK_EVENTS = ['push', 'issues', 'issue_comment', 'pull_request', 'release', 'workflow_run'] as const
 export const HOOK_FORMATS = ['github', 'slack', 'discord'] as const
 export type HookEvent = typeof HOOK_EVENTS[number] | 'ping'
-export interface HookRow { id: number, url: string, secret: string, events: string, format: typeof HOOK_FORMATS[number] }
+export interface HookRow { id: number, url: string, secret: string, events: string, format: typeof HOOK_FORMATS[number], internal: number }
 
 // Without NUXT_BASE_URL, the address an admin last opened the site at, kept across restarts. Only an admin's request
 // counts: anyone can send any Host header, and a password-reset email must not link to their site. Read each time,
@@ -27,7 +27,7 @@ export const siteUrl = () => String(useRuntimeConfig().baseUrl || savedOrigin() 
  * false: not to Slack and Discord, where a whole channel reads along (a confidential issue) or it's only noise.
  */
 export async function emitHook(repo: RepoRow, event: HookEvent, payload: object | Promise<object>, senderId: number | null, { chat = true } = {}) {
-  const hooks = all<HookRow>('SELECT id, url, secret, events, format FROM webhooks WHERE repo_id = ? AND active = 1', repo.id)
+  const hooks = all<HookRow>('SELECT id, url, secret, events, format, internal FROM webhooks WHERE repo_id = ? AND active = 1', repo.id)
     .filter(h => (chat || h.format === 'github') && (event === 'ping' || h.events.split(' ').includes(event)))
   if (!hooks.length)
     return
@@ -43,11 +43,11 @@ export async function emitHook(repo: RepoRow, event: HookEvent, payload: object 
 
 /**
  * A webhook's URL, checked: only admins may point one at this machine or its network (a CI next door); for everyone
- * else such a URL could read what the network hides.
+ * else such a URL could read what the network hides. Checked again at each delivery, as the name may change
+ * (`internal` on the hook).
  */
 export async function hookUrl(user: Pick<SessionUser, 'isAdmin'>, input: string) {
   const url = new URL(input)
-  // ponytail: checked when it's saved; a name that later resolves inside the network isn't caught. Check per delivery if that matters.
   if (!user.isAdmin && !await isPublicHost(url.hostname))
     throw createError({ statusCode: 400, message: t('{hostname} isn\'t on the internet: only admins add webhooks to this network', { hostname: url.hostname }) })
   return url
@@ -73,10 +73,10 @@ export async function deliver(hook: HookRow, event: string, body: string) {
   let status: number | null = null
   let response = ''
   try {
-    const answer = await fetch(hook.url, {
+    const answer = await outbound(hook.url, {
       method: 'POST',
       body,
-      redirect: 'manual',
+      internal: !!hook.internal,
       signal: AbortSignal.timeout(10_000),
       headers: {
         'Content-Type': 'application/json',

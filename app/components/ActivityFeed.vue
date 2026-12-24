@@ -96,7 +96,7 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
               <span class="truncate text-medium-emphasis">{{ c.message }}</span>
             </div>
             <nuxt-link
-              v-if="a.data.count > 3" :to="repoPath(a.owner, a.repo, 'commits', a.data.after)"
+              v-if="a.data.count > 3" :to="ZERO.test(a.data.before) ? repoPath(a.owner, a.repo, 'commits', a.data.after) : comparePath(a.owner, a.repo, a.data.before.slice(0, 12), a.data.after.slice(0, 12))"
               class="text-body-small text-medium-emphasis no-underline hover:underline"
             >
               {{ t('and {count} more', { count: a.data.count - 3 }) }}

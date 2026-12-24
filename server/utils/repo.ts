@@ -25,6 +25,8 @@ export interface RepoRow {
   mirrorUrl: string | null
   mirrorSyncedAt: string | null
   mirrorError: string | null
+  /** An admin chose the source: it may be on this network. */
+  mirrorInternal: number
   /** The repo it's a fork of; null for one of its own, or once that's deleted. */
   forkId: number | null
   /** New repos can start from its files. */
@@ -33,7 +35,7 @@ export interface RepoRow {
 
 export const REPO_COLUMNS = `r.id, r.owner_id AS ownerId, o.name AS owner, o.kind AS ownerKind, r.name, r.description, r.private,
   r.created_at AS createdAt, r.pushed_at AS pushedAt, r.topics, r.archived_at AS archivedAt,
-  r.mirror_url AS mirrorUrl, r.mirror_synced_at AS mirrorSyncedAt, r.mirror_error AS mirrorError, r.fork_id AS forkId, r.template,
+  r.mirror_url AS mirrorUrl, r.mirror_synced_at AS mirrorSyncedAt, r.mirror_error AS mirrorError, r.mirror_internal AS mirrorInternal, r.fork_id AS forkId, r.template,
   (SELECT count(*) FROM stars WHERE repo_id = r.id) AS stars`
 
 const RANK: Record<Access, number> = { read: 1, write: 2, maintain: 3, admin: 4 }

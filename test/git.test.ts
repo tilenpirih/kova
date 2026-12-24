@@ -6,7 +6,8 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { cloneBare, cloneLocal, commitFiles, commitTally, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, renameBranch, repoDir, repoSize, resolveSpec, startFrom, treeEntry, updateRef } from '../server/utils/git.ts'
+import { cloneBare, cloneLocal, commitFiles, commitTally, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, renameBranch, repoDir, repoSize, resolveSpec, startFrom, treeEntry, updateRef } from '../server/utils/git.ts'
+import { isInternalAddress, isPublicHost } from '../server/utils/outbound.ts'
 import './t.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))

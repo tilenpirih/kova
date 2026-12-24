@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
 import type { Release } from '#shared/types/issues'
-import { mdiAutoFix, mdiDeleteOutline, mdiDownload, mdiFileOutline, mdiPackageVariantClosed, mdiPencilOutline, mdiPlus, mdiTagOutline, mdiUpload } from '@mdi/js'
+import { mdiAutoFix, mdiCompare, mdiDeleteOutline, mdiDownload, mdiFileOutline, mdiPackageVariantClosed, mdiPencilOutline, mdiPlus, mdiTagOutline, mdiUpload } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -15,6 +15,11 @@ useHead({
 
 const { data: releases, refresh } = await useLiveFetch<Release[]>(`${api}/releases`)
 const canWrite = props.repo.access !== 'read'
+// The release before each (drafts and tags not pushed yet apart), to compare it with.
+const before = computed(() => {
+  const there = (releases.value ?? []).filter(r => !r.draft && props.repo.tags.includes(r.tag))
+  return Object.fromEntries(there.map((r, i) => [r.id, there[i + 1]?.tag]))
+})
 // The newest one that's neither a draft nor a pre-release.
 const latest = computed(() => releases.value?.find(r => !r.draft && !r.prerelease)?.id)
 const download = (r: Release, file: string) => `${repoPath(owner, name, 'releases', 'download', r.tag)}/${encodeURIComponent(file)}`
@@ -128,6 +133,9 @@ async function removeAsset(r: Release, asset: Release['assets'][number]) {
             </nuxt-link>
             <span v-if="r.author" class="flex items-center gap-1"><user-avatar :name="r.author" :size="18" />{{ r.author }}</span>
             <span :title="fullDate(r.createdAt)">{{ timeAgo(r.createdAt) }}</span>
+            <nuxt-link v-if="before[r.id]" :to="comparePath(owner, name, before[r.id]!, r.tag)" class="flex items-center gap-1 text-primary no-underline hover:underline">
+              <v-icon :icon="mdiCompare" size="16" />{{ t('Changes since {tag}', { tag: before[r.id]! }) }}
+            </nuxt-link>
           </div>
           <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
           <article v-if="r.body" v-highlight class="markdown-body" v-html="r.html" />

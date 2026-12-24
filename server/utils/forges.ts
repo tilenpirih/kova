@@ -2,11 +2,16 @@
 // Forgejo (Gitea's API). Each one's repos, labels, milestones, issues and pull requests with their comments, and
 // releases, in one shape. No Nitro auto-imports here: test/forges.test.ts runs it with plain node.
 
+import { outbound } from './outbound.ts'
+
 export type Service = 'github' | 'gitlab' | 'gitea'
 export const SERVICES: Record<Service, string> = { github: 'GitHub', gitlab: 'GitLab', gitea: 'Gitea' }
 
-/** Where from: the server's address (https://github.com, https://gitlab.example.com) and a token there. */
-export interface Source { service: Service, url: string, token: string }
+/**
+ * Where from: the server's address (https://github.com, https://gitlab.example.com) and a token there. `internal`: an
+ * admin asked, so it may be on this network (outbound.ts).
+ */
+export interface Source { service: Service, url: string, token: string, internal?: boolean }
 
 export interface ForgeUser { login: string, id: string, url: string }
 export interface RemoteRepo { fullName: string, name: string, description: string, private: boolean, cloneUrl: string, wiki: boolean, topics: string[] }
@@ -112,7 +117,7 @@ function rateLimitWait(res: Response) {
 /** The answer, or the server's complaint thrown. Waits out a rate limit (an hour at most); never follows a redirect. */
 async function request(source: Source, url: string) {
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(url, { headers: headers(source, 'application/json'), redirect: 'manual', signal: AbortSignal.timeout(60_000) }).catch((error: Error & { cause?: { code?: string } }) => {
+    const res = await outbound(url, { headers: headers(source, 'application/json'), signal: AbortSignal.timeout(60_000), internal: source.internal }).catch((error: Error & { cause?: { code?: string } }) => {
       throw new Error(t('Couldn\'t reach {host}: {error}', { host: new URL(url).host, error: error.cause?.code ?? error.message }))
     })
     if (res.ok)
@@ -161,18 +166,18 @@ async function collect<T>(list: AsyncGenerator<T[]>) {
 const topics = (list?: string[] | null) => (list ?? []).map(t => t.toLowerCase().replace(/[^a-z\d-]+/g, '-')).filter(t => /^[a-z\d][a-z\d-]{0,34}$/.test(t)).slice(0, 20)
 
 /**
- * A release file's answer, its body still to read. Redirects are followed (GitHub's go to a CDN) to hosts `allowed`
- * takes, and the token goes only to the server's own.
+ * A release file's answer, its body still to read. Redirects are followed (GitHub's go to a CDN), each to where the
+ * source itself may be, and the token goes only to the server's own.
  */
-export async function downloadAsset(source: Source, asset: RemoteAsset, allowed: (url: URL) => Promise<boolean>) {
+export async function downloadAsset(source: Source, asset: RemoteAsset) {
   const own = new Set([new URL(source.url).host, new URL(apiBase(source)).host])
   let url = new URL(asset.url)
   for (let hop = 0; hop < 5; hop++) {
-    if (!/^https?:$/.test(url.protocol) || !await allowed(url))
+    if (!/^https?:$/.test(url.protocol))
       throw new Error(t('{host} isn\'t on the internet', { host: url.hostname }))
-    const res = await fetch(url, {
+    const res = await outbound(url, {
+      internal: source.internal,
       headers: own.has(url.host) ? headers(source, asset.accept) : { 'accept': asset.accept, 'user-agent': 'Kova' },
-      redirect: 'manual',
       signal: AbortSignal.timeout(3600_000),
     })
     const location = res.headers.get('location')

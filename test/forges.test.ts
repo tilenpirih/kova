@@ -47,7 +47,7 @@ it('reads GitHub issues and pull requests across pages, forks as owner:branch', 
       { number: 3, title: 'Fork', body: '', user: user('bob', 7), created_at: '2024-01-04T00:00:00Z', updated_at: '2024-01-04T00:00:00Z', closed_at: null, pull_request: {} },
     ], { link: '<https://elsewhere.example/steal>; rel="next"' }],
   })
-  const forge = openForge({ service: 'github', url: 'https://github.com', token: 't0ken' })
+  const forge = openForge({ service: 'github', url: 'https://github.com', token: 't0ken', internal: true })
   const issues: RemoteIssue[] = []
   // The token never follows a link to another host: what was read so far, then why it stopped.
   await assert.rejects(async () => {
@@ -76,7 +76,7 @@ it('reads GitHub comments, line comments where they were written', async () => {
       { pull_request_url: `${gh}/pulls/3`, user: null, body: 'Whole file', path: 'b.ts', line: null, original_line: null, created_at: '2024-01-01T00:00:00Z', updated_at: '2024-01-01T00:00:00Z' },
     ]],
   })
-  const comments: RemoteComment[] = await all(openForge({ service: 'github', url: 'https://github.com/', token: 't0ken' }).comments('me/app', []))
+  const comments: RemoteComment[] = await all(openForge({ service: 'github', url: 'https://github.com/', token: 't0ken', internal: true }).comments('me/app', []))
   assert.equal(comments[0]!.number, 12)
   assert.equal(comments[1]!.number, 3)
   assert.deepEqual(comments[1]!.line, { path: 'a.ts', line: 9, startLine: 7, side: 'deletions', commitSha: 'c0ffee' })
@@ -100,7 +100,7 @@ it('numbers GitLab merge requests after its issues and leaves out system notes',
       { body: 'Nit', author: glUser, created_at: '2024-01-03T00:00:00Z', updated_at: '2024-01-03T00:00:00Z', system: false, position: { new_path: 'a.ts', old_path: 'a.ts', new_line: null, old_line: 3, head_sha: 'h' } },
     ]],
   })
-  const forge = openForge({ service: 'gitlab', url: 'https://gitlab.example.com', token: 't0ken' })
+  const forge = openForge({ service: 'gitlab', url: 'https://gitlab.example.com', token: 't0ken', internal: true })
   const issues = await all(forge.issues('group/sub/app'))
   assert.deepEqual(issues.map(i => [i.number, i.ref, !!i.pull]), [[1, 1, false], [4, 4, false], [5, 1, true]])
   assert.equal(issues[0]!.confidential, true)
@@ -120,7 +120,7 @@ it('waits out a rate limit and says what a refusal was', async () => {
   globalThis.fetch = (async () => ++calls === 1
     ? new Response('{}', { status: 429, headers: { 'retry-after': '0' } })
     : new Response(JSON.stringify({ login: 'me', id: 1 }))) as unknown as typeof fetch
-  const forge = openForge({ service: 'gitea', url: 'https://git.example.com', token: 't0ken' })
+  const forge = openForge({ service: 'gitea', url: 'https://git.example.com', token: 't0ken', internal: true })
   assert.deepEqual(await forge.me(), { login: 'me', id: '1', url: 'https://git.example.com/me' })
   globalThis.fetch = (async () => new Response('{}', { status: 401 })) as unknown as typeof fetch
   await assert.rejects(forge.me(), /Gitea refused the token/)

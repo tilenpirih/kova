@@ -1069,4 +1069,12 @@ export const MIGRATIONS = [
   `
   ALTER TABLE repos ADD COLUMN template INTEGER NOT NULL DEFAULT 0;
   `,
+
+  // 57: addresses an admin chose, which may be on this network; anyone else's are checked at every connection
+  // (server/utils/outbound.ts). Those already here stay as they were taken.
+  `
+  ALTER TABLE webhooks ADD COLUMN internal INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE push_mirrors ADD COLUMN internal INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE repos ADD COLUMN mirror_internal INTEGER NOT NULL DEFAULT 1;
+  `,
 ]

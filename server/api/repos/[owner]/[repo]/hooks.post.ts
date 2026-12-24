@@ -13,9 +13,9 @@ export default defineEventHandler(async event => {
   const { repo } = await openRepo(event, 'maintain')
   const input = await readValidatedBody(event, body.parse)
   const url = await hookUrl(user, input.url)
-  const id = insert('INSERT INTO webhooks (repo_id, url, secret, events, format) VALUES (?, ?, ?, ?, ?)', repo.id, url.href, input.secret, input.events.join(' '), input.format)
+  const id = insert('INSERT INTO webhooks (repo_id, url, secret, events, format, internal) VALUES (?, ?, ?, ?, ?, ?)', repo.id, url.href, input.secret, input.events.join(' '), input.format, Number(user.isAdmin))
   audit(event, 'repo.webhook_added', repoTarget(repo), { url: url.origin + url.pathname })
-  const hook = { id, url: url.href, secret: input.secret, events: input.events.join(' '), format: input.format }
+  const hook = { id, url: url.href, secret: input.secret, events: input.events.join(' '), format: input.format, internal: Number(user.isAdmin) }
   await deliver(hook, 'ping', pingBody(hook, repo))
   return { id }
 })

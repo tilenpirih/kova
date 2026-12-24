@@ -20,11 +20,13 @@ export function pushTo(userId: number, message: { title: string, body: string, u
   if (!subs.length)
     return
   const payload = JSON.stringify(message)
+  // Only an admin's own may be on this network (api/me/push.post.ts).
+  const internal = !!userById(userId)?.isAdmin
   const subject = siteUrl()
   for (const sub of subs) {
-    fetch(sub.endpoint, {
+    outbound(sub.endpoint, {
       method: 'POST',
-      redirect: 'error',
+      internal,
       signal: AbortSignal.timeout(10_000),
       headers: { 'Authorization': vapidAuth(sub.endpoint, vapid(), subject), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', 'TTL': '86400', 'Urgency': 'normal' },
       body: encryptPush(payload, sub),

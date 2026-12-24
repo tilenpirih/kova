@@ -127,6 +127,7 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
     for (const pull of pulls) {
       pullMovedHook(repo, pull.issueId, old, sha, userId)
       autoMergeMoved(repo, pull, sha, userId)
+      await askCodeOwners(dir, repo, pull.issueId, userId, moved)
     }
   }
   if (ref.startsWith('refs/heads/') && zero.test(sha))

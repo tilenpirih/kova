@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { Commit, Repo } from '#shared/types/git'
 import type { Templates } from '#shared/types/issues'
-import { mdiAlertOutline, mdiArrowLeft, mdiCheckCircle, mdiSourceBranch, mdiSourcePull } from '@mdi/js'
+import { mdiAlertOutline, mdiCheckCircle, mdiSourceBranch, mdiSourceCommit, mdiSourcePull, mdiSwapHorizontal, mdiTagOutline } from '@mdi/js'
 
-// /owner/repo/compare/<base>...<head>: what merging head into base would bring, and the form to ask for it.
+// /owner/repo/compare/<base>...<head>: what head has that base lacks, for branches, tags and commits; for two branches
+// the form to ask for the merge too, if you're signed in.
 const props = defineProps<{ repo: Repo }>()
 
-definePageMeta({ middleware: 'auth' })
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}`
 const route = useRoute()
@@ -18,15 +18,35 @@ const base = computed(() => (spec.value.length > 1 && spec.value[0]) || props.re
 const head = computed(() => spec.value.at(-1) ?? '')
 const choose = (b: string, h: string) => navigateTo(comparePath(owner, name, b, h), { replace: true })
 const ready = computed(() => !!base.value && !!head.value && base.value !== head.value)
+const user = useUser()
 // Forks' branches can be the head too, as owner:branch.
 const { data: forks } = useLazyFetch<{ owner: string, branches: string[] }[]>(`${api}/forks`, { server: false, default: () => [] })
-const heads = computed(() => [...props.repo.branches.filter(b => b !== base.value), ...forks.value.flatMap(f => f.branches.map(b => `${f.owner}:${b}`))])
+// Then the tags, and a commit once its SHA is typed (or in the address).
+const icon = (value: string, prependIcon: string) => ({ title: value, value, props: { prependIcon } })
+const isSha = (text: string) => /^[0-9a-f]{7,64}$/i.test(text) && !props.repo.branches.includes(text) && !props.repo.tags.includes(text)
+const typed = reactive({ base: '', head: '' })
+// The lists only once one is used, as in RefSelect: a thousand tags cost the page's render.
+const used = ref(false)
+function refs(side: 'base' | 'head', current: string, other: string, more: string[] = []) {
+  if (!used.value)
+    return []
+  const branches = new Set(props.repo.branches)
+  return [
+    ...[...new Set([typed[side].trim(), current])].filter(isSha).map(sha => icon(sha, mdiSourceCommit)),
+    ...[...branches, ...more].filter(b => b !== other).map(b => icon(b, mdiSourceBranch)),
+    ...props.repo.tags.filter(tag => tag !== other && !branches.has(tag)).map(tag => icon(tag, mdiTagOutline)),
+  ]
+}
+const bases = computed(() => refs('base', base.value, head.value))
+const heads = computed(() => refs('head', head.value, base.value, forks.value.flatMap(f => f.branches.map(b => `${f.owner}:${b}`))))
 
-interface Compare { base: string, head: string, mergeBase: string | null, headSha: string, commits: Commit[], conflicts: string[], open: number | null }
+interface Compare { base: string, head: string, mergeBase: string | null, headSha: string, commits: Commit[], count: number, pull: boolean, conflicts: string[], open: number | null }
 // Only once both branches are picked. Awaited, so the server renders the title the browser would fill in (a title
 // filled in only while hydrating left the button disabled in the server's HTML).
 const { data, error, status, execute } = await useFetch<Compare>(`${api}/compare`, { query: { base, head }, immediate: ready.value, watch: false })
 watch([base, head], () => ready.value && execute())
+// Two branches and someone signed in: a pull request. Otherwise it's to look at.
+const asks = computed(() => !!user.value && (data.value && ready.value ? data.value.pull : ![base.value, head.value].some(r => isSha(r) || props.repo.tags.includes(r))))
 
 // The title from the one commit, else from the branch's name (fix/login-redirect → Fix login redirect); it follows
 // another pick of branches until it's typed over.
@@ -34,8 +54,7 @@ const form = reactive({ title: '', body: '', draft: false, reviewers: [] as stri
 // The repo's PULL_REQUEST_TEMPLATE.md starts the text.
 const { data: templates } = await useFetch<Templates>(`${api}/issues/templates`)
 form.body = templates.value?.pull ?? ''
-const user = useUser()
-const { data: people } = useLazyFetch<string[]>(`${api}/pulls/reviewers`, { server: false, default: () => [] })
+const { data: people } = useLazyFetch<string[]>(`${api}/pulls/reviewers`, { server: false, immediate: !!user.value, default: () => [] })
 let suggested = ''
 watch(data, d => {
   if (!d || form.title !== suggested)
@@ -68,21 +87,24 @@ const { diffStyle, chosen, narrow } = useDiffStyle()
     <div class="page-container py-6 flex flex-col gap-4">
       <div>
         <h1 class="text-headline-small">
-          {{ t('Open a pull request') }}
+          {{ asks ? t('Open a pull request') : t('Compare') }}
         </h1>
         <p class="text-body-medium text-medium-emphasis">
-          {{ t('Pick the branch with the changes, and the one they should go into.') }}
+          {{ asks ? t('Pick the branch with the changes, and the one they should go into.') : t('What changed from one branch, tag or commit to another.') }}
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2" @focusin="used = true">
         <v-autocomplete
-          :model-value="base" :items="repo.branches" :label="t('Into')" :prepend-inner-icon="mdiSourceBranch" density="compact" hide-details class="w-full sm:w-64 sm:flex-none"
-          @update:model-value="(b: string) => b && choose(b, head)"
+          v-model:search="typed.base" :model-value="base" :items="bases" :label="asks ? t('Into') : t('From')" :prepend-inner-icon="mdiSourceBranch" density="compact" hide-details
+          class="w-full sm:w-64 sm:flex-none" @update:model-value="(b: string) => b && choose(b, head)"
         />
-        <v-icon :icon="mdiArrowLeft" class="hidden sm:block" />
+        <v-btn
+          :icon="mdiSwapHorizontal" variant="text" size="small" class="mx-auto sm:mx-0" :disabled="!ready || head.includes(':')" :aria-label="t('Swap the two')" :title="t('Swap the two')"
+          @click="choose(head, base)"
+        />
         <v-autocomplete
-          :model-value="head || null" :items="heads" :label="t('From')" :prepend-inner-icon="mdiSourceBranch" density="compact" hide-details
-          class="w-full sm:w-64 sm:flex-none" :placeholder="t('The branch with the changes')" persistent-placeholder @update:model-value="(h: string) => h && choose(base, h)"
+          v-model:search="typed.head" :model-value="head || null" :items="heads" :label="asks ? t('From') : t('To')" :prepend-inner-icon="mdiSourceBranch" density="compact" hide-details
+          class="w-full sm:w-64 sm:flex-none" :placeholder="asks ? t('The branch with the changes') : undefined" persistent-placeholder @update:model-value="(h: string) => h && choose(base, h)"
         />
       </div>
 
@@ -102,14 +124,15 @@ const { diffStyle, chosen, narrow } = useDiffStyle()
             </template>
           </i18n-t>
         </v-alert>
+        <v-alert v-else-if="!data.mergeBase" type="info" variant="tonal" :text="t('{base} and {head} have no history in common.', { base, head })" />
         <v-alert v-else-if="!data.commits.length" type="info" variant="tonal" :text="t('{base} already has everything on {head}.', { base, head })" />
         <template v-else>
-          <div class="flex items-center gap-2 text-body-medium">
+          <div v-if="data.pull" class="flex items-center gap-2 text-body-medium">
             <v-icon :icon="data.conflicts.length ? mdiAlertOutline : mdiCheckCircle" :color="data.conflicts.length ? 'warning' : 'success'" />
             <span v-if="data.conflicts.length">{{ t('Conflicts in {files}: you can still open it, and resolve them on the branch.', { files: data.conflicts.join(', ') }) }}</span>
             <span v-else>{{ t('Merges cleanly.') }}</span>
           </div>
-          <v-card variant="outlined" class="border-outline-variant">
+          <v-card v-if="asks" variant="outlined" class="border-outline-variant">
             <v-form class="flex flex-col gap-3 p-4" @submit.prevent="open">
               <v-text-field v-model="form.title" :label="t('Title')" hide-details />
               <markdown-editor v-model="form.body" :owner="owner" :repo="name" :rows="6" :placeholder="t('What it changes and why. Fixes #12 closes that issue when it\'s merged.')" @submit="form.title && open()" />
@@ -125,18 +148,21 @@ const { diffStyle, chosen, narrow } = useDiffStyle()
             </v-form>
           </v-card>
           <h2 class="text-title-medium">
-            {{ t('{count} commit | {count} commits', data.commits.length) }}
+            {{ t('{count} commit | {count} commits', data.count) }}
+            <span v-if="data.count > data.commits.length" class="text-body-small text-medium-emphasis">{{ t('the newest {count} here', data.commits.length) }}</span>
           </h2>
-          <v-card variant="outlined" class="border-outline-variant">
-            <v-list class="py-0" density="compact">
-              <v-list-item v-for="c in data.commits" :key="c.sha" :to="repoPath(owner, name, 'commit', c.sha)" class="hairline-b">
-                <template #prepend>
-                  <user-avatar :name="c.author" :size="24" class="mr-3" />
-                </template>
-                <v-list-item-title>{{ c.subject }}</v-list-item-title>
-                <v-list-item-subtitle>{{ c.author }} · {{ timeAgo(c.date) }}</v-list-item-subtitle>
-              </v-list-item>
-            </v-list>
+          <!-- Plain rows: up to 250 of them (commits/[...spec].vue says what v-list-items cost). -->
+          <v-card variant="outlined" class="border-outline-variant max-h-96 overflow-auto">
+            <div @click="followLink">
+              <a v-for="c in data.commits" :key="c.sha" :href="repoPath(owner, name, 'commit', c.sha)" class="row-link hairline-b flex items-center gap-3 px-4 py-2">
+                <user-avatar :name="c.author" :size="24" />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-body-medium">{{ c.subject }}</span>
+                  <span class="block text-body-small text-medium-emphasis">{{ c.author }} · {{ timeAgo(c.date) }}</span>
+                </span>
+                <span class="font-code text-body-small text-medium-emphasis">{{ c.sha.slice(0, 7) }}</span>
+              </a>
+            </div>
           </v-card>
           <div class="flex items-center">
             <h2 class="text-title-medium flex-1">

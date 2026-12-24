@@ -118,13 +118,13 @@ export default defineEventHandler(async event => {
     }
     if (!url)
       return gitInit(dir)
-    await cloneBare(url.href, dir, input.importAuth).catch((error: Error) => {
+    await cloneBare(url.href, dir, { auth: input.importAuth, internal: user.isAdmin }).catch((error: Error) => {
       throw createError({ statusCode: 400, message: t('Import failed: {message}', { message: error.message }) })
     })
   })
   audit(event, 'repo.created', { type: 'repo', id, name: `${owner.name}/${input.name}` }, { private: input.private, ...template && { template: input.template }, ...input.importUrl && { import: input.importUrl, mirror: input.mirror } })
   if (input.importUrl) {
-    run('UPDATE repos SET pushed_at = ?, mirror_url = ?, mirror_synced_at = ? WHERE id = ?', now(), input.mirror ? input.importUrl : null, input.mirror ? now() : null, id)
+    run('UPDATE repos SET pushed_at = ?, mirror_url = ?, mirror_synced_at = ?, mirror_internal = ? WHERE id = ?', now(), input.mirror ? input.importUrl : null, input.mirror ? now() : null, Number(user.isAdmin), id)
     await refreshSchedules(id, dir).catch(() => {})
     housekeepSoon(dir)
   }

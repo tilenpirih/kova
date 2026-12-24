@@ -100,7 +100,7 @@ async function runImport(job: ImportRow) {
   if (!user)
     throw new Error(t('Your account is gone'))
   const me = { id: user.id, isAdmin: !!user.isAdmin }
-  const allowed = async (url: URL) => me.isAdmin || isPublicHost(url.hostname)
+  source.internal = me.isAdmin
   await assertReachable(me, source.url)
 
   step(t('Reading the repository'))
@@ -117,16 +117,16 @@ async function runImport(job: ImportRow) {
     throw new Error(t('{repo} exists here already', { repo: `${target.name}/${job.name}` }))
   assertRepoName(target, job.name)
   const cloneUrl = new URL(info.cloneUrl)
-  if (!/^https?:$/.test(cloneUrl.protocol) || !await allowed(cloneUrl))
+  if (!/^https?:$/.test(cloneUrl.protocol))
     throw new Error(t('{host} isn\'t on the internet', { host: cloneUrl.hostname }))
-  const auth = { username: login.login, password: source.token }
+  const remote = { auth: { username: login.login, password: source.token }, internal: me.isAdmin }
 
   step(t('Copying the code'))
   const { id: repoId } = await makeRepo(me, target, { name: job.name, description: info.description.slice(0, 500), private: info.private }, async temp => {
-    await cloneBare(info.cloneUrl, temp, auth, 3600_000)
+    await cloneBare(info.cloneUrl, temp, { ...remote, timeout: 3600_000 })
     // Pull requests' heads (forks' ones too, and deleted branches'), each to refs/pull/<its number here>/head below.
     if (options.issues)
-      await fetchRefs(temp, info.cloneUrl, [`+${forge.pullRefs}:refs/import/*`], auth).catch((e: Error) => warn(t('Pull requests\' commits: {error}', { error: e.message })))
+      await fetchRefs(temp, info.cloneUrl, [`+${forge.pullRefs}:refs/import/*`], remote).catch((e: Error) => warn(t('Pull requests\' commits: {error}', { error: e.message })))
   })
   audit(undefined, 'repo.created', { type: 'repo', id: repoId, name: `${target.name}/${job.name}` }, { private: info.private, import: info.cloneUrl }, { id: user.id, name: user.name })
   run('UPDATE repos SET pushed_at = ?, topics = ? WHERE id = ?', now(), info.topics.join(' '), repoId)
@@ -155,7 +155,7 @@ async function runImport(job: ImportRow) {
     step(t('Wiki'))
     const wiki = wikiDir({ owner: target.name, name: job.name })
     // A wiki no one wrote in has no repo there: nothing to say then.
-    if (await cloneBare(info.cloneUrl.replace(/(?:\.git)?$/, '.wiki.git'), wiki, auth).then(() => true, () => false)) {
+    if (await cloneBare(info.cloneUrl.replace(/(?:\.git)?$/, '.wiki.git'), wiki, remote).then(() => true, () => false)) {
       // Wikis here are on main; GitHub's are on master.
       const head = (await git(wiki, ['symbolic-ref', 'HEAD']).catch(() => '')).trim()
       if (head && head !== WIKI_REF)
@@ -306,7 +306,7 @@ async function runImport(job: ImportRow) {
       releases++
       for (const asset of r.assets) {
         step(`${t('Releases')}: ${r.tag}/${asset.name}`)
-        await saveAsset(source, repoId, id, asset, allowed).catch((e: Error) => warn(`${r.tag}/${asset.name}: ${e.message}`))
+        await saveAsset(source, repoId, id, asset).catch((e: Error) => warn(`${r.tag}/${asset.name}: ${e.message}`))
       }
     }
     if (releases)
@@ -330,12 +330,12 @@ async function mergeBase(dir: string, head: string, pull: RemotePull) {
 }
 
 /** A release's file from there, streamed to disk as an upload is (assets.put.ts). */
-async function saveAsset(source: Source, repoId: number, releaseId: number, asset: RemoteAsset, allowed: (url: URL) => Promise<boolean>) {
+async function saveAsset(source: Source, repoId: number, releaseId: number, asset: RemoteAsset) {
   if (!ASSET_NAME.test(asset.name))
     throw new Error(t('Not a name a file can have here'))
   if (asset.size > MAX_ASSET_BYTES)
     throw new Error(t('A file can be 2 GB at most'))
-  const res = await downloadAsset(source, asset, allowed)
+  const res = await downloadAsset(source, asset)
   const temp = join(uploadsDir(repoId), 'releases', `0.${randomBytes(8).toString('hex')}`)
   await mkdir(dirname(temp), { recursive: true })
   let size = 0

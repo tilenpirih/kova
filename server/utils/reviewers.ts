@@ -59,19 +59,23 @@ function ownerPeople(owner: string) {
 
 /**
  * Asks the owners of the files a pull request changes for a review (CODEOWNERS on its base branch), those who may give
- * one: when it opens, and when a draft is ready. Never throws: a file no one can read is no reason not to open it.
- * ponytail: not on later pushes that reach other owners' files; do it in autoMergeMoved's place if that's missed.
+ * one: when it opens, when a draft is ready, and when a push (`moved`) reaches files of others than before. Never
+ * throws: a file no one can read is no reason not to open it.
  */
-export async function askCodeOwners(dir: string, repo: RepoRow, issueId: number, actorId: number | null) {
+export async function askCodeOwners(dir: string, repo: RepoRow, issueId: number, actorId: number | null, moved?: { old: string, sha: string }) {
   try {
     const pull = findPull(issueId)
     const { authorId, number } = one<{ authorId: number | null, number: number }>('SELECT author_id AS authorId, number FROM issues WHERE id = ?', issueId)!
+    if (moved && pull?.draft)
+      return
     const base = pull && (await listRefs(dir)).find(r => r.kind === 'branch' && r.name === pull.base)?.commit
     const rules = base ? await codeOwnersAt(dir, base) : []
     if (!rules.length)
       return
-    const changed = (await git(dir, ['diff', '--name-only', '--no-renames', '-z', `${base}...refs/pull/${number}/head`])).split('\0').filter(Boolean)
-    const people = ownersOf(rules, changed).slice(0, 50).flatMap(owner => {
+    const owners = async (head: string) => ownersOf(rules, (await git(dir, ['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`])).split('\0').filter(Boolean))
+    // Those it asked before have answered, or been left out by someone: not again at every push.
+    const before = moved ? await owners(moved.old) : []
+    const people = (await owners(moved?.sha ?? `refs/pull/${number}/head`)).filter(o => !before.includes(o)).slice(0, 50).flatMap(owner => {
       const { team, people } = ownerPeople(owner)
       const able = people.filter(p => p.id !== authorId && hasAccess(accessTo(repo, p), 'write'))
       return team ? able.slice(0, PER_TEAM) : able
