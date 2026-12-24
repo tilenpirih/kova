@@ -22,6 +22,19 @@ export const issueChange = z.object({
 export const ISSUE_METADATA = ['labels', 'assignees', 'milestone', 'estimateMinutes', 'columnId', 'position', 'repeat']
 
 /**
+ * A card dropped between two is put half-way, and after some thirty drops into the same gap there's no number left in
+ * it: once it's this tight, the cards after it move along by one, and it by half. The board asks again then (isTight).
+ * ponytail: only within its own repo's column; on an organization's board the next card may be another repo's.
+ */
+function makeRoom(issueId: number, position: number) {
+  const after = `column_id = (SELECT column_id FROM issues WHERE id = ?) AND id <> ? AND position > ?`
+  if (!one(`SELECT 1 FROM issues WHERE ${after} AND position < ?`, issueId, issueId, position, position + TIGHT_GAP))
+    return
+  run(`UPDATE issues SET position = position + 1 WHERE ${after}`, issueId, issueId, position)
+  run('UPDATE issues SET position = position + 0.5 WHERE id = ?', issueId)
+}
+
+/**
  * Changes an issue or pull request, with its events and the lines in its thread; who may do what is the caller's to
  * check. Moving it to the board's last column closes it.
  */
@@ -73,6 +86,8 @@ export function changeIssue(repo: RepoRow, issue: Pick<IssueRow, 'id' | 'closedA
       if (column && !merged)
         state ??= column.last ? 'closed' : 'open'
     }
+    if (input.position !== undefined)
+      makeRoom(issue.id, input.position)
     set('updated_at', now())
     if (state && (state === 'closed') !== !!issue.closedAt) {
       set('closed_at', state === 'closed' ? now() : null)

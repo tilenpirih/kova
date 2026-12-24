@@ -642,7 +642,6 @@ Known limits:
 
 - [ ] X.509 signatures only show as signed, not verified (`signatures.ts`)
 - [ ] A repository called `insights` inside a subgroup is hidden by the page of that name: every word in `REPO_WORDS` is
-- [ ] Cards dragged between the same two for ever run out of numbers between them (some fifty times; board.vue)
 
 ### Before release: every feature by hand (2026-12-03)
 

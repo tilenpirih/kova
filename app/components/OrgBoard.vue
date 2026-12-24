@@ -85,7 +85,7 @@ async function place(issue: Card, name: string, index: number) {
   const rest = inColumn(name).filter(i => i !== issue)
   const prev = rest[index - 1]?.position
   const next = rest[index]?.position
-  const position = prev === undefined ? (next === undefined ? 0 : next - 1) : next === undefined ? prev + 1 : (prev + next) / 2
+  const position = positionBetween(prev, next)
   const from = data.value!.columns.find(c => c.name === issue.column)
   const to = data.value!.columns.find(c => c.name === name)
   if (from && to && from !== to) {
@@ -99,6 +99,7 @@ async function place(issue: Card, name: string, index: number) {
   const after = rest[index - 1]
   list.splice(before ? list.indexOf(before) : after ? list.indexOf(after) + 1 : list.length, 0, issue)
   await $fetch(`/api/repos/${issue.owner}/${issue.repo}/issues/${issue.number}`, { method: 'PATCH', body: { columnId: column.id, position } })
+    .then(() => isTight(prev, next) ? refresh() : undefined)
     .catch(e => {
       toast.error(e)
       refresh()

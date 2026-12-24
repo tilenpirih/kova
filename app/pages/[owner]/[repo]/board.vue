@@ -81,9 +81,8 @@ async function place(issue: IssueSummary, columnId: number, index: number) {
   const rest = inColumn(columnId).filter(i => i.number !== issue.number)
   const prev = rest[index - 1]?.position
   const next = rest[index]?.position
-  // ponytail: halving runs out of float precision after ~50 moves into the same gap; renumber the column if it does.
   // Dropped below the last loaded card, it may sort among the ones not loaded yet.
-  const position = prev === undefined ? (next === undefined ? 0 : next - 1) : next === undefined ? prev + 1 : (prev + next) / 2
+  const position = positionBetween(prev, next)
   const from = data.value!.columns.find(c => c.id === issue.columnId)
   const to = data.value!.columns.find(c => c.id === columnId)
   if (from && to && from !== to) {
@@ -99,6 +98,7 @@ async function place(issue: IssueSummary, columnId: number, index: number) {
   list.splice(before ? list.indexOf(before) : after ? list.indexOf(after) + 1 : list.length, 0, issue)
   // Shown already; back as the server has it if that failed.
   await $fetch(`/api/repos/${owner}/${name}/issues/${issue.number}`, { method: 'PATCH', body: { columnId, position } })
+    .then(() => isTight(prev, next) ? refresh() : undefined)
     .catch(e => {
       toast.error(e)
       refresh()
