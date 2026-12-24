@@ -25,7 +25,7 @@ export default defineEventHandler(event => {
   const visible = visibleRepos(user)
   const see = seeConfidential(user)
   const filter = String(query.filter ?? 'assigned')
-  const where = [visible.where, see.where, query.type === 'pulls' || filter === 'review' ? ONLY_PULLS : ONLY_ISSUES, MINE[filter] ?? MINE.assigned!]
+  const where = [visible.where, see.where, query.type === 'pulls' || filter === 'review' ? ONLY_PULLS : ONLY_ISSUES, named(MINE, filter, 'assigned')]
   const params: SQLInputValue[] = [...visible.params, ...see.params, user.id]
   const counts = { open: countIssues(null, [...where, 'i.closed_at IS NULL'], params), closed: countIssues(null, [...where, 'i.closed_at IS NOT NULL'], params) }
   const closed = query.state === 'closed'

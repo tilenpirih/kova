@@ -48,7 +48,8 @@ export function gitStream(dir: string, args: string[]) {
 
 /** Whether git takes `ref` (refs/heads/…, refs/tags/…) as a ref's name: no spaces, `..`, `~`, `^`, `:` and so on. */
 export async function isRefName(ref: string) {
-  return ref.startsWith('refs/') && run('git', ['check-ref-format', ref], { env: gitEnv }).then(() => true, () => false)
+  // The system starts no program with a NUL in what it's given.
+  return ref.startsWith('refs/') && !ref.includes('\0') && run('git', ['check-ref-format', ref], { env: gitEnv }).then(() => true, () => false)
 }
 
 /** A new empty bare repo, its HEAD on main. */
@@ -166,11 +167,10 @@ export async function pushToMirror(dir: string, url: string, remote: Remote = {}
 }
 
 /** The first commit of an empty repo: one file on main. Returns the commit's SHA. */
-export async function commitFirstFile(dir: string, path: string, content: string, author: { name: string, email: string }, message = 'Initial commit') { // i18n: a commit message, as git words it
+export async function commitFirstFile(dir: string, path: string, content: string, author: Person, message = 'Initial commit') { // i18n: a commit message, as git words it
   const blob = (await git(dir, ['hash-object', '-w', '--stdin'], { input: content })).trim()
   const tree = (await git(dir, ['mktree'], { input: `100644 blob ${blob}\t${path}\n` })).trim()
-  const who = { GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email, GIT_COMMITTER_NAME: author.name, GIT_COMMITTER_EMAIL: author.email }
-  const commit = (await git(dir, ['commit-tree', tree, '-m', message], { env: who })).trim()
+  const commit = (await git(dir, ['commit-tree', tree, '-m', message], { env: who(author) })).trim()
   await git(dir, ['update-ref', 'refs/heads/main', commit, ''])
   return commit
 }
@@ -367,6 +367,9 @@ const entriesKept = memo<GitEntry | undefined>(2000)
 
 /** One entry of a tree by its path: its type, object and size; undefined if there's none. Kept for a full SHA. */
 export async function treeEntry(dir: string, commit: string, path: string) {
+  // git fails for a path that leaves the repository; there's nothing there, that's all.
+  if (!isSafePath(path))
+    return
   const read = async () => {
     // <mode> SP <type> SP <object> SP <size, padded> TAB <path> NUL
     const out = await git(dir, ['ls-tree', '-l', '-z', '--end-of-options', commit, '--', path])
@@ -405,6 +408,9 @@ const logsKept = memo<Commit[]>(128)
  * when both are full SHAs: a commit's history never changes. Callers get the kept array: copy before changing it.
  */
 export async function log(dir: string, commit: string, { path = '', skip = 0, count = 30, range = '', message = '', author = '' } = {}) {
+  // No commit holds a NUL, and the system starts no program with one in what it's given.
+  if (`${message}${author}`.includes('\0'))
+    return []
   // Plain words in any case, not patterns: a commit with "[ci]" is found by it.
   const only = [...(message ? [`--grep=${message}`] : []), ...(author ? [`--author=${author}`] : []), ...(message || author ? ['-i', '-F'] : [])]
   const args = ['log', LOG_FORMAT, `--skip=${skip}`, `-n${count}`, ...only, '--end-of-options', commit, ...(range ? [`^${range}`] : [])]
@@ -494,6 +500,8 @@ export interface GrepFile { path: string, matches: { line: number, text: string 
 export async function grep(dir: string, commit: string, query: string, { perFile = 5, maxBuffer = 1024 * 1024 } = {}) {
   let out: string
   let truncated = false
+  if (query.includes('\0'))
+    return { files: [] as GrepFile[], truncated }
   try {
     out = await git(dir, ['grep', '-n', '-I', '-z', '-i', '-F', `--max-count=${perFile}`, '-e', query, '--end-of-options', commit], { maxBuffer })
   }
@@ -584,10 +592,12 @@ export function parseLfsCommand(command: string) {
 
 export interface Person { name: string, email: string }
 function who(author: Person, committer = author) {
+  // git commits for no one whose name is only what it takes off a name's ends (".", "<>"): their address then.
+  const name = (person: Person) => /[^\p{Cc}\s.,:;<>"\\']/u.test(person.name) ? person.name.replaceAll('\0', '') : person.email
   return {
-    GIT_AUTHOR_NAME: author.name,
+    GIT_AUTHOR_NAME: name(author),
     GIT_AUTHOR_EMAIL: author.email,
-    GIT_COMMITTER_NAME: committer.name,
+    GIT_COMMITTER_NAME: name(committer),
     GIT_COMMITTER_EMAIL: committer.email,
   }
 }
@@ -611,9 +621,9 @@ export async function mergeTree(dir: string, base: string, head: string) {
   }
 }
 
-/** A commit of `tree` with these parents; its SHA. */
+/** A commit of `tree` with these parents; its SHA. A message (a pull request's title is in it) can hold no NUL. */
 export async function commitTree(dir: string, tree: string, parents: string[], message: string, author: Person, committer?: Person) {
-  return (await git(dir, ['commit-tree', tree, ...parents.flatMap(p => ['-p', p])], { input: message, env: who(author, committer) })).trim()
+  return (await git(dir, ['commit-tree', tree, ...parents.flatMap(p => ['-p', p])], { input: message.replaceAll('\0', ''), env: who(author, committer) })).trim()
 }
 
 /**

@@ -256,7 +256,7 @@ export function findRepos(user: SessionUser | undefined, query: Record<string, u
     and(`(o.name || '/' || r.name || ' ' || r.description || ' ' || r.topics) LIKE ? ESCAPE '\\'`, `%${word.replace(/[%_\\]/g, '\\$&')}%`)
   const from = `FROM repos r JOIN users o ON o.id = r.owner_id WHERE ${where.join(' AND ')}`
   const page = whole(query.page, 1)
-  const rows = all<RepoRow>(`SELECT ${REPO_COLUMNS} ${from} ORDER BY ${REPO_ORDERS[String(query.sort)] ?? REPO_ORDERS.updated} LIMIT ${limit} OFFSET ${(page - 1) * limit}`, ...params)
+  const rows = all<RepoRow>(`SELECT ${REPO_COLUMNS} ${from} ORDER BY ${named(REPO_ORDERS, query.sort, 'updated')} LIMIT ${limit} OFFSET ${(page - 1) * limit}`, ...params)
   return { repos: rows.map(toSummary), count: () => one<{ n: number }>(`SELECT count(*) AS n ${from}`, ...params)!.n }
 }
 

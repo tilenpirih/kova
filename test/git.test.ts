@@ -216,8 +216,21 @@ it('grep: lines with the text as typed, any case, grouped by file; none is an em
 it('ref names: what git takes, nothing that reads as an option or a revision', async () => {
   assert.equal(await isRefName('refs/tags/v1.2.0'), true)
   assert.equal(await isRefName('refs/tags/release/2026-11'), true)
-  for (const bad of ['refs/tags/a b', 'refs/tags/a..b', 'refs/tags/a~1', 'refs/tags/a^', 'refs/tags/a:b', 'refs/tags/', 'refs/tags/x.lock', '--help'])
+  for (const bad of ['refs/tags/a b', 'refs/tags/a..b', 'refs/tags/a~1', 'refs/tags/a^', 'refs/tags/a:b', 'refs/tags/', 'refs/tags/x.lock', 'refs/tags/a\0b', '--help'])
     assert.equal(await isRefName(bad), false, bad)
+})
+
+it('a commit is made whatever its author is called and its title holds', async () => {
+  const head = sh('rev-parse', 'HEAD')
+  for (const [name, shown] of [['.', 'me@x'], ['<>', 'me@x'], ['A\0nn', 'Ann'], ['Žan', 'Žan'], ['李', '李']] as const) {
+    const sha = await commitTree(dir, `${head}^{tree}`, [head], 'One\0two\n', { name, email: 'me@x' })
+    assert.equal(await git(dir, ['show', '-s', '--format=%an|%s', sha]), `${shown}|Onetwo\n`)
+  }
+})
+
+it('a path that leaves the repository has nothing at it', async () => {
+  for (const path of ['../../etc/passwd', '/etc/passwd', 'a\0b', '.', ''])
+    assert.equal(await treeEntry(dir, sh('rev-parse', 'HEAD'), path), undefined, path)
 })
 
 it('commitFiles: writes, deletes and moves files without a worktree, keeping modes; bad paths refused', async () => {

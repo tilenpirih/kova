@@ -245,7 +245,7 @@ export function listIssues(repoId: number, user: SessionUser | undefined, query:
   if (state !== 'all')
     where.push(state === 'merged' ? 'p.merged_at IS NOT NULL' : state === 'closed' ? 'i.closed_at IS NOT NULL' : 'i.closed_at IS NULL')
   const total = state === 'all' ? counts.open + counts.closed : state === 'merged' ? countIssues(repoId, where, params) : state === 'closed' ? counts.closed : counts.open
-  const issues = queryIssues(repoId, where, params, PAGE_SIZE, { offset: pageOffset(query.page), order: ORDERS[String(query.sort)] ?? ORDERS.newest })
+  const issues = queryIssues(repoId, where, params, PAGE_SIZE, { offset: pageOffset(query.page), order: named(ORDERS, query.sort, 'newest') })
   return { counts, pages: Math.ceil(total / PAGE_SIZE), issues }
 }
 
@@ -290,7 +290,7 @@ export function setAssignees(issueId: number, names: string[]) {
 /** Replaces an issue's labels with these (ids of the repo's own labels only). */
 export function setLabels(issueId: number, repoId: number, labelIds: number[]) {
   run('DELETE FROM issue_labels WHERE issue_id = ?', issueId)
-  for (const id of labelIds)
+  for (const id of new Set(labelIds))
     run('INSERT INTO issue_labels (issue_id, label_id) SELECT ?, id FROM labels WHERE id = ? AND repo_id = ?', issueId, id, repoId)
 }
 

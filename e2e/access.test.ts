@@ -153,6 +153,30 @@ test('no endpoint breaks on nonsense', async () => {
   assert.deepEqual(broken, [], site.log())
 })
 
+test('a name git or the database can\'t take is refused, or cleaned, never a server error', async () => {
+  const repo = '/api/repos/ann/open'
+  const parent = await tip(ann, 'ann/open', 'main')
+  const file = { branch: 'main', parent, message: 'm', changes: [{ path: 'b.txt', content: 'x' }] }
+  for (const [path, body] of [
+    ['issues/1/branch', { name: 'a\0b' }],
+    ['releases', { tag: 'a\0b', target: 'main', title: 't' }],
+    ['contents', { ...file, newBranch: 'a\0b' }],
+    ['contents', { ...file, changes: [{ path: '../b', content: 'x' }] }],
+    ['wiki', { title: 'a\0b', content: 'x' }],
+    ['wiki', { title: '../../etc/passwd', content: 'x' }],
+  ] as const)
+    await assert.rejects(ann('POST', `${repo}/${path}`, body), { status: 400 }, `${path} ${JSON.stringify(body)}`)
+  await ann('POST', `${repo}/issues`, { title: 'Labelled twice', labels: [1, 1] })
+  for (const query of ['issues?sort=constructor', 'pulls?sort=__proto__', 'commits?spec=main&q=%00', 'commits?spec=main&author=a%00', 'search?ref=main&q=a%00b'])
+    await ann('GET', `${repo}/${query}`)
+  // Someone whose name is nothing to git, and a title with what no commit message holds: both still end in a commit.
+  await cat('PATCH', '/api/me', { fullName: '.' })
+  await cat('POST', '/api/repos', { owner: 'cat', name: 'mine', private: false, readme: true })
+  await commit(cat, 'cat/mine', 'work', { 'a.txt': 'a\n' }, 'main')
+  const { number } = await cat('POST', '/api/repos/cat/mine/pulls', { title: 'One\0two', head: 'work', base: 'main' })
+  await cat('POST', `/api/repos/cat/mine/pulls/${number}/merge`, { method: 'squash' })
+})
+
 test('a confidential issue is there for its author, whoever is assigned and the repository\'s own people', async () => {
   const { number } = await ben('POST', '/api/repos/ann/open/issues', { title: 'A hole in it', confidential: true })
   const url = `/api/repos/ann/open/issues/${number}`
