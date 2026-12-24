@@ -1,5 +1,6 @@
 import type { Ask, Site } from './site.ts'
 import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
 import { after, before, test } from 'node:test'
 import { commit, startSite, tip, until } from './site.ts'
 
@@ -128,6 +129,37 @@ test('a diff without what only spaces changed, and which files a program wrote',
     assert.doesNotMatch(patch, /^-one$/m)
     assert.match(patch, /^\+ {2}two!$/m)
   }
+})
+
+test('suggestions applied together are one commit, and an old encoding\'s bytes stay', async () => {
+  // "č" in Windows-1250, as a program from then writes it.
+  const cp1250 = Buffer.from([0xE8, 0x0A, 0x62, 0x0A]).toString('base64')
+  const parent = await tip(ben, REPO, 'main')
+  await ben('POST', `${R}/contents`, { branch: 'main', parent, newBranch: 'words', message: 'Words', changes: [
+    { path: 'words.txt', content: 'one\ntwo\nthree\nfour\n' },
+    { path: 'old.txt', content: cp1250, base64: true },
+  ] })
+  const n = await open('words')
+  const { headSha } = (await look(n)).pullDetail
+  const suggest = async (path: string, line: number, text: string, startLine?: number) =>
+    (await ann('POST', `${R}/issues/${n}/comments`, { path, side: 'additions', line, startLine, body: `\`\`\`suggestion\n${text}\n\`\`\`` })).id as number
+  const [first, last, over, old, foreign] = [await suggest('words.txt', 1, 'ONE\nand'), await suggest('words.txt', 4, 'FOUR', 3), await suggest('words.txt', 3, '3'), await suggest('old.txt', 2, 'c'), await suggest('old.txt', 2, 'š')]
+  const apply = (comment: number | number[], who = ben) => who('POST', `${R}/pulls/${n}/suggestion`, { comment })
+  await assert.rejects(apply([first!, last!], cat), { status: 403 })
+  await assert.rejects(apply([last!, over!]), { status: 409 })
+  await assert.rejects(apply(foreign!), { status: 409 })
+  await assert.rejects(apply([first!, 999999]), { status: 400 })
+  await apply([last!, old!, first!])
+  const { commits } = await ben('GET', `${R}/commits?spec=words`)
+  assert.equal(commits[0].subject, 'Apply 3 suggestions')
+  assert.deepEqual((await ben('GET', `${R}/commit/${commits[0].sha}`)).parents, [headSha])
+  assert.equal((await ben('GET', `${R}/view?spec=words/words.txt`)).blob.content, 'ONE\nand\ntwo\nFOUR\n')
+  const raw = await fetch(`${site.base}/${REPO}/raw/words/old.txt`)
+  assert.deepEqual([...new Uint8Array(await raw.arrayBuffer())], [0xE8, 0x0A, 0x63, 0x0A])
+  // The editor in the browser would write it back as UTF-8.
+  assert.equal((await ben('GET', `${R}/view?spec=words/old.txt`)).blob.fixed, 'encoding')
+  const { thread } = await look(n)
+  assert.deepEqual(thread.filter((c: { id: number }) => [first, last, old].includes(c.id)).map((c: { resolvedBy: string }) => c.resolvedBy), ['ben', 'ben', 'ben'])
 })
 
 test('merging closes the issues it says it fixes', async () => {

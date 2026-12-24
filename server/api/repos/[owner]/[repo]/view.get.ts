@@ -1,4 +1,5 @@
 import type { Commit, RepoView, TreeEntry } from '#shared/types/git'
+import { isUtf8 } from 'node:buffer'
 import { readFile } from 'node:fs/promises'
 
 // ponytail: bigger files get a "view raw" link; diffs' VirtualizedFile can show them if that's ever needed.
@@ -37,7 +38,10 @@ export default defineEventHandler(async (event): Promise<RepoView> => {
       ? await documents([dir, commit, path, at.ref].join('\0'), async () => renderMarkdown(text, { repo: `${owner}/${name}`, ref: at.ref, dir: path.split('/').slice(0, -1).join('/'), anchors: true }))
       : undefined
     const table = text && TABLE.test(path) ? csvTable(text, escapeHtml) : undefined
-    return { ref: at.ref, commit, path, last, type: 'blob', blob: { sha: entry.sha, size: lfs?.size ?? entry.size, binary, content: text, html, ...table } }
+    // What the browser's editor would write back as something else: LFS's content in place of its pointer, an older
+    // encoding's letters as "�".
+    const fixed = lfs ? 'lfs' as const : text !== null && !isUtf8(content!) ? 'encoding' as const : undefined
+    return { ref: at.ref, commit, path, last, type: 'blob', blob: { fixed, sha: entry.sha, size: lfs?.size ?? entry.size, binary, content: text, html, ...table } }
   }
 
   return folders([dir, commit, path, at.ref].join('\0'), () => folder(dir, owner, name, at.ref, commit, path, last))

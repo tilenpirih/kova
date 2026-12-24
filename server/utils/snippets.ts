@@ -46,7 +46,11 @@ export function openSnippet(event: H3Event, { edit = false } = {}) {
   return { snippet, dir: snippetDir(snippet.id) }
 }
 
-/** Its files at the newest commit: name, text (null for a binary or one over 1 MB) and size. */
+// A file's text: this many UTF-16 units at most, each up to three bytes of UTF-8 (the most `snippetFiles` reads, or
+// editing would find a file it can't show, and save it empty).
+const MAX_TEXT = 1024 * 1024
+
+/** Its files at the newest commit: name, text (null for a binary) and size. */
 export async function snippetFiles(dir: string) {
   const head = (await git(dir, ['rev-parse', '--verify', '--quiet', 'refs/heads/main']).catch(() => '')).trim()
   if (!head)
@@ -55,7 +59,7 @@ export async function snippetFiles(dir: string) {
   return Promise.all(out.split('\0').filter(Boolean).map(async line => {
     const [meta = '', name = ''] = line.split('\t')
     const [, , sha = '', size = '0'] = meta.split(/ +/)
-    const raw = Number(size) <= 1024 * 1024 ? await gitRaw(dir, ['cat-file', 'blob', sha]) : null
+    const raw = Number(size) <= MAX_TEXT * 3 ? await gitRaw(dir, ['cat-file', 'blob', sha]) : null
     return { name, size: Number(size), content: raw && !raw.includes(0) ? raw.toString('utf8') : null }
   }))
 }
@@ -71,7 +75,7 @@ export const snippetBody = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(1000).default(''),
   private: z.boolean().default(false),
-  files: z.array(z.object({ name: z.string().trim().refine(fileName, { error: () => t('File names: no folders, not starting with a dot') }), content: z.string().max(1024 * 1024) }))
+  files: z.array(z.object({ name: z.string().trim().refine(fileName, { error: () => t('File names: no folders, not starting with a dot') }), content: z.string().max(MAX_TEXT).refine(c => !c.includes('\0'), { error: () => t('Text only: there\'s a null character in it') }) }))
     .min(1)
     .max(20)
     .refine(files => new Set(files.map(f => f.name.toLowerCase())).size === files.length, { error: () => t('Two files can\'t have the same name') }),

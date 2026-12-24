@@ -643,6 +643,8 @@ Features:
       (app/plugins/early.client.ts); it was lost
 - [x] Reviews: `?w=1` (GitHub's) leaves out what only spaces changed; generated files folded, by name or `.gitattributes`
       (`generatedFiles`); blame passes over the commits in `.git-blame-ignore-revs`
+- [x] Several suggestions applied as one commit (picked, or all), their threads resolved. A file in an older encoding
+      keeps its bytes (`editLines`); the editor and the conflict resolver leave it, and Git LFS's files, to a clone
 - [x] CSV and TSV files as tables (server/utils/csv.ts), Excel's `;` too; a link in a chat shows what it leads to
       (Open Graph, `usePreview`)
 - [x] Markdown: Mermaid diagrams (app/utils/diagrams.ts: drawn in the browser, loaded only for a page that has one, as

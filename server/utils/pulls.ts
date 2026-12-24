@@ -437,6 +437,11 @@ export function reviewStates(issueIds: number[]) {
   return states
 }
 
+/** Marks a review thread (the comments on one line of a version) resolved by someone. */
+export function resolveThread(issueId: number, at: { path: string, side: string, line: number, commitSha: string | null }, userId: number) {
+  run('INSERT OR REPLACE INTO resolved_threads (issue_id, path, side, line, commit_sha, user_id) VALUES (?, ?, ?, ?, ?, ?)', issueId, at.path, at.side, at.line, at.commitSha ?? '', userId)
+}
+
 /** Review threads (the comments on one line) that no one marked resolved. */
 function openThreads(issueId: number) {
   return one<{ n: number }>(

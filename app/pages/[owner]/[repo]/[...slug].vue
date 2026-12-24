@@ -248,7 +248,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
           />
           <v-btn v-if="blaming" :to="link('blob', view?.path)" :prepend-icon="mdiCodeTags" size="small" variant="text" :text="t('Code')" />
           <v-btn v-else-if="blob.content != null" :to="link('blame', view?.path)" :prepend-icon="mdiAccountDetailsOutline" size="small" variant="text" :text="t('Blame')" />
-          <v-btn v-if="canEdit && !blaming && blob.content != null" :to="link('edit', view?.path)" :icon="mdiPencilOutline" size="small" variant="text" :aria-label="t('Edit this file')" :title="t('Edit this file')" />
+          <v-btn v-if="canEdit && !blaming && blob.content != null && !blob.fixed" :to="link('edit', view?.path)" :icon="mdiPencilOutline" size="small" variant="text" :aria-label="t('Edit this file')" :title="t('Edit this file')" />
           <v-btn v-if="canEdit && !blaming" :icon="mdiDeleteOutline" size="small" variant="text" class="hidden sm:flex" :aria-label="t('Delete this file')" :title="t('Delete this file')" @click="deleting = true" />
           <v-btn :to="link('commits', view?.path)" :prepend-icon="mdiHistory" size="small" variant="text" class="hidden sm:flex" :text="t('History')" />
           <v-btn :href="link('raw', view?.path)" target="_blank" size="small" variant="text" class="hidden sm:flex" :text="t('Raw')" />

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Commit, Repo } from '#shared/types/git'
 import type { IssueComment, IssueDetail, Label, Milestone, Reaction } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiFileDocumentMultipleOutline, mdiHistory, mdiLinkVariant, mdiLockOutline, mdiPencilOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiFileDocumentMultipleOutline, mdiFileReplaceOutline, mdiHistory, mdiLinkVariant, mdiLockOutline, mdiPencilOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -212,7 +212,13 @@ const threadStarts = computed(() => {
   return new Set(issue.value?.thread.filter(c => c.path && c.line && !c.pending && !seen.has(threadOf(c)) && seen.add(threadOf(c))).map(c => c.id))
 })
 const resolveThread = (at: { path: string, line: number, side: string, commitSha: string | null, resolved: boolean }) => act('resolve', () => $fetch(`${pullApi.value}/threads`, { method: 'POST', body: at }))
-async function applySuggestion(comment: number) {
+const canApply = computed(() => !!issue.value?.canWrite && !!pull.value && !pull.value.mergedAt && !pull.value.headOwner && issue.value.state === 'open')
+// Suggestions that could go in now, and those picked to go in together: one commit, one CI run.
+const suggestions = computed(() => canApply.value ? lineComments.value.filter(c => c.side === 'additions' && !c.resolvedBy && !c.pending && suggestionOf(c.source)).map(c => c.id) : [])
+const batch = ref<number[]>([])
+const picked = computed(() => batch.value.filter(id => suggestions.value.includes(id)))
+const pick = (comment: number) => batch.value = picked.value.includes(comment) ? picked.value.filter(id => id !== comment) : [...picked.value, comment]
+async function applySuggestion(comment: number | number[]) {
   if (await act('apply', () => $fetch(`${pullApi.value}/suggestion`, { method: 'POST', body: { comment } })))
     toast.success(t('Applied: a commit on the branch'))
 }
@@ -334,6 +340,12 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
       </v-card>
       <div v-else-if="pull && pullTab === 'files'" class="flex flex-col gap-2 -mx-4 sm:-mx-6 lg:-mx-8">
         <div class="flex items-center justify-end gap-2 px-4">
+          <v-btn
+            v-if="suggestions.length > 1" size="small" variant="tonal" color="primary" :prepend-icon="mdiFileReplaceOutline" :loading="busy === 'apply'" :disabled="!!busy"
+            :title="t('One commit on the branch with all of them')"
+            :text="picked.length ? t('Apply {count} suggestion | Apply {count} suggestions', picked.length) : t('Apply all {count} suggestions', { count: suggestions.length })"
+            @click="applySuggestion(picked.length ? picked : suggestions)"
+          />
           <diff-options />
           <v-menu v-if="user && issue.state === 'open' && !pull.mergedAt" v-model="reviewMenu" :close-on-content-click="false" location="bottom end">
             <template #activator="{ props: menu }">
@@ -363,8 +375,8 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch?head=${pull.headSha}`" :diff-style="diffStyle"
           :picture="(side, path) => pictureUrl(owner, name, side === 'after' ? pull!.headSha : pull!.mergeBase, path)"
           :threads="lineComments" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" :can-resolve="canResolve"
-          :can-apply="issue.canWrite && !pull.mergedAt && issue.state === 'open'" :viewed="user ? viewed : undefined" review :reviewing="pending.length > 0"
-          :on-comment="commentOnLine" @remove="deleteComment" @resolve="resolveThread" @apply="applySuggestion" @viewed="markViewed"
+          :can-apply="canApply" :picked="suggestions.length > 1 ? picked : undefined" :viewed="user ? viewed : undefined" review :reviewing="pending.length > 0"
+          :on-comment="commentOnLine" @remove="deleteComment" @resolve="resolveThread" @apply="applySuggestion" @pick="pick" @viewed="markViewed"
         />
       </div>
 

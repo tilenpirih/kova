@@ -20,6 +20,8 @@ const props = defineProps<{
   canComment?: boolean
   canResolve?: boolean
   canApply?: boolean
+  /** Suggestions picked to be applied together, when there are several. */
+  picked?: number[]
   headSha?: string | null
   viewed?: Record<string, string>
   /** Line comments may wait in a review (pull requests); `reviewing`: the viewer has some waiting. */
@@ -33,6 +35,7 @@ const emit = defineEmits<{
   remove: [comment: number]
   resolve: [at: { path: string, line: number, side: 'additions' | 'deletions', commitSha: string | null, resolved: boolean }]
   apply: [comment: number]
+  pick: [comment: number]
   viewed: [path: string, blob: string | null]
 }>()
 
@@ -191,6 +194,7 @@ function renderAnnotation(annotation: DiffLineAnnotation<string>) {
       headSha: () => props.headSha ?? null,
       canResolve: () => !!props.canResolve,
       canApply: () => !!props.canApply,
+      picked: () => props.picked,
       // From a comment's first line; without one, the new comment's (its range only when it's this thread's).
       lineText: (from?: number) => spot.side === 'additions'
         ? linesText(spot.path, from ?? (composer.value && keyOf(composer.value) === key ? composer.value.start : undefined) ?? spot.line, spot.line)
@@ -205,6 +209,7 @@ function renderAnnotation(annotation: DiffLineAnnotation<string>) {
       onRemove: (comment: number) => emit('remove', comment),
       onResolve: (resolved: boolean) => emit('resolve', { ...spot, commitSha: threadsAt.value.get(key)?.[0]?.commitSha ?? null, resolved }),
       onApply: (comment: number) => emit('apply', comment),
+      onPick: (comment: number) => emit('pick', comment),
       onReply: () => composer.value = spot,
       onCancel: () => composer.value = undefined,
     })

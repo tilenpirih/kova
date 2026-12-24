@@ -69,8 +69,11 @@ export interface RepoView {
   last: Commit | null
   entries?: TreeEntry[]
   readme?: { path: string, html: string } | null
-  /** content: null when binary or too big to show. html: a markdown file rendered, or a CSV one's table (its first `cut` rows). */
-  blob?: { sha: string, size: number, binary: boolean, content: string | null, html?: string, cut?: number }
+  /**
+   * content: null when binary or too big to show. html: a markdown file rendered, or a CSV one's table (its first `cut`
+   * rows). fixed: why it can't be edited here though its text shows (kept by Git LFS, or not in UTF-8).
+   */
+  blob?: { sha: string, size: number, binary: boolean, content: string | null, fixed?: 'lfs' | 'encoding', html?: string, cut?: number }
 }
 
 export interface CommitDetail extends Commit {

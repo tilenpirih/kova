@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { IssueComment } from '#shared/types/issues'
-import { mdiCheckCircleOutline, mdiChevronDown, mdiDeleteOutline, mdiFileReplaceOutline, mdiPencilBoxOutline } from '@mdi/js'
+import { mdiCheck, mdiCheckCircleOutline, mdiChevronDown, mdiDeleteOutline, mdiFileReplaceOutline, mdiPencilBoxOutline, mdiPlus } from '@mdi/js'
 
 // Comments on one line of a pull request's or commit's diff, drawn under that line by CodeView (CommitDiff mounts it there), and
 // the box for a new one. A ```suggestion block shows as the change it proposes, with a button to commit it; a
@@ -12,6 +12,8 @@ const props = defineProps<{
   /** May mark it resolved, and apply suggestions (push to the head branch). */
   canResolve: () => boolean
   canApply: () => boolean
+  /** Suggestions picked to go in one commit; undefined while there's only one to apply. */
+  picked: () => number[] | undefined
   headSha: () => string | null
   /**
    * The text now, on the new side, of the lines from `from` to the thread's line (without it: the new comment's own,
@@ -26,7 +28,7 @@ const props = defineProps<{
   review: boolean
   reviewing: () => boolean
 }>()
-const emit = defineEmits<{ reply: [], cancel: [], resolve: [resolved: boolean], apply: [comment: number], remove: [comment: number] }>()
+const emit = defineEmits<{ reply: [], cancel: [], resolve: [resolved: boolean], apply: [comment: number], pick: [comment: number], remove: [comment: number] }>()
 
 // A suggestion's lines, as in a diff: the sign hangs in the margin.
 const LINE = 'relative m-0 pl-7 pr-3 [font:0.8125rem/1.6_var(--v-font-code)] whitespace-pre-wrap break-all before:absolute before:left-3'
@@ -89,6 +91,11 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
             <v-icon :icon="mdiFileReplaceOutline" size="16" />
             {{ t('Suggested change') }}
             <v-spacer />
+            <v-btn
+              v-if="canApply() && c.side === 'additions' && !outdated(c) && !c.pending && !resolvedBy && picked()" size="x-small" variant="text" :aria-pressed="picked()!.includes(c.id)"
+              :prepend-icon="picked()!.includes(c.id) ? mdiCheck : mdiPlus" :title="t('Apply several together, as one commit')"
+              :text="picked()!.includes(c.id) ? t('In the batch') : t('Add to batch')" @click="emit('pick', c.id)"
+            />
             <v-btn
               v-if="canApply() && c.side === 'additions'" size="x-small" variant="tonal" color="primary" :disabled="outdated(c)"
               :title="outdated(c) ? t('The branch changed since: it may not fit any more') : t('Commit this change to the branch')"

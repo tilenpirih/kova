@@ -50,6 +50,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   `codeOwners.ts` and `reviewers.ts` for who is asked); git plumbing (mergeTree, commitTree, rebaseOnto,
   updateRef with the old SHA, preReceiveHook) in git.ts, tested in test/git.test.ts. Every receive-pack goes through
   `receivePackHook` (HTTP and SSH alike).
+- A file read to be written back keeps its bytes: `gitRaw` and a Buffer (`editLines`, suggestions.ts), or refuse what
+  isn't `isUtf8`: `git()` decodes, and an older encoding's letters come back as "�".
 - Forks: server/utils/forks.ts. A fork's pull request has `head_owner` set and its head as `owner:branch` (`headLabel`);
   its branch lives in the upstream's refs/pull/<n>/head, so same-repo branch SQL adds `p.head_owner IS NULL`, and
   nothing upstream writes to a fork's branch. Its CI is `untrusted` (no secrets, a token that only reads) and `held`

@@ -21,7 +21,7 @@ export default defineEventHandler(async event => {
   if (!one('SELECT 1 FROM comments WHERE issue_id = ? AND path = ? AND side = ? AND line = ? AND coalesce(commit_sha, \'\') = ?', ...thread))
     throw createError({ statusCode: 404, message: t('No thread there') })
   if (input.resolved) {
-    run('INSERT OR REPLACE INTO resolved_threads (issue_id, path, side, line, commit_sha, user_id) VALUES (?, ?, ?, ?, ?, ?)', ...thread, user.id)
+    resolveThread(issue.id, input, user.id)
     // The last one a merge waited for, perhaps.
     await tryAutoMerge(issue.id)
   }
