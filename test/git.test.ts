@@ -6,7 +6,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { cloneBare, cloneLocal, commitFiles, commitTally, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, postReceiveHook, preReceiveHook, rebaseOnto, renameBranch, repoDir, repoSize, resolveSpec, startFrom, treeEntry, updateRef } from '../server/utils/git.ts'
+import { blame, cloneBare, cloneLocal, commitFiles, commitTally, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, postReceiveHook, preReceiveHook, rebaseOnto, renameBranch, repoDir, repoSize, resolveSpec, startFrom, treeEntry, updateRef } from '../server/utils/git.ts'
 import { isInternalAddress, isPublicHost } from '../server/utils/outbound.ts'
 import './t.ts'
 
@@ -63,6 +63,21 @@ it('blame: lines grouped by the commit that last changed them, dates in the auth
   const { commits, hunks } = parseBlame(await git(dir, ['blame', '--porcelain', second, '--', 'b.txt']))
   assert.deepEqual(hunks, [{ sha: first, lines: ['one'] }, { sha: second, lines: ['\tTWO'] }, { sha: first, lines: ['three'] }])
   assert.deepEqual(commits[first], { sha: first, subject: 'three lines', author: 'Ann', email: 'ann@x', date: '2026-01-02T03:04:05+01:30' })
+
+  // A commit in .git-blame-ignore-revs is passed over; a list git can't read, or none, changes nothing.
+  const who = async () => {
+    const { hunks, ignoring } = await blame(dir, sh('rev-parse', 'HEAD'), 'b.txt')
+    return [hunks.map(h => h.sha), !!ignoring]
+  }
+  assert.deepEqual(await who(), [[first, second, first], false])
+  for (const [list, expected] of [[`# louder\n${second}\n${'0'.repeat(40)}\n`, [[first], true]], ['not a commit\n', [[first, second, first], false]]] as const) {
+    writeFileSync(join(work, '.git-blame-ignore-revs'), list)
+    sh('add', '.git-blame-ignore-revs')
+    sh('commit', '-qm', 'ignore')
+    assert.deepEqual(await who(), expected)
+  }
+  sh('rm', '-q', '.git-blame-ignore-revs')
+  sh('commit', '-qm', 'no list')
 })
 
 it('ssh: git\'s two commands for a repo, nothing else', () => {

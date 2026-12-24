@@ -15,6 +15,7 @@ const search = useQuerySearch()
 const { data: found } = await useFetch('/api/explore', { query: computed(() => ({ owner: props.name, q: route.query.q, page: route.query.page })) })
 const own = computed(() => props.name.split('/').at(-1)!)
 useHead({ title: () => owner.value?.fullName || props.name })
+usePreview(() => owner.value && { title: owner.value.fullName || props.name, description: owner.value.description, of: props.name })
 
 // The tab is in the URL (?tab=board), so it can be linked to.
 const tab = computed({

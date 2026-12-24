@@ -16,6 +16,5 @@ export default defineEventHandler(async (event): Promise<Blame> => {
     throw createError({ statusCode: 404, message: t('No such file') })
   if (entry.size > MAX_BLOB)
     throw createError({ statusCode: 413, message: t('Too big to blame here') })
-  // No --end-of-options: blame then takes the path after -- for a revision. The commit is a full SHA, never an option.
-  return blames(`${dir}\0${at.commit}\0${at.path}`, async () => parseBlame(await git(dir, ['blame', '--porcelain', at.commit, '--', at.path], { maxBuffer: 64 * 1024 * 1024 })))
+  return blames(`${dir}\0${at.commit}\0${at.path}`, () => blame(dir, at.commit, at.path))
 })

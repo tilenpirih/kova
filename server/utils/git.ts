@@ -2,7 +2,7 @@ import type { Blame, Commit } from '../../shared/types/git'
 import { Buffer } from 'node:buffer'
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readdir, readFile, rm, stat } from 'node:fs/promises'
+import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -571,6 +571,30 @@ export function parseBlame(out: string): Blame {
     date: isoAt(Number(f['author-time']), f['author-tz'] ?? '+0000'),
   }]))
   return { commits, hunks }
+}
+
+const IGNORED = '.git-blame-ignore-revs'
+
+/**
+ * Who last changed each line of a file, passing over the commits .git-blame-ignore-revs lists (one that only formatted
+ * everything), as GitHub does.
+ */
+export async function blame(dir: string, commit: string, path: string): Promise<Blame> {
+  // No --end-of-options: blame then takes the path after -- for a revision. The commit is a full SHA, never an option.
+  const ask = async (...args: string[]) => parseBlame(await git(dir, ['blame', '--porcelain', ...args, commit, '--', path], { maxBuffer: 64 * 1024 * 1024 }))
+  const list = await treeEntry(dir, commit, IGNORED)
+  if (list?.type !== 'blob' || list.size > 1024 * 1024)
+    return ask()
+  // git takes it as a file only.
+  const file = join(tmpdir(), `kova-ignore-${randomBytes(8).toString('hex')}`)
+  try {
+    await writeFile(file, await gitRaw(dir, ['cat-file', 'blob', list.sha]))
+    // Something in it that git can't read is no reason to show nothing.
+    return await ask(`--ignore-revs-file=${file}`).then(found => ({ ...found, ignoring: true }), () => ask())
+  }
+  finally {
+    await rm(file, { force: true })
+  }
 }
 
 /**

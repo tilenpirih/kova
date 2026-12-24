@@ -2,5 +2,5 @@
 export default defineEventHandler(async event => {
   const { dir, context } = await openPull(event)
   const { headSha, mergeBase } = await pullDetail(context)
-  return { patch: headSha && mergeBase ? await rangePatch(dir, mergeBase, headSha) : '' }
+  return headSha && mergeBase ? shownPatch(event, dir, mergeBase, headSha) : { patch: '', generated: [] }
 })

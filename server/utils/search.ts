@@ -9,7 +9,7 @@ type Sql = [string, SQLInputValue[]]
  * a to z only: a word with other letters ("čas") is compared through fold() (openDb), slower, so only then.
  */
 export function holds(text: string, word: string, before = '%'): Sql {
-  const other = /[^\0-\x7F]/.test(word) // eslint-disable-line no-control-regex
+  const other = /[^\0-\x7F]/.test(word)
   return [`${other ? `fold(${text})` : `(${text})`} LIKE ? ESCAPE '\\'`, [`${before}${(other ? word.toLowerCase() : word).replace(/[%_\\]/g, '\\$&')}%`]]
 }
 

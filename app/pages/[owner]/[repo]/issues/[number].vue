@@ -22,6 +22,7 @@ const pull = computed(() => issue.value?.pullDetail)
 if (issue.value && !!pull.value !== route.path.includes('/pull/'))
   await navigateTo({ path: repoPath(owner, name, pull.value ? 'pull' : 'issues', number.value), query: route.query, hash: route.hash }, { replace: true })
 useHead({ title: () => `${issue.value?.title} · ${pull.value ? t('Pull request') : t('Issue')} #${number.value}` })
+usePreview(() => issue.value && { title: `${issue.value.title} · ${owner}/${name} #${issue.value.number}`, description: excerpt(issue.value.source), of: issue.value.author })
 // Closed, merged or open again: the counts on the repo's tabs.
 watch(() => issue.value?.state, () => refreshNuxtData(repoKey(owner, name)))
 // What others did meanwhile: looked up when you come back to the page, and while its checks run or it waits
@@ -34,7 +35,7 @@ const router = useRouter()
 // The path given too: on its own, a query resolves /pull/<n> (an alias) to /issues/<n>, which sends back here without it.
 const pullTab = computed({ get: () => String(route.query.tab ?? 'conversation'), set: tab => router.replace({ path: route.path, query: { ...route.query, tab: tab === 'conversation' ? undefined : tab } }) })
 const { data: commits, status: commitsStatus } = useFetch<Commit[]>(() => `${pullApi.value}/commits`, { server: false, immediate: !!pull.value, default: () => [] })
-const { diffStyle, chosen: chosenStyle, narrow } = useDiffStyle()
+const { diffStyle } = useDiffStyle()
 if (pull.value)
   useViewer('CommitDiff', pullTab.value === 'files')
 const stateChip = computed(() => {
@@ -332,11 +333,8 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
         </v-list>
       </v-card>
       <div v-else-if="pull && pullTab === 'files'" class="flex flex-col gap-2 -mx-4 sm:-mx-6 lg:-mx-8">
-        <div class="flex justify-end gap-2 px-4">
-          <v-btn-toggle v-if="!narrow" v-model="chosenStyle" mandatory density="compact" variant="outlined" divided color="primary">
-            <v-btn value="split" :text="t('Split')" size="small" />
-            <v-btn value="unified" :text="t('Unified')" size="small" />
-          </v-btn-toggle>
+        <div class="flex items-center justify-end gap-2 px-4">
+          <diff-options />
           <v-menu v-if="user && issue.state === 'open' && !pull.mergedAt" v-model="reviewMenu" :close-on-content-click="false" location="bottom end">
             <template #activator="{ props: menu }">
               <v-btn v-bind="menu" color="primary" size="small" :text="pending.length ? t('Finish review · {length}', { length: pending.length }) : t('Review')" />

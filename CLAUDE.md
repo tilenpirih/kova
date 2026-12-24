@@ -112,6 +112,7 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   `useTextDraft` (kept in the tab) or `useUnsaved` (asks before leaving). What's typed before a page has
   hydrated comes back by itself (plugins/early.client.ts). Deleting something asks first with
   `await confirmed({ title, text, action })`.
+- A page someone may share says what it is with `usePreview` (Open Graph), beside its `useHead` title.
 - Settings pages are parts (`<section-pages>`, ?tab=) listed in app/utils/sections.ts, whose `about` ⌘K searches.
 - Shortcuts: `useShortcuts`; a list's rows have `data-row` and its search field `data-search`, for j/k and /.
 - Notifications: `toast.success('Saved')`, `$fetch(…).catch(toast.error)` (app/utils/toast.ts, Vuetify's snackbar queue

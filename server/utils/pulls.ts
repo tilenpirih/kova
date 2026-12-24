@@ -716,11 +716,20 @@ export async function openBranch(dir: string, name: string) {
 const MAX_PATCH = 8 * 1024 * 1024
 
 /** The diff from the merge base to the head, as a pull request shows it; null when too big. */
-export async function rangePatch(dir: string, from: string, to: string) {
-  return git(dir, ['diff', '--full-index', '--find-renames', '--no-color', '--no-ext-diff', '--no-textconv', from, to], { maxBuffer: MAX_PATCH })
+export async function rangePatch(dir: string, from: string, to: string, args: string[] = []) {
+  return git(dir, ['diff', ...args, '--full-index', '--find-renames', '--no-color', '--no-ext-diff', '--no-textconv', from, to], { maxBuffer: MAX_PATCH })
     .catch((error: { code?: string }) => {
       if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
         return null
       throw error
     })
+}
+
+/** `?w=1`, GitHub's: a diff without what only spaces changed. */
+export const spaceArgs = (event: H3Event) => getQuery(event).w === '1' ? ['--ignore-all-space'] : []
+
+/** A range's diff as a page shows it: with what the reader asked for (?w), and which files a program wrote. */
+export async function shownPatch(event: H3Event, dir: string, from: string, to: string) {
+  const [patch, generated] = await Promise.all([rangePatch(dir, from, to, spaceArgs(event)), generatedFiles(dir, to, ['diff', from, to])])
+  return { patch, generated }
 }

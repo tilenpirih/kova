@@ -69,8 +69,8 @@ export interface RepoView {
   last: Commit | null
   entries?: TreeEntry[]
   readme?: { path: string, html: string } | null
-  /** content: null when binary or too big to show. html: a markdown file, rendered. */
-  blob?: { sha: string, size: number, binary: boolean, content: string | null, html?: string }
+  /** content: null when binary or too big to show. html: a markdown file rendered, or a CSV one's table (its first `cut` rows). */
+  blob?: { sha: string, size: number, binary: boolean, content: string | null, html?: string, cut?: number }
 }
 
 export interface CommitDetail extends Commit {
@@ -107,6 +107,8 @@ export interface RefDetail {
 export interface Blame {
   commits: Record<string, Commit>
   hunks: { sha: string, lines: string[] }[]
+  /** Without the commits .git-blame-ignore-revs lists. */
+  ignoring?: boolean
 }
 
 /** Code search: lines with the text, grouped by file. truncated: there were more than were sent. */

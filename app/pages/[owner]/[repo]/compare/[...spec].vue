@@ -79,7 +79,7 @@ async function open() {
     busy.value = false
   }
 }
-const { diffStyle, chosen, narrow } = useDiffStyle()
+const { diffStyle } = useDiffStyle()
 useViewer('CommitDiff', !!data.value?.commits.length)
 </script>
 
@@ -173,10 +173,7 @@ useViewer('CommitDiff', !!data.value?.commits.length)
             <h2 class="text-title-medium flex-1">
               {{ t('Files changed') }}
             </h2>
-            <v-btn-toggle v-if="!narrow" v-model="chosen" mandatory density="compact" variant="outlined" divided color="primary">
-              <v-btn value="split" :text="t('Split')" size="small" />
-              <v-btn value="unified" :text="t('Unified')" size="small" />
-            </v-btn-toggle>
+            <diff-options />
           </div>
         </template>
       </template>

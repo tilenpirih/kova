@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 const MAX_BLOB = 1024 * 1024
 const README = /^readme(?:\.(?:md|markdown|mdown|txt|rst))?$/i
 const MARKDOWN = /\.(?:md|markdown|mdown)$/i
+const TABLE = /\.[ct]sv$/i
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 // A folder at a commit never changes: its entries, README and last commit kept, by the ref it was asked by too (the
@@ -35,7 +36,8 @@ export default defineEventHandler(async (event): Promise<RepoView> => {
     const html = text && MARKDOWN.test(path)
       ? await documents([dir, commit, path, at.ref].join('\0'), async () => renderMarkdown(text, { repo: `${owner}/${name}`, ref: at.ref, dir: path.split('/').slice(0, -1).join('/'), anchors: true }))
       : undefined
-    return { ref: at.ref, commit, path, last, type: 'blob', blob: { sha: entry.sha, size: lfs?.size ?? entry.size, binary, content: text, html } }
+    const table = text && TABLE.test(path) ? csvTable(text, escapeHtml) : undefined
+    return { ref: at.ref, commit, path, last, type: 'blob', blob: { sha: entry.sha, size: lfs?.size ?? entry.size, binary, content: text, html, ...table } }
   }
 
   return folders([dir, commit, path, at.ref].join('\0'), () => folder(dir, owner, name, at.ref, commit, path, last))

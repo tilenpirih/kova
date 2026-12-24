@@ -1,5 +1,5 @@
 import * as linguist from 'linguist-languages'
-import { git, memo } from './git.ts'
+import { git, memo, treeEntry } from './git.ts'
 
 export interface Language { name: string, color: string, bytes: number, percent: number }
 
@@ -161,4 +161,18 @@ export async function linguistAttributes(dir: string, commit: string, paths: str
     said.set(path, a)
   }
   return said
+}
+
+// What package managers and build tools write, as Linguist knows them: nobody reviews it line by line.
+const GENERATED = /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|deno\.lock|composer\.lock|Cargo\.lock|Gemfile\.lock|Pipfile\.lock|poetry\.lock|uv\.lock|go\.sum|flake\.lock|pubspec\.lock|mix\.lock|Podfile\.lock|Package\.resolved)$|\.min\.(?:js|css)$|\.(?:js|css)\.map$|\.pb\.go$|_pb2\.py$/
+
+/**
+ * The changed files a program wrote, which a diff shows folded: by their name, or as .gitattributes says
+ * (`linguist-generated`, `-linguist-generated`). `changes`: the git command whose diff it is; `sha`: the newer side.
+ */
+export async function generatedFiles(dir: string, sha: string, changes: string[]) {
+  const paths = (await git(dir, [...changes.slice(0, 1), '--name-only', '-z', ...changes.slice(1)])).split('\0').filter(Boolean)
+  // ponytail: only a .gitattributes at the top counts here; a folder's own does for the language bar.
+  const said = await treeEntry(dir, sha, '.gitattributes') ? await linguistAttributes(dir, sha, paths).catch(() => undefined) : undefined
+  return paths.filter(path => said?.get(path)?.generated ?? GENERATED.test(path))
 }

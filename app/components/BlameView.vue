@@ -22,7 +22,10 @@ watch(data, async blame => {
   <div class="overflow-auto relative">
     <v-progress-linear v-if="status === 'pending'" indeterminate absolute />
     <v-alert v-if="error" type="warning" variant="tonal" class="m-4" :text="errorMessage(error)" />
-    <div v-else-if="data" class="font-code text-body-small min-w-max" @click="followLink">
+    <div v-if="data?.ignoring" class="sticky left-0 w-fit px-3 py-2 text-body-small text-medium-emphasis">
+      {{ t('Without the commits listed in {file}', { file: '.git-blame-ignore-revs' }) }}
+    </div>
+    <div v-if="data" class="font-code text-body-small min-w-max" @click="followLink">
       <div v-for="(h, i) in data.hunks" :key="i" class="flex hairline-b">
         <div class="sticky left-0 z-1 w-44 sm:w-72 shrink-0 flex gap-2 px-3 py-1 bg-surface hairline-r font-body min-w-0">
           <user-avatar :name="data.commits[h.sha]!.author" :size="18" class="mt-0.5" />

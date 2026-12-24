@@ -11,6 +11,7 @@ const { data: snippet, error, refresh } = await useLiveFetch<Snippet>(() => `/ap
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
 useHead({ title: () => `${snippet.value?.title} · ${t('Snippet')}` })
+usePreview(() => snippet.value && { title: snippet.value.title, description: snippet.value.description, of: snippet.value.owner })
 const dates = useDates()
 
 const items = computed<CodeViewItem<undefined>[]>(() => (snippet.value?.files ?? [])

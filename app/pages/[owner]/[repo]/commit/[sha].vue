@@ -12,6 +12,7 @@ const { data: commit, error } = await useFetch<CommitDetail>(() => `/api/repos/$
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
 useHead({ title: () => `${commit.value?.subject} · ${owner}/${name}` })
+usePreview(() => commit.value && { title: `${commit.value.subject} · ${owner}/${name}@${commit.value.sha.slice(0, 7)}`, description: excerpt(commit.value.body) })
 // What an outside CI said about it.
 const { data: status, refresh: refreshStatus } = await useLiveFetch<{ checks: CommitCheck[] }>(() => `/api/repos/${owner}/${name}/statuses/${commit.value?.sha}`, { immediate: !!commit.value })
 useRefreshWhile(refreshStatus, () => !!status.value?.checks.some(c => c.state === 'pending'))
@@ -38,7 +39,7 @@ async function remove(id: number) {
   await refreshComments()
 }
 
-const { diffStyle, chosen, narrow } = useDiffStyle()
+const { diffStyle } = useDiffStyle()
 </script>
 
 <template>
@@ -66,10 +67,7 @@ const { diffStyle, chosen, narrow } = useDiffStyle()
         <code class="font-code">{{ commit.sha }}</code>
         <signature-chip v-if="commit.signature" :signature="commit.signature" />
         <v-spacer />
-        <v-btn-toggle v-if="!narrow" v-model="chosen" mandatory density="compact" variant="outlined" divided color="primary">
-          <v-btn value="split" :text="t('Split')" size="small" />
-          <v-btn value="unified" :text="t('Unified')" size="small" />
-        </v-btn-toggle>
+        <diff-options />
         <v-btn :to="repoPath(owner, name, 'tree', commit.sha)" :prepend-icon="mdiFileTreeOutline" size="small" variant="outlined" :text="t('Browse files')" />
       </div>
     </header>

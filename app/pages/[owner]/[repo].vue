@@ -17,6 +17,7 @@ if (repo.value && `${repo.value.owner}/${repo.value.name}`.toLowerCase() !== `${
   await navigateTo({ path: repoPath(repo.value.owner, repo.value.name) + rest, query: route.query, hash: route.hash }, { redirectCode: 301, replace: true })
 }
 useHead({ title: () => `${owner.value}/${name.value}` })
+usePreview(() => repo.value && { title: `${repo.value.owner}/${repo.value.name}`, description: repo.value.description, of: repo.value.owner })
 
 // The tab from the path's part after the repo: /owner/repo/<part>/…; tree, blob, blame, search, branches, tags and
 // releases are the code's.

@@ -641,6 +641,10 @@ Features:
       z only, so "čas" didn't find "Čas"
 - [x] What's typed before a page's scripts arrive (a slow connection) stays, and a form sent then is sent once they're there
       (app/plugins/early.client.ts); it was lost
+- [x] Reviews: `?w=1` (GitHub's) leaves out what only spaces changed; generated files folded, by name or `.gitattributes`
+      (`generatedFiles`); blame passes over the commits in `.git-blame-ignore-revs`
+- [x] CSV and TSV files as tables (server/utils/csv.ts), Excel's `;` too; a link in a chat shows what it leads to
+      (Open Graph, `usePreview`)
 - [x] Markdown: Mermaid diagrams (app/utils/diagrams.ts: drawn in the browser, loaded only for a page that has one, as
       pictures in both themes' colours), `:tada:` (suggested as it's typed) and footnotes
 

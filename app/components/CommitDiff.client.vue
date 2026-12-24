@@ -10,7 +10,7 @@ import DiffThread from './DiffThread.vue'
 // in the browser, where CodeView runs, so a big one is neither held by the server's render nor sent twice in the page.
 // Comments on lines show under their line, and the gutter's "+" starts one (`canComment`); on a pull request threads
 // can be resolved and suggestions applied; each file has a "Viewed" box (`viewed`: path → the version seen), and a
-// viewed file folds until it changes.
+// viewed file folds until it changes. A file a program wrote (a lock file) is folded until its button opens it.
 const props = defineProps<{
   src: string
   diffStyle: 'split' | 'unified'
@@ -36,7 +36,8 @@ const emit = defineEmits<{
   viewed: [path: string, blob: string | null]
 }>()
 
-const { data, status, error } = useFetch<{ patch: string | null }>(() => props.src, { server: false })
+const { hideSpace, narrow } = useDiffStyle()
+const { data, status, error } = useFetch<{ patch: string | null, generated: string[] }>(() => hideSpace.value ? `${props.src}${props.src.includes('?') ? '&' : '?'}w=1` : props.src, { server: false })
 
 const STATUS: Record<FileDiffMetadata['type'], GitStatus> = { 'change': 'modified', 'rename-pure': 'renamed', 'rename-changed': 'renamed', 'new': 'added', 'deleted': 'deleted' }
 
@@ -59,6 +60,8 @@ const threadsAt = computed(() => {
 /** Marked viewed at this version of the file. */
 const isViewed = (f: FileDiffMetadata) => !!props.viewed && !!f.newObjectId && props.viewed[f.name] === f.newObjectId
 const files = computed(() => data.value?.patch ? parsePatchFiles(data.value.patch).flatMap(p => p.files) : [])
+const generated = computed(() => new Set(data.value?.generated))
+const opened = ref(new Set<string>())
 // CodeView draws a file again when its version changes: one more each time its threads, the new comment's place or its
 // fold do.
 const versions = new Map<string, { look: string, version: number }>()
@@ -79,7 +82,7 @@ const items = computed(() => files.value.map((f): CodeViewItem<string> => {
   if (composer.value?.path === f.name)
     spots.set(keyOf(composer.value), composer.value)
   const annotations: DiffLineAnnotation<string>[] = [...spots.values()].map(s => ({ side: s.side, lineNumber: s.line, metadata: keyOf(s) }))
-  const collapsed = isViewed(f)
+  const collapsed = isViewed(f) || (generated.value.has(f.name) && !opened.value.has(f.name) && !spots.size)
   return { id: f.name, type: 'diff', fileDiff: f, annotations, collapsed, version: versionOf(f.name, `${collapsed} ${[...spots.keys()].join(' ')}`) }
 }))
 const viewedCount = computed(() => files.value.filter(isViewed).length)
@@ -116,6 +119,28 @@ function viewedBox(f: FileDiffMetadata) {
   return label
 }
 watch(() => props.viewed, () => files.value.forEach(f => boxes.get(f.name) && (boxes.get(f.name)!.checked = isViewed(f))))
+// A generated file's button there, which opens and folds it.
+const foldButtons = new Map<string, HTMLButtonElement>()
+function foldButton(f: FileDiffMetadata) {
+  if (!generated.value.has(f.name))
+    return undefined
+  let button = foldButtons.get(f.name)
+  if (!button) {
+    button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'viewed-box'
+    button.title = t('A program wrote this file')
+    button.addEventListener('click', () => opened.value.delete(f.name) || opened.value.add(f.name))
+    foldButtons.set(f.name, button)
+  }
+  const open = opened.value.has(f.name)
+  // A phone's header has room for the name or for all of this.
+  if (narrow.value)
+    button.textContent = open ? t('Hide') : t('Show')
+  else
+    button.textContent = open ? t('Generated · fold') : t('Generated · show')
+  return button
+}
 // A changed picture's button there: git's diff says no more of it than that it differs.
 const comparing = shallowRef<{ name: string, before?: string, after?: string }>()
 const pictureButtons = new Map<string, HTMLButtonElement>()
@@ -138,7 +163,7 @@ function pictureButton(f: FileDiffMetadata) {
   return button
 }
 function headerMetadata(f: FileDiffMetadata) {
-  const parts = [pictureButton(f), viewedBox(f)].filter(e => !!e)
+  const parts = [foldButton(f), pictureButton(f), viewedBox(f)].filter(e => !!e)
   if (parts.length < 2)
     return parts[0]
   const both = document.createElement('span')
@@ -200,7 +225,7 @@ onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
 <template>
   <v-progress-linear v-if="status === 'pending'" indeterminate />
   <v-empty-state v-else-if="error" :headline="t('Couldn\'t load the changes')" :text="errorMessage(error)" />
-  <v-empty-state v-else-if="data?.patch === ''" :headline="t('No files changed')" />
+  <v-empty-state v-else-if="data?.patch === ''" :headline="hideSpace ? t('Only spaces changed') : t('No files changed')" />
   <v-empty-state v-else-if="!data?.patch" :headline="t('Too big to show here')" :text="t('Browse its files instead, or clone the repository.')" />
   <div v-else class="flex">
     <aside class="hidden md:flex w-72 shrink-0 flex-col hairline-r">
@@ -216,7 +241,7 @@ onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
     <code-view
       class="flex-1 min-w-0" :items="items" :diff-style="diffStyle" :scroll-to="target"
       :render-annotation="threads || canComment ? renderAnnotation : undefined" :on-gutter-click="canComment ? startComment : undefined"
-      :render-header-metadata="viewed || picture ? headerMetadata : undefined"
+      :render-header-metadata="headerMetadata"
     />
     <picture-diff v-if="comparing" v-bind="comparing" @close="comparing = undefined" />
   </div>

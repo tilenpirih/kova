@@ -5,5 +5,5 @@ export default defineEventHandler(async event => {
   const base = await openSide(event, repo, dir, String(query.base ?? ''))
   const head = await openSide(event, repo, dir, String(query.head ?? ''))
   const mergeBase = (await git(dir, ['merge-base', base.commit, head.commit]).catch(() => '')).trim()
-  return { patch: mergeBase ? await rangePatch(dir, mergeBase, head.commit) : '' }
+  return mergeBase ? shownPatch(event, dir, mergeBase, head.commit) : { patch: '', generated: [] }
 })

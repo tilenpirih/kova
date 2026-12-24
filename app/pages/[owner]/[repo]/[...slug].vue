@@ -314,7 +314,10 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
       <template v-else-if="blob">
         <div v-if="rendered" class="flex-1 min-h-0 overflow-auto">
           <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-          <article v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="blob.html" />
+          <article v-highlight class="markdown-body px-6 py-4" :class="/\.[ct]sv$/i.test(view?.path ?? '') ? 'w-max [&_table]:!table [&_table]:mb-0 [&_table]:w-max [&_table]:max-w-none [&_table]:!overflow-visible [&_td]:max-w-96 [&_td]:whitespace-pre-wrap [&_th]:sticky [&_th]:top-0 [&_th]:bg-surface' : 'max-w-[60rem]'" v-html="blob.html" />
+          <p v-if="blob.cut" class="sticky left-0 w-fit px-6 pb-4 text-body-small text-medium-emphasis">
+            {{ t('The first {count} row. The code has them all. | The first {count} rows. The code has them all.', blob.cut) }}
+          </p>
         </div>
         <lazy-code-view v-else-if="items.length" :key="blob.sha" tabindex="0" class="flex-1 min-h-0 focus-visible:[outline-offset:-2px]" :items="items" :selected-lines="lines" @select="onLines" />
         <div v-else-if="isPicture(view!.path)" class="flex-1 overflow-auto p-6 flex justify-center items-start">

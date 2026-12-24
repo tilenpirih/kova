@@ -1,7 +1,7 @@
 import type { Ask, Site } from './site.ts'
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { commit, startSite, until } from './site.ts'
+import { commit, startSite, tip, until } from './site.ts'
 
 // A protected branch that wants an approval: it counts only for the changes that were approved, however others get in.
 
@@ -114,6 +114,20 @@ test('the owner of a file is asked for a review by themselves', async () => {
   await commit(ben, REPO, 'pay', file('pay/card.txt'), 'main')
   const { pullDetail } = await look(await open('pay'))
   assert.deepEqual(pullDetail.reviewers.map((r: { name: string, state: string }) => [r.name, r.state]), [['ann', 'waiting']])
+})
+
+test('a diff without what only spaces changed, and which files a program wrote', async () => {
+  await commit(ben, REPO, 'spaces', { 'app.txt': 'one\ntwo\n', 'yarn.lock': 'a\n', 'api.gen.ts': 'a\n', '.gitattributes': '*.gen.ts linguist-generated\nyarn.lock -linguist-generated\n' }, 'main')
+  await commit(ben, REPO, 'spaces2', { 'app.txt': '  one\n  two!\n', 'yarn.lock': 'b\n', 'api.gen.ts': 'b\n', 'package-lock.json': '{}\n' }, 'spaces')
+  const { number } = await ben('POST', `${R}/pulls`, { title: 'Indent', head: 'spaces2', base: 'spaces' })
+  for (const url of [`pulls/${number}/patch?`, 'compare/patch?base=spaces&head=spaces2', `commit/${await tip(ben, REPO, 'spaces2')}/patch?`]) {
+    const all = await ben('GET', `${R}/${url}`)
+    assert.match(all.patch, /^-one$/m)
+    assert.deepEqual(all.generated, ['api.gen.ts', 'package-lock.json'])
+    const { patch } = await ben('GET', `${R}/${url}&w=1`)
+    assert.doesNotMatch(patch, /^-one$/m)
+    assert.match(patch, /^\+ {2}two!$/m)
+  }
 })
 
 test('merging closes the issues it says it fixes', async () => {
