@@ -14,8 +14,10 @@ export const OUT = process.env.DEMO_OUT ?? new URL('./.work/out/', import.meta.u
 const FPS = 60
 // The page renders at 1440 × 750 CSS px in a browser of device scale 2: recorded at 2880 × 1500 px, so small text stays
 // sharp in pretty.mjs's 4K film. The screencast ignores an emulated device scale, hence --force-device-scale-factor.
-export const VIEWPORT = { width: 1440, height: 750 }
-const DPR = 2
+// DEMO_WIDTH: a narrower page at the same 2880 px, so everything on it is bigger (the trailer's close shots: 1200).
+const WIDTH = Number(process.env.DEMO_WIDTH ?? 1440)
+export const VIEWPORT = { width: WIDTH, height: Math.round(WIDTH / 1.92) }
+const DPR = 2880 / WIDTH
 const W = VIEWPORT.width * DPR
 const H = VIEWPORT.height * DPR
 const PW = 1920
@@ -42,20 +44,25 @@ export async function launch() {
 /** Sizes the page's window so its viewport is exactly VIEWPORT (the window's own bars take some of --window-size). */
 async function fitWindow(page) {
   const cdp = await page.context().newCDPSession(page)
-  const { windowId, bounds } = await cdp.send('Browser.getWindowForTarget')
-  const [w, h] = await page.evaluate(() => [innerWidth, innerHeight])
-  if (w !== VIEWPORT.width || h !== VIEWPORT.height)
-    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: bounds.width + VIEWPORT.width - w, height: bounds.height + VIEWPORT.height - h } })
-  await cdp.detach()
-  const want = `${VIEWPORT.width}x${VIEWPORT.height}@${DPR}`
-  let size
-  for (let i = 0; i < 40 && size !== want; i++) {
-    size = await page.evaluate(() => `${innerWidth}x${innerHeight}@${devicePixelRatio}`)
-    if (size !== want)
+  const measure = () => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])
+  let size = await measure()
+  const { windowId, bounds: { width, height } } = await cdp.send('Browser.getWindowForTarget')
+  const bounds = { width, height }
+  // More than once: at a broken scale the bars aren't whole pixels, and the first try can miss by one. Counted from what
+  // was asked for last: what the browser reports back is rounded too.
+  for (let i = 0; i < 6 && (size[0] !== VIEWPORT.width || size[1] !== VIEWPORT.height); i++) {
+    bounds.width += VIEWPORT.width - size[0]
+    bounds.height += VIEWPORT.height - size[1]
+    await cdp.send('Browser.setWindowBounds', { windowId, bounds })
+    const was = size.join()
+    for (let j = 0; j < 20 && size.join() === was; j++) {
       await sleep(50)
+      size = await measure()
+    }
   }
-  if (size !== want)
-    throw new Error(`the page is ${size}, not ${want}`)
+  await cdp.detach()
+  if (size[0] !== VIEWPORT.width || size[1] !== VIEWPORT.height || Math.abs(size[2] - DPR) > 0.001)
+    throw new Error(`the page is ${size.join(' × ')}, not ${VIEWPORT.width} × ${VIEWPORT.height} × ${DPR}`)
 }
 
 // ─── in-page cursor and keycaps ───
@@ -95,6 +102,8 @@ export function overlay() {
         font: 600 18px/1.2 Inter, system-ui, sans-serif; box-shadow: inset 0 -3px 0 #cbd5e1; }
       @keyframes __ripple { from { transform: scale(.3); opacity: 1 } to { transform: scale(1.5); opacity: 0 } }
       @keyframes __keys { from { transform: translate(-50%, 12px); opacity: 0 } }`
+    // No red squiggles under names the browser's dictionary doesn't know.
+    document.documentElement.spellcheck = false
     const root = document.createElement('div')
     root.id = '__demo'
     root.innerHTML = '<svg class="cursor" viewBox="0 0 24 24"><path d="M4 2.5v17.2l4.3-4.1 2.9 6.6 3-1.3-2.9-6.5h6z" fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round"/></svg>'
@@ -263,8 +272,8 @@ export async function scene(browser, { name, role, state, start, setup, context 
     for (const c of h.captions)
       captions.push({ ...c, t: begin + c.t })
     // Where the clicks landed (CSS px of VIEWPORT, s into the clip): pretty.mjs zooms in on them. Clicks and keys
-    // (typing for d s, or one key) are its sound effects.
-    clips.push({ file, duration, name, role, scene: currentScene, clicks: h.clicks, keys: h.keys, cursor: h.cursor })
+    // (typing for d s, or one key) are its sound effects. `page` is the size those px are in.
+    clips.push({ file, duration, name, role, scene: currentScene, page: [VIEWPORT.width, VIEWPORT.height], clicks: h.clicks, keys: h.keys, cursor: h.cursor })
     offset += duration
     console.log(`  ${name}: ${duration.toFixed(1)} s`)
     if (done)

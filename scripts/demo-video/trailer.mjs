@@ -4,6 +4,8 @@
 // composition and its render. A cut (cuts/*.mjs) is the film itself, beat by beat:
 //   blue       one window on a dark blue ground throughout, a line under it; the themes wiped in light to dark
 //   blue-side  blue, but past the drop each feature's name big beside a smaller window
+//   journey    one bug from its issue to its release, then what else there is, what it takes to run, and every screen;
+//              from journey.mjs's own clips, with its own, longer edit of the track
 //   node scripts/demo-video/trailer.mjs                   → .work/out/kova-trailer-blue.mp4 (1080p, RES=4k for 4K; 60 fps; CUT=blue-side)
 //   node scripts/demo-video/trailer.mjs snapshot --at 17  → any other hyperframes command, on the same project
 //   node scripts/demo-video/trailer.mjs check             → contrast, layout and reading time, as each line is fully in
@@ -36,11 +38,14 @@ const srcBar = k => 45.38 + (k - 23) * BAR + (k < 23 ? -0.04 : k >= 55 && k < 63
 // Phrases of eight end on a fill: half a drop is its first seven bars and its last. On the edit, in beats (q, four a
 // bar): q0–8 thin, q8–36 the bass in, q36–40 the bass out, q40 the drop, q68–72 its fill, q72–76 its decay, q76–88
 // silence, q88–92 the rebuild, q92 the second drop, q120–124 its fill, q124 the ending.
-const EDIT = [[13, 14], [15, 22], [23, 29], [54, 54], [55, 55], [59, 62], [63, 69], [94, 94], [95, null]]
+const BLUE = [[13, 14], [15, 22], [23, 29], [54, 54], [55, 55], [59, 62], [63, 69], [94, 94], [95, null]]
 /** Seconds into the trailer of beat q (four a bar), on the edit's grid. */
 const T = q => +(q * BEAT).toFixed(3)
-// The end card holds a moment after the track's last note (it rings out ~2.6 s past the downbeat), then fades out.
-const END = T(124) + 3.8
+// A cut may have its own edit: `EDIT`, and the beat of its ending. The end card holds a moment after the track's last
+// note (it rings out ~2.6 s past the downbeat), then fades out.
+const film = await import(`./cuts/${CUT}.mjs`)
+const EDIT = film.EDIT ?? BLUE
+const END = T(EDIT.reduce((q, [a, b]) => q + (b === null ? 0 : 4 * (b + 1 - a)), 0)) + (film.HOLD ?? 3.8)
 
 function editMusic() {
   const src = track('trailer')
@@ -58,11 +63,13 @@ function editMusic() {
 
 // ─── the clips ───
 
-const timeline = JSON.parse(readFileSync(`${OUT}timeline.json`, 'utf8'))
+// Only what was recorded: a cut needs one or two of these.
+const recorded = (file, none) => existsSync(OUT + file) ? JSON.parse(readFileSync(OUT + file, 'utf8')) : none
+const timeline = recorded('timeline.json', { clips: [], captions: [] })
 // devices.mjs's: the same page at three widths in one clip, and where each device's picture is in it. takes.mjs's: one
-// thing done in each, with where the cursor went.
-const devices = JSON.parse(readFileSync(`${OUT}devices/devices.json`, 'utf8'))
-const takes = JSON.parse(readFileSync(`${OUT}takes/takes.json`, 'utf8'))
+// thing done in each, with where the cursor went. journey.mjs's: its own takes, stills and devices.
+const devices = recorded('devices/devices.json', { crop: {}, clips: [] })
+const takes = recorded(CUT === 'journey' ? 'journey/takes.json' : 'takes/takes.json', { clips: [] })
 timeline.clips.push(...devices.clips, ...takes.clips)
 let clipAt = 0
 for (const clip of timeline.clips) {
@@ -89,19 +96,26 @@ let n = 0
 const id = p => `${p}${n++}`
 /** A sound effect at `at` s; `from` s into it (the end of a riser, say). */
 const fx = (name, at, volume = 0.3, from = 0) => sfx.push({ name, at, volume, from })
+/** A still or another file of the recordings for the page: its address there. */
+function asset(file) {
+  files.add(file)
+  return `clips/${basename(file)}`
+}
 const readAt = [] // when each line of text is fully in, for check
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const words = s => s.split(' ').map(w => `<span class="w">${esc(w)}</span>`).join(' ')
 /** Shown from a to b (s), hidden before and after. */
 const on = (sel, a, b) => js.push(`on('${sel}', ${a}, ${b})`)
 
+/** A clip's page in CSS px: 1440 × 750, unless it was recorded at another width (DEMO_WIDTH). */
+const pageOf = clip => clip.page ?? [1440, 750]
 /**
- * A framing of the page (1440 × 750 CSS px) in a box w × h: [x, y] at the box's centre, zoom 1 = the page just covering
- * it; never past the page's edges.
+ * A framing of the page (1440 × 750 CSS px, or `page`) in a box w × h: [x, y] at the box's centre, zoom 1 = the page
+ * just covering it; never past the page's edges.
  */
-function frame([x = 720, y = 375, zoom = 1] = [], w = 1920, h = 1080) {
-  const s = Math.max(w / 1440, h / 750) * zoom
-  return { x: +Math.min(0, Math.max(w - 1440 * s, w / 2 - x * s)).toFixed(1), y: +Math.min(0, Math.max(h - 750 * s, h / 2 - y * s)).toFixed(1), scale: +s.toFixed(4) }
+function frame([x, y, zoom = 1] = [], w = 1920, h = 1080, [pw, ph] = [1440, 750]) {
+  const s = Math.max(w / pw, h / ph) * zoom
+  return { x: +Math.min(0, Math.max(w - pw * s, w / 2 - (x ?? pw / 2) * s)).toFixed(1), y: +Math.min(0, Math.max(h - ph * s, h / 2 - (y ?? ph / 2) * s)).toFixed(1), scale: +s.toFixed(4) }
 }
 
 /** A clip as a <video> from a to b (s), from a moment; the page's own size, for a .cam to frame. */
@@ -119,19 +133,20 @@ function video(t0, t1, { clip, cap, after = 0, rate = 1 }) {
  * and while typing, back out over `back` s to show what the click did; never past the page's edges. Each click rings
  * where it lands, with a click's sound. `focus` [x, y]: a fixed point instead of the cursor (a take without one);
  * `aim` [[t, x, y]…]: points to look at from those times (where typing goes, what a click changed), among the cursor's;
- * `close` [[from, to]…]: in close then too (a drag: no clicks). Any recorded clip will do: the tour's have clicks but
+ * `way` [[t, x, y]…]: these instead of the cursor's; `close` [[from, to]…]: in close then too (a drag: no clicks). Any recorded clip will do: the tour's have clicks but
  * no cursor. `inline`: returns the box's html for a cut to place (in a window, say) instead of showing it full frame.
  */
-function follow(a, b, { take, after = 0, rate = 1, zoom = [1, 1.6], lead = 0.55, hold = 0.35, back = 0.9, w = 1920, h = 1080, look = '', focus, aim = [], close = [], sound = 0.35, rings = true, inline = false }) {
+function follow(a, b, { take, after = 0, rate = 1, zoom = [1, 1.6], lead = 0.55, hold = 0.35, back = 0.9, w = 1920, h = 1080, look = '', focus, way, aim = [], close = [], sound = 0.35, rings = true, inline = false }) {
   const [t0, t1] = [T(a), T(b)]
   const clip = timeline.clips.find(c => c.name === take)
   if (!clip)
     throw new Error(`no take ${take}`)
   if (after + (t1 - t0) * rate > clip.duration + 0.01)
     console.warn(`${take}: runs past its end at ${after.toFixed(1)} s`)
-  const path = [...(clip.cursor ?? []), ...(clip.cursor?.length ? [] : (clip.clicks ?? []).map(c => [c.t, c.x, c.y])), ...aim].sort((p, q) => p[0] - q[0])
+  const path = way ?? [...(clip.cursor ?? []), ...(clip.cursor?.length ? [] : (clip.clicks ?? []).map(c => [c.t, c.x, c.y])), ...aim].sort((p, q) => p[0] - q[0])
+  const [pw, ph] = pageOf(clip)
   if (!path.length)
-    path.push([0, 720, 375])
+    path.push([0, pw / 2, ph / 2])
   const at = t => {
     if (focus)
       return focus
@@ -158,14 +173,14 @@ function follow(a, b, { take, after = 0, rate = 1, zoom = [1, 1.6], lead = 0.55,
     const tz = zoom[0] + (zoom[1] - zoom[0]) * closeness(m)
     pos = pos ? pos.map((v, i) => v + ([tx, ty, tz][i] - v) * (1 - Math.exp(-STEP / (i === 2 ? 0.16 : 0.22)))) : [tx, ty, tz]
     if (t >= -1e-6)
-      keys.push(frame(pos, w, h))
+      keys.push(frame(pos, w, h, [pw, ph]))
   }
   files.add(clip.file)
   const sid = id('s')
   const local = c => +(t0 + (c.t - after) / rate).toFixed(3)
   const inShot = (clip.clicks ?? []).filter(c => local(c) >= t0 && local(c) < t1 - 0.05)
   const ringHtml = rings ? inShot.map((c, i) => `<i class="ring r${i}" style="left:${c.x}px;top:${c.y}px"></i>`).join('') : ''
-  const cam = `<div class="cam"><video id="${id('v')}" src="clips/${basename(clip.file)}" data-start="${t0}" data-duration="${(t1 - t0).toFixed(3)}" data-media-start="${after.toFixed(3)}" data-playback-rate="${rate}" muted playsinline></video>${ringHtml}</div>`
+  const cam = `<div class="cam" style="width:${pw}px;height:${ph}px"><video id="${id('v')}" src="clips/${basename(clip.file)}" data-start="${t0}" data-duration="${(t1 - t0).toFixed(3)}" data-media-start="${after.toFixed(3)}" data-playback-rate="${rate}" muted playsinline></video>${ringHtml}</div>`
   js.push(`tl.set('#${sid} .cam', ${JSON.stringify(keys[0])}, ${t0})`, `tl.to('#${sid} .cam', { keyframes: ${JSON.stringify(keys.slice(1).map(k => ({ ...k, duration: STEP })))}, ease: 'none' }, ${t0})`)
   inShot.forEach((c, i) => {
     if (rings)
@@ -204,10 +219,12 @@ function wordmark(a, b, what, { chips = [], cls = '' } = {}) {
 
 // ─── the cut ───
 
-const film = await import(`./cuts/${CUT}.mjs`)
-film.default({ T, BEAT, BAR, END, moment, devices, takes, video, frame, follow, type, wordmark, words, esc, on, id, fx, html, js, css, readAt })
-// Up from black at the start, down to it at the end.
-js.push(`tl.fromTo('#fade', { opacity: 1 }, { opacity: 0, duration: 0.6, ease: 'power1.out' }, 0)`, `tl.fromTo('#fade', { opacity: 0 }, { opacity: 1, duration: 0.7, ease: 'power1.in', immediateRender: false }, ${(END - 0.7).toFixed(3)})`)
+film.default({ OUT, T, BEAT, BAR, END, moment, devices, takes, asset, video, frame, follow, type, wordmark, words, esc, on, id, fx, html, js, css, readAt })
+// Up from black at the start (unless the cut opens on its first line: that frame is what a player shows before it
+// plays), down to it at the end.
+if (!film.OPEN)
+  js.push(`tl.fromTo('#fade', { opacity: 1 }, { opacity: 0, duration: 0.6, ease: 'power1.out' }, 0)`)
+js.push(`tl.fromTo('#fade', { opacity: 0 }, { opacity: 1, duration: 0.7, ease: 'power1.in', immediateRender: false }, ${(END - 0.7).toFixed(3)})`)
 
 // ─── the composition ───
 

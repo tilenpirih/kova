@@ -190,7 +190,7 @@ function exportCsv() {
           <v-expansion-panel-title>
             <div class="flex w-full items-center gap-3 pr-2 min-w-0">
               <user-avatar v-if="group === 'user'" :name="key" :size="26" />
-              <span class="flex-1 truncate">{{ group === 'day' ? dates.long(dates.toUtc(key, '12:00')) : key }}</span>
+              <span class="flex-1 truncate leading-normal">{{ group === 'day' ? dates.long(dates.toUtc(key, '12:00')) : key }}</span>
               <span class="hidden sm:inline text-body-small text-medium-emphasis">{{ t('{count} entry | {count} entries', g.entries.length) }}</span>
               <v-progress-linear :model-value="total ? g.seconds / total * 100 : 0" color="primary" rounded height="6" class="hidden sm:block max-w-32" :aria-label="t('Share of the total')" />
               <span class="text-right whitespace-nowrap">
