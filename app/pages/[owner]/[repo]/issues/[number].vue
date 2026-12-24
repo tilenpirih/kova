@@ -15,7 +15,7 @@ const api = computed(() => `/api/repos/${owner}/${name}/issues/${number.value}`)
 const pullApi = computed(() => `/api/repos/${owner}/${name}/pulls/${number.value}`)
 const user = useUser()
 
-const { data: issue, error, refresh } = await useFetch<IssueDetail>(api)
+const { data: issue, error, refresh } = await useLiveFetch<IssueDetail>(api)
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
 const pull = computed(() => issue.value?.pullDetail)
@@ -205,7 +205,7 @@ async function applySuggestion(comment: number) {
     toast.success(t('Applied: a commit on the branch'))
 }
 // Files you marked viewed, at the version you saw.
-const { data: viewed, refresh: refreshViewed } = useFetch<Record<string, string>>(() => `${pullApi.value}/viewed`, { server: false, immediate: !!issue.value?.pull && !!user.value, default: () => ({}) })
+const { data: viewed, refresh: refreshViewed } = useLiveFetch<Record<string, string>>(() => `${pullApi.value}/viewed`, { server: false, immediate: !!issue.value?.pull && !!user.value, default: () => ({}) })
 async function markViewed(path: string, blob: string | null) {
   await $fetch(`${pullApi.value}/viewed`, { method: 'POST', body: { path, blob } }).catch(toast.error)
   await refreshViewed()

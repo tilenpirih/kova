@@ -58,7 +58,7 @@ export interface ActivityItem {
 /** An issue or pull request someone follows, with what happened in it last. */
 export interface NotificationItem {
   id: number
-  /** Why it reached them: mention, assigned, review_requested, author, participating, watching. */
+  /** Why it reached them: mention, assigned, review_requested, ci (their run failed), author, participating, watching. */
   reason: string
   unread: boolean
   updatedAt: string
@@ -67,8 +67,8 @@ export interface NotificationItem {
   /** What it's about: an issue or pull request, or a commit (comments on its lines). */
   issue: { number: number, title: string, pull: boolean, state: 'open' | 'closed' | 'merged' } | null
   commit: { sha: string, subject: string } | null
-  /** comment: its id, for a comment or review. */
-  last: { kind: string, actor: string | null, comment: number | null } | null
+  /** comment: its id, for a comment or review; run: a CI run's number, for one that failed. */
+  last: { kind: string, actor: string | null, comment: number | null, run: number | null } | null
 }
 
 /** An audit log entry (server/utils/audit.ts). */

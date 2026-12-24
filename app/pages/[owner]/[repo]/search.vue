@@ -9,7 +9,7 @@ const { owner, name } = props.repo
 const route = useRoute()
 const q = computed(() => String(route.query.q ?? ''))
 const at = computed(() => String(route.query.ref ?? '') || props.repo.defaultBranch || '')
-useHead({ title: () => `${q.value ? `${q.value} · ` : ''}Search · ${owner}/${name}` })
+useHead({ title: () => `${q.value ? `${q.value} · ` : ''}${t('Search')} · ${owner}/${name}` })
 
 const typed = ref(q.value)
 watch(q, value => typed.value = value)
@@ -50,19 +50,19 @@ function parts(text: string) {
         <p class="text-body-medium text-medium-emphasis">
           {{ data.truncated ? t('The first {count} file in {ref} | The first {count} files in {ref}', { count: data.files.length, ref: data.ref }, data.files.length) : t('{count} file in {ref} | {count} files in {ref}', { count: data.files.length, ref: data.ref }, data.files.length) }}
         </p>
-        <v-card v-for="f in data.files" :key="f.path" variant="outlined" class="border-outline-variant">
+        <v-card v-for="f in data.files" :key="f.path" variant="outlined" class="border-outline-variant" @click="followLink">
           <div class="px-4 py-2 hairline-b bg-surface-container-low">
             <nuxt-link :to="blob(f.path)" class="font-code text-body-medium text-primary no-underline hover:underline break-all">
               {{ f.path }}
             </nuxt-link>
           </div>
-          <nuxt-link
-            v-for="m in f.matches" :key="m.line" :to="blob(f.path, m.line)"
+          <a
+            v-for="m in f.matches" :key="m.line" :href="blob(f.path, m.line)"
             class="flex gap-3 px-4 py-0.5 font-code text-body-small text-on-surface no-underline hover:bg-surface-container"
           >
             <span class="text-medium-emphasis w-10 text-right shrink-0">{{ m.line }}</span>
             <span class="whitespace-pre overflow-hidden text-ellipsis"><template v-for="(p, i) in parts(m.text)" :key="i"><mark v-if="p.hit" class="bg-primary-container text-on-primary-container rounded-sm">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
-          </nuxt-link>
+          </a>
         </v-card>
       </template>
       <v-empty-state

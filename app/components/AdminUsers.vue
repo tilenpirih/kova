@@ -1,15 +1,30 @@
 <script setup lang="ts">
-import { mdiAccountOffOutline, mdiAccountOutline, mdiContentCopy, mdiDeleteOutline, mdiDotsVertical, mdiEmailFastOutline, mdiLockReset, mdiShieldCheckOutline } from '@mdi/js'
+import { mdiAccountOffOutline, mdiAccountOutline, mdiContentCopy, mdiDeleteOutline, mdiDotsVertical, mdiEmailFastOutline, mdiLockReset, mdiMagnify, mdiShieldCheckOutline } from '@mdi/js'
 
 // The site's people: admin or not, invites by email, a link to set a new password, accounts turned off and on (when
 // someone leaves: they can't sign in, their work and tracked time stay), and adding someone directly.
 const me = useUser()
 const dates = useDates()
-const { data: users, refresh } = await useFetch('/api/admin/users')
-const { data: invites, refresh: refreshInvites } = await useFetch('/api/admin/invites', { default: () => [] })
+const { data: users, refresh } = await useLiveFetch('/api/admin/users')
+const { data: invites, refresh: refreshInvites } = await useLiveFetch('/api/admin/invites', { default: () => [] })
+// By name or email, once there are more than fit a screen.
+const search = ref('')
+const found = computed(() => {
+  const q = (search.value ?? '').trim().toLowerCase()
+  return (users.value ?? []).filter(u => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q))
+})
 const error = ref('')
 const form = reactive({ name: '', email: '', password: '' })
 
+async function setAdmin(u: { id: number, name: string }, isAdmin: boolean) {
+  if (isAdmin && !await confirmed({ title: t('Make {name} an admin?', { name: u.name }), text: t('Admins see and change everything here, private repositories too.'), action: t('Make admin'), color: 'primary' }))
+    return
+  await patch(u.id, { isAdmin })
+}
+async function turnOff(u: { id: number, name: string }) {
+  if (await confirmed({ title: t('Turn off {name}\'s account?', { name: u.name }), text: t('They\'re signed out everywhere and can\'t sign in; their work stays. You can turn it back on.'), action: t('Turn off') }))
+    await patch(u.id, { disabled: true })
+}
 async function patch(id: number, body: { isAdmin?: boolean, disabled?: boolean }) {
   await $fetch(`/api/admin/users/${id}`, { method: 'PATCH', body }).catch(e => error.value = errorMessage(e))
   await refresh()
@@ -19,6 +34,7 @@ async function create() {
   try {
     await $fetch('/api/auth/register', { method: 'POST', body: form })
     Object.assign(form, { name: '', email: '', password: '' })
+    toast.success(t('Account made'))
     await refresh()
   }
   catch (e) {
@@ -57,6 +73,10 @@ async function resetLink(u: { id: number, name: string, email: string }) {
 <template>
   <div class="flex flex-col gap-4">
     <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" closable @click:close="error = ''" />
+    <v-text-field
+      v-if="(users?.length ?? 0) > 12" v-model="search" :label="t('Name or email')" :prepend-inner-icon="mdiMagnify" density="compact" hide-details clearable
+      class="flex-none sm:max-w-100"
+    />
     <div class="overflow-x-auto hairline rounded-lg">
       <v-table>
         <thead>
@@ -65,10 +85,10 @@ async function resetLink(u: { id: number, name: string, email: string }) {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="u in users" :key="u.id" :class="{ 'text-medium-emphasis': u.disabled }">
+          <tr v-for="u in found" :key="u.id" :class="{ 'text-medium-emphasis': u.disabled }">
             <td>
               <span class="flex items-center gap-2">
-                <nuxt-link :to="`/${u.name}`" class="text-primary flex items-center gap-2">
+                <nuxt-link :to="`/${u.name}`" class="text-primary no-underline hover:underline flex items-center gap-2">
                   <user-avatar :name="u.name" :size="24" :tooltip="false" />{{ u.name }}
                 </nuxt-link>
                 <v-chip v-if="u.disabled" size="x-small" variant="tonal" color="error" :text="t('Off')" />
@@ -81,7 +101,7 @@ async function resetLink(u: { id: number, name: string, email: string }) {
               {{ timeAgo(u.createdAt) }}
             </td>
             <td>
-              <v-switch :model-value="u.isAdmin" :disabled="u.id === me?.id" hide-details density="compact" @update:model-value="(v: boolean | null) => patch(u.id, { isAdmin: !!v })" />
+              <v-switch :model-value="u.isAdmin" :disabled="u.id === me?.id" hide-details density="compact" @update:model-value="(v: boolean | null) => setAdmin(u, !!v)" />
             </td>
             <td>
               <v-menu v-if="u.id !== me?.id">
@@ -96,7 +116,7 @@ async function resetLink(u: { id: number, name: string, email: string }) {
                   />
                   <v-list-item
                     v-else :prepend-icon="mdiAccountOffOutline" :title="t('Turn the account off')" :subtitle="t('Signed out everywhere; their work stays')"
-                    base-color="error" @click="patch(u.id, { disabled: true })"
+                    base-color="error" @click="turnOff(u)"
                   />
                 </v-list>
               </v-menu>

@@ -24,12 +24,12 @@ const typed = ref(q.value)
 // The field's ✕ makes it null.
 watch(refDebounced(typed, 300), t => (t ?? '').trim() !== q.value && navigateTo({ path: route.path, query: t?.trim() ? { q: t.trim() } : {} }, { replace: true }))
 interface Found { slug: string, title: string, folder: string, matches: { line: number, text: string }[] }
-const { data: wiki, refresh: refreshList } = await useFetch<{ head: string | null, pages: { slug: string, title: string, folder: string }[], results: Found[] | null }>(api, { query: computed(() => (q.value ? { q: q.value } : {})) })
+const { data: wiki, refresh: refreshList } = await useLiveFetch<{ head: string | null, pages: { slug: string, title: string, folder: string }[], results: Found[] | null }>(api, { query: computed(() => (q.value ? { q: q.value } : {})) })
 // The sidebar: pages at the top, then each folder's under its name.
 const folders = computed(() => Map.groupBy(wiki.value?.pages ?? [], p => p.folder))
 interface Page { slug: string, title: string, markdown: string, html: string, head: string | null, at: string | null, last: Commit | null }
 // A page that isn't there yet (error) is an empty state that offers to write it, not an error page.
-const { data: page, error, refresh: refreshPage } = await useFetch<Page>(() => apiOf(slug.value), { query: computed(() => ({ at: route.query.at })) })
+const { data: page, error, refresh: refreshPage } = await useLiveFetch<Page>(() => apiOf(slug.value), { query: computed(() => ({ at: route.query.at })) })
 const { data: history } = useFetch<{ history: Commit[] }>(() => apiOf(slug.value), {
   query: { history: '' },
   immediate: mode.value === 'history',

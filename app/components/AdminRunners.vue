@@ -4,7 +4,7 @@ import { mdiCheck, mdiContentCopy, mdiDeleteOutline, mdiRefresh, mdiRunFast } fr
 // Site administration → Runners: the machines that run CI jobs (act_runner or Forgejo's runner), the token a new one
 // registers with, and the command that starts one in Docker.
 const dates = useDates()
-const { data, refresh } = await useFetch('/api/admin/runners')
+const { data, refresh } = await useLiveFetch('/api/admin/runners')
 const site = useRequestURL({ xForwardedHost: true, xForwardedProto: true }).origin
 const command = computed(() => `docker run -d --name kova-runner --restart unless-stopped \\
   -v /var/run/docker.sock:/var/run/docker.sock -v kova-runner:/data \\
@@ -18,7 +18,9 @@ async function renew() {
   await $fetch('/api/admin/runners', { method: 'POST' }).then(() => toast.success(t('New token: runners registered before keep working')), toast.error)
   await refresh()
 }
-async function remove(id: number) {
+async function remove(id: number, name: string) {
+  if (!await confirmed({ title: t('Remove {name}?', { name }), text: t('It takes no more jobs until it registers again.'), action: t('Remove') }))
+    return
   await $fetch(`/api/admin/runners/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refresh()
 }
@@ -76,7 +78,7 @@ const online = (seenAt: string | null) => !!seenAt && Date.now() - Date.parse(se
               :title="t('A job waits half a minute for an idle runner ranked higher before a lower one takes it')"
               @update:model-value="(priority: number) => setPriority(r.id, priority)"
             />
-            <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Remove {name}', { name: r.name })" @click="remove(r.id)" />
+            <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Remove {name}', { name: r.name })" @click="remove(r.id, r.name)" />
           </template>
         </v-list-item>
       </v-list>

@@ -6,7 +6,7 @@ import { mdiDeleteOutline, mdiKeyOutline, mdiPlus, mdiVariable } from '@mdi/js'
 const props = defineProps<{ api: string }>()
 
 const dates = useDates()
-const { data, refresh } = await useFetch<{ secrets: { name: string, updatedAt: string }[], variables: { name: string, value: string, updatedAt: string }[] }>(`${props.api}/actions/secrets`)
+const { data, refresh } = await useLiveFetch<{ secrets: { name: string, updatedAt: string }[], variables: { name: string, value: string, updatedAt: string }[] }>(`${props.api}/actions/secrets`)
 const form = reactive({ name: '', value: '', secret: true })
 async function add() {
   try {
@@ -20,6 +20,8 @@ async function add() {
   }
 }
 async function remove(name: string, secret: boolean) {
+  if (!await confirmed({ title: t('Remove {name}?', { name }), text: secret ? t('Workflows that use it get nothing, and its value can\'t be shown again.') : t('Workflows that use it get nothing.'), action: t('Remove') }))
+    return
   const url: string = `${props.api}/actions/secrets/${name}`
   await $fetch(url, { method: 'DELETE', query: secret ? {} : { variable: '' } }).catch(toast.error)
   await refresh()

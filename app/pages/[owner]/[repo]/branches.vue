@@ -11,7 +11,7 @@ const route = useRoute()
 const kind = computed(() => route.path.endsWith('/tags') ? 'tag' : 'branch')
 useHead({ title: () => `${kind.value === 'tag' ? t('Tags') : t('Branches')} · ${owner}/${name}` })
 
-const { data: refs, refresh } = await useFetch<RefDetail[]>(`/api/repos/${owner}/${name}/refs`)
+const { data: refs, refresh } = await useLiveFetch<RefDetail[]>(`/api/repos/${owner}/${name}/refs`)
 const user = useUser()
 const canWrite = props.repo.access !== 'read'
 async function remove(branch: string) {

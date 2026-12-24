@@ -28,7 +28,7 @@ const typed = refDebounced(filter, 300)
 const query = computed(() => ({ q: typed.value?.trim() || undefined, mine: mine.value ? '1' : undefined, repos: only.value.join(',') || undefined }))
 watch(query, q => router.replace({ path: route.path, query: { ...route.query, ...q } }))
 
-const { data, refresh } = await useFetch<OrgBoardData>(api, { query, deep: true })
+const { data, refresh } = await useLiveFetch<OrgBoardData>(api, { query, deep: true })
 
 const keyOf = (i: Card) => `${i.owner}/${i.repo}#${i.number}`
 const repoOf = (i: Card) => data.value?.repos.find(r => r.owner === i.owner && r.name === i.repo)
@@ -104,6 +104,7 @@ async function place(issue: Card, name: string, index: number) {
       refresh()
     })
 }
+useRefreshOnReturn(() => !cards.dragging.value && refresh())
 function moveBy(issue: Card, step: -1 | 1) {
   const list = inColumn(issue.column!)
   const index = list.indexOf(issue) + step

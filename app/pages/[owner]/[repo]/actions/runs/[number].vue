@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
-import { mdiCancel, mdiChevronDown, mdiChevronRight, mdiDeleteOutline, mdiPackageVariantClosed, mdiRefresh, mdiSourceCommit, mdiSourcePull } from '@mdi/js'
+import { mdiCancel, mdiChevronDown, mdiChevronRight, mdiDeleteOutline, mdiDownload, mdiPackageVariantClosed, mdiRefresh, mdiSourceCommit, mdiSourcePull } from '@mdi/js'
 
 // /owner/repo/actions/runs/<n>: a CI run's jobs, and the one picked (?job=<id>) with its steps, each opening to its
 // part of the log. While anything runs, the run is asked for every two seconds and the log's new lines are added.
@@ -16,17 +16,18 @@ interface Step { name: string, result: string | null, startedAt: string | null, 
 interface Job { id: number, key: string, name: string, needs: string[], runsOn: string[], status: string, runner: string | null, steps: Step[], logLines: number, startedAt: string | null, stoppedAt: string | null }
 interface Artifact { id: number, name: string, size: number, expiresAt: string }
 interface Run { number: number, workflow: string, name: string, event: string, ref: string, sha: string, title: string, actor: string | null, status: string, createdAt: string, startedAt: string | null, stoppedAt: string | null, pull: number | null, jobs: Job[], artifacts: Artifact[] }
-const { data: run, error, refresh } = await useFetch<Run>(() => `${api}/runs/${route.params.number}`)
+const { data: run, error, refresh } = await useLiveFetch<Run>(() => `${api}/runs/${route.params.number}`)
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
 useHead({ title: () => `${run.value?.title || run.value?.name} #${route.params.number} · Actions · ${owner}/${name}` })
-useIntervalFn(() => run.value && !DONE.includes(run.value.status) && refresh(), 2000)
+useRefreshWhile(refresh, () => !!run.value && !DONE.includes(run.value.status), 2)
 
 const job = computed(() => run.value?.jobs.find(j => j.id === Number(route.query.job)) ?? run.value?.jobs[0])
 const took = (from: string | null, to: string | null) => from ? runDuration(((to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000) : ''
 
 // The job's log, line by line, kept and added to as the job writes more.
-const lines = ref<{ time: string, text: string }[]>([])
+const lines = shallowRef<{ time: string, text: string }[]>([])
+const page = useTemplateRef<HTMLElement>('page')
 let logOf = 0
 async function loadLog() {
   const j = job.value
@@ -39,15 +40,20 @@ async function loadLog() {
   if (lines.value.length >= j.logLines)
     return
   const got = await $fetch<{ from: number, lines: { time: string, text: string }[] }>(`${api}/jobs/${j.id}/log`, { query: { from: lines.value.length } }).catch(() => undefined)
-  if (got && logOf === j.id && got.from === lines.value.length)
-    lines.value.push(...got.lines)
+  if (!got || logOf !== j.id || got.from !== lines.value.length)
+    return
+  // Someone at the bottom of a running job's log stays there as it grows.
+  const el = page.value
+  const follow = !!el && el.scrollTop > 0 && el.scrollHeight - el.scrollTop - el.clientHeight < 60
+  lines.value = [...lines.value, ...got.lines]
+  if (follow) {
+    await nextTick()
+    el.scrollTop = el.scrollHeight
+  }
 }
 onMounted(() => watch(() => [job.value?.id, job.value?.logLines], loadLog, { immediate: true }))
 
 // The log in parts: what the runner did before the first step, each step's lines, what it did after the last.
-// Colour codes and the runner's ::group:: markers out.
-// eslint-disable-next-line no-control-regex -- the escape character starts the colour codes being taken out
-const clean = (text: string) => text.replace(/\x1B\[[\d;]*[A-Z]/gi, '').replace(/^::group::/, '')
 const sections = computed(() => {
   const j = job.value
   if (!j)
@@ -62,13 +68,22 @@ const sections = computed(() => {
   ]
 })
 const open = ref(new Set<string>())
-// A failed or running step opens by itself.
-watch(sections, list => list.filter(s => s.status === 'failure' || s.status === 'running').forEach(s => open.value.add(s.key)), { immediate: true })
+// A failed or running step opens by itself, once: closed again, it stays closed.
+let opened = new Set<string>()
+watch(() => job.value?.id, () => {
+  open.value = new Set()
+  opened = new Set()
+}, { flush: 'sync' })
+watch(sections, list => list.filter(s => (s.status === 'failure' || s.status === 'running') && !opened.has(s.key)).forEach(s => {
+  opened.add(s.key)
+  open.value.add(s.key)
+}), { immediate: true })
 const toggle = (key: string) => open.value.has(key) ? open.value.delete(key) : open.value.add(key)
-const textOf = (from: number, to: number) => lines.value.slice(from, to).map((l, i) => ({ ...l, n: from + i + 1 })).filter(l => l.text !== '::endgroup::')
 
 // What the jobs kept (upload-artifact): a zip each, until their days are up.
 async function deleteArtifact(a: Artifact) {
+  if (!await confirmed({ title: t('Delete {name}?', { name: a.name }), action: t('Delete') }))
+    return
   await $fetch(`${api}/artifacts/${a.id}`, { method: 'DELETE' }).catch(toast.error)
   await refresh()
 }
@@ -87,7 +102,7 @@ async function act(action: 'cancel' | 'rerun') {
 </script>
 
 <template>
-  <div class="overflow-auto">
+  <div ref="page" class="overflow-auto">
     <div v-if="run" class="page-container py-6 flex flex-col gap-4">
       <div class="flex flex-wrap items-start gap-3">
         <run-status :status="run.status" size="28" class="mt-1" />
@@ -118,7 +133,7 @@ async function act(action: 'cancel' | 'rerun') {
         </template>
       </div>
 
-      <div class="grid gap-4 md:grid-cols-[16rem_1fr]">
+      <div class="grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
         <div class="flex flex-col gap-4 self-start min-w-0">
           <v-card variant="outlined" class="border-outline-variant">
             <v-list density="compact" nav>
@@ -164,6 +179,9 @@ async function act(action: 'cancel' | 'rerun') {
                 </template>
               </template>
             </v-card-subtitle>
+            <template v-if="job.logLines" #append>
+              <v-btn :href="`${api}/jobs/${job.id}/log?raw`" download :icon="mdiDownload" variant="text" size="small" :aria-label="t('Download the log')" :title="t('Download the log')" />
+            </template>
           </v-card-item>
           <div class="pb-2">
             <v-list density="compact" class="py-0">
@@ -177,11 +195,7 @@ async function act(action: 'cancel' | 'rerun') {
                     <span class="text-body-small text-medium-emphasis">{{ s.took }}</span>
                   </template>
                 </v-list-item>
-                <pre v-if="open.has(s.key)" class="font-code text-body-small bg-surface-container mx-4 mb-2 rounded p-2 overflow-x-auto"><span
-                  v-for="l in textOf(s.from, s.to)" :key="l.n" class="block whitespace-pre-wrap break-all" :class="{ 'font-bold': l.text.startsWith('::group::') }"
-                ><span class="inline-block w-12 select-none text-right pr-3 text-medium-emphasis">{{ l.n }}</span>{{ clean(l.text) }}</span><span
-                  v-if="lines.length < s.to" class="text-medium-emphasis"
-                >…</span></pre>
+                <run-log v-if="open.has(s.key)" :lines="lines" :from="s.from" :to="s.to" />
               </template>
             </v-list>
             <p v-if="!sections.length" class="px-4 pb-2 text-body-medium text-medium-emphasis">

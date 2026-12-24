@@ -33,6 +33,9 @@ async function sendLink() {
 
 // Only a path on this site: ?next=https://elsewhere must not send anyone off after signing in.
 const next = computed(() => localPath(route.query.next))
+// Signed in already (an old link, the back button): on to where it was going.
+if (useUser().value)
+  await navigateTo(next.value, { replace: true })
 
 async function submit() {
   busy.value = true

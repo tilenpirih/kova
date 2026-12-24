@@ -10,7 +10,7 @@ const ROLES = repoRoles()
 const api = `/api/owners/${encodeURIComponent(props.org)}`
 
 interface Team { id?: number, name: string, description: string, role: Access, allRepos: boolean, members: string[], repos: string[] }
-const { data, refresh } = await useFetch<{ baseRole: 'none' | 'read' | 'write', teams: Team[] }>(`${api}/teams`)
+const { data, refresh } = await useLiveFetch<{ baseRole: 'none' | 'read' | 'write', teams: Team[] }>(`${api}/teams`)
 // Its repos and its subgroups', by their path in it (platform/api).
 const { data: repos } = await useFetch('/api/repos', { query: { owner: props.org, subgroups: 1 } })
 const repoPaths = computed(() => (repos.value ?? []).map(r => `${r.owner}/${r.name}`.slice(props.org.length + 1)).sort())
@@ -43,6 +43,8 @@ async function save() {
   saving.value = false
 }
 async function remove(team: Team) {
+  if (!await confirmed({ title: t('Delete the team {name}?', { name: team.name }), text: t('Its people lose the role it gave them.'), action: t('Delete') }))
+    return
   await $fetch(`${api}/teams/${team.id}`, { method: 'DELETE' }).catch(toast.error)
   await refresh()
 }

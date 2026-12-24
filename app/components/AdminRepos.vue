@@ -5,8 +5,8 @@ import { mdiBroom, mdiDatabaseOutline, mdiFileImageOutline, mdiSourceRepository 
 // by size with a button to pack it now (git gc; a scheduled `git maintenance` runs anyway, server/plugins), and
 // repositories on disk the database doesn't know (copied in, or from before accounts): adopting registers them.
 const dates = useDates()
-const { data, refresh: refreshSizes } = await useFetch('/api/admin/repos')
-const { data: unadopted, refresh } = await useFetch('/api/admin/unadopted')
+const { data, refresh: refreshSizes } = await useLiveFetch('/api/admin/repos')
+const { data: unadopted, refresh } = await useLiveFetch('/api/admin/unadopted')
 const error = ref('')
 async function adopt(owner: string, name: string) {
   error.value = ''
@@ -14,6 +14,11 @@ async function adopt(owner: string, name: string) {
   await Promise.all([refresh(), refreshSizes()])
 }
 
+const STORAGE = [
+  { key: 'repos', icon: mdiSourceRepository, title: t('Repositories') },
+  { key: 'uploads', icon: mdiFileImageOutline, title: t('Uploads') },
+  { key: 'database', icon: mdiDatabaseOutline, title: t('Database') },
+] as const
 const HEADERS = [
   { title: t('Repository'), key: 'name', sortable: true },
   { title: t('On disk'), key: 'bytes', sortable: true, align: 'end' as const },
@@ -38,12 +43,12 @@ async function gc(owner: string, name: string) {
 <template>
   <div class="flex flex-col gap-4">
     <div v-if="data" class="grid gap-3 sm:grid-cols-3">
-      <v-card v-for="s in [{ icon: mdiSourceRepository, title: 'Repositories', bytes: data.storage.repos }, { icon: mdiFileImageOutline, title: 'Uploads', bytes: data.storage.uploads }, { icon: mdiDatabaseOutline, title: 'Database', bytes: data.storage.database }]" :key="s.title" variant="tonal" class="px-4 py-3">
+      <v-card v-for="s in STORAGE" :key="s.title" variant="tonal" class="px-4 py-3">
         <div class="flex items-center gap-2 text-label-large text-medium-emphasis">
           <v-icon :icon="s.icon" size="18" />{{ s.title }}
         </div>
         <div class="text-headline-small">
-          {{ formatBytes(s.bytes) }}
+          {{ formatBytes(data.storage[s.key]) }}
         </div>
       </v-card>
     </div>

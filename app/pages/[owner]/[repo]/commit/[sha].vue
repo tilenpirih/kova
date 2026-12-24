@@ -13,13 +13,13 @@ if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
 useHead({ title: () => `${commit.value?.subject} · ${owner}/${name}` })
 // What an outside CI said about it.
-const { data: status, refresh: refreshStatus } = await useFetch<{ checks: CommitCheck[] }>(() => `/api/repos/${owner}/${name}/statuses/${commit.value?.sha}`, { immediate: !!commit.value })
+const { data: status, refresh: refreshStatus } = await useLiveFetch<{ checks: CommitCheck[] }>(() => `/api/repos/${owner}/${name}/statuses/${commit.value?.sha}`, { immediate: !!commit.value })
 useRefreshWhile(refreshStatus, () => !!status.value?.checks.some(c => c.state === 'pending'))
 
 // Comments on its lines: the gutter's "+" starts one.
 const user = useUser()
 const commentsApi = computed(() => `/api/repos/${owner}/${name}/commit/${commit.value?.sha}/comments`)
-const { data: comments, refresh: refreshComments } = await useFetch<IssueComment[]>(commentsApi, { immediate: !!commit.value, default: () => [] })
+const { data: comments, refresh: refreshComments } = await useLiveFetch<IssueComment[]>(commentsApi, { immediate: !!commit.value, default: () => [] })
 async function comment(at: { path: string, line: number, side: 'additions' | 'deletions', body: string }) {
   try {
     await $fetch(commentsApi.value, { method: 'POST', body: at })

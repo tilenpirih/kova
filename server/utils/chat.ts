@@ -32,6 +32,12 @@ export function chatBody(format: 'slack' | 'discord', event: string, p: Record<s
     const quote = String(p.comment.body).replace(/\s+/g, ' ').slice(0, 200)
     text += `${who} commented on ${item(p.issue)}: ${plain(quote)}`
   }
+  else if (event === 'release') {
+    text += `${who} published ${link(p.release.name || p.release.tag_name, p.release.html_url)}`
+  }
+  else if (event === 'workflow_run') {
+    text += `${link(`${p.workflow_run.name} #${p.workflow_run.run_number}`, p.workflow_run.html_url)} ${p.workflow_run.conclusion === 'failure' ? 'failed' : p.workflow_run.conclusion} on ${plain(p.workflow_run.head_branch)}: ${plain(p.workflow_run.display_title)}`
+  }
   else {
     text += `Webhook connected (${event})`
   }

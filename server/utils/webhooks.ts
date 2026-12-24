@@ -1,3 +1,4 @@
+import type { SessionUser } from '#shared/types/site'
 import type { RepoRow } from './repo'
 import { createHmac, randomUUID } from 'node:crypto'
 
@@ -5,7 +6,7 @@ import { createHmac, randomUUID } from 'node:crypto'
 // signature), with Gitea's headers too, so Woodpecker, Drone, Jenkins and chat bots work unchanged. Each delivery is
 // logged (the last 50 per hook) and can be sent again.
 
-export const HOOK_EVENTS = ['push', 'issues', 'issue_comment', 'pull_request'] as const
+export const HOOK_EVENTS = ['push', 'issues', 'issue_comment', 'pull_request', 'release', 'workflow_run'] as const
 export const HOOK_FORMATS = ['github', 'slack', 'discord'] as const
 export type HookEvent = typeof HOOK_EVENTS[number] | 'ping'
 export interface HookRow { id: number, url: string, secret: string, events: string, format: typeof HOOK_FORMATS[number] }
@@ -38,6 +39,18 @@ export async function emitHook(repo: RepoRow, event: HookEvent, payload: object 
   catch (error) {
     console.warn(`[webhooks] ${repo.owner}/${repo.name} ${event}: ${(error as Error).message}`)
   }
+}
+
+/**
+ * A webhook's URL, checked: only admins may point one at this machine or its network (a CI next door); for everyone
+ * else such a URL could read what the network hides.
+ */
+export async function hookUrl(user: Pick<SessionUser, 'isAdmin'>, input: string) {
+  const url = new URL(input)
+  // ponytail: checked when it's saved; a name that later resolves inside the network isn't caught. Check per delivery if that matters.
+  if (!user.isAdmin && !await isPublicHost(url.hostname))
+    throw createError({ statusCode: 400, message: t('{hostname} isn\'t on the internet: only admins add webhooks to this network', { hostname: url.hostname }) })
+  return url
 }
 
 /** The start of an answer's text: the rest, however much there is, isn't read. */
@@ -191,6 +204,53 @@ export function commentHook(repo: RepoRow, issueId: number, commentId: number, s
     issue,
     comment: { id: c.id, body: c.body, user: userPayload(senderId), created_at: c.createdAt, html_url: `${issue.html_url}#comment-${c.id}` },
   }, senderId, { chat: !confidential })
+}
+
+/** release: published (not a draft). */
+export function releaseHook(repo: RepoRow, tag: string, senderId: number | null) {
+  const r = one<{ id: number, title: string, body: string, prerelease: number, createdAt: string, authorId: number | null }>(
+    'SELECT id, title, body, prerelease, created_at AS createdAt, author_id AS authorId FROM releases WHERE repo_id = ? AND tag = ?',
+    repo.id,
+    tag,
+  )
+  if (!r)
+    return
+  const url = `${siteUrl()}/${repo.owner}/${repo.name}`
+  return emitHook(repo, 'release', {
+    action: 'published',
+    release: {
+      id: r.id,
+      tag_name: tag,
+      name: r.title,
+      body: r.body,
+      draft: false,
+      prerelease: !!r.prerelease,
+      created_at: r.createdAt,
+      published_at: now(),
+      author: userPayload(r.authorId),
+      html_url: `${url}/releases`,
+    },
+  }, senderId)
+}
+
+/** workflow_run: completed, a CI run and how it ended. A chat hears only of those that didn't go through. */
+export function runHook(repo: RepoRow, wfRun: { number: number, name: string, workflow: string, event: string, ref: string, sha: string, title: string, status: string, actorId: number | null }) {
+  return emitHook(repo, 'workflow_run', {
+    action: 'completed',
+    workflow_run: {
+      name: wfRun.name,
+      path: wfRun.workflow,
+      run_number: wfRun.number,
+      event: wfRun.event,
+      status: 'completed',
+      conclusion: wfRun.status,
+      head_branch: wfRun.ref.replace(/^refs\/(?:heads|tags)\//, ''),
+      head_sha: wfRun.sha,
+      display_title: wfRun.title,
+      actor: userPayload(wfRun.actorId),
+      html_url: `${siteUrl()}/${repo.owner}/${repo.name}/actions/runs/${wfRun.number}`,
+    },
+  }, wfRun.actorId, { chat: wfRun.status === 'failure' })
 }
 
 /** push: one ref, with up to its 20 newest commits (oldest first, as GitHub lists them). */

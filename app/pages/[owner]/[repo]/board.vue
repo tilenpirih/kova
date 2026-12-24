@@ -25,7 +25,7 @@ const query = computed(() => ({ q: typed.value?.trim() || undefined, mine: mine.
 watch(query, q => router.replace({ path: route.path, query: { ...route.query, ...q } }))
 
 // Deep: moves and pages change it in place.
-const { data, refresh } = await useFetch<{ columns: Column[], issues: IssueSummary[], canWrite: boolean }>(api, { query, deep: true })
+const { data, refresh } = await useLiveFetch<{ columns: Column[], issues: IssueSummary[], canWrite: boolean }>(api, { query, deep: true })
 // Once per change of the cards, not on every render (a drag renders the board each time the gap moves).
 const byColumn = computed(() => Map.groupBy(data.value?.issues ?? [], i => i.columnId))
 const inColumn = (id: number) => byColumn.value.get(id) ?? []
@@ -133,6 +133,34 @@ async function columns(body: object) {
   await $fetch(api, { method: 'POST', body }).catch(toast.error)
   await refresh()
 }
+async function deleteColumn(col: Column) {
+  if (await confirmed({ title: t('Delete the column {name}?', { name: col.name }), text: t('Its issues stay, and go to the first column.'), action: t('Delete') }))
+    await columns({ action: 'delete', id: col.id })
+}
+useRefreshOnReturn(() => !cards.dragging.value && !columnDrag.dragging.value && refresh())
+
+// A new issue right in its column: a title and Enter, one after another.
+const adding = ref<number>()
+const newTitle = ref('')
+const creating = ref(false)
+async function addCard(columnId: number) {
+  const title = newTitle.value.trim()
+  if (!title || creating.value)
+    return
+  creating.value = true
+  try {
+    await $fetch(`/api/repos/${owner}/${name}/issues`, { method: 'POST', body: { title, columnId } })
+    newTitle.value = ''
+    await refresh()
+    refreshNuxtData(repoKey(owner, name))
+  }
+  catch (e) {
+    toast.error(e)
+  }
+  finally {
+    creating.value = false
+  }
+}
 const renaming = ref<number>()
 const renameText = ref('')
 const newColumn = ref('')
@@ -163,7 +191,7 @@ const newColumn = ref('')
           >
             <v-text-field
               v-if="renaming === col.id" v-model="renameText" density="compact" hide-details autofocus
-              @keyup.enter="columns({ action: 'rename', id: col.id, name: renameText }); renaming = undefined" @keyup.esc="renaming = undefined"
+              @keyup.enter="renameText.trim() && columns({ action: 'rename', id: col.id, name: renameText }); renaming = undefined" @keyup.esc="renaming = undefined"
             />
             <template v-else>
               <span class="text-title-small truncate">{{ col.name }}</span>
@@ -172,7 +200,10 @@ const newColumn = ref('')
             </template>
             <v-spacer />
             <template v-if="data?.canWrite">
-              <v-btn :to="{ path: repoPath(owner, name, 'issues', 'new'), query: { column: col.id } }" :icon="mdiPlus" size="x-small" variant="text" :aria-label="t('New issue in {name}', { name: col.name })" />
+              <v-btn
+                v-if="!isDone(col)" :icon="mdiPlus" size="x-small" variant="text" :aria-label="t('New issue in {name}', { name: col.name })" :title="t('New issue in {name}', { name: col.name })"
+                @click="adding = adding === col.id ? undefined : col.id"
+              />
               <v-menu>
                 <template #activator="{ props: menu }">
                   <v-btn v-bind="menu" :icon="mdiDotsVertical" size="x-small" variant="text" :aria-label="t('{name} options', { name: col.name })" />
@@ -183,11 +214,23 @@ const newColumn = ref('')
                     <v-list-item v-if="shownColumns.indexOf(col) > 0" :prepend-icon="mdiArrowLeft" :title="t('Move left')" @click="moveColumn(col.id, shownColumns.indexOf(col) - 1)" />
                     <v-list-item v-if="shownColumns.indexOf(col) < shownColumns.length - 2" :prepend-icon="mdiArrowRight" :title="t('Move right')" @click="moveColumn(col.id, shownColumns.indexOf(col) + 1)" />
                   </template>
-                  <v-list-item :prepend-icon="mdiDeleteOutline" :title="t('Delete column')" base-color="error" @click="columns({ action: 'delete', id: col.id })" />
+                  <v-list-item :prepend-icon="mdiDeleteOutline" :title="t('Delete column')" base-color="error" @click="deleteColumn(col)" />
                 </v-list>
               </v-menu>
             </template>
           </header>
+          <v-form v-if="adding === col.id" class="flex flex-col gap-2 px-2 pb-2" @submit.prevent="addCard(col.id)">
+            <v-textarea
+              v-model="newTitle" :placeholder="t('Title')" :aria-label="t('Title')" rows="2" auto-grow autofocus density="compact" hide-details maxlength="250"
+              @keydown.enter.exact.prevent="addCard(col.id)" @keydown.esc="adding = undefined"
+            />
+            <div class="flex items-center gap-2">
+              <v-btn type="submit" color="primary" size="small" :loading="creating" :disabled="!newTitle.trim()" :text="t('Add')" />
+              <v-btn size="small" variant="text" :text="t('Close')" @click="adding = undefined" />
+              <v-spacer />
+              <v-btn size="small" variant="text" :to="{ path: repoPath(owner, name, 'issues', 'new'), query: { column: col.id, title: newTitle || undefined } }" :text="t('More …')" />
+            </div>
+          </v-form>
           <board-cards
             v-slot="{ items, style, end }" :items="() => shown(col.id)" :item-key="cardKey" :dragged="lifted"
             data-drop="card" :data-list="col.id" class="flex-1 min-h-16"
@@ -208,9 +251,9 @@ const newColumn = ref('')
             </transition-group>
           </board-cards>
         </section>
-        <v-form v-if="data?.canWrite" key="new" class="board-column shrink-0 flex gap-1 self-start snap-start" @submit.prevent="columns({ action: 'add', name: newColumn }); newColumn = ''">
+        <v-form v-if="data?.canWrite" key="new" class="board-column shrink-0 flex gap-1 self-start snap-start" @submit.prevent="newColumn.trim() && columns({ action: 'add', name: newColumn }).then(() => newColumn = '')">
           <v-text-field v-model="newColumn" :placeholder="t('New column')" density="compact" hide-details />
-          <v-btn type="submit" :icon="mdiPlus" variant="tonal" :disabled="!newColumn" :aria-label="t('Add column')" />
+          <v-btn type="submit" :icon="mdiPlus" variant="tonal" :disabled="!newColumn.trim()" :aria-label="t('Add column')" />
         </v-form>
       </transition-group>
     </div>

@@ -49,7 +49,7 @@ async function list() {
 
 const headers = [{ title: t('Repository'), key: 'fullName' }, { title: t('Becomes'), key: 'name', sortable: false }]
 const options = reactive({ owner: String(route.query.owner ?? '') || user.value!.name, issues: true, releases: true, wiki: true })
-const { data: imports, refresh } = await useFetch('/api/imports', { default: () => [] })
+const { data: imports, refresh } = await useLiveFetch('/api/imports', { default: () => [] })
 const starting = ref(false)
 async function start() {
   starting.value = true

@@ -6,10 +6,6 @@ useHead({ title: t('Time tracking') })
 
 const { data: timer } = await useTimer()
 const elapsed = useElapsed(() => timer.value?.startedAt)
-async function stop() {
-  await $fetch('/api/me/timer', { method: 'DELETE' })
-  await refreshNuxtData(['timer', 'time-report'])
-}
 </script>
 
 <template>
@@ -28,7 +24,7 @@ async function stop() {
             {{ timer.owner }}/{{ timer.repo }}#{{ timer.number }} {{ timer.title }}
           </nuxt-link>
         </div>
-        <v-btn :prepend-icon="mdiStop" color="error" variant="flat" :text="t('Stop')" @click="stop" />
+        <v-btn :prepend-icon="mdiStop" color="error" variant="flat" :text="t('Stop')" @click="stopStopwatch" />
       </div>
     </v-card>
     <p class="text-body-medium text-medium-emphasis">

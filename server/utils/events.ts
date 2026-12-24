@@ -11,7 +11,6 @@ function record(repoId: number, actorId: number | null, kind: string, issueId: n
 
 const ids = (sql: string, ...params: (string | number)[]) => all<{ id: number }>(sql, ...params).map(r => r.id)
 
-/** Why a notification reached someone, in its email. */
 // Notifications (emails, pushes) go out in their reader's language (users.locale; else the site's default).
 // ponytail: someone who never picked a language gets the default one, as their browser's isn't known here. Remember
 // the language of their last visit if that bothers anyone.
@@ -27,6 +26,7 @@ function why(reason: string) {
     case 'participating': return t('you commented on it')
     case 'subscribed': return t('you subscribed to it')
     case 'watching': return t('you watch this repository')
+    case 'ci': return t('you started it')
   }
   return reason
 }
@@ -87,7 +87,7 @@ export function assignedEvent(repo: RepoRow, issueId: number, userIds: number[],
   }
 }
 
-/** People asked for a review of a pull request: they hear of it, and webhooks do. */
+/** People asked for a review of a pull request: they hear of it, and so do webhooks (not chats: it's between them). */
 export function reviewRequestedEvent(repo: RepoRow, issueId: number, userIds: number[], actorId: number | null) {
   if (!userIds.length)
     return
@@ -95,6 +95,9 @@ export function reviewRequestedEvent(repo: RepoRow, issueId: number, userIds: nu
   for (const id of userIds) {
     if (id !== actorId)
       upsert(repo, id, issueId, 'review_requested', activityId)
+    const requested = userById(id)
+    if (requested)
+      emitHook(repo, 'pull_request', pullBody(repo, issueId, 'review_requested').then(body => ({ ...body, requested_reviewer: { id, login: requested.name } })), actorId, { chat: false })
   }
 }
 
@@ -142,22 +145,49 @@ export function commitCommentEvent(repo: RepoRow, commit: { sha: string, subject
         )
       }
     })
-    run(
-      `INSERT INTO notifications (user_id, repo_id, sha, reason, activity_id, read_at, updated_at) VALUES (?, ?, ?, ?, ?, NULL, ?)
-       ON CONFLICT (user_id, repo_id, sha) DO UPDATE SET reason = excluded.reason, activity_id = excluded.activity_id, read_at = NULL, updated_at = excluded.updated_at`,
-      id,
-      repo.id,
-      commit.sha,
-      reason,
-      activityId,
-      now(),
-    )
+    commitNotification(id, repo.id, commit.sha, reason, activityId)
   }
 }
 
 /** A release published. */
 export function releaseEvent(repo: RepoRow, tag: string, title: string, actorId: number | null) {
   record(repo.id, actorId, 'release', null, { tag, title })
+  releaseHook(repo, tag, actorId)
+}
+
+/**
+ * A CI run finished: webhooks hear of every one (chats only of what went wrong), and whoever started one that failed
+ * gets a notification, on its commit.
+ */
+export function runFinishedEvent(repo: RepoRow, wfRun: { number: number, name: string, workflow: string, event: string, ref: string, sha: string, title: string, status: string, actorId: number | null }) {
+  runHook(repo, wfRun)
+  const user = wfRun.actorId ? userById(wfRun.actorId) : undefined
+  if (wfRun.status !== 'failure' || !user || !accessTo(repo, user))
+    return
+  const activityId = record(repo.id, null, 'ci_failed', null, { sha: wfRun.sha, subject: wfRun.title, run: wfRun.number, name: wfRun.name })
+  const path = `/${repo.owner}/${repo.name}/actions/runs/${wfRun.number}`
+  withLocale(user.locale, () => {
+    const failed = t('{workflow} failed on {branch}', { workflow: wfRun.name, branch: wfRun.ref.replace(/^refs\/(?:heads|tags)\//, '').replace(/^refs\/pull\/(\d+)\/head$/, '#$1') })
+    pushTo(user.id, { title: `${repo.owner}/${repo.name}: ${wfRun.title}`, body: failed, url: path })
+    if (user.emailNotifications) {
+      const site = siteUrl()
+      sendMail(user.email, `[${repo.owner}/${repo.name}] ${failed} (${wfRun.sha.slice(0, 7)})`, `${failed}.\n\n${wfRun.title}\n\n${site}${path}\n\n${footer('ci', site)}`, { 'List-ID': `${repo.owner}/${repo.name} <${repo.name}.${repo.owner.replaceAll('/', '.')}.${new URL(site).hostname}>` })
+    }
+  })
+  commitNotification(user.id, repo.id, wfRun.sha, 'ci', activityId)
+}
+
+function commitNotification(userId: number, repoId: number, sha: string, reason: string, activityId: number) {
+  run(
+    `INSERT INTO notifications (user_id, repo_id, sha, reason, activity_id, read_at, updated_at) VALUES (?, ?, ?, ?, ?, NULL, ?)
+     ON CONFLICT (user_id, repo_id, sha) DO UPDATE SET reason = excluded.reason, activity_id = excluded.activity_id, read_at = NULL, updated_at = excluded.updated_at`,
+    userId,
+    repoId,
+    sha,
+    reason,
+    activityId,
+    now(),
+  )
 }
 
 /**

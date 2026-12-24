@@ -47,7 +47,7 @@ const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
         >
           <v-icon :icon="mdiTimerOutline" size="14" />
           <template v-if="issue.spentSeconds">{{ formatDuration(issue.spentSeconds) }}</template>
-          <template v-if="issue.estimateMinutes">{{ issue.spentSeconds ? '/' : 'est.' }} {{ formatDuration(issue.estimateMinutes * 60) }}</template>
+          <template v-if="issue.estimateMinutes">{{ issue.spentSeconds ? `/ ${formatDuration(issue.estimateMinutes * 60)}` : t('est. {time}', { time: formatDuration(issue.estimateMinutes * 60) }) }}</template>
         </span>
         <v-spacer />
         <avatar-stack :names="issue.assignees" :size="22" />

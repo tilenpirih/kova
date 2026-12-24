@@ -6,11 +6,20 @@ const body = z.object({
   // GitHub's rule: lowercase letters, digits and hyphens, up to 35 characters, 20 at most.
   topics: z.array(z.string().trim().toLowerCase().regex(/^[a-z\d][a-z\d-]{0,34}$/, { error: () => t('Topics: letters, digits and hyphens') })).max(20).optional(),
   archived: z.boolean().optional(),
+  /** The branch pages open on, clones check out, and pull requests go into: HEAD. */
+  defaultBranch: z.string().min(1).optional(),
 })
 
 export default defineEventHandler(async event => {
-  const { repo } = await openRepo(event, 'admin')
+  const { repo, dir } = await openRepo(event, 'admin')
   const input = await readValidatedBody(event, body.parse)
+  if (input.defaultBranch !== undefined) {
+    const branch = await openBranch(dir, input.defaultBranch)
+    await git(dir, ['symbolic-ref', 'HEAD', `refs/heads/${branch.name}`])
+    // Scheduled workflows are the default branch's.
+    await refreshSchedules(repo.id, dir)
+    audit(event, 'repo.default_branch', repoTarget(repo), { name: branch.name })
+  }
   const archivedAt = input.archived === undefined ? repo.archivedAt : input.archived ? (repo.archivedAt ?? now()) : null
   run(
     'UPDATE repos SET description = coalesce(?, description), private = coalesce(?, private), topics = coalesce(?, topics), archived_at = ? WHERE id = ?',

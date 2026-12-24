@@ -265,7 +265,8 @@ function publishStatuses(runId: number) {
  * follows its jobs. Then the statuses on the commit.
  */
 function settle(runId: number) {
-  transaction(() => {
+  const finished = transaction(() => {
+    const was = one<{ status: JobStatus }>('SELECT status FROM action_runs WHERE id = ?', runId)!.status
     for (let changed = true; changed;) {
       changed = false
       const jobs = all<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE run_id = ?`, runId)
@@ -284,8 +285,13 @@ function settle(runId: number) {
       ? (statuses.some(s => s === 'running' || DONE.includes(s)) ? 'running' : 'waiting')
       : statuses.includes('failure') ? 'failure' : statuses.includes('cancelled') ? 'cancelled' : statuses.every(s => s === 'skipped') ? 'skipped' : 'success'
     run('UPDATE action_runs SET status = ?, stopped_at = CASE WHEN ? THEN coalesce(stopped_at, ?) END WHERE id = ?', status, Number(done), now(), runId)
+    return done && !DONE.includes(was)
   })
   publishStatuses(runId)
+  const wfRun = finished ? runById(runId) : undefined
+  const repo = wfRun && repoById(wfRun.repoId)
+  if (repo)
+    runFinishedEvent(repo, wfRun)
 }
 
 /** A waiting job for this runner (its labels cover the job's runs-on), now running with a token of its own. */

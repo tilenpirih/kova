@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Site } from '#shared/types/site'
-import { mdiDeleteOutline, mdiRestore, mdiUpload } from '@mdi/js'
+import { mdiAccountMultipleOutline, mdiDeleteOutline, mdiHistory, mdiPaletteOutline, mdiRestore, mdiServerOutline, mdiSourceRepository, mdiUpload } from '@mdi/js'
 import { themeColors } from '~~/vuetify.config'
 import { KOVA_BLUE, siteTheme } from '#shared/themes'
 
@@ -9,13 +9,13 @@ useHead({ title: t('Site administration') })
 
 const site = useSite()
 const theme = useTheme()
-// The tab is in the URL (?tab=repos), so it can be linked to.
-const route = useRoute()
-const tab = computed({
-  get: () => String(route.query.tab ?? 'branding'),
-  // Another tab starts without this one's filters and page.
-  set: t => navigateTo({ query: { tab: t === 'branding' ? undefined : t } }, { replace: true }),
-})
+const SECTIONS = [
+  { value: 'branding', title: t('Branding'), icon: mdiPaletteOutline },
+  { value: 'users', title: t('Users'), icon: mdiAccountMultipleOutline },
+  { value: 'repos', title: t('Repositories'), icon: mdiSourceRepository },
+  { value: 'runners', title: t('Runners'), icon: mdiServerOutline },
+  { value: 'audit', title: t('Audit log'), icon: mdiHistory },
+]
 
 // Branding: edited on a copy, previewed live on the whole page, and put back if left unsaved.
 const user = useUser()
@@ -101,7 +101,9 @@ async function uploadLogo(picture: Blob) {
   }
 }
 async function removeLogo() {
-  site.value = { ...site.value, ...await $fetch<Site>('/api/admin/logo', { method: 'DELETE' }) }
+  const saved = await $fetch<Site>('/api/admin/logo', { method: 'DELETE' }).catch(toast.error)
+  if (saved)
+    site.value = { ...site.value, ...saved }
 }
 </script>
 
@@ -113,16 +115,8 @@ async function removeLogo() {
       </h1>
       <span class="text-body-small text-medium-emphasis">Kova {{ useRuntimeConfig().public.version }}</span>
     </div>
-    <v-tabs v-model="tab" density="compact" color="primary" class="hairline-b">
-      <v-tab value="branding" :text="t('Branding')" />
-      <v-tab value="users" :text="t('Users')" />
-      <v-tab value="repos" :text="t('Repositories')" />
-      <v-tab value="runners" :text="t('Runners')" />
-      <v-tab value="audit" :text="t('Audit log')" />
-    </v-tabs>
-
-    <v-window v-model="tab">
-      <v-window-item value="branding">
+    <section-pages v-slot="{ section }" :sections="SECTIONS" :label="t('Site administration')">
+      <template v-if="section === 'branding'">
         <div class="grid gap-6 md:grid-cols-2">
           <v-card variant="outlined" class="border-outline-variant" :title="t('Name and sign-up')">
             <div class="flex flex-col gap-3 px-4 pb-4">
@@ -238,20 +232,11 @@ async function removeLogo() {
         <div class="flex justify-end mt-4">
           <v-btn color="primary" size="large" :loading="saving" :text="t('Save branding')" @click="save" />
         </div>
-      </v-window-item>
-
-      <v-window-item value="users">
-        <admin-users />
-      </v-window-item>
-      <v-window-item value="runners">
-        <admin-runners />
-      </v-window-item>
-      <v-window-item value="repos">
-        <admin-repos />
-      </v-window-item>
-      <v-window-item value="audit">
-        <audit-log v-if="tab === 'audit'" url="/api/admin/audit" filters />
-      </v-window-item>
-    </v-window>
+      </template>
+      <admin-users v-else-if="section === 'users'" />
+      <admin-runners v-else-if="section === 'runners'" />
+      <admin-repos v-else-if="section === 'repos'" />
+      <audit-log v-else-if="section === 'audit'" url="/api/admin/audit" filters />
+    </section-pages>
   </div>
 </template>

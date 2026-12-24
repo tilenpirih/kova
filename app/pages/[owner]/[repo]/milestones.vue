@@ -14,10 +14,10 @@ const dates = useDates()
 useHead({ title: () => `${t('Milestones')} · ${owner}/${name}` })
 
 const state = computed(() => String(route.query.state ?? 'open'))
-const { data: milestones, refresh } = await useFetch<Milestone[]>(`${api}/milestones`, { query: { state } })
+const { data: milestones, refresh } = await useLiveFetch<Milestone[]>(`${api}/milestones`, { query: { state } })
 const canWrite = props.repo.access !== 'read'
 const done = (m: Milestone) => m.open + m.closed ? Math.round(m.closed / (m.open + m.closed) * 100) : 0
-const overdue = (m: Milestone) => !m.closedAt && !!m.dueOn && m.dueOn < new Date().toISOString().slice(0, 10)
+const overdue = (m: Milestone) => !m.closedAt && !!m.dueOn && m.dueOn < dates.day()
 
 const dialog = ref(false)
 const empty = () => ({ id: undefined as number | undefined, title: '', description: '', dueOn: null as string | null, closed: false })
@@ -37,6 +37,8 @@ async function save(body: object = form) {
   }
 }
 async function remove(id: number) {
+  if (!await confirmed({ title: t('Delete the milestone {name}?', { name: form.title }), text: t('Its issues stay, without it.'), action: t('Delete') }))
+    return
   await $fetch(`${api}/milestones/${id}`, { method: 'DELETE' }).catch(toast.error)
   dialog.value = false
   await refresh()

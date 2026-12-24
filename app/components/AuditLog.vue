@@ -72,7 +72,9 @@ function label(e: AuditEntry) {
     case 'repo.unarchived': return t('Unarchived a repository')
     case 'repo.collaborator': return d.role ? t('Gave a collaborator a role') : t('Removed a collaborator')
     case 'repo.protection': return d.removed ? t('Unprotected a branch') : t('Protected a branch')
+    case 'repo.default_branch': return t('Changed the default branch')
     case 'repo.webhook_added': return t('Added a webhook')
+    case 'repo.webhook_changed': return t('Changed a webhook')
     case 'repo.webhook_removed': return t('Removed a webhook')
     case 'repo.secret_set': return t('Set a CI secret')
     case 'repo.secret_removed': return t('Removed a CI secret')
@@ -125,6 +127,7 @@ function detail(e: AuditEntry) {
     case 'org.team_deleted': return d.team
     case 'repo.protection': return d.pattern
     case 'repo.webhook_added':
+    case 'repo.webhook_changed':
     case 'repo.webhook_removed':
     case 'repo.push_mirror_added':
     case 'repo.push_mirror_removed': return d.url

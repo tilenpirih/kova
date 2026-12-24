@@ -1,6 +1,10 @@
+import { createReadStream } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 
-/** A job's log from line ?from= on (the page asks for the new lines while it runs): each line's time and text. */
+/**
+ * A job's log from line ?from= on (the page asks for the new lines while it runs): each line's time and text. ?raw: all
+ * of it as a text file.
+ */
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event)
   const job = one<{ id: number, logLines: number }>(
@@ -10,6 +14,10 @@ export default defineEventHandler(async event => {
   )
   if (!job)
     throw createError({ statusCode: 404, message: t('No such job') })
+  if (getQuery(event).raw !== undefined) {
+    setHeaders(event, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${repo.name}-job-${job.id}.log"`, 'X-Content-Type-Options': 'nosniff' })
+    return sendStreamed(event, createReadStream(jobLogFile(repo.id, job.id)))
+  }
   const from = Math.max(0, Number(getQuery(event).from) || 0)
   // ponytail: reads the whole file for the lines after `from`; an offset index if logs get to many megabytes.
   const text = from < job.logLines ? await readFile(jobLogFile(repo.id, job.id), 'utf8').catch(() => '') : ''

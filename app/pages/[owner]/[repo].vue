@@ -5,7 +5,7 @@ import { mdiAlertCircleOutline, mdiArchiveOutline, mdiBookOpenPageVariantOutline
 const route = useRoute()
 const owner = computed(() => String(route.params.owner))
 const name = computed(() => String(route.params.repo))
-const { data: repo, error, refresh } = await useFetch(() => `/api/repos/${owner.value}/${name.value}`, { key: () => repoKey(owner.value, name.value) })
+const { data: repo, error, refresh } = await useLiveFetch(() => `/api/repos/${owner.value}/${name.value}`, { key: () => repoKey(owner.value, name.value) })
 // /acme/platform is the subgroup's page when acme has no repo platform (the two never share a name). Nuxt's dev build
 // warns once (E4016) that the child page isn't rendered then: it isn't meant to be.
 const group = computed(() => error.value?.statusCode === 404 ? `${owner.value}/${name.value}` : undefined)

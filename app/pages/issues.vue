@@ -18,7 +18,7 @@ useHead({ title: () => pulls.value ? t('Your pull requests') : t('Your issues') 
 const withQuery = (change: Record<string, string | undefined>) => ({ query: { ...route.query, page: undefined, ...change } })
 // Only pull requests wait for a review.
 const setType = (type: string) => router.replace(withQuery(type === 'pulls' ? { type } : { type: undefined, filter: route.query.filter === 'review' ? undefined : filter.value.filter }))
-const { data, refresh } = await useFetch<{ counts: { open: number, closed: number }, pages: number, issues: IssueSummary[] }>('/api/me/issues', { query: filter })
+const { data, refresh } = await useLiveFetch<{ counts: { open: number, closed: number }, pages: number, issues: IssueSummary[] }>('/api/me/issues', { query: filter })
 useRefreshOnReturn(refresh)
 
 const empty = computed(() => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
 import type { Release } from '#shared/types/issues'
-import { mdiDeleteOutline, mdiDownload, mdiFileOutline, mdiPackageVariantClosed, mdiPencilOutline, mdiPlus, mdiTagOutline, mdiUpload } from '@mdi/js'
+import { mdiAutoFix, mdiDeleteOutline, mdiDownload, mdiFileOutline, mdiPackageVariantClosed, mdiPencilOutline, mdiPlus, mdiTagOutline, mdiUpload } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -10,7 +10,7 @@ const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}`
 useHead({ title: () => `${t('Releases')} · ${owner}/${name}` })
 
-const { data: releases, refresh } = await useFetch<Release[]>(`${api}/releases`)
+const { data: releases, refresh } = await useLiveFetch<Release[]>(`${api}/releases`)
 const canWrite = props.repo.access !== 'read'
 // The newest one that's neither a draft nor a pre-release.
 const latest = computed(() => releases.value?.find(r => !r.draft && !r.prerelease)?.id)
@@ -25,7 +25,11 @@ function edit(r?: Release) {
   Object.assign(form, r ? { id: r.id, tag: r.tag, target: '', title: r.title, body: r.body, draft: r.draft, prerelease: r.prerelease } : empty())
   dialog.value = true
 }
+const saving = ref(false)
 async function save() {
+  if (saving.value)
+    return
+  saving.value = true
   try {
     await $fetch(`${api}/releases`, { method: 'POST', body: form })
     dialog.value = false
@@ -35,8 +39,29 @@ async function save() {
   catch (e) {
     toast.error(e)
   }
+  finally {
+    saving.value = false
+  }
+}
+// The pull requests merged since the last release, as a start.
+const writing = ref(false)
+async function writeNotes() {
+  writing.value = true
+  try {
+    const notes = await $fetch<{ since: string | null, body: string }>(`${api}/releases/notes`, { query: { tag: form.tag, target: form.target || undefined } })
+    if (notes.body)
+      form.body = [form.body.trim(), notes.body].filter(Boolean).join('\n\n')
+    else
+      toast.info(notes.since ? t('Nothing new since {tag}', { tag: notes.since }) : t('Nothing to write about yet'))
+  }
+  catch (e) {
+    toast.error(e)
+  }
+  writing.value = false
 }
 async function remove(r: Release) {
+  if (!await confirmed({ title: t('Delete the release {name}?', { name: r.title }), text: r.assets.length ? t('Its notes and files go with it. The tag stays.') : t('Its notes go with it. The tag stays.'), action: t('Delete') }))
+    return
   await $fetch(`${api}/releases/${r.id}`, { method: 'DELETE' }).catch(toast.error)
   dialog.value = false
   await refresh()
@@ -44,12 +69,17 @@ async function remove(r: Release) {
 
 // Files go up one by one as the request's body, so the server streams them to disk.
 const uploading = ref<number>()
-async function upload(r: Release, files: FileList | null) {
+async function upload(r: Release, input: HTMLInputElement) {
+  const files = [...input.files ?? []]
+  // So the same file can be picked again.
+  input.value = ''
+  if (!files.length || uploading.value)
+    return
   uploading.value = r.id
   try {
-    for (const file of files ?? [])
+    for (const file of files)
       await $fetch(`${api}/releases/${r.id}/assets`, { method: 'PUT', query: { name: file.name }, body: file })
-    toast.success(t('File added | Files added', files?.length ?? 0))
+    toast.success(t('File added | Files added', files.length))
   }
   catch (e) {
     toast.error(e)
@@ -57,8 +87,10 @@ async function upload(r: Release, files: FileList | null) {
   uploading.value = undefined
   await refresh()
 }
-async function removeAsset(r: Release, id: number) {
-  await $fetch(`${api}/releases/${r.id}/assets/${id}`, { method: 'DELETE' }).catch(toast.error)
+async function removeAsset(r: Release, asset: Release['assets'][number]) {
+  if (!await confirmed({ title: t('Delete {name}?', { name: asset.name }), text: t('Links to it stop working.'), action: t('Delete') }))
+    return
+  await $fetch(`${api}/releases/${r.id}/assets/${asset.id}`, { method: 'DELETE' }).catch(toast.error)
   await refresh()
 }
 </script>
@@ -104,7 +136,7 @@ async function removeAsset(r: Release, id: number) {
               <a :href="download(r, a.name)" class="text-body-medium text-primary no-underline hover:underline break-all">{{ a.name }}</a>
               <v-spacer />
               <span class="text-body-small text-medium-emphasis whitespace-nowrap">{{ formatBytes(a.size) }} · {{ t('{count} download | {count} downloads', a.downloads) }}</span>
-              <v-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="x-small" :aria-label="t('Delete {name}', { name: a.name })" @click="removeAsset(r, a.id)" />
+              <v-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="x-small" :aria-label="t('Delete {name}', { name: a.name })" @click="removeAsset(r, a)" />
             </div>
             <div v-for="format in ['zip', 'tar.gz']" :key="format" class="flex items-center gap-2 py-1 hairline-b">
               <v-icon :icon="mdiFileOutline" size="18" class="text-medium-emphasis" />
@@ -112,7 +144,7 @@ async function removeAsset(r: Release, id: number) {
             </div>
             <label v-if="canWrite" class="mt-2 self-start">
               <v-btn :prepend-icon="mdiUpload" variant="tonal" size="small" :loading="uploading === r.id" :text="t('Add files')" tag="span" />
-              <input type="file" multiple class="sr-only" @change="upload(r, ($event.target as HTMLInputElement).files)">
+              <input type="file" multiple class="sr-only" @change="upload(r, $event.target as HTMLInputElement)">
             </label>
           </div>
         </div>
@@ -123,7 +155,7 @@ async function removeAsset(r: Release, id: number) {
       />
     </div>
 
-    <v-dialog v-model="dialog" max-width="720">
+    <v-dialog v-model="dialog" max-width="720" :persistent="!!form.body">
       <v-card :title="form.id ? t('Edit release') : t('New release')">
         <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save">
           <div class="flex flex-wrap gap-3">
@@ -135,6 +167,7 @@ async function removeAsset(r: Release, id: number) {
           </div>
           <v-text-field v-model="form.title" :label="t('Title')" :placeholder="form.tag || t('The tag, if left empty')" persistent-placeholder />
           <markdown-editor v-model="form.body" :owner="owner" :repo="name" :placeholder="t('What\'s new')" :rows="8" />
+          <v-btn :prepend-icon="mdiAutoFix" variant="text" size="small" class="self-start -my-1" :loading="writing" :disabled="!form.tag" :text="t('Write them from what was merged')" @click="writeNotes" />
           <div class="flex flex-wrap gap-x-6">
             <v-switch v-model="form.prerelease" :label="t('Pre-release')" hide-details density="compact" />
             <v-switch v-model="form.draft" :label="t('Draft: only people who can write see it')" hide-details density="compact" />
@@ -143,7 +176,7 @@ async function removeAsset(r: Release, id: number) {
             <v-btn v-if="form.id" :prepend-icon="mdiDeleteOutline" color="error" variant="text" :text="t('Delete')" @click="remove(releases!.find(r => r.id === form.id)!)" />
             <v-spacer />
             <v-btn variant="text" :text="t('Cancel')" @click="dialog = false" />
-            <v-btn type="submit" color="primary" :disabled="!form.tag" :text="t('Save')" />
+            <v-btn type="submit" color="primary" :loading="saving" :disabled="!form.tag" :text="t('Save')" />
           </div>
         </v-form>
       </v-card>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
 import type { ProtectionRule } from '#shared/types/issues'
-import { mdiAccountPlusOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiDeleteOutline, mdiPencilOutline, mdiShieldLockOutline, mdiSwapHorizontal, mdiSync } from '@mdi/js'
+import { mdiAccountMultipleOutline, mdiAccountPlusOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiCogOutline, mdiDeleteOutline, mdiPencilOutline, mdiPlayCircleOutline, mdiShieldLockOutline, mdiSourceBranch, mdiSwapHorizontal, mdiSync, mdiWebhook } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 const ROLES = repoRoles()
@@ -12,6 +12,17 @@ if (props.repo.access !== 'admin' && props.repo.access !== 'maintain')
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}`
 useHead({ title: () => `${t('Settings')} · ${owner}/${name}` })
+
+// Its parts, one at a time (?tab=), so a page isn't fifteen cards long. Maintainers get those that are theirs.
+const admin = props.repo.access === 'admin'
+const SECTIONS = [
+  ...(admin || props.repo.mirror ? [{ value: 'general', title: t('General'), icon: mdiCogOutline }] : []),
+  ...(admin ? [{ value: 'access', title: t('Access'), icon: mdiAccountMultipleOutline }] : []),
+  { value: 'branches', title: t('Branches'), icon: mdiSourceBranch },
+  { value: 'webhooks', title: t('Webhooks'), icon: mdiWebhook },
+  { value: 'mirrors', title: t('Push mirrors'), icon: mdiSync },
+  { value: 'ci', title: t('CI'), icon: mdiPlayCircleOutline },
+]
 
 const form = reactive({ description: props.repo.description, private: props.repo.private, topics: [...props.repo.topics] })
 async function save(body: Record<string, unknown> = form) {
@@ -31,6 +42,8 @@ const { data: orgs } = await useFetch('/api/me/orgs')
 const owners = computed(() => [...new Set([owner, user.value!.name, ...(orgs.value ?? []).map(o => o.name)])])
 const move = reactive({ owner, name })
 async function transfer() {
+  if (!await confirmed({ title: t('Move it to {repo}?', { repo: `${move.owner}/${move.name}` }), text: t('Links and clone URLs change. The old ones lead here until another repository takes the name.'), action: t('Move'), color: 'primary' }))
+    return
   try {
     const to = await $fetch<{ owner: string, name: string }>(`${api}/transfer`, { method: 'POST', body: move })
     toast.success(t('Now {repo}', { repo: `${to.owner}/${to.name}` }))
@@ -43,25 +56,30 @@ async function transfer() {
 
 // People with a role here of their own, on top of the owner and the organization's members and teams (ROLES).
 // Maintainers see the settings for protected branches, webhooks and mirrors; the rest is for admins.
-const isAdmin = props.repo.access === 'admin'
-const { data: collaborators, refresh: refreshCollaborators } = await useFetch<{ name: string, fullName: string, role: string }[]>(`${api}/collaborators`, { immediate: isAdmin })
+const { data: collaborators, refresh: refreshCollaborators } = await useLiveFetch<{ name: string, fullName: string, role: string }[]>(`${api}/collaborators`, { immediate: admin })
 const personSearch = ref('')
 const { data: people } = useFetch('/api/users', { query: { q: refDebounced(personSearch, 250) }, server: false })
 const invite = reactive({ name: null as string | null, role: 'write' })
 async function setRole(name: string, role: string) {
   try {
     await $fetch(`${api}/collaborators`, { method: 'POST', body: { name, role } })
-    await refreshCollaborators()
+    return true
   }
   catch (e) {
     toast.error(e)
+    return false
+  }
+  finally {
+    await refreshCollaborators()
   }
 }
 async function addCollaborator() {
-  await setRole(invite.name!, invite.role)
-  invite.name = null
+  if (await setRole(invite.name!, invite.role))
+    invite.name = null
 }
 async function removeCollaborator(name: string) {
+  if (!await confirmed({ title: t('Remove {name}?', { name }), text: t('Their role here goes. What they have through the organization stays.'), action: t('Remove') }))
+    return
   await $fetch(`${api}/collaborators/${name}`, { method: 'DELETE' }).catch(toast.error)
   await refreshCollaborators()
 }
@@ -75,7 +93,7 @@ const PUSH_LEVELS = [
 ]
 const MERGE_LEVELS = PUSH_LEVELS.slice(1)
 const APPROVALS = Array.from({ length: 11 }, (_, n) => ({ title: n ? String(n) : t('None'), value: n }))
-const { data: rules, refresh: refreshRules } = await useFetch<ProtectionRule[]>(`${api}/protection`)
+const { data: rules, refresh: refreshRules } = await useLiveFetch<ProtectionRule[]>(`${api}/protection`)
 const emptyRule = () => ({ pattern: props.repo.defaultBranch ?? 'main', pushLevel: 'none', mergeLevel: 'write', requiredApprovals: 0, requiredChecks: [] as string[], allowForcePush: false, allowDeletion: false })
 // Contexts the repo's CI has reported, to require.
 const { data: contexts } = await useFetch<string[]>(`${api}/statuses`, { default: () => [] })
@@ -101,7 +119,9 @@ async function saveRule() {
     toast.error(e)
   }
 }
-async function removeRule(id: number) {
+async function removeRule({ id, pattern }: ProtectionRule) {
+  if (!await confirmed({ title: t('Unprotect {pattern}?', { pattern }), text: t('Everyone with write access can push to it then.'), action: t('Unprotect') }))
+    return
   await $fetch(`${api}/protection/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refreshRules()
 }
@@ -110,6 +130,8 @@ async function removeRule(id: number) {
 const dates = useDates()
 const syncing = ref(false)
 async function mirror(action: 'sync' | 'stop') {
+  if (action === 'stop' && !await confirmed({ title: t('Stop mirroring?'), text: t('It becomes a repository of its own and takes pushes. It can\'t be made a mirror again.'), action: t('Stop mirroring') }))
+    return
   syncing.value = action === 'sync'
   try {
     await $fetch(`${api}/mirror`, { method: 'POST', body: { action } })
@@ -123,7 +145,7 @@ async function mirror(action: 'sync' | 'stop') {
 }
 
 // Push mirrors: another server that gets every branch and tag a few seconds after they change here.
-const { data: pushMirrors, refresh: refreshPushMirrors } = await useFetch<{ id: number, url: string, username: string, syncedAt: string | null, error: string | null }[]>(`${api}/push-mirrors`)
+const { data: pushMirrors, refresh: refreshPushMirrors } = await useLiveFetch<{ id: number, url: string, username: string, syncedAt: string | null, error: string | null }[]>(`${api}/push-mirrors`)
 const newPushMirror = reactive({ url: '', username: '', password: '' })
 const pushing = ref<number | 'new'>()
 async function addPushMirror() {
@@ -144,7 +166,9 @@ async function pushNow(id: number) {
   pushing.value = undefined
   await refreshPushMirrors()
 }
-async function removePushMirror(id: number) {
+async function removePushMirror(id: number, url: string) {
+  if (!await confirmed({ title: t('Remove this mirror?'), text: t('{url} keeps what it has, and gets nothing new.', { url }), action: t('Remove') }))
+    return
   await $fetch(`${api}/push-mirrors/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refreshPushMirrors()
 }
@@ -163,9 +187,9 @@ async function remove() {
 
 <template>
   <div class="overflow-auto">
-    <div class="page-container py-6">
-      <div class="flex flex-col gap-6 max-w-[var(--page-narrow)]">
-        <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" :title="t('General')">
+    <section-pages v-slot="{ section }" :sections="SECTIONS" :label="t('Settings')" class="page-container py-6">
+      <template v-if="section === 'general'">
+        <v-card v-if="admin" variant="outlined" class="border-outline-variant" :title="t('General')">
           <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save()">
             <v-text-field v-model="form.description" :label="t('Description')" />
             <v-combobox
@@ -189,7 +213,33 @@ async function remove() {
             </div>
           </div>
         </v-card>
-        <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" :title="t('Collaborators')" :subtitle="t('People with a role here of their own, besides the owner and its organization\'s members and teams.')">
+        <v-card v-if="admin" variant="outlined" class="border-outline-variant" :title="t('Rename or transfer')" :subtitle="t('Clone URLs and links change with it; the old ones lead here until another repo takes the name.')">
+          <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
+            <v-select v-model="move.owner" :items="owners" :label="t('Owner')" density="compact" hide-details class="min-w-40 flex-1" />
+            <v-text-field v-model="move.name" :label="t('Name')" density="compact" hide-details class="min-w-48 flex-1" />
+            <v-btn type="submit" :prepend-icon="mdiSwapHorizontal" :disabled="move.owner === owner && move.name === name" :text="t('Move')" />
+          </v-form>
+        </v-card>
+        <v-card
+          v-if="admin" variant="outlined" class="border-warning" :title="repo.archived ? t('Unarchive this repository') : t('Archive this repository')"
+          :subtitle="repo.archived ? t('It takes pushes, issues and pull requests again.') : t('Read-only for everyone: no pushes, issues, comments or merges. You can undo it.')"
+        >
+          <div class="px-4 pb-4">
+            <v-btn
+              :prepend-icon="repo.archived ? mdiArchiveArrowUpOutline : mdiArchiveArrowDownOutline" color="warning" variant="tonal"
+              :text="repo.archived ? t('Unarchive') : t('Archive')" @click="save({ archived: !repo.archived })"
+            />
+          </div>
+        </v-card>
+        <v-card v-if="admin" variant="outlined" class="border-error" :title="t('Delete this repository')" :subtitle="t('Its code, issues and tracked time go for good.')">
+          <div class="flex flex-wrap gap-2 px-4 pb-4">
+            <v-text-field v-model="confirmName" :label="t('Type {name} to confirm', { name })" hide-details density="compact" class="min-w-64" />
+            <v-btn color="error" :disabled="confirmName !== name" :text="t('Delete repository')" @click="remove" />
+          </div>
+        </v-card>
+      </template>
+      <template v-else-if="section === 'access'">
+        <v-card variant="outlined" class="border-outline-variant" :title="t('Collaborators')" :subtitle="t('People with a role here of their own, besides the owner and its organization\'s members and teams.')">
           <v-list v-if="collaborators?.length" class="py-0">
             <v-list-item v-for="c in collaborators" :key="c.name" :title="c.fullName || c.name" :subtitle="`@${c.name}`" class="hairline-b">
               <template #prepend>
@@ -224,36 +274,16 @@ async function remove() {
             <v-btn type="submit" color="primary" :prepend-icon="mdiAccountPlusOutline" :disabled="!invite.name" :text="t('Add')" />
           </v-form>
         </v-card>
-        <v-card
-          variant="outlined" class="border-outline-variant" :title="t('Push mirrors')"
-          :subtitle="t('A copy on another server (GitHub, GitLab …) that gets every branch and tag a few seconds after they change here. Not Git LFS files.')"
-        >
-          <v-list v-if="pushMirrors?.length" class="py-0">
-            <v-list-item v-for="m in pushMirrors" :key="m.id" lines="two" class="hairline-b">
-              <v-list-item-title class="font-code break-all whitespace-normal">
-                {{ m.url }}
-              </v-list-item-title>
-              <v-list-item-subtitle>
-                <span v-if="m.error" class="text-error">{{ t('Last push failed: {error}', { error: m.error }) }}</span>
-                <span v-else-if="m.syncedAt" :title="dates.datetime(m.syncedAt)">{{ t('Pushed {syncedAt}', { syncedAt: dates.ago(m.syncedAt) }) }}</span>
-              </v-list-item-subtitle>
-              <template #append>
-                <v-btn :icon="mdiSync" variant="text" size="small" :loading="pushing === m.id" :aria-label="t('Push now')" :title="t('Push now')" @click="pushNow(m.id)" />
-                <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Remove this mirror')" @click="removePushMirror(m.id)" />
-              </template>
-            </v-list-item>
-          </v-list>
-          <v-form class="flex flex-col gap-2 p-4" @submit.prevent="addPushMirror">
-            <v-text-field v-model="newPushMirror.url" :label="t('Repository URL (http or https)')" density="compact" hide-details />
-            <div class="flex flex-wrap items-start gap-2">
-              <v-text-field v-model="newPushMirror.username" :label="t('Username')" density="compact" hide-details class="min-w-36 flex-1" />
-              <v-password-input
-                v-model="newPushMirror.password" :label="t('Token')" density="compact" class="min-w-48 flex-[2]" autocomplete="off"
-                :hint="t('Kept on this server to push with: make one that can push to only that repository')" persistent-hint
-              />
-            </div>
-            <v-btn type="submit" color="primary" class="self-start" :prepend-icon="mdiSync" :disabled="!newPushMirror.url" :loading="pushing === 'new'" :text="t('Add and push')" />
-          </v-form>
+        <scoped-tokens :api="api" :subtitle="t('For a script, a deploy or a CI elsewhere: a role in this repository alone, no one\'s account.')" />
+      </template>
+      <template v-else-if="section === 'branches'">
+        <v-card v-if="admin && repo.branches.length" variant="outlined" class="border-outline-variant" :title="t('Default branch')" :subtitle="t('What pages open on and clones check out, and where pull requests go unless told otherwise.')">
+          <div class="px-4 pb-4">
+            <v-autocomplete
+              :model-value="repo.defaultBranch" :items="repo.branches" :label="t('Branch')" :prepend-inner-icon="mdiSourceBranch" density="compact" hide-details class="max-w-80"
+              @update:model-value="(branch: string | null) => branch && branch !== repo.defaultBranch && save({ defaultBranch: branch })"
+            />
+          </div>
         </v-card>
         <v-card
           variant="outlined" class="border-outline-variant" :title="t('Protected branches')"
@@ -269,7 +299,7 @@ async function remove() {
               </template>
               <template #append>
                 <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="t('Edit {pattern}', { pattern: r.pattern })" @click="Object.assign(rule, { ...r, requiredChecks: [...r.requiredChecks] })" />
-                <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Unprotect {pattern}', { pattern: r.pattern })" @click="removeRule(r.id)" />
+                <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Unprotect {pattern}', { pattern: r.pattern })" @click="removeRule(r)" />
               </template>
             </v-list-item>
           </v-list>
@@ -289,34 +319,42 @@ async function remove() {
             <v-btn type="submit" color="primary" :prepend-icon="mdiShieldLockOutline" class="justify-self-start" :disabled="!rule.pattern" :text="t('Protect')" />
           </v-form>
         </v-card>
-        <repo-webhooks :api="api" />
-        <repo-secrets :api="api" />
-        <scoped-tokens v-if="isAdmin" :api="api" :subtitle="t('For a script, a deploy or a CI elsewhere: a role in this repository alone, no one\'s account.')" />
-        <v-card v-if="isAdmin" variant="outlined" class="border-outline-variant" :title="t('Rename or transfer')" :subtitle="t('Clone URLs and links change with it; the old ones lead here until another repo takes the name.')">
-          <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
-            <v-select v-model="move.owner" :items="owners" :label="t('Owner')" density="compact" hide-details class="min-w-40 flex-1" />
-            <v-text-field v-model="move.name" :label="t('Name')" density="compact" hide-details class="min-w-48 flex-1" />
-            <v-btn type="submit" :prepend-icon="mdiSwapHorizontal" :disabled="move.owner === owner && move.name === name" :text="t('Move')" />
+      </template>
+      <repo-webhooks v-else-if="section === 'webhooks'" :api="api" />
+      <template v-else-if="section === 'mirrors'">
+        <v-card
+          variant="outlined" class="border-outline-variant" :title="t('Push mirrors')"
+          :subtitle="t('A copy on another server (GitHub, GitLab …) that gets every branch and tag a few seconds after they change here. Not Git LFS files.')"
+        >
+          <v-list v-if="pushMirrors?.length" class="py-0">
+            <v-list-item v-for="m in pushMirrors" :key="m.id" lines="two" class="hairline-b">
+              <v-list-item-title class="font-code break-all whitespace-normal">
+                {{ m.url }}
+              </v-list-item-title>
+              <v-list-item-subtitle>
+                <span v-if="m.error" class="text-error">{{ t('Last push failed: {error}', { error: m.error }) }}</span>
+                <span v-else-if="m.syncedAt" :title="dates.datetime(m.syncedAt)">{{ t('Pushed {syncedAt}', { syncedAt: dates.ago(m.syncedAt) }) }}</span>
+              </v-list-item-subtitle>
+              <template #append>
+                <v-btn :icon="mdiSync" variant="text" size="small" :loading="pushing === m.id" :aria-label="t('Push now')" :title="t('Push now')" @click="pushNow(m.id)" />
+                <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Remove this mirror')" @click="removePushMirror(m.id, m.url)" />
+              </template>
+            </v-list-item>
+          </v-list>
+          <v-form class="flex flex-col gap-2 p-4" @submit.prevent="addPushMirror">
+            <v-text-field v-model="newPushMirror.url" :label="t('Repository URL (http or https)')" density="compact" hide-details />
+            <div class="flex flex-wrap items-start gap-2">
+              <v-text-field v-model="newPushMirror.username" :label="t('Username')" density="compact" hide-details class="min-w-36 flex-1" />
+              <v-password-input
+                v-model="newPushMirror.password" :label="t('Token')" density="compact" class="min-w-48 flex-[2]" autocomplete="off"
+                :hint="t('Kept on this server to push with: make one that can push to only that repository')" persistent-hint
+              />
+            </div>
+            <v-btn type="submit" color="primary" class="self-start" :prepend-icon="mdiSync" :disabled="!newPushMirror.url" :loading="pushing === 'new'" :text="t('Add and push')" />
           </v-form>
         </v-card>
-        <v-card
-          v-if="isAdmin" variant="outlined" class="border-warning" :title="repo.archived ? t('Unarchive this repository') : t('Archive this repository')"
-          :subtitle="repo.archived ? t('It takes pushes, issues and pull requests again.') : t('Read-only for everyone: no pushes, issues, comments or merges. You can undo it.')"
-        >
-          <div class="px-4 pb-4">
-            <v-btn
-              :prepend-icon="repo.archived ? mdiArchiveArrowUpOutline : mdiArchiveArrowDownOutline" color="warning" variant="tonal"
-              :text="repo.archived ? t('Unarchive') : t('Archive')" @click="save({ archived: !repo.archived })"
-            />
-          </div>
-        </v-card>
-        <v-card v-if="isAdmin" variant="outlined" class="border-error" :title="t('Delete this repository')" :subtitle="t('Its code, issues and tracked time go for good.')">
-          <div class="flex flex-wrap gap-2 px-4 pb-4">
-            <v-text-field v-model="confirmName" :label="t('Type {name} to confirm', { name })" hide-details density="compact" class="min-w-64" />
-            <v-btn color="error" :disabled="confirmName !== name" :text="t('Delete repository')" @click="remove" />
-          </div>
-        </v-card>
-      </div>
-    </div>
+      </template>
+      <repo-secrets v-else-if="section === 'ci'" :api="api" />
+    </section-pages>
   </div>
 </template>

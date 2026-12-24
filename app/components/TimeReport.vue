@@ -57,7 +57,8 @@ function pickPeriod(title: string) {
 // An hourly rate, to see what the time is worth (kept in a cookie for next time; not stored on the server).
 const rate = useCookie<number | null>('time_rate', { default: () => null, maxAge: 365 * 86_400 })
 const currency = useCookie<string>('time_currency', { default: () => 'EUR', maxAge: 365 * 86_400 })
-const money = computed(() => new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.value }))
+// In the pages' language, not the browser's, which the server doesn't know.
+const money = computed(() => new Intl.NumberFormat(getLocale(), { style: 'currency', currency: currency.value }))
 const hours = (seconds: number) => (seconds / 3600).toFixed(2)
 const amount = (seconds: number) => rate.value ? money.value.format(seconds / 3600 * rate.value) : ''
 const query = computed(() => ({
@@ -69,10 +70,15 @@ const query = computed(() => ({
   user: filters.value.user ?? undefined,
 }))
 // Keyed, so the time page can refresh it after stopping the timer.
-const { data: entries, refresh } = await useFetch<TimeEntry[]>('/api/time', { key: 'time-report', query, default: () => [] })
+const { data: entries, refresh } = await useLiveFetch<TimeEntry[]>('/api/time', { key: 'time-report', query, default: () => [] })
 const { data: orgs } = await useFetch('/api/me/orgs', { immediate: !props.repo, default: () => [] })
 
-const people = computed(() => [...new Set(entries.value.map(e => e.user))].sort())
+// Everyone seen so far: with one person picked, the others can still be.
+const seen = new Set<string>()
+const people = computed(() => {
+  entries.value.forEach(e => seen.add(e.user))
+  return [...seen].sort()
+})
 const total = computed(() => entries.value.reduce((sum, e) => sum + (e.seconds ?? 0), 0))
 function keyOf(e: TimeEntry) {
   return ({
@@ -97,12 +103,15 @@ const adding = ref(false)
 const editing = ref<TimeEntry>()
 const editOpen = computed({ get: () => !!editing.value, set: open => !open && (editing.value = undefined) })
 async function remove(id: number) {
-  await $fetch(`/api/time/${id}`, { method: 'DELETE' })
+  if (!await confirmed({ title: t('Delete this entry?'), text: t('The time in it no longer counts.'), action: t('Delete') }))
+    return
+  await $fetch(`/api/time/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refresh()
 }
 
 function exportCsv() {
-  const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
+  // A title that starts like a formula would run as one in a spreadsheet: a quote before it makes it text.
+  const cell = (v: string | number) => `"${String(v).replace(/^(?=[=+\-@\t\r])/, '\'').replace(/"/g, '""')}"`
   const rows = [
     [t('Date'), t('Start'), t('Person'), t('Repository'), t('Issue'), t('Title'), t('Hours'), ...(rate.value ? [t('Amount ({currency})', { currency: currency.value })] : []), t('Note')],
     ...entries.value.map(e => [
@@ -117,7 +126,7 @@ function exportCsv() {
       e.note,
     ]),
   ]
-  const url = URL.createObjectURL(new Blob([rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }))
+  const url = URL.createObjectURL(new Blob([`\uFEFF${rows.map(r => r.map(cell).join(',')).join('\n')}`], { type: 'text/csv' }))
   const a = Object.assign(document.createElement('a'), { href: url, download: `time-${filters.value.from ?? 'start'}-${filters.value.to ?? 'now'}.csv` })
   a.click()
   URL.revokeObjectURL(url)
@@ -182,7 +191,7 @@ function exportCsv() {
               <user-avatar v-if="group === 'user'" :name="key" :size="26" />
               <span class="flex-1 truncate">{{ group === 'day' ? dates.long(dates.toUtc(key, '12:00')) : key }}</span>
               <span class="hidden sm:inline text-body-small text-medium-emphasis">{{ t('{count} entry | {count} entries', g.entries.length) }}</span>
-              <v-progress-linear :model-value="g.seconds / total * 100" color="primary" rounded height="6" class="hidden sm:block max-w-32" />
+              <v-progress-linear :model-value="total ? g.seconds / total * 100 : 0" color="primary" rounded height="6" class="hidden sm:block max-w-32" />
               <span class="text-right whitespace-nowrap">
                 <b>{{ formatDuration(g.seconds) }}</b>
                 <span class="block text-body-small text-medium-emphasis">{{ hours(g.seconds) }} h<template v-if="rate"> · {{ amount(g.seconds) }}</template></span>

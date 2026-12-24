@@ -9,7 +9,7 @@ const ROLES = repoRoles()
 
 interface Bot { id: number, login: string, name: string, role: Access, createdAt: string, lastUsedAt: string | null, createdBy: string | null }
 const open = ref(false)
-const { data: bots, refresh, execute } = useFetch<Bot[]>(`${props.api}/tokens`, { immediate: false, default: () => [] })
+const { data: bots, refresh, execute } = useLiveFetch<Bot[]>(`${props.api}/tokens`, { immediate: false, default: () => [] })
 watch(open, o => o && execute())
 const dates = useDates()
 
@@ -26,6 +26,8 @@ async function create() {
   }
 }
 async function revoke(bot: Bot) {
+  if (!await confirmed({ title: t('Revoke {name}?', { name: bot.name }), text: t('Whatever uses it stops working.'), action: t('Revoke') }))
+    return
   await $fetch(`${props.api}/tokens/${bot.id}`, { method: 'DELETE' }).then(() => toast.success(t('{name} revoked', { name: bot.name })), toast.error)
   await refresh()
 }

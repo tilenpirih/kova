@@ -4,10 +4,6 @@ import { mdiStop, mdiTimerOutline } from '@mdi/js'
 // The header's stopwatch chip: what's being timed and for how long, with a stop button.
 const { data: timer } = await useTimer()
 const elapsed = useElapsed(() => timer.value?.startedAt)
-async function stop() {
-  await $fetch('/api/me/timer', { method: 'DELETE' }).catch(toast.error)
-  await refreshNuxtData(['timer'])
-}
 </script>
 
 <template>
@@ -19,6 +15,6 @@ async function stop() {
       <span class="font-code">{{ elapsed ? formatDuration(elapsed, { clock: true }) : '…' }}</span>
       <span class="hidden md:inline ml-2 max-w-48 truncate">#{{ timer.number }} {{ timer.title }}</span>
     </v-chip>
-    <v-btn :icon="mdiStop" size="small" variant="text" color="error" :aria-label="t('Stop the timer')" @click="stop" />
+    <v-btn :icon="mdiStop" size="small" variant="text" color="error" :aria-label="t('Stop the timer')" @click="stopStopwatch" />
   </div>
 </template>

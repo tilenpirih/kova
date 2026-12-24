@@ -14,8 +14,8 @@ const view = computed({
   set: v => navigateTo({ query: { view: v === 'unread' ? undefined : v } }, { replace: true }),
 })
 const showAll = computed(() => view.value === 'all')
-const { data: items, refresh } = await useFetch<NotificationItem[]>('/api/notifications', { query: computed(() => showAll.value ? { all: '' } : {}), default: () => [] })
-const { data: following, refresh: refreshFollowing } = useFetch('/api/me/subscriptions', { immediate: false, watch: false })
+const { data: items, refresh } = await useLiveFetch<NotificationItem[]>('/api/notifications', { query: computed(() => showAll.value ? { all: '' } : {}), default: () => [] })
+const { data: following, refresh: refreshFollowing } = useLiveFetch('/api/me/subscriptions', { immediate: false, watch: false })
 watch(view, v => v === 'subscriptions' && refreshFollowing(), { immediate: true })
 async function unwatch(owner: string, repo: string) {
   await $fetch(`/api/repos/${owner}/${repo}/watch`, { method: 'DELETE' }).catch(toast.error)
@@ -27,7 +27,7 @@ async function mute(owner: string, repo: string, number: number) {
 }
 const { data: count } = useNuxtData<{ unread: number }>('notifications-count')
 
-const REASONS: Record<string, string> = { mention: t('Mentioned'), assigned: t('Assigned'), review_requested: t('Review'), author: t('Yours'), participating: t('Participating'), subscribed: t('Subscribed'), watching: t('Watching') }
+const REASONS: Record<string, string> = { mention: t('Mentioned'), assigned: t('Assigned'), review_requested: t('Review'), ci: t('CI'), author: t('Yours'), participating: t('Participating'), subscribed: t('Subscribed'), watching: t('Watching') }
 const DONE: Record<string, string> = {
   issue_opened: t('opened it'),
   pull_opened: t('opened it'),
@@ -55,7 +55,7 @@ function icon(n: NotificationItem) {
 function link(n: NotificationItem) {
   return n.issue
     ? `${repoPath(n.owner, n.repo, n.issue.pull ? 'pull' : 'issues', String(n.issue.number))}${n.last?.comment ? `#comment-${n.last.comment}` : ''}`
-    : repoPath(n.owner, n.repo, 'commit', n.commit!.sha)
+    : n.last?.run ? repoPath(n.owner, n.repo, 'actions', 'runs', String(n.last.run)) : repoPath(n.owner, n.repo, 'commit', n.commit!.sha)
 }
 
 async function mark(ids: number[] | undefined, read = true) {
@@ -140,7 +140,9 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
             </div>
             <div class="text-body-small text-medium-emphasis">
               <template v-if="n.last">
-                {{ n.last.actor ?? t('Someone') }} {{ DONE[n.last.kind] ?? n.last.kind }} ·
+                <span v-if="n.last.kind === 'ci_failed'" class="text-error">{{ t('CI failed') }}</span><template v-else>
+                  {{ n.last.actor ?? t('Someone') }} {{ DONE[n.last.kind] ?? n.last.kind }}
+                </template> ·
               </template>
               <span :title="dates.datetime(n.updatedAt)">{{ dates.ago(n.updatedAt) }}</span>
             </div>

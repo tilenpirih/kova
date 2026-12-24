@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, mdiClose, mdiCodeBraces, mdiCogOutline, mdiFolderOutline, mdiLockOutline, mdiPinOutline, mdiPlus, mdiPulse, mdiSourceRepository, mdiStarOutline, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, mdiClose, mdiCodeBraces, mdiCogOutline, mdiFolderOutline, mdiLockOutline, mdiMagnify, mdiPinOutline, mdiPlus, mdiPulse, mdiSourceRepository, mdiStarOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // A user's or organization's page: their repos; an organization's subgroups and members, which its owners manage
 // here. A subgroup (acme/platform) is an organization too: /acme/platform shows it (app/pages/[owner]/[repo].vue).
@@ -7,23 +7,27 @@ const props = defineProps<{ name: string }>()
 
 const route = useRoute()
 const api = computed(() => `/api/owners/${encodeURIComponent(props.name)}`)
-const { data: owner, error, refresh } = await useFetch(() => `/api/owners/${encodeURIComponent(props.name)}`)
+const { data: owner, error, refresh } = await useLiveFetch(() => `/api/owners/${encodeURIComponent(props.name)}`)
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
-const { data: repos } = await useFetch('/api/repos', { query: { owner: props.name } })
+// A page at a time, with a search once there's more than one (?q=, ?page=).
+const search = useQuerySearch()
+const { data: found } = await useFetch('/api/explore', { query: computed(() => ({ owner: props.name, q: route.query.q, page: route.query.page })) })
 const own = computed(() => props.name.split('/').at(-1)!)
 useHead({ title: () => owner.value?.fullName || props.name })
 
 // The tab is in the URL (?tab=board), so it can be linked to.
 const tab = computed({
   get: () => String(route.query.tab ?? 'repos'),
-  set: t => navigateTo({ path: route.path, query: { ...route.query, tab: t === 'repos' ? undefined : t } }, { replace: true }),
+  set: t => navigateTo({ path: route.path, query: { tab: t === 'repos' ? undefined : t } }, { replace: true }),
 })
 const member = reactive({ name: '', role: 'member' as 'member' | 'owner' })
 const memberError = ref('')
-const search = ref('')
+const personSearch = ref('')
+const ROLES = [{ value: 'member', title: t('Member') }, { value: 'owner', title: t('Owner') }]
+const roleOf = (role: string) => ROLES.find(r => r.value === role)?.title ?? role
 // Only for those who add members: the user search is for signed-in people.
-const { data: found } = useFetch('/api/users', { query: { q: refDebounced(search, 250) }, server: false, immediate: !!owner.value?.canManage })
+const { data: people } = useFetch('/api/users', { query: { q: refDebounced(personSearch, 250) }, server: false, immediate: !!owner.value?.canManage })
 
 async function addMember() {
   memberError.value = ''
@@ -65,6 +69,8 @@ async function savePins() {
   }
 }
 async function removeMember(user: string) {
+  if (!await confirmed({ title: t('Remove {name}?', { name: user }), text: t('They leave the organization and its teams, and lose their roles in its repositories.'), action: t('Remove') }))
+    return
   await $fetch(`${api.value}/members/${user}`, { method: 'DELETE' }).catch(e => memberError.value = errorMessage(e))
   await refresh()
 }
@@ -81,8 +87,8 @@ async function removeMember(user: string) {
         <h1 class="text-headline-small">
           {{ owner.fullName || own }}
         </h1>
-        <p class="text-body-medium text-medium-emphasis flex flex-wrap items-center gap-1">
-          <v-icon :icon="owner.kind === 'org' ? mdiAccountGroupOutline : mdiAccountOutline" size="16" />
+        <p class="text-body-medium text-medium-emphasis">
+          <v-icon :icon="owner.kind === 'org' ? mdiAccountGroupOutline : mdiAccountOutline" size="16" class="mr-1 -mt-0.5" />
 
           <i18n-t v-if="owner.parents.length" tag="span" keypath="Subgroup of {path}">
             <template #path>
@@ -105,7 +111,7 @@ async function removeMember(user: string) {
     </div>
 
     <v-tabs v-model="tab" density="compact" color="primary" class="hairline-b">
-      <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`${t('Repositories')} ${repos?.length ?? ''}`" />
+      <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`${t('Repositories')} ${route.query.q ? '' : found?.count ?? ''}`" />
       <v-tab v-if="owner.kind === 'org'" value="board" :prepend-icon="mdiViewColumnOutline" :text="t('Board')" />
       <v-tab v-if="owner.kind === 'org'" value="members" :prepend-icon="mdiAccountGroupOutline" :text="`${t('Members')} ${owner.members.length + owner.inherited.length}`" />
       <v-tab v-if="owner.kind === 'org' && owner.canCreate" value="teams" :prepend-icon="mdiAccountMultipleOutline" :text="t('Teams')" />
@@ -135,7 +141,7 @@ async function removeMember(user: string) {
         </v-card>
       </div>
       <!-- Only where there's something to pin. -->
-      <div v-if="owner.canPin && (owner.pins.length || repos?.length || owner.subgroups.length)" class="flex justify-end -my-2">
+      <div v-if="owner.canPin && (owner.pins.length || found?.count || owner.subgroups.length)" class="flex justify-end -my-2">
         <v-btn :prepend-icon="mdiPinOutline" variant="text" size="small" :text="owner.pins.length ? t('Change pins') : t('Pin repositories')" @click="choosePins" />
       </div>
       <v-dialog v-model="pinning" max-width="560">
@@ -167,8 +173,14 @@ async function removeMember(user: string) {
           </v-list-item>
         </v-list>
       </v-card>
-      <repo-list v-if="repos?.length" :repos="repos" hide-owner />
-      <v-empty-state v-else-if="!owner.subgroups.length" :icon="mdiSourceRepository" :headline="t('No repositories here yet')" />
+      <v-text-field
+        v-if="route.query.q || (found && found.pages > 1)" v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search repositories')" :aria-label="t('Search repositories')"
+        density="compact" hide-details clearable class="flex-none sm:max-w-120"
+      />
+      <repo-list v-if="found?.repos.length" :repos="found.repos" hide-owner />
+      <list-pages v-if="found" :pages="found.pages" />
+      <v-empty-state v-if="route.query.q && found && !found.count" :icon="mdiMagnify" :headline="t('No repositories match “{q}”', { q: String(route.query.q) })" />
+      <v-empty-state v-else-if="found && !found.count && !owner.subgroups.length" :icon="mdiSourceRepository" :headline="t('No repositories here yet')" />
     </template>
 
     <activity-feed v-else-if="tab === 'activity'" :user="owner.name" />
@@ -177,7 +189,7 @@ async function removeMember(user: string) {
       <v-list class="py-0">
         <v-list-item
           v-for="s in ownerSnippets" :key="s.id" :to="`/snippets/${s.id}`" :prepend-icon="mdiCodeBraces" class="hairline-b py-2"
-          :title="s.title" :subtitle="`${s.private ? 'Private · ' : ''}${s.files.join(', ')}`"
+          :title="s.title" :subtitle="[s.private && t('Private'), s.files.join(', ')].filter(Boolean).join(' · ')"
         />
       </v-list>
     </v-card>
@@ -191,7 +203,7 @@ async function removeMember(user: string) {
 
     <org-settings
       v-else-if="tab === 'settings' && owner.canManage" :org="owner.name" :inside="owner.parents.at(-1)?.name ?? null"
-      :empty="!repos?.length && !owner.subgroups.length"
+      :empty="!found?.count && !owner.subgroups.length"
     />
 
     <template v-else>
@@ -210,10 +222,10 @@ async function removeMember(user: string) {
             </v-list-item-title>
             <template #append>
               <v-select
-                v-if="owner.canManage" :model-value="m.role" :items="['owner', 'member']" density="compact" hide-details class="w-36"
+                v-if="owner.canManage" :model-value="m.role" :items="ROLES" density="compact" hide-details class="w-36"
                 @update:model-value="(role: 'owner' | 'member') => setRole(m.name, role)"
               />
-              <v-chip v-else size="small" :text="m.role" />
+              <v-chip v-else size="small" :text="roleOf(m.role)" />
               <v-btn v-if="owner.canManage" :icon="mdiClose" variant="text" size="small" :aria-label="t('Remove {name}', { name: m.name })" @click="removeMember(m.name)" />
             </template>
           </v-list-item>
@@ -231,17 +243,17 @@ async function removeMember(user: string) {
               <nuxt-link :to="{ path: `/${m.from}`, query: { tab: 'members' } }" class="text-body-small text-medium-emphasis mr-2 no-underline hover:underline">
                 {{ t('via {from}', { from: m.from }) }}
               </nuxt-link>
-              <v-chip size="small" :text="m.role" />
+              <v-chip size="small" :text="roleOf(m.role)" />
             </template>
           </v-list-item>
         </v-list>
       </v-card>
       <v-form v-if="owner.canManage" class="flex flex-wrap gap-2 items-start" @submit.prevent="addMember">
         <v-autocomplete
-          v-model="member.name" v-model:search="search" :items="(found ?? []).map(u => u.name)" :label="t('Add a member')" class="min-w-64"
+          v-model="member.name" v-model:search="personSearch" :items="(people ?? []).map(u => u.name)" :label="t('Add a member')" class="min-w-64"
           hide-no-data hide-details
         />
-        <v-select v-model="member.role" :items="['member', 'owner']" :label="t('Role')" class="w-36" hide-details />
+        <v-select v-model="member.role" :items="ROLES" :label="t('Role')" class="w-36" hide-details />
         <v-btn type="submit" color="primary" size="large" :disabled="!member.name" :text="t('Add')" />
       </v-form>
     </template>

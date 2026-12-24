@@ -16,9 +16,10 @@ useHead({ title: () => `${t('Actions')} · ${owner}/${name}` })
 interface Run { id: number, number: number, workflow: string, name: string, event: string, ref: string, sha: string, title: string, actor: string | null, status: string, createdAt: string, startedAt: string | null, stoppedAt: string | null }
 interface WorkflowFile { path: string, name: string, error: string | null, dispatch: boolean, inputs: Record<string, { description?: string, default?: string }> }
 const query = computed(() => ({ workflow: route.query.workflow, page: route.query.page }))
-const { data, refresh } = await useFetch<{ runs: Run[], more: boolean, branch: string | null, workflows: WorkflowFile[], runners: boolean }>(`${api}/runs`, { query })
+const { data, refresh } = await useLiveFetch<{ runs: Run[], more: boolean, branch: string | null, workflows: WorkflowFile[], runners: boolean }>(`${api}/runs`, { query })
 const busy = computed(() => data.value?.runs.some(r => r.status === 'waiting' || r.status === 'running'))
-useIntervalFn(() => busy.value && refresh(), 5000)
+useRefreshWhile(refresh, () => !!busy.value, 5)
+useRefreshOnReturn(refresh)
 
 const page = computed(() => Math.max(1, Number(route.query.page) || 1))
 const at = (q: Record<string, string | undefined>) => ({ path: route.path, query: { ...route.query, ...q } })
@@ -50,7 +51,7 @@ async function dispatch() {
 
 <template>
   <div class="overflow-auto">
-    <div v-if="data" class="page-container py-6 grid gap-6 md:grid-cols-[15rem_1fr]">
+    <div v-if="data" class="page-container py-6 grid gap-6 md:grid-cols-[15rem_minmax(0,1fr)]">
       <aside class="flex flex-col gap-1">
         <v-list density="compact" nav class="py-0">
           <v-list-item :to="at({ workflow: undefined, page: undefined })" :active="!route.query.workflow" :title="t('All workflows')" exact />
@@ -93,9 +94,9 @@ async function dispatch() {
                   <template #ref>
                     <code>{{ refName(r.ref) }}</code>
                   </template>
-                </i18n-t><template v-if="r.actor">
-                  {{ t('by {actor}', { actor: r.actor }) }}
-                </template>
+                </i18n-t><span v-if="r.actor" class="ml-1">{{ t('by {actor}', { actor: r.actor }) }}</span>
+                <!-- Phones: when it ran under it, not beside it. -->
+                <span class="sm:hidden"> · {{ dates.ago(r.createdAt) }}</span>
               </v-list-item-subtitle>
               <template #append>
                 <div class="text-right text-body-small text-medium-emphasis hidden sm:block">

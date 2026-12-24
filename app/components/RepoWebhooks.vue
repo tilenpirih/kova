@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import type { Webhook, WebhookDelivery } from '#shared/types/git'
-import { mdiAlertCircle, mdiCheckCircle, mdiCircleOutline, mdiDeleteOutline, mdiHistory, mdiPlus, mdiReplay, mdiSend } from '@mdi/js'
+import { mdiAlertCircle, mdiCheckCircle, mdiCircleOutline, mdiDeleteOutline, mdiHistory, mdiPencilOutline, mdiPlus, mdiReplay, mdiSend } from '@mdi/js'
 
 // A repo's webhooks in its settings: add, pause, ping, delete, and each one's deliveries (what went out, what came
 // back) with a button to send one again.
 const props = defineProps<{ api: string }>()
 
 const dates = useDates()
-const { data: hooks, refresh } = await useFetch<Webhook[]>(`${props.api}/hooks`)
+const { data: hooks, refresh } = await useLiveFetch<Webhook[]>(`${props.api}/hooks`)
 const EVENTS = [
   { value: 'push', title: t('Pushes') },
   { value: 'pull_request', title: t('Pull requests') },
   { value: 'issues', title: t('Issues') },
   { value: 'issue_comment', title: t('Comments') },
+  { value: 'release', title: t('Releases') },
+  { value: 'workflow_run', title: t('CI runs') },
 ]
 const FORMATS = [
   { value: 'github', title: t('JSON'), hint: t('GitHub\'s payloads and headers: for CI servers and tools') },
@@ -25,6 +27,25 @@ const ok = (status: number | null | undefined) => status != null && status >= 20
 const emptyHook = () => ({ url: '', secret: '', events: ['push', 'pull_request'], format: 'github' })
 const form = reactive(emptyHook())
 const adding = ref(false)
+// The one being changed in the form; none: it adds one.
+const editing = ref<Webhook>()
+function edit(hook?: Webhook) {
+  editing.value = hook
+  Object.assign(form, hook ? { url: hook.url, secret: '', events: [...hook.events], format: hook.format } : emptyHook())
+}
+async function change(hook: Webhook) {
+  adding.value = true
+  try {
+    await $fetch(`${props.api}/hooks/${hook.id}`, { method: 'POST', body: { action: 'edit', ...form, secret: form.secret || undefined } })
+    edit()
+    toast.success(t('Saved'))
+    await refresh()
+  }
+  catch (e) {
+    toast.error(e)
+  }
+  adding.value = false
+}
 async function add() {
   adding.value = true
   try {
@@ -62,9 +83,13 @@ async function act(hook: Webhook, body: object) {
   await Promise.all([refresh(), load()])
 }
 async function remove(hook: Webhook) {
+  if (!await confirmed({ title: t('Delete this webhook?'), text: hook.url, action: t('Delete') }))
+    return
   await $fetch(`${props.api}/hooks/${hook.id}`, { method: 'DELETE' }).catch(toast.error)
   if (open.value === hook.id)
     open.value = undefined
+  if (editing.value?.id === hook.id)
+    edit()
   await refresh()
 }
 function pretty(json: string) {
@@ -96,7 +121,7 @@ function pretty(json: string) {
               {{ h.url }}
             </div>
             <div class="text-body-small text-medium-emphasis">
-              {{ h.format === 'github' ? '' : `${FORMATS.find(f => f.value === h.format)?.title} · ` }}{{ eventNames(h.events) }}{{ h.signed ? ' · signed' : '' }}{{ h.active ? '' : ' · paused' }}
+              {{ [h.format !== 'github' && FORMATS.find(f => f.value === h.format)?.title, eventNames(h.events), h.signed && t('signed'), !h.active && t('paused')].filter(Boolean).join(' · ') }}
             </div>
           </div>
           <div class="flex items-center ml-auto">
@@ -109,6 +134,7 @@ function pretty(json: string) {
               :icon="mdiHistory" :variant="open === h.id ? 'tonal' : 'text'" size="small" :aria-expanded="open === h.id" :aria-label="t('Deliveries')"
               :title="t('Deliveries')" @click="toggle(h.id)"
             />
+            <v-btn :icon="mdiPencilOutline" variant="text" size="small" :aria-label="t('Change the webhook to {url}', { url: h.url })" :title="t('Change')" @click="edit(h)" />
             <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete the webhook to {url}', { url: h.url })" @click="remove(h)" />
           </div>
         </div>
@@ -136,7 +162,7 @@ function pretty(json: string) {
                     </div>
                     <pre class="payload">{{ pretty(d.payload) }}</pre>
                     <span class="text-label-medium">{{ t('Answer') }}</span>
-                    <pre class="payload">{{ d.response || '(empty)' }}</pre>
+                    <pre class="payload">{{ d.response || t('(empty)') }}</pre>
                   </div>
                 </v-expansion-panel-text>
               </v-expansion-panel>
@@ -145,7 +171,7 @@ function pretty(json: string) {
         </v-expand-transition>
       </template>
     </div>
-    <v-form class="flex flex-col gap-3 p-4" @submit.prevent="add">
+    <v-form class="flex flex-col gap-3 p-4" @submit.prevent="editing ? change(editing) : add()">
       <v-text-field v-model="form.url" :label="t('Payload URL')" placeholder="ci.example.com/hook" hide-details="auto" />
       <div class="flex flex-wrap items-center gap-3">
         <v-btn-toggle v-model="form.format" mandatory density="compact" variant="outlined" divided color="primary">
@@ -155,7 +181,7 @@ function pretty(json: string) {
       </div>
       <v-password-input
         v-if="form.format === 'github'" v-model="form.secret" :label="t('Secret (optional)')" autocomplete="new-password"
-        :hint="t('Signs each payload (X-Hub-Signature-256), so the other end knows it\'s from here')" persistent-hint
+        :hint="editing?.signed ? t('Left empty, the secret it has stays') : t('Signs each payload (X-Hub-Signature-256), so the other end knows it\'s from here')" persistent-hint
       />
       <div>
         <span class="text-label-medium text-medium-emphasis">{{ t('Send on') }}</span>
@@ -163,7 +189,10 @@ function pretty(json: string) {
           <v-chip v-for="e in EVENTS" :key="e.value" :value="e.value" :text="e.title" filter variant="outlined" />
         </v-chip-group>
       </div>
-      <v-btn type="submit" color="primary" :prepend-icon="mdiPlus" class="self-start" :loading="adding" :disabled="!form.url || !form.events.length" :text="t('Add webhook')" />
+      <div class="flex gap-2">
+        <v-btn type="submit" color="primary" :prepend-icon="editing ? undefined : mdiPlus" :loading="adding" :disabled="!form.url || !form.events.length" :text="editing ? t('Save') : t('Add webhook')" />
+        <v-btn v-if="editing" variant="text" :text="t('Cancel')" @click="edit()" />
+      </div>
     </v-form>
   </v-card>
 </template>

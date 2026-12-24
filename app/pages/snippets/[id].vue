@@ -7,7 +7,7 @@ import { mdiCheck, mdiContentCopy, mdiDeleteOutline, mdiLockOutline, mdiPencilOu
 const route = useRoute()
 const id = computed(() => Number(route.params.id))
 interface Snippet { id: number, owner: string, author: string | null, title: string, description: string, private: boolean, updatedAt: string, files: { name: string, size: number, content: string | null }[], canEdit: boolean }
-const { data: snippet, error, refresh } = await useFetch<Snippet>(() => `/api/snippets/${id.value}`)
+const { data: snippet, error, refresh } = await useLiveFetch<Snippet>(() => `/api/snippets/${id.value}`)
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
 useHead({ title: () => `${snippet.value?.title} · ${t('Snippet')}` })
