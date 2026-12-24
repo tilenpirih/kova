@@ -58,6 +58,17 @@ export default defineNuxtConfig({
   css: [
     'assets/styles/layers.css',
   ],
+  hooks: {
+    // The viewers' chunks under their components' names, for a page to ask for in its HTML (useViewer): the bundler
+    // lists them by a hash, as several pages share them.
+    'build:manifest': manifest => {
+      for (const chunk of Object.values(manifest)) {
+        const viewer = /^(?:CodeView|CommitDiff|RepoTree)\.client$/.exec(chunk.name ?? '')?.[0]
+        if (viewer && chunk.resourceType === 'script')
+          manifest[`components/${viewer}.vue`] ??= chunk
+      }
+    },
+  },
   // Bundled into the server, not copied whole: @mdi/js is every icon in one 2.9 MB file, and the server uses a few dozen.
   build: {
     transpile: ['@mdi/js'],

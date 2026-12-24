@@ -59,6 +59,11 @@ const onTreeSelect = (id: string) => navigateTo(link(id.endsWith('/') ? 'tree' :
 const onRefChange = (ref: string) => navigateTo(link(blaming.value ? 'blame' : view.value?.type ?? 'tree', view.value?.path, ref))
 const archive = (format: 'zip' | 'tar.gz') => `${repoPath(owner, name, 'archive', view.value?.ref)}.${format}`
 
+// Phones have no room for the tree: they don't load it either. On a first visit only the browser's name tells.
+const { smAndDown: narrow } = useDisplay()
+if (import.meta.client ? !narrow.value : !/Mobi/.test(useRequestHeader('user-agent') ?? ''))
+  useViewer('RepoTree', true)
+
 const blob = computed(() => view.value?.blob)
 const { copy } = useClipboard({ legacy: true })
 const items = computed<CodeViewItem<undefined>[]>(() => blob.value?.content == null
@@ -74,6 +79,7 @@ const lines = computed((): CodeViewLineSelection | null => {
 // server doesn't get the part of the URL that names them: looked at once in the browser.
 const mounted = useMounted()
 const rendered = computed(() => !blaming.value && blob.value?.html !== undefined && route.query.plain === undefined && !(mounted.value && lines.value))
+useViewer('CodeView', !blaming.value && !!items.value.length && !rendered.value)
 const setPlain = (plain: boolean) => navigateTo({ path: route.path, query: plain ? { plain: '1' } : {} }, { replace: true })
 /** To this file as it is now, whatever the branch does later; with the lines selected. */
 const permalink = computed(() => link('blob', view.value?.path, view.value?.commit) + (lines.value ? route.hash : ''))
@@ -210,8 +216,8 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
       <div class="p-2">
         <ref-select :repo="repo" :current="current" @change="onRefChange" />
       </div>
-      <repo-tree
-        v-if="files" class="flex-1 min-h-0" :paths="files" :selected="treeSelected" :menu="treeMenu" :movable="canEdit" :resets="treeResets"
+      <lazy-repo-tree
+        v-if="files && !narrow" class="flex-1 min-h-0" :paths="files" :selected="treeSelected" :menu="treeMenu" :movable="canEdit" :resets="treeResets"
         @select="onTreeSelect" @action="onTreeAction" @move="onTreeMove"
       />
     </aside>
@@ -302,13 +308,13 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
       </div>
 
       <v-alert v-if="error" type="warning" variant="tonal" class="m-4 flex-none" :text="errorMessage(error)" />
-      <blame-view v-else-if="blob && blaming" class="flex-1 min-h-0" :owner="owner" :name="name" :spec="spec" />
+      <lazy-blame-view v-else-if="blob && blaming" class="flex-1 min-h-0" :owner="owner" :name="name" :spec="spec" />
       <template v-else-if="blob">
         <div v-if="rendered" class="flex-1 min-h-0 overflow-auto">
           <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
           <article v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="blob.html" />
         </div>
-        <code-view v-else-if="items.length" :key="blob.sha" class="flex-1 min-h-0" :items="items" :selected-lines="lines" @select="onLines" />
+        <lazy-code-view v-else-if="items.length" :key="blob.sha" class="flex-1 min-h-0" :items="items" :selected-lines="lines" @select="onLines" />
         <div v-else-if="isPicture(view!.path)" class="flex-1 overflow-auto p-6 flex justify-center items-start">
           <img :src="link('raw', view!.path)" :alt="view!.path" class="picture max-w-full">
         </div>

@@ -35,6 +35,8 @@ const router = useRouter()
 const pullTab = computed({ get: () => String(route.query.tab ?? 'conversation'), set: tab => router.replace({ path: route.path, query: { ...route.query, tab: tab === 'conversation' ? undefined : tab } }) })
 const { data: commits, status: commitsStatus } = useFetch<Commit[]>(() => `${pullApi.value}/commits`, { server: false, immediate: !!pull.value, default: () => [] })
 const { diffStyle, chosen: chosenStyle, narrow } = useDiffStyle()
+if (pull.value)
+  useViewer('CommitDiff', pullTab.value === 'files')
 const stateChip = computed(() => {
   const p = pull.value
   if (p?.mergedAt)
@@ -300,7 +302,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
         </v-tabs>
       </header>
 
-      <pull-conflicts
+      <lazy-pull-conflicts
         v-if="pull && pullTab === 'conflicts'" :owner="owner" :name="name" :number="Number(number)" class="-mx-4 sm:mx-0"
         @done="refresh().then(() => pullTab = 'conversation')"
       />
@@ -351,7 +353,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             </v-card>
           </v-menu>
         </div>
-        <commit-diff
+        <lazy-commit-diff
           class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch?head=${pull.headSha}`" :diff-style="diffStyle"
           :picture="(side, path) => pictureUrl(owner, name, side === 'after' ? pull!.headSha : pull!.mergeBase, path)"
           :threads="lineComments" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" :can-resolve="issue.canWrite || (!!user && issue.author === user.name)"

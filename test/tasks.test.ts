@@ -32,4 +32,7 @@ it('README pictures: <source srcset> candidates point into the repo like <img sr
   const html = renderMarkdown('<picture><source media="(prefers-color-scheme: dark)" srcset="docs/a.webp, docs/a@2x.webp 2x"><img src="docs/b.png"></picture>', { repo: 'o/r', ref: 'main', dir: '' })
   assert.match(html, /srcset="\/o\/r\/raw\/main\/docs\/a\.webp, \/o\/r\/raw\/main\/docs\/a@2x\.webp 2x"/)
   assert.match(html, /src="\/o\/r\/raw\/main\/docs\/b\.png"/)
+  // A page's wait until they're near; a comment's don't.
+  assert.doesNotMatch(html, /loading/)
+  assert.match(renderMarkdown('![a](b.png)', { repo: 'o/r', ref: 'main', dir: '', anchors: true }), /<img[^>]* loading="lazy"/)
 })

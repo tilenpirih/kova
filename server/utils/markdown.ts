@@ -155,7 +155,7 @@ export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = tr
     allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'del', 'details', 'summary', 'picture', 'source'],
     allowedAttributes: {
       'a': ['href', 'name', 'title'],
-      'img': ['src', 'alt', 'title', 'width', 'height', 'align'],
+      'img': ['src', 'alt', 'title', 'width', 'height', 'align', 'loading'],
       'source': ['srcset', 'media', 'type'],
       'code': ['class'],
       'li': ['data-line'],
@@ -164,7 +164,9 @@ export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = tr
     allowedClasses: { blockquote: ['alert', 'alert-*'], p: ['alert-title'] },
     transformTags: {
       'a': (tag, attribs) => ({ tagName: tag, attribs: attribs.href ? { ...attribs, href: href(attribs.href) } : attribs }),
-      'img': (tag, attribs) => ({ tagName: tag, attribs: attribs.src ? { ...attribs, src: inRepo('raw', attribs.src) } : attribs }),
+      // A README's pictures wait until they're near: a demo GIF of megabytes held up the page's scripts. Not in comments,
+      // where a link leads to one of them and a picture above it would move it.
+      'img': (tag, { loading: _, ...attribs }) => ({ tagName: tag, attribs: { ...attribs, ...(attribs.src && { src: inRepo('raw', attribs.src) }), ...(anchors && { loading: 'lazy' }) } }),
       // <picture>'s light/dark variants: each candidate's URL ("a.png 2x, b.png 3x"), as GitHub does.
       'source': (tag, attribs) => ({ tagName: tag, attribs: attribs.srcset
         ? { ...attribs, srcset: attribs.srcset.split(',').map(c => {
