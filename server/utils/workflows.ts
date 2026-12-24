@@ -29,34 +29,51 @@ export function parseWorkflow(text: string, file: string): Workflow | { error: s
   return { name: String(raw.name || file.split('/').pop()!.replace(/\.ya?ml$/, '')), on: events, raw }
 }
 
-/** GitHub's filter patterns: `*` anything but `/`, `**` anything, `?` one character, `+` one or more of the last. */
+const literal = (text: string) => text.replace(/[.*+?^$|(){}[\]\\/]/g, '\\$&')
+
+/**
+ * GitHub's filter patterns: `*` anything but `/`, `**` anything (`**\/x` also x at the top), `?` none or one of the
+ * character before it, `+` one or more of it, `[ab0-9]` one of those, `\` takes the next character as it is.
+ */
 export function globToRegExp(pattern: string) {
-  let re = ''
+  // One entry per thing matched, so a `?` or `+` has something to count.
+  const parts: string[] = []
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i]!
     if (c === '*' && pattern[i + 1] === '*') {
-      re += '.*'
       i++
+      if (pattern[i + 1] === '/' && (i === 1 || pattern[i - 2] === '/')) {
+        parts.push('(?:.*/)?')
+        i++
+      }
+      else {
+        parts.push('.*')
+      }
     }
     else if (c === '*') {
-      re += '[^/]*'
+      parts.push('[^/]*')
     }
-    else if (c === '?') {
-      re += '.'
+    else if ((c === '?' || c === '+') && parts.length) {
+      parts.push(`(?:${parts.pop()})${c}`)
     }
-    else if (c === '+') {
-      re += '+'
-    }
-    else if (c === '[') {
+    else if (c === '[' && pattern.indexOf(']', i) > i) {
       const end = pattern.indexOf(']', i)
-      re += end > i ? pattern.slice(i, end + 1) : '\\['
-      i = end > i ? end : i
+      parts.push(pattern.slice(i, end + 1))
+      i = end
     }
     else {
-      re += c.replace(/[.^$|(){}\\]/g, '\\$&')
+      if (c === '\\' && i + 1 < pattern.length)
+        i++
+      parts.push(literal(pattern[i]!))
     }
   }
-  return new RegExp(`^${re}$`)
+  try {
+    return new RegExp(`^${parts.join('')}$`)
+  }
+  catch {
+    // Not a pattern after all (`[z-a]`): the name as written.
+    return new RegExp(`^${literal(pattern)}$`)
+  }
 }
 
 /** A list of patterns, `!` ones taking back what earlier ones matched (GitHub's rule): whether `value` is in. */

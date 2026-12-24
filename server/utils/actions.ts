@@ -63,14 +63,17 @@ export const runById = (id: number) => one<RunRow>(`SELECT ${RUN_COLUMNS} FROM a
 /** Where a job's log is kept: with the repo's uploads, so deleting the repo takes it along. */
 export const jobLogFile = (repoId: number, jobId: number) => join(useRuntimeConfig().dataDir, 'uploads', 'repos', String(repoId), 'actions', `${jobId}.log`)
 
-/** The workflow files at a commit: the ones in the first of WORKFLOW_DIRS that has any (Gitea's rule). */
-export async function workflowFiles(dir: string, sha: string) {
-  for (const folder of WORKFLOW_DIRS) {
-    const names = (await git(dir, ['ls-tree', '-z', '--name-only', `${sha}:${folder}`]).catch(() => '')).split('\0').filter(n => /\.ya?ml$/i.test(n))
-    if (names.length)
-      return Promise.all(names.sort().map(async n => ({ path: `${folder}/${n}`, text: await git(dir, ['cat-file', 'blob', `${sha}:${folder}/${n}`]) })))
-  }
-  return []
+// The Actions page, "Run workflow" and every push read them; a commit's never change.
+const workflows = memo<{ path: string, text: string }[]>(64)
+
+/** The workflow files at a commit (a full SHA): the ones in the first of WORKFLOW_DIRS that has any (Gitea's rule). */
+export function workflowFiles(dir: string, sha: string) {
+  return workflows(`${dir}\0${sha}`, async () => {
+    // Folders that aren't there are left out, no error: one git for all three.
+    const paths = (await git(dir, ['ls-tree', '-z', '--name-only', sha, '--', ...WORKFLOW_DIRS.map(folder => `${folder}/`)])).split('\0').filter(n => /\.ya?ml$/i.test(n))
+    const folder = WORKFLOW_DIRS.find(f => paths.some(p => p.startsWith(`${f}/`)))
+    return Promise.all(paths.filter(p => p.startsWith(`${folder}/`)).sort().map(async path => ({ path, text: await git(dir, ['cat-file', 'blob', `${sha}:${path}`]) })))
+  })
 }
 
 /**
@@ -162,6 +165,8 @@ export interface RunEvent {
   workflow?: string
   /** schedule: the minute it's for. */
   at?: Date
+  /** A run again: its triggers let it through once, they aren't asked again. */
+  again?: boolean
 }
 
 /**
@@ -172,20 +177,26 @@ export async function startRuns(repo: RepoRow, dir: string, e: RunEvent) {
   if (!one('SELECT 1 FROM action_runners LIMIT 1'))
     return []
   const started: number[] = []
-  try {
-    for (const file of await workflowFiles(dir, e.sha)) {
-      if (e.workflow && file.path !== e.workflow)
-        continue
+  const warn = (error: unknown) => console.warn(`[actions] ${repo.owner}/${repo.name}: ${(error as Error).message}`)
+  const files = await workflowFiles(dir, e.sha).catch(error => {
+    warn(error)
+    return []
+  })
+  for (const file of files) {
+    if (e.workflow && file.path !== e.workflow)
+      continue
+    // Each on its own: one the server can't make sense of doesn't stop the others.
+    try {
       const workflow = parseWorkflow(file.text, file.path)
-      if ('error' in workflow || !runsOn(workflow, { event: e.event, ref: e.filterRef, action: e.action, paths: e.paths, at: e.at }))
+      if ('error' in workflow || !(e.again || runsOn(workflow, { event: e.event, ref: e.filterRef, action: e.action, paths: e.paths, at: e.at })))
         continue
       const id = createRun(repo, file.path, workflow, e)
       if (id)
         started.push(id)
     }
-  }
-  catch (error) {
-    console.warn(`[actions] ${repo.owner}/${repo.name}: ${(error as Error).message}`)
+    catch (error) {
+      warn(error)
+    }
   }
   return started
 }
@@ -420,8 +431,8 @@ export async function rerun(repo: RepoRow, dir: string, old: RunRow, actorId: nu
   const [id] = await startRuns(repo, dir, {
     event: old.event as RunEvent['event'],
     ref: old.ref,
-    // Filters already let it through once: what matters is that this workflow runs again.
     filterRef: old.ref,
+    again: true,
     sha: old.sha,
     action: JSON.parse(old.payload).action,
     payload: JSON.parse(old.payload),
@@ -514,7 +525,7 @@ async function pullRuns(dir: string, repo: RepoRow, issueId: number, action: str
     filterRef: `refs/heads/${pull.base}`,
     sha,
     paths,
-    payload: await fullPayload(repo, pullBody(repo, issueId, action), actorId),
+    payload: await fullPayload(repo, await pullBody(repo, issueId, action), actorId),
     actorId,
     issueId,
     title: issue.title,

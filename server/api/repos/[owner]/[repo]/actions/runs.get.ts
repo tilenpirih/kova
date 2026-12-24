@@ -48,7 +48,6 @@ defineRouteMeta({
 export default defineEventHandler(async event => {
   const { repo, dir } = await openRepo(event)
   const query = getQuery(event)
-  const page = Math.max(1, Number(query.page) || 1)
   const workflow = query.workflow ? String(query.workflow) : null
   const runs = all<RunRow & { actor: string | null }>(
     `SELECT ${RUN_COLUMNS.replace(/(^|, )(\w+)/g, '$1r.$2')}, u.name AS actor FROM action_runs r LEFT JOIN users u ON u.id = r.actor_id
@@ -56,10 +55,12 @@ export default defineEventHandler(async event => {
     repo.id,
     workflow,
     workflow,
-    (page - 1) * 50,
+    pageOffset(query.page),
   )
-  const head = await defaultBranch(dir, await listRefs(dir))
-  const files = head ? await workflowFiles(dir, `refs/heads/${head}`).catch(() => []) : []
+  const refs = await listRefs(dir)
+  const head = await defaultBranch(dir, refs)
+  const sha = refs.find(r => r.kind === 'branch' && r.name === head)?.commit
+  const files = sha ? await workflowFiles(dir, sha).catch(() => []) : []
   return {
     runs: runs.slice(0, 50).map(({ payload: _, ...r }) => r),
     more: runs.length > 50,
