@@ -598,7 +598,7 @@ Features the others have and Kova doesn't (from the table):
 ### Phase 12: Everything once more (2026-12-24)
 
 All of server/, shared/ and app/ read, every page driven on a desktop and a phone, in both schemes and both languages.
-Migrations 50–61. What came of it (the commits say more):
+Migrations 50–65. What came of it (the commits say more):
 
 Bugs, some seventy of them. The ones that lost something or let someone in:
 
@@ -614,6 +614,9 @@ Bugs, some seventy of them. The ones that lost something or let someone in:
 - [x] A tag made by publishing a release started no CI, webhook or push mirror; a deleted branch stayed in its mirrors
 - [x] Chat messages could ping a whole channel (`@everyone`, `<!channel>`)
 - [x] A refused API call answered with zod's issues as JSON; now in words (server/plugins/invalid.ts)
+- [x] One new site in 256 never started: ssh2 made its host key a byte short (patches/ssh2.patch)
+- [x] An approval held for changes nobody had approved: after another base, or commits made while the pull request was
+      closed (`stillApproved`); a pattern with many stars kept the server busy for seconds (`glob.ts`)
 
 Features:
 
@@ -641,6 +644,14 @@ Performance, measured on 82,000 issues (40,000 in one repository) and 5,000 repo
 150 → 51 ms (its API 70 → 14), the pull requests' 143 → 52, an organization's board of 500 repositories 744 → 232,
 site administration's repositories 11,000 → 1,080, notifications 72 → 28. First visits on a slow phone (4× slower CPU,
 10 Mbit/s): a repository's home answers after 1.1 s instead of 1.7.
+
+Against `main` with scripts/bench (git/git, 2026-12-24, one after the other on the same machine): a page's JavaScript
+494 → 375 KB, a history's 484 → 291; renders the same but for the history's (18 → 23 ms: a search field, faces, a link
+per person). What only the browser can open (dialogs in app.vue) is `<client-only>`: each cost every page's render.
+V8's young generation was tried from 8 to 128 MB (garbage is a fifth of a render): its own 16 MB is the fastest.
+
+Tests: `pnpm test:e2e` (e2e/) runs the built server with the real git and ssh and a stand-in runner: every endpoint
+asked as a stranger and as a reader, approvals, a fork's CI. It found lists breaking on `?page=1e99` (`whole`).
 
 Known limits:
 

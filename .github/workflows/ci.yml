@@ -1,5 +1,5 @@
-# Lint, types and tests on every push and pull request; then, for main and version tags, the container image on
-# GitHub's registry (ghcr.io/<owner>/kova), for amd64 and arm64:
+# Lint, types and tests, those of the built server too, on every push and pull request; then, for main and version tags,
+# the container image on GitHub's registry (ghcr.io/<owner>/kova), for amd64 and arm64:
 #   a push to main  → :edge
 #   a tag v1.2.3    → :1.2.3, :1.2 and :latest   (gh release create v1.2.3 --generate-notes)
 name: CI
@@ -26,6 +26,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm build
+      - run: pnpm test:e2e
 
   image:
     needs: check
