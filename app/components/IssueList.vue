@@ -67,7 +67,7 @@ const empty = computed(() => {
   <div class="page-container py-6 flex flex-col gap-3">
     <div class="flex flex-wrap items-center gap-2">
       <v-text-field
-        v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="kind === 'issues' ? t('Search issues') : t('Search pull requests')"
+        v-model="search" :prepend-inner-icon="mdiMagnify" data-search :placeholder="kind === 'issues' ? t('Search issues') : t('Search pull requests')"
         :aria-label="kind === 'issues' ? t('Search issues') : t('Search pull requests')" density="compact" hide-details clearable class="w-full sm:w-auto sm:basis-56 sm:max-w-120"
       />
       <!-- Together, at the end of the row or as one under it. -->

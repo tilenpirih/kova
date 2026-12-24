@@ -121,6 +121,7 @@ async function removeMember(user: string) {
     </v-tabs>
 
     <template v-if="tab === 'repos'">
+      <activity-calendar v-if="owner.kind === 'user'" :user="owner.name" />
       <div v-if="owner.pins.length" class="grid sm:grid-cols-2 gap-3">
         <v-card
           v-for="r in owner.pins" :key="`${r.owner}/${r.name}`" :to="repoPath(r.owner, r.name)" variant="outlined" class="border-outline-variant"
@@ -174,7 +175,7 @@ async function removeMember(user: string) {
         </v-list>
       </v-card>
       <v-text-field
-        v-if="route.query.q || (found && found.pages > 1)" v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search repositories')" :aria-label="t('Search repositories')"
+        v-if="route.query.q || (found && found.pages > 1)" v-model="search" :prepend-inner-icon="mdiMagnify" data-search :placeholder="t('Search repositories')" :aria-label="t('Search repositories')"
         density="compact" hide-details clearable class="flex-none sm:max-w-120"
       />
       <repo-list v-if="found?.repos.length" :repos="found.repos" hide-owner />

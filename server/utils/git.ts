@@ -7,6 +7,7 @@ import { readdir, readFile, rm, stat } from 'node:fs/promises'
 import { BlockList, isIP } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 
 // No Nitro auto-imports in this file: test/git.test.ts runs it with plain node.
@@ -666,6 +667,33 @@ export async function commitFiles(dir: string, parent: string | null, changes: F
 /** Moves a ref from `old` to `sha`: fails if it moved meanwhile (someone pushed), so nothing is lost. */
 export async function updateRef(dir: string, ref: string, sha: string, old: string) {
   await git(dir, ['update-ref', ref, sha, old])
+}
+
+export interface CommitTally { name: string, commits: number, weeks: number[] }
+const talliesKept = memo<CommitTally[]>(24)
+
+/**
+ * Who made the commits up to this one (a full SHA; without merges), the most first: how many, and how many in each of
+ * the `weeks` weeks from `start` (seconds) on. Read line by line, so a long history isn't held at once.
+ * ponytail: all of it is read once per SHA and week (git/git ~1 s, Linux ~15 s); keep the counts per commit range if
+ * someone hosts a Linux.
+ */
+export function commitTally(dir: string, commit: string, start: number, weeks: number) {
+  return talliesKept([dir, commit, start, weeks].join('\0'), async () => {
+    const people = new Map<string, CommitTally>()
+    for await (const line of createInterface({ input: gitStream(dir, ['log', '--no-merges', '--format=%at %aN', '--end-of-options', commit]) })) {
+      const at = line.indexOf(' ')
+      const name = line.slice(at + 1)
+      let person = people.get(name)
+      if (!person)
+        people.set(name, person = { name, commits: 0, weeks: Array.from<number>({ length: weeks }).fill(0) })
+      person.commits++
+      const week = Math.floor((Number(line.slice(0, at)) - start) / (7 * 86_400))
+      if (week >= 0 && week < weeks)
+        person.weeks[week]!++
+    }
+    return [...people.values()].sort((a, b) => b.commits - a.commits)
+  })
 }
 
 /** Gives a branch another name, in one step (or not at all); `head`: it's what HEAD points to, so that follows. */

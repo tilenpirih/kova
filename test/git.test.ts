@@ -6,7 +6,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { cloneBare, cloneLocal, commitFiles, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, renameBranch, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
+import { cloneBare, cloneLocal, commitFiles, commitTally, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, renameBranch, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
 import './t.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
@@ -237,6 +237,18 @@ it('log: commits by words in their message, as typed and in any case, and by aut
   assert.deepEqual(await subjects({ message: '[ci]' }), ['Fix [ci] cache'])
   assert.deepEqual(await subjects({ message: 'fix', author: 'ana@x' }), ['Fix [ci] cache'])
   assert.deepEqual(await subjects({ message: 'nope' }), [])
+})
+
+it('commitTally: people by how many commits they made, and in which week', async () => {
+  const bare = join(work, 'tally.git')
+  execFileSync('git', ['init', '-q', '--bare', bare])
+  const tree = execFileSync('git', ['--git-dir', bare, 'mktree'], { input: '', encoding: 'utf8' }).trim()
+  let tip = ''
+  for (const [name, date] of [['Ana', '2026-01-05'], ['Bo', '2026-01-06'], ['Ana', '2026-01-13'], ['Ana', '2025-01-01']]) {
+    const env = { ...process.env, GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: 'x@x', GIT_COMMITTER_NAME: 'c', GIT_COMMITTER_EMAIL: 'c@c', GIT_AUTHOR_DATE: `${date}T12:00:00Z` }
+    tip = execFileSync('git', ['--git-dir', bare, 'commit-tree', tree, ...(tip ? ['-p', tip] : []), '-m', 'x'], { env, encoding: 'utf8' }).trim()
+  }
+  assert.deepEqual(await commitTally(bare, tip, Date.parse('2026-01-05') / 1000, 2), [{ name: 'Ana', commits: 3, weeks: [1, 1] }, { name: 'Bo', commits: 1, weeks: [1, 0] }])
 })
 
 it('imports: only http(s) from the internet, credentials not kept', async () => {

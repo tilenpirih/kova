@@ -37,7 +37,7 @@ function parts(text: string) {
     <div class="page-container py-6 flex flex-col gap-3">
       <form class="flex flex-wrap gap-2" role="search" @submit.prevent="search">
         <v-text-field
-          v-model="typed" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search the code')" density="compact" hide-details autofocus
+          v-model="typed" :prepend-inner-icon="mdiMagnify" data-search :placeholder="t('Search the code')" density="compact" hide-details autofocus
           class="flex-1 min-w-56" :aria-label="t('Search the code')"
         />
         <ref-select

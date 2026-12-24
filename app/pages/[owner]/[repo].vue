@@ -20,7 +20,7 @@ useHead({ title: () => `${owner.value}/${name.value}` })
 
 // The tab from the path's part after the repo: /owner/repo/<part>/…; tree, blob, blame, search, branches, tags and
 // releases are the code's.
-const TABS: Record<string, string> = { issues: 'issues', milestones: 'issues', pull: 'pulls', pulls: 'pulls', compare: 'pulls', board: 'board', time: 'time', commits: 'commits', commit: 'commits', actions: 'actions', wiki: 'wiki', settings: 'settings' }
+const TABS: Record<string, string> = { issues: 'issues', milestones: 'issues', pull: 'pulls', pulls: 'pulls', compare: 'pulls', board: 'board', time: 'time', commits: 'commits', commit: 'commits', insights: 'commits', actions: 'actions', wiki: 'wiki', settings: 'settings' }
 const tab = computed(() => TABS[route.path.slice(repoPath(owner.value, name.value).length).split('/')[1] ?? ''] ?? 'code')
 // The owner's path, each part a link: acme / platform.
 const ownerCrumbs = computed(() => owner.value.split('/').map((part, i, parts) => ({ part, path: `/${parts.slice(0, i + 1).join('/')}` })))

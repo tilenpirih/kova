@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Repo, RepoSummary } from '#shared/types/git'
-import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiBookOpenPageVariantOutline, mdiCodeBraces, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiDownloadOutline, mdiEyeOutline, mdiFileOutline, mdiFileSearchOutline, mdiFlagOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiPackageVariantClosed, mdiPlayCircleOutline, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiTransferRight, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiBookOpenPageVariantOutline, mdiChartBar, mdiCodeBraces, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiDownloadOutline, mdiEyeOutline, mdiFileOutline, mdiFileSearchOutline, mdiFlagOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiPackageVariantClosed, mdiPlayCircleOutline, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiTransferRight, mdiViewColumnOutline } from '@mdi/js'
 
 // ⌘K / Ctrl+K: go to a page, a repository, and inside one its files, branches and tabs, or search its code.
 // Every word typed has to appear (any order, any case); our own filter, so each group can be capped.
@@ -69,6 +69,7 @@ const items = computed(() => {
         { title: t('Actions'), prependIcon: mdiPlayCircleOutline, to: at('actions') },
         { title: t('Wiki'), prependIcon: mdiBookOpenPageVariantOutline, to: at('wiki') },
         { title: t('Branches'), prependIcon: mdiSourceBranch, to: at('branches') },
+        { title: t('Insights'), prependIcon: mdiChartBar, to: at('insights') },
         { title: t('Releases'), prependIcon: mdiPackageVariantClosed, to: at('releases') },
         { title: t('Milestones'), prependIcon: mdiFlagOutline, to: at('milestones') },
         ...(h.repo.access !== 'read' ? [{ title: t('Time'), prependIcon: mdiTimerOutline, to: at('time') }] : []),

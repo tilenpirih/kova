@@ -117,7 +117,7 @@ function moveBy(issue: Card, step: -1 | 1) {
   <div class="flex flex-col gap-3">
     <div class="flex flex-wrap items-center gap-2">
       <v-text-field
-        v-model="filter" :prepend-inner-icon="mdiMagnify" :placeholder="t('Filter by title, label, person, repo')" density="compact" hide-details clearable
+        v-model="filter" :prepend-inner-icon="mdiMagnify" data-search :placeholder="t('Filter by title, label, person, repo')" density="compact" hide-details clearable
         class="min-w-56 max-w-80"
       />
       <v-btn

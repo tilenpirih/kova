@@ -22,6 +22,7 @@ const scheme = useColorScheme()
 // Phones and narrow tablets: the places you go most along the bottom, in reach of a thumb.
 const { smAndDown } = useDisplay()
 const palette = ref(false)
+const shortcuts = useTemplateRef<{ show: () => void }>('shortcuts')
 // ⌘K's palette loads the first time it opens, not with every page (its code and VCommandPalette's are in no page's
 // first download): its hotkey is here, not on the palette.
 const paletteLoaded = ref(false)
@@ -66,7 +67,7 @@ const unread = computed(() => notificationCount.value.unread)
           </v-list>
         </v-menu>
         <v-btn to="/time" :icon="mdiTimerOutline" :aria-label="t('Time tracking')" class="hidden sm:flex" />
-        <user-menu />
+        <user-menu @shortcuts="shortcuts?.show()" />
       </template>
       <template v-else>
         <language-menu icon-only />
@@ -79,6 +80,7 @@ const unread = computed(() => notificationCount.value.unread)
       <nuxt-page />
     </v-main>
     <lazy-command-palette v-if="paletteLoaded" v-model="palette" />
+    <keyboard-shortcuts ref="shortcuts" @search="palette = true" />
     <v-bottom-navigation v-if="user" :active="smAndDown" grow color="primary">
       <v-btn to="/" :prepend-icon="mdiHomeOutline" stacked :text="t('Home')" />
       <v-btn to="/explore" :prepend-icon="mdiCompassOutline" stacked :text="t('Explore')" />

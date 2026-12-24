@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Commit, Repo } from '#shared/types/git'
-import { mdiChevronLeft, mdiChevronRight, mdiMagnify } from '@mdi/js'
+import { mdiChartBar, mdiChevronLeft, mdiChevronRight, mdiMagnify } from '@mdi/js'
 
 // /owner/repo/commits/<ref>/<path>: the history of a branch, or of one file or directory on it; ?q= searches the
 // messages (or finds a SHA), ?author= shows one person's.
@@ -42,9 +42,10 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
         <span v-if="data?.path" class="text-title-small">{{ t('History of {path}', { path: data.path }) }}</span>
         <v-chip v-if="author" closable :text="t('By {name}', { name: author })" @click:close="router.push(here({ author: undefined }))" />
         <v-text-field
-          v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search messages, or a SHA')" :aria-label="t('Search commits')" density="compact" hide-details clearable
+          v-model="search" :prepend-inner-icon="mdiMagnify" data-search :placeholder="t('Search messages, or a SHA')" :aria-label="t('Search commits')" density="compact" hide-details clearable
           class="w-full sm:w-auto sm:basis-56 sm:max-w-80 sm:ml-auto"
         />
+        <v-btn :to="repoPath(owner, name, 'insights')" :prepend-icon="mdiChartBar" variant="outlined" class="icon-on-phone" :text="t('Insights')" :aria-label="t('Insights')" />
       </div>
       <v-alert v-if="error" type="warning" variant="tonal" :text="errorMessage(error)" />
       <section v-for="g in days" :key="g.day" class="flex flex-col gap-2">
@@ -59,7 +60,7 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
               <user-avatar :name="c.author" :size="28" />
               <div class="min-w-0 flex-1">
                 <div class="text-title-small break-words">
-                  <a :href="repoPath(owner, name, 'commit', c.sha)" class="text-on-surface no-underline hover:underline">{{ c.subject }}</a>
+                  <a data-row :href="repoPath(owner, name, 'commit', c.sha)" class="text-on-surface no-underline hover:underline">{{ c.subject }}</a>
                   <check-icon :state="data?.checks[c.sha]" class="ml-1 align-text-bottom" />
                 </div>
                 <div class="text-[.875rem] leading-4 tracking-[.0178571em] opacity-[var(--v-medium-emphasis-opacity)]">

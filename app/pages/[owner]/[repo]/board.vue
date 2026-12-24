@@ -170,7 +170,7 @@ const newColumn = ref('')
   <div class="flex flex-col">
     <div class="flex items-center gap-2 px-3 sm:px-4 pt-3">
       <v-text-field
-        v-model="filter" :prepend-inner-icon="mdiMagnify" :placeholder="t('Filter by title, label, person')" density="compact" hide-details clearable
+        v-model="filter" :prepend-inner-icon="mdiMagnify" data-search :placeholder="t('Filter by title, label, person')" density="compact" hide-details clearable
         class="max-w-80"
       />
       <v-btn

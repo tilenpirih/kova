@@ -138,3 +138,17 @@ export interface CommitCheck {
   creator: string | null
   updatedAt: string
 }
+
+/** What a repo's Insights page shows. */
+export interface Insights {
+  branch: string | null
+  /** The first week's Monday, in UTC. */
+  start: string
+  /** Commits on the default branch without merges: all, and in each of the last weeks. */
+  commits: number
+  weeks: number[]
+  /** How many people made them, and the hundred with the most. */
+  count: number
+  people: { name: string, commits: number, weeks: number[] }[]
+  recent: { issuesOpened: number, issuesClosed: number, pullsOpened: number, pullsMerged: number }
+}

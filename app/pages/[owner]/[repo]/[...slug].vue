@@ -331,7 +331,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
                   <i class="i-mdiFolderArrowRightOutline size-5 flex-none" />{{ e.name }}
                 </span>
                 <a
-                  v-else :href="link(e.type === 'tree' ? 'tree' : 'blob', view.path ? `${view.path}/${e.name}` : e.name)"
+                  v-else data-row :href="link(e.type === 'tree' ? 'tree' : 'blob', view.path ? `${view.path}/${e.name}` : e.name)"
                   class="entry flex items-center gap-3 min-h-10 px-4 hairline-b text-body-medium text-on-surface no-underline hover:bg-on-surface/4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary focus-visible:outline-offset--2"
                 >
                   <i :class="e.type === 'tree' ? 'i-mdiFolder text-primary opacity-70' : 'i-mdiFileOutline text-medium-emphasis'" class="size-5 flex-none" />

@@ -8,7 +8,7 @@
  * the server finds the subgroup in such a path by its name (groupRoute), and the pages' router never sees them, so a
  * subgroup may be called "archive".
  */
-export const REPO_WORDS = ['actions', 'blame', 'blob', 'board', 'branches', 'commit', 'commits', 'compare', 'edit', 'issues', 'milestones', 'pull', 'pulls', 'releases', 'search', 'settings', 'tags', 'time', 'tree', 'wiki']
+export const REPO_WORDS = ['actions', 'blame', 'blob', 'board', 'branches', 'commit', 'commits', 'compare', 'edit', 'insights', 'issues', 'milestones', 'pull', 'pulls', 'releases', 'search', 'settings', 'tags', 'time', 'tree', 'wiki']
 /** An organization's API routes after its name (server/api/owners/[owner]). */
 export const OWNER_WORDS = ['actions', 'board', 'members', 'pins', 'teams', 'tokens', 'transfer']
 

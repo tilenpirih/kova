@@ -22,7 +22,7 @@ const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', 
         {{ t('Explore') }}
       </h1>
       <v-spacer />
-      <v-text-field v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search')" density="compact" hide-details clearable class="max-w-80 min-w-56" />
+      <v-text-field v-model="search" :prepend-inner-icon="mdiMagnify" data-search :placeholder="t('Search')" density="compact" hide-details clearable class="max-w-80 min-w-56" />
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <v-tabs v-model="tab" color="primary" density="compact" class="hairline-b">

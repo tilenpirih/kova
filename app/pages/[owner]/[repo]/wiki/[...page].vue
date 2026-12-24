@@ -179,7 +179,7 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
               {{ t('Pages') }}
             </v-card-title>
             <div class="px-3 pb-2">
-              <v-text-field v-model="typed" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search the wiki')" density="compact" hide-details clearable />
+              <v-text-field v-model="typed" :prepend-inner-icon="mdiMagnify" data-search :placeholder="t('Search the wiki')" density="compact" hide-details clearable />
             </div>
             <v-list density="compact" class="py-0" nav>
               <template v-for="[folder, list] in folders" :key="folder">

@@ -73,7 +73,7 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
           <v-btn value="tag" :to="repoPath(owner, name, 'tags')" :prepend-icon="mdiTagOutline" :text="t('{count} Tag | {count} Tags', repo.tags.length)" />
         </v-btn-toggle>
         <v-text-field
-          v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="kind === 'tag' ? t('Find a tag') : t('Find a branch')" density="compact" hide-details clearable
+          v-model="search" :prepend-inner-icon="mdiMagnify" data-search :placeholder="kind === 'tag' ? t('Find a tag') : t('Find a branch')" density="compact" hide-details clearable
           class="w-full sm:w-auto sm:min-w-56 sm:max-w-80"
         />
       </div>
@@ -83,7 +83,7 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
           <div v-for="r in shown" :key="r.name" class="flex items-center gap-2 pl-4 pr-2 py-2.5 hairline-b">
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <a :href="repoPath(owner, name, 'tree', r.name)" class="font-code text-body-medium font-500 text-primary no-underline hover:underline break-all">{{ r.name }}</a>
+                <a data-row :href="repoPath(owner, name, 'tree', r.name)" class="font-code text-body-medium font-500 text-primary no-underline hover:underline break-all">{{ r.name }}</a>
                 <v-chip v-if="isDefault(r)" size="x-small" variant="tonal" color="primary" :text="t('Default')" />
                 <span v-else-if="r.kind === 'branch'" class="text-body-small text-medium-emphasis" :title="t('Compared with {defaultBranch}', { defaultBranch: repo.defaultBranch })">
                   {{ t('{behind} behind · {ahead} ahead', { behind: r.behind, ahead: r.ahead }) }}

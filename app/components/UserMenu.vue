@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { mdiAccountCircleOutline, mdiAccountGroupOutline, mdiAlertCircleOutline, mdiCodeBraces, mdiCogOutline, mdiCompassOutline, mdiLogout, mdiShieldCrownOutline, mdiTimerOutline } from '@mdi/js'
+import { mdiAccountCircleOutline, mdiAccountGroupOutline, mdiAlertCircleOutline, mdiCodeBraces, mdiCogOutline, mdiCompassOutline, mdiKeyboardOutline, mdiLogout, mdiShieldCrownOutline, mdiTimerOutline } from '@mdi/js'
 
 // The account menu, as TIM's: who you are, where to go (the current page in the primary colour), appearance.
+const emit = defineEmits<{ shortcuts: [] }>()
 const user = useUser()
 const route = useRoute()
 const exploreTab = computed(() => route.path === '/explore' ? String(route.query.tab ?? 'repos') : undefined)
@@ -53,6 +54,11 @@ async function logout() {
       </div>
       <v-divider />
       <v-list nav slim density="compact">
+        <v-list-item :prepend-icon="mdiKeyboardOutline" rounded="lg" class="hidden md:grid" :title="t('Keyboard shortcuts')" @click="emit('shortcuts')">
+          <template #append>
+            <v-kbd>?</v-kbd>
+          </template>
+        </v-list-item>
         <v-list-item :prepend-icon="mdiLogout" rounded="lg" :title="t('Sign out')" base-color="error" @click="logout" />
       </v-list>
     </v-card>
