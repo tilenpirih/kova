@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
 import type { IssueSummary, Label, Milestone } from '#shared/types/issues'
-import { mdiCheckCircleOutline, mdiFlagOutline, mdiMagnify, mdiSourcePull, mdiTagOutline } from '@mdi/js'
+import { mdiCheckboxMultipleMarkedOutline, mdiCheckCircleOutline, mdiFlagOutline, mdiMagnify, mdiSourcePull, mdiTagOutline } from '@mdi/js'
 
 // A repo's issues, or its pull requests, with their filters. These live in the URL, so a filtered list can be linked
 // and survives a reload; labels are there by name (?label=bug), which reads better than an id.
@@ -25,6 +25,16 @@ const [{ data, refresh }, { data: labels, refresh: refreshLabels }, { data: mile
 ])
 const rows = computed(() => data.value?.issues ?? data.value?.pulls ?? [])
 useRefreshOnReturn(refresh)
+
+// Changing many at once: a checkbox on each while `picking`.
+const canWrite = props.repo.access !== 'read'
+const picking = ref(false)
+const picked = ref<number[]>([])
+watch(picking, () => picked.value = [])
+// What's no longer in the list (closed, another page) isn't changed unseen.
+watch(rows, now => picked.value = picked.value.filter(n => now.some(i => i.number === n)))
+const pick = (n: number) => picked.value = picked.value.includes(n) ? picked.value.filter(x => x !== n) : [...picked.value, n]
+
 // Only once someone opens the menu.
 const { data: people, execute: loadPeople, status } = useFetch<{ authors: string[], assignees: string[] }>(`${api}/issues/people`, { immediate: false, default: () => ({ authors: [], assignees: [] }) })
 const wantPeople = () => status.value === 'idle' && loadPeople()
@@ -69,7 +79,14 @@ const empty = computed(() => {
     </div>
 
     <v-card variant="outlined" class="border-outline-variant">
-      <list-states :counts="data?.counts" :state="filter.state" :kind="kind">
+      <issue-bulk-bar
+        v-if="picking" v-model="picked" :api="api" :kind="kind" :shown="rows" :labels="labels" :milestones="milestones.filter(m => !m.closedAt)"
+        @changed="refresh()" @close="picking = false"
+      />
+      <list-states v-else :counts="data?.counts" :state="filter.state" :kind="kind">
+        <template v-if="canWrite && rows.length" #start>
+          <v-btn :icon="mdiCheckboxMultipleMarkedOutline" variant="text" size="small" class="text-medium-emphasis" :aria-label="t('Change several at once')" :title="t('Change several at once')" @click="picking = true" />
+        </template>
         <filter-menu :label="t('Author')" people :options="person(people.authors)" :model-value="list(filter.author)" @open="wantPeople" @update:model-value="v => setFilter({ author: v[0] })" />
         <filter-menu
           v-if="labels.length" :label="t('Label')" multiple :none="t('No label')" :options="labels.map(l => ({ value: l.name, title: l.name, color: l.color }))"
@@ -86,7 +103,13 @@ const empty = computed(() => {
         <filter-menu :label="t('Sort')" :options="SORTS" :model-value="list(filter.sort)" @update:model-value="v => setFilter({ sort: v[0] === 'newest' ? undefined : v[0] })" />
       </list-states>
       <div v-if="rows.length" @click="followLink">
-        <issue-row v-for="i in rows" :key="i.number" :issue="i" />
+        <div v-for="i in rows" :key="i.number" class="flex items-stretch hairline-b" :class="{ 'bg-primary/8': picked.includes(i.number) }">
+          <v-checkbox-btn
+            v-if="picking" :model-value="picked.includes(i.number)" density="compact" class="flex-none pl-2" :aria-label="t('Pick #{number}', { number: i.number })"
+            @update:model-value="pick(i.number)"
+          />
+          <issue-row :issue="i" class="flex-1 min-w-0" />
+        </div>
       </div>
       <v-empty-state v-else-if="data" :icon="filtered ? mdiMagnify : kind === 'pulls' ? mdiSourcePull : mdiCheckCircleOutline" :headline="empty">
         <template #text>

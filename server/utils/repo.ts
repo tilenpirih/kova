@@ -187,15 +187,22 @@ export async function openCommit(dir: string, sha: string) {
 }
 
 /** A URL's `<ref>/<path>` resolved, or a 404. The path has no trailing slash. */
-export async function openSpec(dir: string, spec: string) {
-  const at = await resolveSpec(dir, spec)
-  if (!at)
+export async function openSpec(dir: string, spec: string, inside = '') {
+  const at = await resolveSpec(dir, spec || await defaultBranch(dir, await listRefs(dir)) || '')
+  // With the path given on its own, the rest of the spec isn't one.
+  if (!at || (inside && at.path))
     throw createError({ statusCode: 404, message: t('Branch, tag or commit not found') })
-  const path = at.path.replace(/\/+$/, '')
+  const path = (at.path || inside).replace(/\/+$/, '')
   // git refuses a path out of the repo anyway, but with an error (a 500): no such file is the answer.
   if (path.split('/').some(part => part === '..' || part === '.'))
     throw createError({ statusCode: 404, message: t('No such file or directory') })
   return { ...at, path }
+}
+
+/** What a request is about: ?spec=<ref>/<path>, or ?ref= and ?path= apart; the default branch without either. */
+export function openQuerySpec(event: H3Event, dir: string) {
+  const { spec, ref, path } = getQuery(event)
+  return spec ? openSpec(dir, String(spec)) : openSpec(dir, String(ref ?? ''), String(path ?? '').replace(/^\/+/, ''))
 }
 
 /** SQL for the repos a user can see (`r` is repos), with its parameters. */

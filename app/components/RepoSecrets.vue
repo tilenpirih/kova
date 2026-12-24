@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { mdiDeleteOutline, mdiKeyOutline, mdiPlus, mdiVariable } from '@mdi/js'
 
-// Repo settings → CI secrets and variables: secrets.NAME (shown by name only, masked in logs) and vars.NAME in
+// A repo's settings, or an organization's (`org`), → CI secrets and variables: secrets.NAME (shown by name only, masked in logs) and vars.NAME in
 // workflows. Adding one with a name that's there replaces it.
-const props = defineProps<{ api: string }>()
+const props = defineProps<{ api: string, org?: boolean }>()
 
 const dates = useDates()
 const { data, refresh } = await useLiveFetch<{ secrets: { name: string, updatedAt: string }[], variables: { name: string, value: string, updatedAt: string }[] }>(`${props.api}/actions/secrets`)
@@ -29,7 +29,7 @@ async function remove(name: string, secret: boolean) {
 </script>
 
 <template>
-  <v-card variant="outlined" class="border-outline-variant" :title="t('CI secrets and variables')" :subtitle="t('For this repository\'s workflows: secrets.NAME (hidden here and in logs) and vars.NAME.')">
+  <v-card variant="outlined" class="border-outline-variant" :title="t('CI secrets and variables')" :subtitle="org ? t('For the workflows of every repository here and in its subgroups: secrets.NAME (hidden here and in logs) and vars.NAME. A repository\'s own of the same name goes first.') : t('For this repository\'s workflows: secrets.NAME (hidden here and in logs) and vars.NAME.')">
     <v-list v-if="data && (data.secrets.length || data.variables.length)" class="py-0">
       <v-list-item v-for="s in data.secrets" :key="`s${s.name}`" :prepend-icon="mdiKeyOutline" :title="s.name" :subtitle="t('Secret · changed {updatedAt}', { updatedAt: dates.ago(s.updatedAt) })" class="hairline-b">
         <template #append>

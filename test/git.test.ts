@@ -6,7 +6,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { cloneBare, cloneLocal, commitFiles, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, lastCommits, listRefs, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
+import { cloneBare, cloneLocal, commitFiles, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isInternalAddress, isPublicHost, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, renameBranch, repoDir, repoSize, resolveSpec, treeEntry, updateRef } from '../server/utils/git.ts'
 import './t.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
@@ -209,6 +209,34 @@ it('commitFiles: writes, deletes and moves files without a worktree, keeping mod
   for (const path of ['../x', '.git/config', 'a/.GIT/hooks', '.git./x', '/abs', 'a//b', 'a/'])
     await assert.rejects(commitFiles(dir, parent, [{ path, content: 'x' }], 'bad', me), path)
   assert.equal(sh('rev-parse', 'HEAD'), parent)
+})
+
+it('renames a branch in one step, HEAD with it; not onto one that\'s there or in the way', async () => {
+  const bare = join(work, 'rename.git')
+  execFileSync('git', ['clone', '-q', '--bare', dir, bare])
+  const main = { full: 'refs/heads/main', commit: sh('rev-parse', 'main') }
+  await assert.rejects(renameBranch(bare, main, 'feature/x', true))
+  // A folder can't be a file too: feature/x is in the way of "feature".
+  await assert.rejects(renameBranch(bare, main, 'feature', true))
+  await assert.rejects(renameBranch(bare, { ...main, commit: 'f'.repeat(40) }, 'trunk', true))
+  assert.equal(await defaultBranch(bare, await listRefs(bare)), 'main')
+  await renameBranch(bare, main, 'trunk', true)
+  const refs = await listRefs(bare)
+  assert.equal(await defaultBranch(bare, refs), 'trunk')
+  assert.deepEqual(refs.map(r => r.name).filter(n => ['main', 'trunk'].includes(n)), ['trunk'])
+})
+
+it('log: commits by words in their message, as typed and in any case, and by author', async () => {
+  const bare = join(work, 'log.git')
+  execFileSync('git', ['clone', '-q', '--bare', dir, bare])
+  let tip = head
+  for (const [name, message] of [['Ana', 'Fix [ci] cache'], ['Bo', 'fix the cache']] as const)
+    tip = await commitFiles(bare, tip, [{ path: name, content: message }], message, { name, email: `${name}@x.test` })
+  const subjects = async (options: object) => (await log(bare, tip, options)).map(c => c.subject)
+  assert.deepEqual(await subjects({ message: 'FIX' }), ['fix the cache', 'Fix [ci] cache'])
+  assert.deepEqual(await subjects({ message: '[ci]' }), ['Fix [ci] cache'])
+  assert.deepEqual(await subjects({ message: 'fix', author: 'ana@x' }), ['Fix [ci] cache'])
+  assert.deepEqual(await subjects({ message: 'nope' }), [])
 })
 
 it('imports: only http(s) from the internet, credentials not kept', async () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { RefDetail, Repo } from '#shared/types/git'
-import { mdiDeleteOutline, mdiDownload, mdiMagnify, mdiSourceBranch, mdiSourcePull, mdiTagOutline } from '@mdi/js'
+import { mdiDeleteOutline, mdiDownload, mdiMagnify, mdiPencilOutline, mdiSourceBranch, mdiTagOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -26,6 +26,36 @@ async function remove(branch: string) {
     toast.error(e)
   }
 }
+
+// One menu for every row, opened at the button pressed: a repo may have a thousand branches.
+const menu = ref<{ ref: RefDetail, at: Element }>()
+const menuOpen = ref(false)
+function openMenu(e: Event, r: RefDetail) {
+  menu.value = { ref: r, at: e.currentTarget as Element }
+  menuOpen.value = true
+}
+const isDefault = (r: RefDetail) => r.kind === 'branch' && r.name === props.repo.defaultBranch
+const renaming = ref<{ name: string, to: string, busy: boolean }>()
+const renameCommands = computed(() => {
+  const [from, to] = [renaming.value?.name, renaming.value?.to || '…']
+  return `git branch -m ${from} ${to}\ngit fetch origin\ngit branch -u origin/${to} ${to}` // i18n: commands
+})
+const renameOpen = computed({ get: () => !!renaming.value, set: open => open || (renaming.value = undefined) })
+async function rename() {
+  const now = renaming.value!
+  now.busy = true
+  try {
+    const { name: to } = await $fetch<{ name: string }>(`/api/repos/${encodeURIComponent(owner)}/${name}/branches/${encodeURIComponent(now.name)}`, { method: 'PATCH', body: { name: now.to } })
+    toast.success(t('{from} is {to} now', { from: now.name, to }))
+    renaming.value = undefined
+    await Promise.all([refresh(), refreshNuxtData()])
+  }
+  catch (e) {
+    toast.error(e)
+    now.busy = false
+  }
+}
+
 const search = ref('')
 const shown = computed(() => (refs.value ?? [])
   .filter(r => r.kind === kind.value && r.name.toLowerCase().includes(search.value?.toLowerCase() ?? ''))
@@ -48,48 +78,37 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
         />
       </div>
       <v-card variant="outlined" class="border-outline-variant">
-        <v-list v-if="shown.length" class="py-0" lines="two">
-          <v-list-item v-for="r in shown" :key="r.name" class="hairline-b">
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <nuxt-link :to="repoPath(owner, name, 'tree', r.name)" class="font-code text-body-medium font-500 text-primary no-underline hover:underline break-all">
-                {{ r.name }}
-              </nuxt-link>
-              <v-chip v-if="r.kind === 'branch' && r.name === repo.defaultBranch" size="x-small" variant="tonal" color="primary" :text="t('Default')" />
-              <span v-else-if="r.kind === 'branch'" class="text-body-small text-medium-emphasis" :title="t('Compared with {defaultBranch}', { defaultBranch: repo.defaultBranch })">
-                {{ t('{behind} behind · {ahead} ahead', { behind: r.behind, ahead: r.ahead }) }}
-              </span>
+        <!-- Plain rows (CLAUDE.md): links side by side, one menu for all. -->
+        <div v-if="shown.length" @click="followLink">
+          <div v-for="r in shown" :key="r.name" class="flex items-center gap-2 pl-4 pr-2 py-2.5 hairline-b">
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <a :href="repoPath(owner, name, 'tree', r.name)" class="font-code text-body-medium font-500 text-primary no-underline hover:underline break-all">{{ r.name }}</a>
+                <v-chip v-if="isDefault(r)" size="x-small" variant="tonal" color="primary" :text="t('Default')" />
+                <span v-else-if="r.kind === 'branch'" class="text-body-small text-medium-emphasis" :title="t('Compared with {defaultBranch}', { defaultBranch: repo.defaultBranch })">
+                  {{ t('{behind} behind · {ahead} ahead', { behind: r.behind, ahead: r.ahead }) }}
+                </span>
+              </div>
+              <div class="flex items-center gap-2 text-body-small text-medium-emphasis min-w-0 mt-1">
+                <user-avatar :name="r.commit.author" :size="18" />
+                <a :href="repoPath(owner, name, 'commit', r.commit.sha)" class="text-medium-emphasis no-underline hover:underline truncate">{{ r.commit.subject }}</a>
+                <span class="shrink-0" :title="fullDate(r.commit.date)">· {{ timeAgo(r.commit.date) }}</span>
+              </div>
             </div>
-            <div class="flex items-center gap-2 text-body-small text-medium-emphasis min-w-0 mt-1">
-              <user-avatar :name="r.commit.author" :size="18" />
-              <nuxt-link :to="repoPath(owner, name, 'commit', r.commit.sha)" class="text-medium-emphasis no-underline hover:underline truncate">
-                {{ r.commit.subject }}
-              </nuxt-link>
-              <span class="shrink-0" :title="fullDate(r.commit.date)">· {{ timeAgo(r.commit.date) }}</span>
-            </div>
-            <template #append>
-              <template v-if="r.kind === 'branch' && r.name !== repo.defaultBranch">
-                <v-btn
-                  v-if="r.pull" :to="repoPath(owner, name, 'pull', String(r.pull))" :prepend-icon="mdiSourcePull" variant="tonal" color="success" size="small"
-                  :text="`#${r.pull}`" class="mr-1"
-                />
-                <v-btn
-                  v-else-if="user && r.ahead" :to="comparePath(owner, name, repo.defaultBranch!, r.name)" :icon="mdiSourcePull" variant="text"
-                  size="small" :aria-label="t('Open a pull request from {name}', { name: r.name })"
-                />
-                <v-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: r.name })" @click="remove(r.name)" />
-              </template>
-              <v-menu location="bottom end">
-                <template #activator="{ props: menu }">
-                  <v-btn v-bind="menu" :icon="mdiDownload" variant="text" size="small" :aria-label="t('Download {name}', { name: r.name })" />
-                </template>
-                <v-list density="compact" slim>
-                  <v-list-item :href="archive(r.name, 'zip')" :title="t('ZIP')" />
-                  <v-list-item :href="archive(r.name, 'tar.gz')" :title="t('tar.gz')" />
-                </v-list>
-              </v-menu>
+            <template v-if="r.kind === 'branch' && !isDefault(r)">
+              <a v-if="r.pull" :href="repoPath(owner, name, 'pull', String(r.pull))" class="flex items-center gap-1 text-label-large text-success no-underline hover:underline" :title="t('Pull request')">
+                <span class="i-mdiSourcePull size-4.5" />#{{ r.pull }}
+              </a>
+              <a
+                v-else-if="user && r.ahead" :href="comparePath(owner, name, repo.defaultBranch!, r.name)" class="round-button" :aria-label="t('Open a pull request from {name}', { name: r.name })"
+                :title="t('Open a pull request')"
+              ><span class="i-mdiSourcePull size-4.5" /></a>
             </template>
-          </v-list-item>
-        </v-list>
+            <button type="button" class="round-button" aria-haspopup="menu" :aria-label="t('More for {name}', { name: r.name })" @click="openMenu($event, r)">
+              <span class="i-mdiDotsVertical size-4.5" />
+            </button>
+          </div>
+        </div>
         <v-empty-state
           v-else :icon="kind === 'tag' ? mdiTagOutline : mdiSourceBranch"
           :headline="search ? (kind === 'tag' ? t('No tags match “{search}”', { search }) : t('No branches match “{search}”', { search })) : kind === 'tag' ? t('No tags yet') : t('No branches yet')"
@@ -97,5 +116,34 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
         />
       </v-card>
     </div>
+    <v-menu v-model="menuOpen" :target="menu?.at" location="bottom end">
+      <v-list v-if="menu" density="compact" slim>
+        <v-list-item
+          v-if="menu.ref.kind === 'branch' && canWrite && (!isDefault(menu.ref) || repo.access === 'admin')" :prepend-icon="mdiPencilOutline" :title="t('Rename')"
+          @click="renaming = { name: menu.ref.name, to: menu.ref.name, busy: false }"
+        />
+        <v-list-item :href="archive(menu.ref.name, 'zip')" :prepend-icon="mdiDownload" :title="t('Download ZIP')" />
+        <v-list-item :href="archive(menu.ref.name, 'tar.gz')" :prepend-icon="mdiDownload" :title="t('Download tar.gz')" />
+        <v-list-item v-if="menu.ref.kind === 'branch' && canWrite && !isDefault(menu.ref)" :prepend-icon="mdiDeleteOutline" base-color="error" :title="t('Delete')" @click="remove(menu.ref.name)" />
+      </v-list>
+    </v-menu>
+    <v-dialog v-model="renameOpen" max-width="480">
+      <v-card v-if="renaming" :title="t('Rename {name}', { name: renaming.name })">
+        <v-form @submit.prevent="rename">
+          <v-card-text class="flex flex-col gap-4">
+            <v-text-field v-model="renaming.to" :label="t('New name')" autofocus hide-details spellcheck="false" autocapitalize="off" class="font-code" />
+            <div class="text-body-small text-medium-emphasis">
+              {{ t('Its open pull requests and its own protection rule follow. Whoever has it cloned sets the new name on their side:') }}
+              <pre class="font-code whitespace-pre-wrap break-all mt-2">{{ renameCommands }}</pre>
+            </div>
+          </v-card-text>
+          <v-card-actions>
+            <v-spacer />
+            <v-btn variant="text" :text="t('Cancel')" @click="renaming = undefined" />
+            <v-btn type="submit" color="primary" variant="flat" :loading="renaming.busy" :disabled="!renaming.to.trim() || renaming.to === renaming.name" :text="t('Rename')" />
+          </v-card-actions>
+        </v-form>
+      </v-card>
+    </v-dialog>
   </div>
 </template>

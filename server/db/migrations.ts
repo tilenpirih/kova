@@ -1034,4 +1034,16 @@ export const MIGRATIONS = [
   CREATE INDEX issues_list ON issues (repo_id, closed_at, number, confidential, author_id);
   DROP INDEX issues_open;
   `,
+
+  // 54: CI secrets and variables of an organization, for every repo in it and its subgroups (action_secrets: a repo's).
+  `
+  CREATE TABLE org_secrets (
+    org_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    value TEXT NOT NULL,
+    secret INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    PRIMARY KEY (org_id, secret, name)
+  );
+  `,
 ]

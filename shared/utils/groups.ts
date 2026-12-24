@@ -10,7 +10,7 @@
  */
 export const REPO_WORDS = ['actions', 'blame', 'blob', 'board', 'branches', 'commit', 'commits', 'compare', 'edit', 'issues', 'milestones', 'pull', 'pulls', 'releases', 'search', 'settings', 'tags', 'time', 'tree', 'wiki']
 /** An organization's API routes after its name (server/api/owners/[owner]). */
-export const OWNER_WORDS = ['board', 'members', 'pins', 'teams', 'tokens', 'transfer']
+export const OWNER_WORDS = ['actions', 'board', 'members', 'pins', 'teams', 'tokens', 'transfer']
 
 const WORDS = new Set([...REPO_WORDS, ...OWNER_WORDS])
 
@@ -32,7 +32,7 @@ export const OWNER_PATTERN = `(?!api(?:/|$))[^/]+(?:(?:/${notWord}[^/]+)+(?=/${n
 export const ownerParam = () => `:owner(${OWNER_PATTERN.replace(/\)/g, '\\)')})`
 
 // Server routes that take an owner and a repo; the rest of `/<owner>/<repo>/…` are pages, which the router reads.
-const SERVER_ROUTE = /^(?:raw|archive|uploads|releases\/download|wiki-files|info\/lfs)(?:\/|$)/
+const SERVER_ROUTE = /^(?:raw|archive|uploads|commits\.atom|releases\.atom|releases\/download|wiki-files|info\/lfs)(?:\/|$)/
 
 /**
  * A request path with a subgroup's name as one encoded segment (`/api/repos/acme%2Fplatform/api/issues`), so the

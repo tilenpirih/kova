@@ -327,7 +327,6 @@ function taskFor(job: JobRow, token: string) {
   const wfRun = runById(job.runId)!
   const repo = repoById(wfRun.repoId)!
   const site = siteUrl()
-  const kv = (secret: number) => Object.fromEntries(all<{ name: string, value: string }>('SELECT name, value FROM action_secrets WHERE repo_id = ? AND secret = ?', repo.id, secret).map(s => [s.name, s.value]))
   const siblings = all<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE run_id = ?`, wfRun.id)
   // A matrix job's results together: success only if every combination succeeded, outputs merged.
   const needs = Object.fromEntries((JSON.parse(job.needs) as string[]).map(key => {
@@ -368,9 +367,9 @@ function taskFor(job: JobRow, token: string) {
       gitea_default_actions_url: 'https://github.com',
       forgejo_default_actions_url: 'https://github.com',
     },
-    secrets: { ...kv(1), GITHUB_TOKEN: token, GITEA_TOKEN: token, FORGEJO_TOKEN: token },
+    secrets: { ...jobSecrets(repo.id, true), GITHUB_TOKEN: token, GITEA_TOKEN: token, FORGEJO_TOKEN: token },
     needs,
-    vars: kv(0),
+    vars: jobSecrets(repo.id, false),
   }
 }
 

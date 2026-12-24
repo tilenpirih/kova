@@ -8,7 +8,10 @@ const props = defineProps<{ repo: Repo }>()
 // /owner/repo/releases: tags with notes and files to download, newest first.
 const { owner, name } = props.repo
 const api = `/api/repos/${owner}/${name}`
-useHead({ title: () => `${t('Releases')} · ${owner}/${name}` })
+useHead({
+  title: () => `${t('Releases')} · ${owner}/${name}`,
+  link: [{ rel: 'alternate', type: 'application/atom+xml', title: t('Releases'), href: `/${owner}/${name}/releases.atom` }],
+})
 
 const { data: releases, refresh } = await useLiveFetch<Release[]>(`${api}/releases`)
 const canWrite = props.repo.access !== 'read'
@@ -107,7 +110,7 @@ async function removeAsset(r: Release, asset: Release['assets'][number]) {
         <v-btn v-if="canWrite && repo.defaultBranch" :prepend-icon="mdiPlus" color="primary" :text="t('New release')" @click="edit()" />
       </div>
 
-      <v-card v-for="r in releases" :key="r.id" variant="outlined" class="border-outline-variant">
+      <v-card v-for="r in releases" :id="r.tag" :key="r.id" variant="outlined" class="border-outline-variant">
         <div class="p-4 flex flex-col gap-3">
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-headline-small">{{ r.title }}</span>

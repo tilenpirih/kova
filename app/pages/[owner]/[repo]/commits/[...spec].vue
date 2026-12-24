@@ -1,17 +1,25 @@
 <script setup lang="ts">
 import type { Commit, Repo } from '#shared/types/git'
-import { mdiChevronLeft, mdiChevronRight } from '@mdi/js'
+import { mdiChevronLeft, mdiChevronRight, mdiMagnify } from '@mdi/js'
 
-// /owner/repo/commits/<ref>/<path>: the history of a branch, or of one file or directory on it.
+// /owner/repo/commits/<ref>/<path>: the history of a branch, or of one file or directory on it; ?q= searches the
+// messages (or finds a SHA), ?author= shows one person's.
 const props = defineProps<{ repo: Repo }>()
 
 const route = useRoute()
+const router = useRouter()
 const { owner, name } = props.repo
 
 const spec = computed(() => [route.params.spec].flat().join('/') || props.repo.defaultBranch || '')
 const page = computed(() => Number(route.query.page) || 1)
-const { data, error } = await useFetch(`/api/repos/${owner}/${name}/commits`, { query: { spec, page } })
-useHead({ title: () => `${t('Commits')} · ${owner}/${name}` })
+const [q, author] = ['q', 'author'].map(key => computed(() => route.query[key] ? String(route.query[key]) : undefined))
+const { data, error } = await useFetch(`/api/repos/${owner}/${name}/commits`, { query: { spec, page, q, author } })
+const search = useQuerySearch()
+const here = (change: Record<string, string | undefined>) => router.resolve({ path: route.path, query: { ...route.query, page: undefined, ...change } }).fullPath
+useHead({
+  title: () => `${t('Commits')} · ${owner}/${name}`,
+  link: () => [{ rel: 'alternate', type: 'application/atom+xml', title: t('Commits'), href: `/${owner}/${name}/commits.atom?ref=${encodeURIComponent(data.value?.ref ?? '')}` }],
+})
 
 const days = computed(() => {
   const groups: { day: string, commits: Commit[] }[] = []
@@ -32,6 +40,11 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
       <div class="flex flex-wrap items-center gap-3">
         <ref-select class="max-w-80" :repo="repo" :current="data?.ref" @change="onRefChange" />
         <span v-if="data?.path" class="text-title-small">{{ t('History of {path}', { path: data.path }) }}</span>
+        <v-chip v-if="author" closable :text="t('By {name}', { name: author })" @click:close="router.push(here({ author: undefined }))" />
+        <v-text-field
+          v-model="search" :prepend-inner-icon="mdiMagnify" :placeholder="t('Search messages, or a SHA')" :aria-label="t('Search commits')" density="compact" hide-details clearable
+          class="w-full sm:w-auto sm:basis-56 sm:max-w-80 sm:ml-auto"
+        />
       </div>
       <v-alert v-if="error" type="warning" variant="tonal" :text="errorMessage(error)" />
       <section v-for="g in days" :key="g.day" class="flex flex-col gap-2">
@@ -42,20 +55,28 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
              slowest after blame. One click handler takes the links (followLink); links stay side by side, never nested. -->
         <v-card variant="outlined" class="border-outline-variant">
           <div @click="followLink">
-            <div v-for="c in g.commits" :key="c.sha" class="flex items-center min-h-12 px-4 py-1 hairline-b text-[rgba(var(--v-theme-on-surface),var(--v-high-emphasis-opacity))]">
+            <div v-for="c in g.commits" :key="c.sha" class="flex items-center gap-3 min-h-12 pl-4 pr-2 py-1.5 hairline-b text-[rgba(var(--v-theme-on-surface),var(--v-high-emphasis-opacity))]">
+              <user-avatar :name="c.author" :size="28" />
               <div class="min-w-0 flex-1">
-                <div class="text-title-small">
+                <div class="text-title-small break-words">
                   <a :href="repoPath(owner, name, 'commit', c.sha)" class="text-on-surface no-underline hover:underline">{{ c.subject }}</a>
                   <check-icon :state="data?.checks[c.sha]" class="ml-1 align-text-bottom" />
                 </div>
                 <div class="text-[.875rem] leading-4 tracking-[.0178571em] opacity-[var(--v-medium-emphasis-opacity)]">
-                  <span :title="fullDate(c.date)">{{ t('{name} committed {when}', { name: c.author, when: timeAgo(c.date) }) }}</span>
+                  <i18n-t tag="span" keypath="{name} committed {when}">
+                    <template #name>
+                      <a :href="here({ author: c.author })" class="text-inherit no-underline hover:underline" :title="t('Commits by {name}', { name: c.author })">{{ c.author }}</a>
+                    </template>
+                    <template #when>
+                      <span :title="fullDate(c.date)">{{ timeAgo(c.date) }}</span>
+                    </template>
+                  </i18n-t>
                 </div>
               </div>
-              <a :href="repoPath(owner, name, 'commit', c.sha)" class="font-code text-body-small text-medium-emphasis mr-2 no-underline hover:underline">{{ c.sha.slice(0, 7) }}</a>
+              <a :href="repoPath(owner, name, 'commit', c.sha)" class="font-code text-body-small text-medium-emphasis no-underline hover:underline">{{ c.sha.slice(0, 7) }}</a>
               <a
                 :href="repoPath(owner, name, 'tree', c.sha)" :aria-label="t('Browse files at this commit')" :title="t('Browse files at this commit')"
-                class="inline-flex flex-none items-center justify-center size-10 rounded-full text-inherit hover:bg-on-surface/4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary"
+                class="round-button"
               >
                 <i class="i-mdiFileTreeOutline size-[18px]" />
               </a>
@@ -63,9 +84,13 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
           </div>
         </v-card>
       </section>
+      <v-empty-state
+        v-if="data && !data.commits.length" :icon="mdiMagnify" :headline="q || author ? t('No commits match') : t('No commits here')"
+        :text="q ? t('The words are looked for in the messages, in any case.') : undefined"
+      />
       <div v-if="page > 1 || data?.more" class="flex justify-center gap-2">
-        <v-btn :disabled="page <= 1" :to="{ query: { page: page - 1 } }" :prepend-icon="mdiChevronLeft" variant="outlined" :text="t('Newer')" />
-        <v-btn :disabled="!data?.more" :to="{ query: { page: page + 1 } }" :append-icon="mdiChevronRight" variant="outlined" :text="t('Older')" />
+        <v-btn :disabled="page <= 1" :to="here({ page: page > 2 ? String(page - 1) : undefined })" :prepend-icon="mdiChevronLeft" variant="outlined" :text="t('Newer')" />
+        <v-btn :disabled="!data?.more" :to="here({ page: String(page + 1) })" :append-icon="mdiChevronRight" variant="outlined" :text="t('Older')" />
       </div>
     </div>
   </div>

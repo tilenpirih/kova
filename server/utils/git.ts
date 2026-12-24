@@ -399,10 +399,12 @@ const logsKept = memo<Commit[]>(128)
  * Commits from `commit` back, those that touched `path` if one is given, and only those `range` (a SHA) lacks. Kept
  * when both are full SHAs: a commit's history never changes. Callers get the kept array: copy before changing it.
  */
-export async function log(dir: string, commit: string, { path = '', skip = 0, count = 30, range = '' } = {}) {
-  const args = ['log', LOG_FORMAT, `--skip=${skip}`, `-n${count}`, '--end-of-options', commit, ...(range ? [`^${range}`] : [])]
+export async function log(dir: string, commit: string, { path = '', skip = 0, count = 30, range = '', message = '', author = '' } = {}) {
+  // Plain words in any case, not patterns: a commit with "[ci]" is found by it.
+  const only = [...(message ? [`--grep=${message}`] : []), ...(author ? [`--author=${author}`] : []), ...(message || author ? ['-i', '-F'] : [])]
+  const args = ['log', LOG_FORMAT, `--skip=${skip}`, `-n${count}`, ...only, '--end-of-options', commit, ...(range ? [`^${range}`] : [])]
   const read = async () => parseLog(await git(dir, path ? [...args, '--', path] : args))
-  return FULL_SHA.test(commit) && (!range || FULL_SHA.test(range)) ? logsKept([dir, commit, path, skip, count, range].join('\0'), read) : read()
+  return FULL_SHA.test(commit) && (!range || FULL_SHA.test(range)) ? logsKept([dir, commit, path, skip, count, range, message, author].join('\0'), read) : read()
 }
 
 const lastKept = memo<Record<string, Commit>>(64)
@@ -664,6 +666,15 @@ export async function commitFiles(dir: string, parent: string | null, changes: F
 /** Moves a ref from `old` to `sha`: fails if it moved meanwhile (someone pushed), so nothing is lost. */
 export async function updateRef(dir: string, ref: string, sha: string, old: string) {
   await git(dir, ['update-ref', ref, sha, old])
+}
+
+/** Gives a branch another name, in one step (or not at all); `head`: it's what HEAD points to, so that follows. */
+export async function renameBranch(dir: string, from: { full: string, commit: string }, to: string, head: boolean) {
+  const ref = `refs/heads/${to}`
+  // Prepared together: git refuses both when the new name is taken or the branch moved.
+  await git(dir, ['update-ref', '--stdin'], { input: `start\ndelete ${from.full} ${from.commit}\ncreate ${ref} ${from.commit}\nprepare\ncommit\n` })
+  if (head)
+    await git(dir, ['symbolic-ref', 'HEAD', ref])
 }
 
 /** Deletes a ref if it's still at `old`. */

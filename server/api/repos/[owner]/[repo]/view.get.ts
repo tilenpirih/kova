@@ -13,10 +13,10 @@ const folders = memo<RepoView>(48)
 // A markdown file as a page, by the same.
 const documents = memo<string>(24)
 
-/** A path at `?spec=<ref>/<path>`: a directory's entries and README, or a file's contents. */
+/** A path at `?spec=<ref>/<path>` (or `?ref=` and `?path=`): a directory's entries and README, or a file's contents. */
 export default defineEventHandler(async (event): Promise<RepoView> => {
   const { owner, name, dir } = await openRepo(event)
-  const at = await openSpec(dir, String(getQuery(event).spec ?? ''))
+  const at = await openQuerySpec(event, dir)
   const { commit, path } = at
   const entry = path ? await treeEntry(dir, commit, path) : { type: 'tree' as const, sha: '', size: 0 }
   if (!entry || entry.type === 'commit')

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { after, it } from 'node:test'
 import { createRouterMatcher } from 'vue-router'
 import options from '../app/router.options.ts'
+import { jobSecrets } from '../server/utils/ciSecrets.ts'
 import { openDb } from '../server/utils/db.ts'
 import { groupRoute, OWNER_WORDS, REPO_WORDS, reservedInGroup } from '../shared/utils/groups.ts'
 
@@ -136,6 +137,20 @@ it('gives an organization\'s members, owners and all-repo teams their roles in i
   // Above, nothing comes down from below.
   assert.deepEqual((db.prepare('SELECT ancestor_id AS a FROM org_tree WHERE org_id = ? ORDER BY a').all(backend) as { a: number }[]).map(r => r.a), [acme, platform, backend])
   assert.deepEqual((db.prepare('SELECT ancestor_id AS a FROM org_tree WHERE org_id = ?').all(acme) as { a: number }[]).map(r => r.a), [acme])
+
+  // CI secrets: the nearest organization's of a name, and the repo's own before any.
+  const secret = (org: number, name: string, value: string, hidden = 1) => id('INSERT INTO org_secrets (org_id, name, value, secret) VALUES (?, ?, ?, ?)', org, name, value, hidden)
+  secret(acme, 'A', 'acme')
+  secret(acme, 'B', 'acme')
+  secret(acme, 'C', 'acme')
+  secret(platform, 'B', 'platform')
+  secret(platform, 'C', 'platform')
+  secret(acme, 'REGION', 'eu', 0)
+  id('INSERT INTO action_secrets (repo_id, name, value, secret) VALUES (?, ?, ?, 1)', repo, 'C', 'repo')
+  Object.assign(globalThis, { all: (sql: string, ...p: (string | number)[]) => db.prepare(sql).all(...p) })
+  assert.deepEqual(jobSecrets(repo, true), { A: 'acme', B: 'platform', C: 'repo' })
+  assert.deepEqual(jobSecrets(repo, false), { REGION: 'eu' })
+  assert.deepEqual(jobSecrets(other, true), { A: 'acme', B: 'acme', C: 'acme' })
   db.close()
 })
 

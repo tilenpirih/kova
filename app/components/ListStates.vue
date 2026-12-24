@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The top of a list of issues or pull requests: how many are open and closed, each a link that shows those (?state=),
-// and room for its filters.
+// and room for its filters; `start` goes before them.
 const props = defineProps<{ counts?: { open: number, closed: number }, state: string, kind: 'issues' | 'pulls' }>()
 const route = useRoute()
 const states = computed(() => [
@@ -12,6 +12,7 @@ const states = computed(() => [
 <template>
   <div class="flex flex-wrap items-center gap-x-4 px-2 py-1 bg-surface-container-low hairline-b">
     <nav class="flex items-center gap-1" :aria-label="t('State')">
+      <slot name="start" />
       <nuxt-link
         v-for="s in states" :key="s.value" :to="{ path: route.path, query: { ...route.query, page: undefined, state: s.value === 'open' ? undefined : s.value } }" replace
         class="state text-label-large" :class="{ 'text-medium-emphasis': state !== s.value }" :aria-current="state === s.value ? 'page' : undefined"
