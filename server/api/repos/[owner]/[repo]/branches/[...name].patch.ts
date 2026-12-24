@@ -1,5 +1,14 @@
 import { z } from 'zod'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Repositories',
+    ],
+    summary: 'Rename a branch; its pull requests and its protection rule follow',
+  },
+})
+
 const body = z.object({ name: z.string().trim().min(1).max(200) })
 
 /**

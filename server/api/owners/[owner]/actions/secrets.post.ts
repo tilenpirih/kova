@@ -1,3 +1,12 @@
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'CI',
+    ],
+    summary: 'Add or replace a CI secret or variable for every repo of an organization',
+  },
+})
+
 /** Adds or replaces a secret or variable for the workflows of every repo in the organization and its subgroups. */
 export default defineEventHandler(async event => {
   const org = openOwner(event)

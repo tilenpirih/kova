@@ -118,6 +118,10 @@ Each job runs in a fresh container and clones the repository from the address th
 (`GITEA_INSTANCE_URL`), so job containers have to reach it too: use the site's public address, not `localhost`. Workflows start only once a runner has registered. A runner that stops
 reporting for ten minutes has its job marked failed.
 
+Anyone who can read a repository may fork it and open a pull request, workflow changes included. Those runs wait until
+someone with write access allows them, again after each push, and get no secrets and a token that only reads. They still
+run on your runner: read the change before allowing it, and don't give runners more of your network than jobs need.
+
 To run jobs on the runner's own machine instead of in containers (no Docker; its tools are what the jobs get), register
 it with host labels: `-e GITEA_RUNNER_LABELS=self-hosted:host`, and write `runs-on: self-hosted` in workflows.
 

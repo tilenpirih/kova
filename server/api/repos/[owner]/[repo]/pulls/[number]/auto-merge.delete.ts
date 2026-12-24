@@ -1,3 +1,12 @@
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Pull requests',
+    ],
+    summary: 'Stop a pull request from merging by itself',
+  },
+})
+
 /** Takes it off again: whoever set it, or anyone with write access. */
 export default defineEventHandler(async event => {
   const user = requireUser(event)

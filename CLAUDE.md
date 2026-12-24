@@ -22,6 +22,9 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   Utilities in the template, not a `<style>` block, also for what `v-html` or a Vuetify component puts inside:
   `[&_p]:inline` on the parent. A block is for what they can't say (custom properties per theme, a class on thousands
   of rows).
+- A line break between two elements in a template is dropped with its space: `{{ ' ' }}` where words need one.
+- Icon-only buttons have a `:title` (and an `aria-label`), not a `v-tooltip` each: a tooltip mounts a component per button.
+- Vuetify's layout items (app bar, the announcement) inside a component of their own need `:order`.
 - Theme colours live only in `vuetify.config.ts`; UnoCSS picks them up from there.
 - Icons: import from `@mdi/js`, pass as `:icon="mdiSourceBranch"`.
 - `@pierre/trees` and `@pierre/diffs`: their vanilla classes in `.client.vue` wrappers (`docs/plan.md` has the pattern).
@@ -29,30 +32,37 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   Set them up in a function ref (`:ref="bind"`), not `onMounted`: on a page's first load a `.client` component's
   `onMounted` runs before its element exists. Coming from another page it is the other way round (the page is built
   detached until its data arrives): anything that measures waits for `isConnected` (CodeEditor.client.vue).
+  In a page use them as `<lazy-commit-diff>`, `<lazy-repo-tree>` … with `useViewer` (its preloading): they are 200 KB of
+  scripts that most pages, and the links to them, don't need.
 - Git: everything through `server/utils/git.ts` (spawned with an argument array, never a shell string, user config
   ignored, literal pathspecs). `--end-of-options` before user-supplied refs, `--` before paths; refs and SHAs from URLs
   go through `resolveSpec`/`openCommit` first. `pnpm test` covers it. Spawning costs the event loop ~2 ms: what a full
   SHA gives never changes, so keep it with `memo` (treeEntry, log, a folder's view and blame do); `listRefs` keeps the
   refs until their folders or packed-refs change, so refs change only through git, never by writing the files.
 - Pull requests: issues with a `pull_requests` row (`queryIssues` gives `pull`; `ONLY_ISSUES`/`ONLY_PULLS` filter).
-  Merging and branch protection live in server/utils/pulls.ts; git plumbing (mergeTree, commitTree, rebaseOnto,
+  Merging, branch protection and protected tags live in server/utils/pulls.ts (`autoMerge.ts` for "merge when ready",
+  `codeOwners.ts` and `reviewers.ts` for who is asked); git plumbing (mergeTree, commitTree, rebaseOnto,
   updateRef with the old SHA, preReceiveHook) in git.ts, tested in test/git.test.ts. Every receive-pack goes through
   `receivePackHook` (HTTP and SSH alike).
 - Forks: server/utils/forks.ts. A fork's pull request has `head_owner` set and its head as `owner:branch` (`headLabel`);
   its branch lives in the upstream's refs/pull/<n>/head, so same-repo branch SQL adds `p.head_owner IS NULL`, and
-  nothing upstream writes to a fork's branch.
+  nothing upstream writes to a fork's branch. Its CI is `untrusted` (no secrets, a token that only reads) and `held`
+  until someone who can write allows it: anything a job is given asks for that first.
 - Access: roles read < write < maintain < admin (`hasAccess`); who has which comes from the `repo_access` view
   (owner, organization base role and owners, collaborators, teams). Use it (`visibleRepos`, `writableRepos`) in SQL
   that lists repos, never a hand-written join on org_members.
 - CI: server/utils/actions.ts (runs, jobs, statuses), workflows.ts (triggers, matrix, plans; plain node, tested),
   protobuf.ts + runnerProtocol.ts (the runners' wire format), server/api/actions/[...rpc].post.ts (their endpoint).
   A local variable named `run` hides db.ts's `run` from Nitro's auto-import in the whole file: call it `wfRun`.
+  Secrets and variables: ciSecrets.ts (a repo's, and its organizations' from the nearest up).
   Artifacts: server/utils/artifacts.ts (v3 under /api/actions_pipeline, v4 through /twirp), its own signed URLs.
 - Subgroups (shared/utils/groups.ts): an owner's name may be a path (`acme/platform`), so split `owner/repo` at the
   last `/`, never the first. Org membership checks go through `orgRole` (inherited) and SQL through `org_tree`, not
   `org_members` alone. A new page or route under `[owner]/[repo]` starts with a word in `REPO_WORDS` (test/groups
   fails otherwise); one under `server/api/owners/[owner]` with one in `OWNER_WORDS`. Owners in API URLs the client
   builds by hand: `encodeURIComponent` them.
+- Issues: lists go through `listIssues` (server/utils/issues.ts: filters, counts, pages) and `<issue-list>`; a change to
+  one through `changeIssue` (issueChange.ts), which records it and tells people; the caller checks who may.
 - Issues: a new list of issues adds `seeConfidential(user)` to its SQL (confidential ones; openIssue already 404s
   them), and people lists add `NOT_BOT` (access-token bots, server/utils/bots.ts). An issue's rarely used actions go in
   its "⋯" menu (IssueMenu.vue), not as new buttons; a feature most won't use shows only once it's set or opened.
@@ -68,19 +78,29 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   limits; settings re-read on `PRAGMA data_version`) or a signed token (`signToken`, sign.ts). Timers and start-up
   work run where `isLead` (server/utils/cluster.ts). A read, then a write that depends on it, goes in `transaction()`
   (BEGIN IMMEDIATE holds the other workers off); one process no longer makes it atomic.
-- Talking to another server: git through `remoteEnv` (http(s) only, no redirects, credentials in the environment);
-  a URL someone gives (import, webhook) passes `isPublicHost` unless an admin gives it.
+- Talking to another server: `outbound` (server/utils/outbound.ts), never a bare `fetch`: an address someone gives
+  (webhook, import, mirror, push service) is checked as each connection is made, unless an admin gave it (`internal`);
+  `isPublicHost` refuses it when it's typed in. git goes through `remoteEnv` (http(s) only, no redirects, credentials in
+  the environment, pinned to the addresses checked).
 - Git hooks are extensionless files Node may read as ES modules: `process.getBuiltinModule`, never `require`.
 - A page on an alias route (`/pull/:n` is issues/[number].vue): navigate with `{ path: route.path, query }`, never a
   query alone, which resolves to the canonical path and loses it.
+- Refs in API URLs: `?ref=` and `?path=` through `openQuerySpec`; the two sides of a comparison through `openSide`.
+- What a push prints back (`remote: …`) comes from `postReceiveHook` (`pullLinks`).
 - Database: `node:sqlite`, plain SQL through `one`/`all`/`run`/`insert`/`transaction` (server/utils/db.ts), `?`
   parameters only, snake_case columns aliased to camelCase. Schema changes are a new entry in `server/db/migrations.ts`,
   never an edit of a shipped one.
-- API handlers: `readValidatedBody(event, zodSchema.parse)`; `requireUser`/`requireAdmin`; repos through
+- API handlers: `readValidatedBody(event, zodSchema.parse)` (a refused field is worded by server/plugins/invalid.ts); `requireUser`/`requireAdmin`; repos through
   `openRepo(event, 'read' | 'write' | 'admin')`, which hides private repos as 404s and follows a renamed repo's old
   address (`findRepoOrMoved`; plain `findRepo` only to ask whether a name is taken). Watch RAM: stream big output
   (`gitStream`, `sendStreamed`), don't buffer it. Not h3's `sendStream`: under load it drops an answer on a busy
   keep-alive connection (server/utils/stream.ts).
+- Pages: `useLiveFetch` for what is refreshed (a failed refresh keeps what's shown), `useRefreshWhile` for what finishes
+  by itself (CI), `useQuerySearch` for a search field that lives in the URL. What someone types and hasn't sent:
+  `useTextDraft` (kept in the tab) or `useUnsaved` (asks before leaving). Deleting something asks first with
+  `await confirmed({ title, text, action })`.
+- Settings pages are parts (`<section-pages>`, ?tab=) listed in app/utils/sections.ts, whose `about` ⌘K searches.
+- Shortcuts: `useShortcuts`; a list's rows have `data-row` and its search field `data-search`, for j/k and /.
 - Notifications: `toast.success('Saved')`, `$fetch(…).catch(toast.error)` (app/utils/toast.ts, Vuetify's snackbar queue
   in app.vue). No per-page `v-snackbar`; an error that belongs to a form stays a `v-alert` beside it.
 - Borders: no CSS reset, so UnoCSS's `border` sets only a width. Use `hairline`, `hairline-b`, `hairline-r`
@@ -94,6 +114,7 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   `followLink` (app/utils/repo.ts) on the list, icons in CSS or an inline SVG, plain avatars (UserAvatar), not a
   v-list-item, v-btn or NuxtLink per row. Each Vuetify component costs the render: git/git's top folder made the page
   620 KB and the server's heaviest render. `scripts/bench/bench.mjs` measures pages and load.
+- A list row that is a link with buttons in it: `.row-link` (layers.css) stretches the link under them.
 - VueUse is installed (`useClipboard`, `refDebounced`, `useNow` …): reach for it before writing a helper.
 - Vuetify: ask the `vuetify-mcp` server (.mcp.json) about components and props before hand-building UI. Vuetify 4.4 has
   VDateInput, VTimeInput, VEmptyState, VHotkey, VCommandPalette, VPasswordInput, VPie, VHeatmap, VSplitBtn in core
@@ -110,7 +131,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 - Text people read goes through i18n (wordbake: the build bakes each language's text into its own copy of the
   scripts); the English text is the key. `t('…')` everywhere, auto-imported, no `useI18n()` line: components, plain
   .ts, the server (which answers in the request's language, or a job's or another person's through
-  `withLocale(locale, () => …)`; `getLocale()` says which). The key is a string literal written in the call: `t(name)`
+  `withLocale(locale, () => …)`; `getLocale()` says which, on the server only: in a page `useI18n().locale`, or it
+  breaks in the browser alone, which test/clientImports.test.ts catches and vue-tsc doesn't). The key is a string literal written in the call: `t(name)`
   shows `name` untranslated in the browser (map to literal calls instead). A sentence with a link or a component
   inside: `<i18n-t keypath="…">` with named slots, never a bound `:keypath`. Plurals: `t('{count} file | {count}
 files', count)`; Slovenian has four forms. Values `{'@'}` for the characters vue-i18n reserves. No `v-for="t in …"`
@@ -123,6 +145,12 @@ files', count)`; Slovenian has four forms. Values `{'@'}` for the characters vue
   from `statusMessage`: a translated error goes in `message`. Server utils that tests run with plain node (git.ts,
   forges.ts) use the global `t`; their tests import test/t.ts, which gives them the English.
 - Comments say why, not what. Mark a deliberate shortcut with a `ponytail:` comment naming its limit and the way up.
+
+## Films and screenshots
+
+`scripts/demo-video`: `env.sh build`, then `node journey.mjs [step …]` records the trailer's clips on its own server
+(:3003, its own data), `journey.mjs shots` retakes docs/media (the website's `public/shots` are copies), and
+`CUT=journey env.sh trailer` composes the film. After a change to the UI that shows in them, retake the shots.
 
 ## Test data
 

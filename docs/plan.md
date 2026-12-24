@@ -522,7 +522,8 @@ Most worth it first. Performance (the second round, 2026-12-02; benchmark on 4 c
       every grammar in), @mdi/js is bundled instead of copied whole: .output/server 34 → 16 MB, 10 MB less at rest
 - Result: repo homes 31 → 64 a second (Gitea 51, Forgejo 57), raw files 174 → 571 (316, 279), a 7,000-line file
   29 → 51 (10, 11); the six pages' first visits 2.5 → 0.95 s (1.8, 1.8); 51 MB idle, 76 MB after use, 270 MB at most
-- [ ] JavaScript on a first visit: ~476 KB brotli'd (Gitea ~230 KB). The palette loads on first ⌘K now and labs
+- [x] JavaScript on a first visit: ~476 KB brotli'd (Gitea ~230 KB); since Phase 12 an issue list loads 294 KB of it
+      (511 before) and an issue or pull request 334 (569): the diff viewer and the tree come only where they show. The palette loads on first ⌘K now and labs
       components are imported where they're used, which saved little: the rest is Vue, Vuetify, Nuxt and the tree.
       The analysis (`nuxi analyze`, 2026-12-13): the entry chunk 192 → 181 KB brotli'd once the theme's colours are
       worked out on the server and handed over in the payload (plugins/site.ts): Material's colour library (83 KB
@@ -592,8 +593,54 @@ Features the others have and Kova doesn't (from the table):
       organization, one per owner. A pull request from a fork names its head `owner:branch`; the branch is kept in the
       upstream's refs/pull/<n>/head, following the fork's pushes (`forkMoved`, from refMoved) and caught up when looked
       at. Nobody but the fork's owner touches its branch: no conflict resolving, suggestions or branch deletion from
-      upstream. ponytail: their pull requests run no CI (a fork's workflow would get the upstream's secrets); approved
-      runs without secrets, as GitHub's, are the way up
+      upstream. Their pull requests' CI came with Phase 12: without secrets, once someone allows it
+
+### Phase 12: Everything once more (2026-12-24)
+
+All of server/, shared/ and app/ read, every page driven on a desktop and a phone, in both schemes and both languages.
+Migrations 50–61. What came of it (the commits say more):
+
+Bugs, some seventy of them. The ones that lost something or let someone in:
+
+- [x] `?next=/\evil.com` after signing in led off the site (`localPath`, tested); a name that changes its address after
+      the check could reach the server's own network (`outbound`: checked as each connection is made)
+- [x] A last owner could be demoted; a merged pull request reopened; two repositories created under one name at once
+      lost the first one's folder; a deleted organization's bots stayed as people with a working token
+- [x] Notifications and their count kept showing an issue's title after access to it was gone
+- [x] One broken workflow file stopped all the others; `pull_request` runs with `branches:` and every scheduled run
+      couldn't be run again; CI artifacts of a busy job were refused as wrong passwords
+- [x] A stream that failed never answered; one mirror whose folder was missing stopped them all; repositories in
+      subgroups, wikis and snippets got no maintenance
+- [x] A tag made by publishing a release started no CI, webhook or push mirror; a deleted branch stayed in its mirrors
+- [x] Chat messages could ping a whole channel (`@everyone`, `<!channel>`)
+- [x] A refused API call answered with zod's issues as JSON; now in words (server/plugins/invalid.ts)
+
+Features:
+
+- [x] Issues and pull requests share a list with filters in the URL, search in their text, several changed at once;
+      templates and GitHub's forms; reactions; drafts kept; @ and # suggested while typing; "Blocked by"
+- [x] Reviews asked of people, teams and `CODEOWNERS`; merging by itself once ready; "Update branch"; pictures compared
+- [x] Branch rules: approvals again after a push, code owners', threads resolved, up to date; protected tags; deploy
+      keys; branches renamed; any two refs compared
+- [x] CI: an organization's secrets, fork pull requests (held, no secrets), logs in colour and by step, a failure
+      reaches who started it; webhooks for releases and runs
+- [x] Signed commits (SSH) verified; template repositories; the license named; Atom feeds; insights; a year's calendar
+      on profiles; a push answers with its pull request's link
+- [x] Two-factor sign-in required of admins or everyone; who may sign up; an announcement; settings in parts, which ⌘K
+      finds along with people; keyboard shortcuts
+- [x] MCP: code, commits, CI logs, merging, and commits without a clone
+
+Performance, measured on 82,000 issues (40,000 in one repository) and 5,000 repositories, before → after: an issue list
+150 → 51 ms (its API 70 → 14), the pull requests' 143 → 52, an organization's board of 500 repositories 744 → 232,
+site administration's repositories 11,000 → 1,080, notifications 72 → 28. First visits on a slow phone (4× slower CPU,
+10 Mbit/s): a repository's home answers after 1.1 s instead of 1.7.
+
+Known limits:
+
+- [ ] GPG and X.509 signatures only show as signed, not verified (`signatures.ts`)
+- [ ] A repository called `insights` inside a subgroup is hidden by the page of that name: every word in `REPO_WORDS` is
+- [ ] Cards dragged between the same two for ever run out of numbers between them (some fifty times; board.vue)
+- Left out: Mermaid (a megabyte of script for a picture a page), emoji shortcodes, footnotes
 
 ### Before release: every feature by hand (2026-12-03)
 

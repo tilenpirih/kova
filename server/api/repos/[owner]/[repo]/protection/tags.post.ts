@@ -1,5 +1,14 @@
 import { z } from 'zod'
 
+defineRouteMeta({
+  openAPI: {
+    tags: [
+      'Repositories',
+    ],
+    summary: 'Protect tags by name or pattern (v*)',
+  },
+})
+
 const body = z.object({
   pattern: z.string().trim().min(1).max(200).regex(/^[^\s~^:?[\\]+$/, { error: () => t('A tag\'s name, or one with * in it') }),
   level: z.enum(['none', 'maintain', 'admin']),
