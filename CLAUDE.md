@@ -107,7 +107,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   keep-alive connection (server/utils/stream.ts).
 - Pages: `useLiveFetch` for what is refreshed (a failed refresh keeps what's shown), `useRefreshWhile` for what finishes
   by itself (CI), `useQuerySearch` for a search field that lives in the URL. What someone types and hasn't sent:
-  `useTextDraft` (kept in the tab) or `useUnsaved` (asks before leaving). Deleting something asks first with
+  `useTextDraft` (kept in the tab) or `useUnsaved` (asks before leaving). What's typed before a page has
+  hydrated comes back by itself (plugins/early.client.ts). Deleting something asks first with
   `await confirmed({ title, text, action })`.
 - Settings pages are parts (`<section-pages>`, ?tab=) listed in app/utils/sections.ts, whose `about` ⌘K searches.
 - Shortcuts: `useShortcuts`; a list's rows have `data-row` and its search field `data-search`, for j/k and /.

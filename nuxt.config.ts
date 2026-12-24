@@ -17,6 +17,12 @@ export default defineNuxtConfig({
         innerHTML: '@layer uno-base, uno-theme, vuetify-core, vuetify-components, vuetify-overrides, vuetify-utilities, uno-shortcuts, uno-default, vuetify-final;',
         tagPriority: 'critical',
       }],
+      // A form sent before the page's scripts are there would reload the page and lose what's typed: kept for
+      // app/plugins/early.client.ts, which sends it.
+      script: [{
+        innerHTML: 'early={stop(){removeEventListener("submit",early.keep,!0)},keep(e){e.target.hasAttribute("action")||(e.preventDefault(),early.form=e.target)}};addEventListener("submit",early.keep,!0)',
+        tagPriority: 'critical',
+      }],
     },
   },
   modules: [
