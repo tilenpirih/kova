@@ -50,12 +50,17 @@ export default defineEventHandler(async event => {
   const pull = wfRun.issueId ? one<{ number: number }>('SELECT number FROM issues WHERE id = ?', wfRun.issueId) : undefined
   // The run of its group it waits for.
   const before = wfRun.queued ? one<{ number: number }>('SELECT number FROM action_runs WHERE repo_id = ? AND concurrency = ? AND id <> ? AND queued = 0 AND held = 0 AND stopped_at IS NULL', repo.id, wfRun.concurrency, wfRun.id) : undefined
+  const goingJob = (group: string) => one<{ number: number }>(
+    `SELECT r.number FROM action_jobs j JOIN action_runs r ON r.id = j.run_id WHERE j.concurrency = ? AND r.repo_id = ? AND j.stopped_at IS NULL AND j.status IN ('waiting', 'running')`,
+    group,
+    repo.id,
+  )?.number ?? null
   const { payload: _, cancels: _c, ...rest } = wfRun
   return {
     ...rest,
     pull: pull?.number ?? null,
     waitsFor: before?.number ?? null,
     artifacts: runArtifacts(wfRun.id).map(a => ({ id: a.id, name: a.name, size: a.size, expiresAt: a.expiresAt })),
-    jobs: jobs.map(({ payload: _p, outputs: _o, ...j }) => ({ ...j, needs: JSON.parse(j.needs) as string[], runsOn: JSON.parse(j.runsOn) as string[], steps: JSON.parse(j.steps) })),
+    jobs: jobs.map(({ payload: _p, outputs: _o, cancels: _x, ...j }) => ({ ...j, waitsFor: j.queued ? goingJob(j.concurrency!) : null, needs: JSON.parse(j.needs) as string[], runsOn: JSON.parse(j.runsOn) as string[], steps: JSON.parse(j.steps) })),
   }
 })

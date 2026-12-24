@@ -63,9 +63,14 @@ export interface JobRow {
   logLines: number
   startedAt: string | null
   stoppedAt: string | null
+  /** Its own concurrency group, as a run's. */
+  concurrency: string | null
+  cancels: number
+  queued: number
+  replacedBy: number | null
 }
 export const JOB_COLUMNS = `id, run_id AS runId, key, name, needs, runs_on AS runsOn, condition, payload, status, runner_id AS runnerId,
-  steps, outputs, log_lines AS logLines, started_at AS startedAt, stopped_at AS stoppedAt`
+  steps, outputs, log_lines AS logLines, started_at AS startedAt, stopped_at AS stoppedAt, concurrency, cancels, queued, replaced_by AS replacedBy`
 
 export interface RunnerRow { id: number, uuid: string, name: string, labels: string, version: string }
 
@@ -219,7 +224,7 @@ function createRun(repo: RepoRow, file: string, workflow: Workflow, e: RunEvent)
   const jobs = planJobs(workflow)
   if (!jobs.length)
     return
-  const { runId, stopped } = transaction(() => {
+  const { runId, stopped, touched } = transaction(() => {
     const number = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM action_runs WHERE repo_id = ?', repo.id)!.n
     const runId = insert(
       'INSERT INTO action_runs (repo_id, number, workflow, name, event, ref, sha, title, actor_id, issue_id, payload, untrusted, held) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -237,9 +242,24 @@ function createRun(repo: RepoRow, file: string, workflow: Workflow, e: RunEvent)
       Number(!!e.untrusted),
       Number(!!e.held),
     )
+    const github = githubContext(runById(runId)!, repo)
+    const contexts = { github, inputs: github.event.inputs ?? {}, vars: e.untrusted ? {} : jobSecrets(repo.id, false) }
+    // What the server can't work out is left as if it wasn't there.
+    const known = <T>(read: () => T): Partial<T> => {
+      try {
+        return read()
+      }
+      catch (error) {
+        console.warn(`[actions] ${repo.owner}/${repo.name}, ${file}: ${(error as Error).message}`)
+        return {}
+      }
+    }
+    // A fork's workflow names its groups as it likes: they're its pull request's own, not the ones deploys wait in.
+    const own = (group = '') => group && e.untrusted ? `${group} (${e.ref})` : group || null
     for (const j of jobs) {
+      const { group, cancels } = known(() => concurrencyOf(j.concurrency, { ...contexts, matrix: j.matrix }))
       insert(
-        'INSERT INTO action_jobs (run_id, key, name, needs, runs_on, condition, payload, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO action_jobs (run_id, key, name, needs, runs_on, condition, payload, status, concurrency, cancels) VALUES (?, ?, ?, ?, ?, ?, ?, \'blocked\', ?, ?)',
         runId,
         j.key,
         j.name,
@@ -247,30 +267,18 @@ function createRun(repo: RepoRow, file: string, workflow: Workflow, e: RunEvent)
         JSON.stringify(j.runsOn),
         j.condition,
         j.payload,
-        j.needs.length || e.held ? 'blocked' : 'waiting',
+        own(group),
+        Number(!!cancels),
       )
     }
-    applySettings(repo, workflow, runId)
-    return { runId, stopped: e.held ? [] : enterGroup(runId) }
+    const { title, group, cancels } = known(() => runSettings(workflow, contexts))
+    run('UPDATE action_runs SET title = ?, concurrency = ?, cancels = ? WHERE id = ?', title || e.title, own(group), Number(!!cancels), runId)
+    return { runId, stopped: e.held ? [] : enterGroup(runId), touched: startJobs(runId) }
   })
   stopped.forEach(cancelRun)
+  new Set(touched).forEach(settle)
   publishStatuses(runId)
   return runId
-}
-
-/** Its title and concurrency group, if its workflow gives them. One the server can't work out is left as if it didn't. */
-function applySettings(repo: RepoRow, workflow: Workflow, runId: number) {
-  const wfRun = runById(runId)!
-  try {
-    const github = githubContext(wfRun, repo)
-    const { title, group, cancels } = runSettings(workflow, { github, inputs: github.event.inputs ?? {}, vars: wfRun.untrusted ? {} : jobSecrets(repo.id, false) })
-    // A fork's workflow names its groups as it likes: they're its pull request's own, not the ones deploys wait in.
-    const own = group && wfRun.untrusted ? `${group} (${wfRun.ref})` : group
-    run('UPDATE action_runs SET title = ?, concurrency = ?, cancels = ? WHERE id = ?', title || wfRun.title, own || null, Number(cancels), runId)
-  }
-  catch (error) {
-    console.warn(`[actions] ${repo.owner}/${repo.name}, ${wfRun.workflow}: ${(error as Error).message}`)
-  }
 }
 
 /** The other runs of a run's group that aren't done or held, the newest first. */
@@ -286,7 +294,7 @@ function groupOf(wfRun: RunRow) {
 /**
  * GitHub's `concurrency`: one run of a group goes at a time, and one more waits for it. A newer one takes the waiting
  * one's place and, with cancel-in-progress, the going one's too: those it replaces, for the caller to cancel after the
- * transaction this is part of. ponytail: whole workflows only; a job's own `concurrency` isn't looked at.
+ * transaction this is part of. ponytail: a run's groups and its jobs' (startJob) are apart; GitHub has them as one.
  */
 function enterGroup(runId: number) {
   const wfRun = runById(runId)!
@@ -294,10 +302,8 @@ function enterGroup(runId: number) {
     return []
   const others = groupOf(wfRun)
   const replaced = wfRun.cancels ? others : others.filter(o => o.queued)
-  if (replaced.length < others.length) {
+  if (replaced.length < others.length)
     run('UPDATE action_runs SET queued = 1 WHERE id = ?', runId)
-    run(`UPDATE action_jobs SET status = 'blocked' WHERE run_id = ? AND status = 'waiting'`, runId)
-  }
   for (const { id } of replaced)
     run('UPDATE action_runs SET replaced_by = ? WHERE id = ?', wfRun.number, id)
   return replaced.map(o => o.id)
@@ -310,16 +316,44 @@ function leaveGroup(wfRun: RunRow) {
     if (!others.length || others.some(o => !o.queued))
       return
     run('UPDATE action_runs SET queued = 0 WHERE id = ?', others[0]!.id)
-    startJobs(others[0]!.id)
-    return others[0]!.id
+    return { id: others[0]!.id, touched: startJobs(others[0]!.id) }
   })
-  if (next)
-    publishStatuses(next)
+  if (next) {
+    new Set(next.touched).forEach(settle)
+    publishStatuses(next.id)
+  }
 }
 
-/** The jobs of a run that waited as a whole, those that need no other one: they wait for a runner now. */
+/**
+ * The jobs of a run that need no other one start, unless the run itself waits. The runs whose jobs they replaced, for
+ * the caller to settle after the transaction this is part of.
+ */
 function startJobs(runId: number) {
-  run(`UPDATE action_jobs SET status = 'waiting', updated_at = ? WHERE run_id = ? AND status = 'blocked' AND needs = '[]'`, now(), runId)
+  const wfRun = runById(runId)!
+  if (wfRun.held || wfRun.queued)
+    return []
+  return all<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE run_id = ? AND status = 'blocked' AND needs = '[]' ORDER BY id`, runId).flatMap(job => startJob(wfRun, job))
+}
+
+/** A repo's jobs of a concurrency group that go (or wait for a runner) or are queued, the newest first. */
+function jobGroup(repoId: number, group: string) {
+  return all<{ id: number, runId: number, queued: number }>(
+    `SELECT j.id, j.run_id AS runId, j.queued FROM action_jobs j JOIN action_runs r ON r.id = j.run_id
+     WHERE j.concurrency = ? AND r.repo_id = ? AND j.stopped_at IS NULL AND (j.queued = 1 OR j.status <> 'blocked') ORDER BY j.id DESC`,
+    group,
+    repoId,
+  )
+}
+
+/** A job's turn: it waits for a runner now, or for the one of its concurrency group that goes (as enterGroup, startJobs). */
+function startJob(wfRun: RunRow, job: JobRow) {
+  const others = job.concurrency ? jobGroup(wfRun.repoId, job.concurrency) : []
+  const replaced = job.cancels ? others : others.filter(o => o.queued)
+  const waits = replaced.length < others.length
+  run('UPDATE action_jobs SET status = ?, queued = ?, updated_at = ? WHERE id = ?', waits ? 'blocked' : 'waiting', Number(waits), now(), job.id)
+  for (const { id } of replaced)
+    run(`UPDATE action_jobs SET status = 'cancelled', queued = 0, stopped_at = ?, replaced_by = ? WHERE id = ?`, now(), wfRun.number, id)
+  return replaced.map(o => o.runId)
 }
 
 const CHECK_STATE: Record<JobStatus, 'pending' | 'success' | 'failure' | 'error'> = { blocked: 'pending', waiting: 'pending', running: 'pending', success: 'success', skipped: 'success', failure: 'failure', cancelled: 'error' }
@@ -339,39 +373,51 @@ function publishStatuses(runId: number) {
     setCommitStatus(repo.id, wfRun.sha, {
       context: `${wfRun.name} / ${job.name} (${wfRun.event})`,
       state: CHECK_STATE[job.status],
-      description: wfRun.held ? HELD : wfRun.queued && job.status === 'blocked' ? QUEUED : `${DESCRIPTION[job.status]}${job.status === 'success' || job.status === 'failure' ? took : ''}`,
+      description: wfRun.held ? HELD : (wfRun.queued || job.queued) && job.status === 'blocked' ? QUEUED : `${DESCRIPTION[job.status]}${job.status === 'success' || job.status === 'failure' ? took : ''}`,
       targetUrl: `${siteUrl()}/${repo.owner}/${repo.name}/actions/runs/${wfRun.number}?job=${job.id}`,
     })
   }
 }
 
 /**
- * After a job changed: blocked jobs whose needs are all done run or are skipped (skips cascade), and the run's status
- * follows its jobs. Then the statuses on the commit.
+ * After a job changed: blocked jobs whose needs are all done start or are skipped (skips cascade), one that waited for
+ * a job of its concurrency group goes, and the run's status follows its jobs. Then the statuses on the commit.
  */
 function settle(runId: number) {
-  const finished = transaction(() => {
-    const was = one<{ status: JobStatus }>('SELECT status FROM action_runs WHERE id = ?', runId)!.status
+  const { finished, touched } = transaction(() => {
+    const wfRun = runById(runId)!
+    const touched: number[] = []
+    const jobs = () => all<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE run_id = ? ORDER BY id`, runId)
     for (let changed = true; changed;) {
       changed = false
-      const jobs = all<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE run_id = ?`, runId)
-      for (const job of jobs.filter(j => j.status === 'blocked')) {
-        const needed = jobs.filter(j => (JSON.parse(job.needs) as string[]).includes(j.key))
+      const list = jobs()
+      for (const job of list.filter(j => j.status === 'blocked' && !j.queued)) {
+        const needed = list.filter(j => (JSON.parse(job.needs) as string[]).includes(j.key))
         if (needed.some(j => !DONE.includes(j.status)))
           continue
-        const next = afterNeeds(job.condition, needed.map(j => j.status))
-        run('UPDATE action_jobs SET status = ?, stopped_at = ?, updated_at = ? WHERE id = ?', next, next === 'skipped' ? now() : null, now(), job.id)
+        if (afterNeeds(job.condition, needed.map(j => j.status)) === 'waiting')
+          touched.push(...startJob(wfRun, job))
+        else
+          run(`UPDATE action_jobs SET status = 'skipped', stopped_at = ?, updated_at = ? WHERE id = ?`, now(), now(), job.id)
         changed = true
       }
     }
-    const statuses = all<{ status: JobStatus }>('SELECT status FROM action_jobs WHERE run_id = ?', runId).map(j => j.status)
+    for (const group of new Set(jobs().filter(j => j.concurrency && DONE.includes(j.status)).map(j => j.concurrency!.toLowerCase()))) {
+      const [next, ...others] = jobGroup(wfRun.repoId, group)
+      if (!next?.queued || others.some(o => !o.queued))
+        continue
+      run(`UPDATE action_jobs SET status = 'waiting', queued = 0, updated_at = ? WHERE id = ?`, now(), next.id)
+      touched.push(next.runId)
+    }
+    const statuses = jobs().map(j => j.status)
     const done = statuses.every(s => DONE.includes(s))
     const status: JobStatus = !done
       ? (statuses.some(s => s === 'running' || DONE.includes(s)) ? 'running' : 'waiting')
       : statuses.includes('failure') ? 'failure' : statuses.includes('cancelled') ? 'cancelled' : statuses.every(s => s === 'skipped') ? 'skipped' : 'success'
     run('UPDATE action_runs SET status = ?, stopped_at = CASE WHEN ? THEN coalesce(stopped_at, ?) END WHERE id = ?', status, Number(done), now(), runId)
-    return done && !DONE.includes(was)
+    return { finished: done && !DONE.includes(wfRun.status), touched: new Set(touched.filter(id => id !== runId)) }
   })
+  touched.forEach(settle)
   publishStatuses(runId)
   const wfRun = finished ? runById(runId) : undefined
   const repo = wfRun && repoById(wfRun.repoId)
@@ -521,16 +567,17 @@ export async function appendLog(runner: RunnerRow, taskId: number, index: number
 
 /** Lets a held run go: its jobs that need no other wait for a runner. Whether it was held. */
 export function approveRun(runId: number) {
-  const stopped = transaction(() => {
+  const going = transaction(() => {
     if (!run('UPDATE action_runs SET held = 0 WHERE id = ? AND held = 1', runId).changes)
       return
-    startJobs(runId)
-    return enterGroup(runId)
+    return { stopped: enterGroup(runId), touched: startJobs(runId) }
   })
-  stopped?.forEach(cancelRun)
-  if (stopped)
-    publishStatuses(runId)
-  return !!stopped
+  if (!going)
+    return false
+  going.stopped.forEach(cancelRun)
+  new Set(going.touched).forEach(settle)
+  publishStatuses(runId)
+  return true
 }
 
 /** The runs of a pull request (from a fork) that wait to be let run. */
@@ -539,7 +586,7 @@ export const heldRuns = (issueId: number) => all<{ id: number, number: number, n
 /** Stops a run: jobs not done are cancelled (a running one when its runner next reports). */
 export function cancelRun(runId: number) {
   run('UPDATE action_runs SET held = 0, queued = 0 WHERE id = ?', runId)
-  run(`UPDATE action_jobs SET status = 'cancelled', stopped_at = ? WHERE run_id = ? AND status IN ('blocked', 'waiting', 'running')`, now(), runId)
+  run(`UPDATE action_jobs SET status = 'cancelled', queued = 0, stopped_at = ? WHERE run_id = ? AND status IN ('blocked', 'waiting', 'running')`, now(), runId)
   settle(runId)
 }
 

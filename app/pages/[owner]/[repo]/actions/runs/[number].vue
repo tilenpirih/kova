@@ -13,7 +13,7 @@ const canWrite = props.repo.access !== 'read' && !props.repo.archived
 const DONE = ['success', 'failure', 'cancelled', 'skipped']
 
 interface Step { name: string, result: string | null, startedAt: string | null, stoppedAt: string | null, logIndex: number, logLength: number }
-interface Job { id: number, key: string, name: string, needs: string[], runsOn: string[], status: string, runner: string | null, steps: Step[], logLines: number, startedAt: string | null, stoppedAt: string | null }
+interface Job { id: number, key: string, name: string, needs: string[], runsOn: string[], status: string, runner: string | null, steps: Step[], logLines: number, startedAt: string | null, stoppedAt: string | null, concurrency: string | null, queued: number, waitsFor: number | null, replacedBy: number | null }
 interface Artifact { id: number, name: string, size: number, expiresAt: string }
 interface Run { number: number, workflow: string, name: string, event: string, ref: string, sha: string, title: string, actor: string | null, status: string, createdAt: string, startedAt: string | null, stoppedAt: string | null, pull: number | null, held: number, untrusted: number, concurrency: string | null, queued: number, waitsFor: number | null, replacedBy: number | null, jobs: Job[], artifacts: Artifact[] }
 const { data: run, error, refresh } = await useLiveFetch<Run>(() => `${api}/runs/${route.params.number}`)
@@ -23,7 +23,15 @@ useHead({ title: () => `${run.value?.title || run.value?.name} #${route.params.n
 useRefreshWhile(refresh, () => !!run.value && !DONE.includes(run.value.status), 2)
 
 const job = computed(() => run.value?.jobs.find(j => j.id === Number(route.query.job)) ?? run.value?.jobs[0])
-const took = (from: string | null, to: string | null) => from ? runDuration(((to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000) : ''
+// The clock what runs is timed by: the server's as the page comes from it, so the browser takes it over as it is.
+const clock = useState('run-clock', () => Date.now())
+if (import.meta.client && !useNuxtApp().isHydrating)
+  clock.value = Date.now()
+useIntervalFn(() => {
+  if (!DONE.includes(run.value?.status ?? ''))
+    clock.value = Date.now()
+}, 1000)
+const took = (from: string | null, to: string | null) => from ? runDuration(Math.max(0, (to ? Date.parse(to) : clock.value) - Date.parse(from)) / 1000) : ''
 
 // The job's log, line by line, kept and added to as the job writes more.
 const lines = shallowRef<{ time: string, text: string }[]>([])
@@ -163,25 +171,7 @@ async function act(action: 'cancel' | 'rerun' | 'approve') {
         {{ t('From a fork: it gets no secrets or variables, and its token only reads.') }}
       </p>
 
-      <!-- One at a time: the workflow's concurrency. -->
-      <p v-if="run.queued || (run.status === 'cancelled' && run.replacedBy)" class="text-body-medium">
-        <i18n-t v-if="run.queued" keypath="One run of {group} at a time: it waits for {run}.">
-          <template #group>
-            <code>{{ run.concurrency }}</code>
-          </template>
-          <template #run>
-            <nuxt-link :to="`/${owner}/${name}/actions/runs/${run.waitsFor}`" class="text-primary">#{{ run.waitsFor }}</nuxt-link>
-          </template>
-        </i18n-t>
-        <i18n-t v-else keypath="Cancelled for a newer run of {group}: {run}.">
-          <template #group>
-            <code>{{ run.concurrency }}</code>
-          </template>
-          <template #run>
-            <nuxt-link :to="`/${owner}/${name}/actions/runs/${run.replacedBy}`" class="text-primary">#{{ run.replacedBy }}</nuxt-link>
-          </template>
-        </i18n-t>
-      </p>
+      <run-group :of="run" :runs="`/${owner}/${name}/actions/runs`" />
 
       <div class="grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
         <div class="flex flex-col gap-4 self-start min-w-0">
@@ -192,7 +182,7 @@ async function act(action: 'cancel' | 'rerun' | 'approve') {
                 :title="j.name" :subtitle="took(j.startedAt, j.stoppedAt)" replace
               >
                 <template #prepend>
-                  <run-status :status="j.status" class="mr-2" />
+                  <run-status :status="j.queued ? 'queued' : j.status" class="mr-2" />
                 </template>
               </v-list-item>
             </v-list>
@@ -214,13 +204,13 @@ async function act(action: 'cancel' | 'rerun' | 'approve') {
         <v-card v-if="job" variant="outlined" class="border-outline-variant min-w-0">
           <v-card-item>
             <v-card-title class="flex items-center gap-2">
-              <run-status :status="job.status" />{{ job.name }}
+              <run-status :status="job.queued ? 'queued' : job.status" />{{ job.name }}
             </v-card-title>
             <v-card-subtitle>
               <template v-if="run.held">
                 {{ t('Waiting for approval to run') }}
               </template>
-              <template v-else-if="run.queued && job.status === 'blocked'">
+              <template v-else-if="(run.queued || job.queued) && job.status === 'blocked'">
                 {{ t('Waiting for another run') }}
               </template>
               <template v-else-if="job.status === 'blocked'">
@@ -239,6 +229,7 @@ async function act(action: 'cancel' | 'rerun' | 'approve') {
               <v-btn :href="`${api}/jobs/${job.id}/log?raw`" download :icon="mdiDownload" variant="text" size="small" :aria-label="t('Download the log')" :title="t('Download the log')" />
             </template>
           </v-card-item>
+          <run-group :of="job" :runs="`/${owner}/${name}/actions/runs`" class="px-4 pb-2" />
           <div class="pb-2">
             <v-list density="compact" class="py-0">
               <template v-for="s in sections" :key="s.key">

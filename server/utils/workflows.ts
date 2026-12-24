@@ -230,6 +230,9 @@ export interface PlannedJob {
   name: string
   needs: string[]
   runsOn: string[]
+  /** As written, and the matrix's values it may ask for: concurrencyOf. */
+  concurrency: unknown
+  matrix: Record<string, unknown>
   condition: string
   /** The workflow with only this job, its matrix this one combination: what the runner gets. */
   payload: string
@@ -254,6 +257,8 @@ export function planJobs(workflow: Workflow): PlannedJob[] {
         name,
         needs: (list(job.needs) ?? []).filter(n => Object.hasOwn(jobs, n)),
         runsOn,
+        concurrency: job.concurrency,
+        matrix: combo,
         condition: typeof job.if === 'string' ? job.if : job.if === undefined ? '' : String(job.if),
         payload: stringify({ ...rest, jobs: { [key]: single } }),
       }
@@ -261,15 +266,21 @@ export function planJobs(workflow: Workflow): PlannedJob[] {
   })
 }
 
-/** What a workflow says of the run itself: its title (run-name) and its concurrency group, their expressions worked out. */
-export function runSettings(workflow: Workflow, contexts: Record<string, unknown>) {
-  const { 'run-name': name, concurrency } = workflow.raw
-  const { group, 'cancel-in-progress': cancels } = concurrency && typeof concurrency === 'object' ? concurrency : { group: concurrency }
+type Contexts = Record<string, unknown>
+
+/** A `concurrency:`, a run's or a job's: its group ('' for none) and whether a new one stops the one going. */
+export function concurrencyOf(value: unknown, contexts: Contexts) {
+  const { group, 'cancel-in-progress': cancels } = value && typeof value === 'object' ? value as Record<string, unknown> : { group: value }
   return {
-    title: typeof name === 'string' ? fill(name, contexts).trim().slice(0, 250) : '',
     group: ['string', 'number'].includes(typeof group) ? fill(String(group), contexts).trim().slice(0, 400) : '',
     cancels: isTrue(cancels, contexts),
   }
+}
+
+/** What a workflow says of the run itself: its title (run-name) and its concurrency group. */
+export function runSettings(workflow: Workflow, contexts: Contexts) {
+  const { 'run-name': name, concurrency } = workflow.raw
+  return { title: typeof name === 'string' ? fill(name, contexts).trim().slice(0, 250) : '', ...concurrencyOf(concurrency, contexts) }
 }
 
 /** Step names for a job's log, from its workflow (the runner reports results by index). */

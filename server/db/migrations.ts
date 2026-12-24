@@ -1159,4 +1159,13 @@ export const MIGRATIONS = [
   ALTER TABLE action_runs ADD COLUMN replaced_by INTEGER;
   CREATE INDEX action_runs_group ON action_runs (repo_id, concurrency) WHERE concurrency IS NOT NULL AND stopped_at IS NULL;
   `,
+
+  // 65: a job's own `concurrency`, as a run's.
+  `
+  ALTER TABLE action_jobs ADD COLUMN concurrency TEXT COLLATE NOCASE;
+  ALTER TABLE action_jobs ADD COLUMN cancels INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE action_jobs ADD COLUMN queued INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE action_jobs ADD COLUMN replaced_by INTEGER;
+  CREATE INDEX action_jobs_group ON action_jobs (concurrency) WHERE concurrency IS NOT NULL AND stopped_at IS NULL;
+  `,
 ]

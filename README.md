@@ -349,8 +349,8 @@ docker run -d --name kova-runner --restart unless-stopped \
 Workflows start on `push` (branch, tag and path filters), `pull_request` (opened, synchronize, reopened, and
 ready_for_review and closed where asked for), `release` (once it's published), `workflow_dispatch` ("Run workflow" in
 the Actions tab, with its inputs) and `schedule` (cron, in UTC, from the default branch). Matrices, `needs` and job
-`if: always()` work, and so do a workflow's `run-name` and `concurrency`: one run of a group at a time, the newest
-waiting for it or, with `cancel-in-progress`, taking its place. `uses:` actions come from GitHub; the job's token
+`if: always()` work, and so do `run-name` and `concurrency`, a workflow's or a job's: one of a group at a time, the
+newest waiting for it or, with `cancel-in-progress`, taking its place. `uses:` actions come from GitHub; the job's token
 (`github.token`) clones and pushes its repository. Secrets and variables are in repository Settings. Each job's result
 is a commit status, so pull requests show it and a protected branch can require it. An organization has secrets and
 variables too, for every repository in it and its subgroups; the nearest one of a name wins.
