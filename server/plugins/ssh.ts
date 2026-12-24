@@ -99,6 +99,9 @@ export default defineNitroPlugin(nitro => {
         const child = spawn('git', [...(hook?.args ?? ['-c', 'uploadpack.allowFilter=true']), command.service.slice(4), dir], {
           env: { ...gitEnv, ...hook?.env, ...(v2 && { GIT_PROTOCOL: 'version=2' }) },
         })
+        // git that never started, or stopped reading (a refused push): its exit says so.
+        child.on('error', () => refuse(stream, 'Git didn\'t start: try again.'))
+        child.stdin.on('error', () => {})
         stream.pipe(child.stdin)
         // Not ended with git's output: the exit status has to go first, or the client sees a dropped connection.
         child.stdout.pipe(stream, { end: false })
@@ -117,6 +120,7 @@ export default defineNitroPlugin(nitro => {
     client.on('error', () => {})
   })
   server.on('error', (error: Error) => console.warn(`[ssh] not listening on port ${port}: ${error.message}`))
-  server.listen(port, '0.0.0.0', () => console.info(`[ssh] git over SSH on port ${port}`))
+  // No address: IPv6 as well as IPv4, or IPv4 alone where there's no other.
+  server.listen(port, () => console.info(`[ssh] git over SSH on port ${port}`))
   nitro.hooks.hook('close', () => server.close())
 })

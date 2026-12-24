@@ -1,5 +1,6 @@
 import type { AddressInfo } from 'node:net'
 import assert from 'node:assert/strict'
+import { createReadStream } from 'node:fs'
 import { createServer } from 'node:http'
 import { connect } from 'node:net'
 import { Readable } from 'node:stream'
@@ -26,6 +27,29 @@ it('answers a request that waits for its connection (pipelined: h3\'s sendStream
   server.close()
   assert.deepEqual(hadSocket, { '/a': true, '/b': false })
   assert.match(text, /hello \/a\n[\s\S]*hello \/b\n/)
+})
+
+it('a stream that fails: an error before the first byte, a dropped connection after it', async () => {
+  const errors: { statusCode?: number, handled: boolean }[] = []
+  const { server, port } = await serve((req, res) => {
+    const event = { node: { req, res }, _handled: false }
+    res.setHeader('Content-Length', '1000')
+    const stream = req.url === '/gone' ? createReadStream('/nowhere/at/all') : new Readable({ read() {} })
+    sendStreamed(event as never, stream).catch(error => {
+      errors.push({ statusCode: error.statusCode, handled: event._handled })
+      res.statusCode = error.statusCode
+      res.end('sorry')
+    })
+    if (req.url === '/half') {
+      stream.push('half of it')
+      setTimeout(() => stream.destroy(new Error('disk')), 20)
+    }
+  })
+  const gone = await fetch(`http://127.0.0.1:${port}/gone`)
+  assert.deepEqual([gone.status, await gone.text()], [404, 'sorry'])
+  assert.deepEqual(errors, [{ statusCode: 404, handled: false }])
+  await assert.rejects(fetch(`http://127.0.0.1:${port}/half`).then(r => r.text()))
+  server.close()
 })
 
 it('a client that leaves takes the stream with it', async () => {

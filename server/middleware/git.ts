@@ -86,10 +86,13 @@ function serveGit(event: H3Event, service: string, advertise: boolean, dir: stri
   // Protocol v2 (git ≥ 2.18 asks for it) lets a fetch ask for only the refs it wants. receive-pack has no v2.
   const v2 = service === 'git-upload-pack' && /version=2/.test(getHeader(event, 'git-protocol') ?? '')
   const args = [...options, service.slice(4), '--stateless-rpc', ...(advertise ? ['--advertise-refs'] : []), dir]
+  const out = new PassThrough()
   const child = spawn('git', args, { env: { ...gitEnv, ...env, ...(v2 && { GIT_PROTOCOL: 'version=2' }) } })
+  // git done before it read everything (a refused push), or not started at all: `close` or the answer says so.
+  child.stdin.on('error', () => {})
+  child.on('error', error => out.destroy(error))
   child.stderr.on('data', (chunk: Buffer) => console.warn(`[git ${service}] ${dir}: ${chunk.toString().trim()}`))
 
-  const out = new PassThrough()
   if (advertise) {
     child.stdin.end()
     if (!v2)
@@ -97,7 +100,7 @@ function serveGit(event: H3Event, service: string, advertise: boolean, dir: stri
   }
   else {
     // Big requests come gzipped.
-    const body = getHeader(event, 'content-encoding') === 'gzip' ? event.node.req.pipe(createGunzip()) : event.node.req
+    const body = getHeader(event, 'content-encoding') === 'gzip' ? event.node.req.pipe(createGunzip().on('error', () => child.kill())) : event.node.req
     body.pipe(child.stdin)
   }
   child.stdout.pipe(out)

@@ -9,8 +9,9 @@ export async function syncMirror(repo: RepoRow) {
   if (!repo.mirrorUrl || !dir)
     return
   const refs = (list: readonly { full: string, commit: string }[]) => new Map(list.map(r => [r.full, r.commit]))
-  const before = refs(await listRefs(dir))
+  let before: Map<string, string>
   try {
+    before = refs(await listRefs(dir))
     await fetchMirror(dir, repo.mirrorUrl)
     run('UPDATE repos SET mirror_synced_at = ?, mirror_error = NULL WHERE id = ?', now(), repo.id)
   }
