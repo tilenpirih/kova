@@ -95,7 +95,7 @@ export default defineNitroPlugin(nitro => {
         const dir = target!.dir
         const v2 = !push && /version=2/.test(protocol)
         // A push goes through the branch protection hook.
-        const hook = push && !target!.wiki ? receivePackHook(config.dataDir, repo!.id, access!) : undefined
+        const hook = push && !target!.wiki ? receivePackHook(config.dataDir, repo!, access!, user) : undefined
         const child = spawn('git', [...(hook?.args ?? ['-c', 'uploadpack.allowFilter=true']), command.service.slice(4), dir], {
           env: { ...gitEnv, ...hook?.env, ...(v2 && { GIT_PROTOCOL: 'version=2' }) },
         })

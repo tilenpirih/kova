@@ -5,7 +5,7 @@ import type { SessionUser } from '#shared/types/site'
 import type { Hunk } from './hunks'
 import type { RepoRow } from './repo'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -63,11 +63,11 @@ export function canTag(repoId: number, access: Access, tag: string) {
 
 /**
  * What git receive-pack needs for one push: core.hooksPath to the app's hooks (written once per start, so they follow
- * the code), this person's rules for this repo in FORGE_RULES, and in FORGE_PUSHED the file where post-receive writes
- * what the push changed, for afterPush.
+ * the code), this person's rules for this repo in FORGE_RULES, in FORGE_PUSHED the file where post-receive writes what
+ * the push changed, for afterPush, and what it answers with the branch's pull request (git.ts postReceiveHook).
  */
 let hooksDir = ''
-export function receivePackHook(dataDir: string, repoId: number, access: Access) {
+export function receivePackHook(dataDir: string, repo: RepoRow, access: Access, user?: SessionUser) {
   // Absolute: git takes a relative hooksPath from the repository's folder, and would run no hook at all.
   const dir = resolve(dataDir, 'hooks')
   if (hooksDir !== dir) {
@@ -81,15 +81,32 @@ export function receivePackHook(dataDir: string, repoId: number, access: Access)
       renameSync(temp, join(dir, name))
     }
     write('pre-receive', preReceiveHook(process.execPath))
-    write('post-receive', '#!/bin/sh\n# Written by the app on start (server/utils/pulls.ts): what a push changed, for the app to read.\nexec cat >> "$FORGE_PUSHED"\n')
+    write('post-receive', postReceiveHook())
     hooksDir = dir
   }
   const rules = [
-    ...protectionRules(repoId).map(r => ({ pattern: r.pattern, push: reaches(access, r.pushLevel), force: r.allowForcePush, delete: r.allowDeletion })),
-    ...tagRules(repoId).map(r => ({ tag: true, pattern: r.pattern, push: reaches(access, r.level) })),
+    ...protectionRules(repo.id).map(r => ({ pattern: r.pattern, push: reaches(access, r.pushLevel), force: r.allowForcePush, delete: r.allowDeletion })),
+    ...tagRules(repo.id).map(r => ({ tag: true, pattern: r.pattern, push: reaches(access, r.level) })),
   ]
   const pushed = join(tmpdir(), `kova-pushed-${randomBytes(8).toString('hex')}`)
-  return { args: ['-c', `core.hooksPath=${dir}`], env: { FORGE_RULES: JSON.stringify(rules), FORGE_PUSHED: pushed }, pushed }
+  return { args: ['-c', `core.hooksPath=${dir}`], env: { FORGE_RULES: JSON.stringify(rules), FORGE_PUSHED: pushed, ...pullLinks(dataDir, repo, user) }, pushed }
+}
+
+/** Where the branches of a push go as pull requests: the repo, or a fork's upstream if they can see it. */
+function pullLinks(dataDir: string, repo: RepoRow, user?: SessionUser): Record<string, string> {
+  const upstream = repo.forkId ? repoById(repo.forkId) : undefined
+  const into = upstream && accessTo(upstream, user) ? upstream : repo
+  const fork = into.id !== repo.id
+  const base = fork ? readFileSync(join(repoDir(dataDir, into.owner, into.name)!, 'HEAD'), 'utf8').match(/^ref: refs\/heads\/(\S+)/)?.[1] : ''
+  const open = all<{ number: number, head: string }>(
+    `SELECT i.number, p.head FROM pull_requests p JOIN issues i ON i.id = p.issue_id
+     WHERE i.repo_id = ? AND i.closed_at IS NULL AND ${fork ? 'p.head_repo_id = ?' : '? IS NOT NULL AND p.head_owner IS NULL'} ORDER BY i.number DESC LIMIT 200`,
+    into.id,
+    repo.id,
+  )
+  if (into.archivedAt || (fork && !base))
+    return {}
+  return { FORGE_WEB: `${siteUrl()}/${into.owner}/${into.name}`, FORGE_PULLS: open.map(p => `${p.number}:${p.head}`).join(' '), ...(fork && { FORGE_BASE: base!, FORGE_OWNER: `${repo.owner}:` }) }
 }
 
 // "Fixes #12", "closes #3", "resolved #9" …

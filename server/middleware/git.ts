@@ -76,7 +76,7 @@ export default defineEventHandler(async event => {
 
   const dir = target!.dir
   // Partial clones (--filter=blob:none) for big repos; a push goes through the branch protection hook.
-  const hook = push && !target!.wiki ? receivePackHook(useRuntimeConfig().dataDir, repo!.id, access!) : undefined
+  const hook = push && !target!.wiki ? receivePackHook(useRuntimeConfig().dataDir, repo!, access!, user) : undefined
   return serveGit(event, service, advertise, dir, hook?.args ?? ['-c', 'uploadpack.allowFilter=true'], hook?.env ?? {}, hook && !advertise
     ? code => code === 0 && afterPush(dir, repo!, user?.id ?? null, hook.pushed, { ci })
     : undefined)

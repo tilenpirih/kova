@@ -786,3 +786,35 @@ if (refused.length) {
 }
 `
 }
+
+/**
+ * The post-receive hook, plain sh: it says what a push changed in FORGE_PUSHED, for afterPush, and answers the push with
+ * the link to each branch's pull request, or to open one (FORGE_WEB, the repo they go into; FORGE_PULLS, its open ones as
+ * "12:branch"). In a fork FORGE_BASE and FORGE_OWNER name the upstream's branch and the fork's owner.
+ */
+export function postReceiveHook() {
+  return `#!/bin/sh
+# Written by the app on start (server/utils/git.ts postReceiveHook), any edit is overwritten.
+read -r head < HEAD
+head=\${head#ref: refs/heads/}
+said=0
+while read -r old sha ref; do
+  echo "$old $sha $ref" >> "$FORGE_PUSHED"
+  branch=\${ref#refs/heads/}
+  # Not the default branch, a tag, a deleted one, or a name that would need escaping in an address; three at most.
+  case "$ref" in "refs/heads/$head" | *[!A-Za-z0-9._/-]*) continue ;; refs/heads/*) ;; *) continue ;; esac
+  case "$sha" in *[!0]*) ;; *) continue ;; esac
+  [ -n "$FORGE_WEB" ] && [ "$said" -lt 3 ] || continue
+  said=$((said + 1))
+  number=
+  for pull in $FORGE_PULLS; do
+    [ "\${pull#*:}" = "$branch" ] && number=\${pull%%:*}
+  done
+  if [ -n "$number" ]; then
+    printf '\\nPull request #%s:\\n  %s/pull/%s\\n\\n' "$number" "$FORGE_WEB" "$number"
+  else
+    printf '\\nOpen a pull request for %s:\\n  %s/compare/%s...%s%s\\n\\n' "$branch" "$FORGE_WEB" "\${FORGE_BASE:-$head}" "$FORGE_OWNER" "$branch"
+  fi
+done
+`
+}

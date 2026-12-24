@@ -1,12 +1,12 @@
 import type { Buffer } from 'node:buffer'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { cloneBare, cloneLocal, commitFiles, commitTally, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, preReceiveHook, rebaseOnto, renameBranch, repoDir, repoSize, resolveSpec, startFrom, treeEntry, updateRef } from '../server/utils/git.ts'
+import { cloneBare, cloneLocal, commitFiles, commitTally, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, postReceiveHook, preReceiveHook, rebaseOnto, renameBranch, repoDir, repoSize, resolveSpec, startFrom, treeEntry, updateRef } from '../server/utils/git.ts'
 import { isInternalAddress, isPublicHost } from '../server/utils/outbound.ts'
 import './t.ts'
 
@@ -175,6 +175,31 @@ it('pre-receive hook: protected branches refuse what the rules don\'t allow', ()
   assert.equal(push(versions, `+${main}:refs/tags/v1`), 'v1 is protected: you can\'t move it.')
   assert.equal(push(versions, ':refs/tags/v1'), 'v1 is protected: you can\'t delete it.')
   assert.equal(push([{ tag: true, pattern: '*', push: false }], `${main}:refs/heads/v1`), 'ok', 'a rule for tags is none for branches')
+})
+
+it('the post-receive hook: what changed, and a link to each branch\'s pull request or to open one', () => {
+  const bare = join(work, 'answered.git')
+  const hooks = join(work, 'answering')
+  const pushed = join(work, 'pushed')
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare])
+  mkdirSync(hooks)
+  writeFileSync(join(hooks, 'post-receive'), postReceiveHook())
+  chmodSync(join(hooks, 'post-receive'), 0o755)
+  const push = (env: Record<string, string>, ...args: string[]) => {
+    writeFileSync(pushed, '')
+    // git's own "To …" and ref lines go to stderr too: only what the server said.
+    const { stderr } = spawnSync('git', ['-C', work, 'push', '--receive-pack', `git -c core.hooksPath=${hooks} receive-pack`, bare, ...args], { env: { ...process.env, FORGE_PUSHED: pushed, FORGE_WEB: 'https://kova.test/acme/app', ...env }, encoding: 'utf8' })
+    return { said: stderr.split('\n').filter(l => l.startsWith('remote:')).map(l => l.slice(7).trim()).filter(Boolean), moved: readFileSync(pushed, 'utf8').trim().split('\n') }
+  }
+  const main = sh('rev-parse', 'main')
+  const zero = '0'.repeat(40)
+  assert.deepEqual(push({}, `${main}:refs/heads/main`), { said: [], moved: [`${zero} ${main} refs/heads/main`] }, 'nothing on the default branch')
+  assert.deepEqual(push({}, `${main}:refs/heads/fix/login`).said, ['Open a pull request for fix/login:', 'https://kova.test/acme/app/compare/main...fix/login'])
+  assert.deepEqual(push({ FORGE_PULLS: '12:fix 7:fix/login2' }, `${main}:refs/heads/fix/login2`).said, ['Pull request #7:', 'https://kova.test/acme/app/pull/7'])
+  assert.deepEqual(push({ FORGE_BASE: 'trunk', FORGE_OWNER: 'mira:' }, `${main}:refs/heads/new`).said[1], 'https://kova.test/acme/app/compare/trunk...mira:new', 'from a fork')
+  assert.deepEqual(push({}, ':refs/heads/new', `${main}:refs/tags/v1`, `${main}:refs/heads/a#b`), { said: [], moved: [`${main} ${zero} refs/heads/new`, `${zero} ${main} refs/tags/v1`, `${zero} ${main} refs/heads/a#b`] })
+  assert.equal(push({}, ...[1, 2, 3, 4, 5].map(n => `${main}:refs/heads/many${n}`)).said.length, 6, 'three at most')
+  assert.deepEqual(push({ FORGE_WEB: '' }, `${main}:refs/heads/quiet`).said, [])
 })
 
 it('grep: lines with the text as typed, any case, grouped by file; none is an empty list', async () => {
