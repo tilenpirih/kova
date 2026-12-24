@@ -28,6 +28,10 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: pnpm test:e2e
+      # Again with a process per core, as docs/deploy.md offers: what one worker keeps in memory the others don't have.
+      - run: pnpm test:e2e
+        env:
+          KOVA_WORKERS: 4
 
   image:
     needs: check

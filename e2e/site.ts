@@ -12,7 +12,7 @@ import { RESULT, RPC } from '../server/utils/runnerProtocol.ts'
 // The built server (`pnpm build` first) on an empty data folder of its own, and what the tests do on it: people who
 // sign up and ask the API, commits, a CI runner, git. `pnpm test:e2e` runs them.
 
-const SERVER = process.env.KOVA_SERVER ?? new URL('../.output/server/index.mjs', import.meta.url).pathname
+const SERVER = process.env.KOVA_SERVER ?? new URL('../.output/server/cluster.mjs', import.meta.url).pathname
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 function freePort() {

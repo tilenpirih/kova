@@ -651,7 +651,7 @@ per person). What only the browser can open (dialogs in app.vue) is `<client-onl
 V8's young generation was tried from 8 to 128 MB (garbage is a fifth of a render): its own 16 MB is the fastest.
 
 Tests: `pnpm test:e2e` (e2e/) runs the built server with the real git and ssh and a stand-in runner: every endpoint
-asked as a stranger and as a reader, approvals, a fork's CI. It found lists breaking on `?page=1e99` (`whole`).
+asked as a stranger and as a reader, approvals, a fork's CI. It found lists breaking on `?page=1e99` (`whole`). CI runs it on one worker and on four.
 
 Known limits:
 

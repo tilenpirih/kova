@@ -9,8 +9,8 @@ import { ServerResponse } from 'node:http'
  * its turn. Nitro's requests from inside (useFetch during SSR) have no connection at all: those go to h3's.
  * A client that leaves early takes the stream with it: a file closes, git gets EPIPE and stops. A stream that fails
  * before its first byte (the file is gone) is an error like any other; later, all that's left is to hang up, so the
- * client knows it hasn't got it all. Nitro auto-imports sendStream here: test/stream.test.ts runs this file with plain
- * node.
+ * client knows it hasn't got it all. Nitro auto-imports sendStream and createError here: test/stream.test.ts runs this
+ * file with plain node.
  */
 export function sendStreamed(event: H3Event, stream: Readable) {
   const res = event.node.res
@@ -30,7 +30,7 @@ export function sendStreamed(event: H3Event, stream: Readable) {
       for (const name of ['content-length', 'content-type', 'content-disposition', 'content-security-policy', 'cache-control'])
         res.removeHeader(name)
       event._handled = false
-      reject(error.code === 'ENOENT' ? Object.assign(new Error('Not found'), { statusCode: 404 }) : error) // i18n: for the log and API clients; a page words its own
+      reject(error.code === 'ENOENT' ? createError({ statusCode: 404, message: 'Not found' }) : error) // i18n: for API clients; a page words its own
     })
     stream.pipe(res)
   })

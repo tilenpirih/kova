@@ -13,7 +13,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   and it was tried in the browser
 - `pnpm test:e2e` (`e2e/`, after `pnpm build`): the built server on empty data, with the real git, ssh and a stand-in
   CI runner. `access.test.ts` asks every endpoint, read from the files, as a stranger and as a reader: a new endpoint is
-  in it by itself. A change to access, approvals, CI or git transport gets its test here.
+  in it by itself. A change to access, approvals, CI or git transport gets its test here. `KOVA_WORKERS=4` in front
+  tries it on four workers.
 
 ## Conventions (same as ~/Work/TIM)
 

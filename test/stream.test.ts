@@ -7,6 +7,9 @@ import { Readable } from 'node:stream'
 import { it } from 'node:test'
 import { sendStreamed } from '../server/utils/stream.ts'
 
+// h3's, which Nitro imports by itself.
+Object.assign(globalThis, { createError: (input: object) => Object.assign(new Error('refused'), input) })
+
 async function serve(handler: Parameters<typeof createServer>[1]) {
   const server = createServer(handler)
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))

@@ -556,7 +556,7 @@ test vectors, suggestion blocks, chat messages for webhooks, durations as people
 `e2e/` starts the built server on an empty data folder and uses it as people and programs do: it asks every endpoint as
 a stranger and as someone who may only read, tries to get a change into a protected branch without its approval, runs
 CI through a stand-in runner (a fork's too, which must get no secrets), and clones and pushes with the real git over
-HTTP and SSH.
+HTTP and SSH. `KOVA_WORKERS=4 pnpm test:e2e` does it all on four workers.
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
 
