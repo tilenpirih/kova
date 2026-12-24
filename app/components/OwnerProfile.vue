@@ -161,7 +161,7 @@ async function removeMember(user: string) {
         </v-card>
       </v-dialog>
       <v-card v-if="owner.subgroups.length" variant="outlined" class="border-outline-variant">
-        <v-list class="py-0">
+        <v-list class="py-0" role="group">
           <v-list-item
             v-for="g in owner.subgroups" :key="g.name" :to="`/${g.name}`" :prepend-icon="mdiFolderOutline" class="hairline-b py-2"
             :title="g.fullName || g.name.split('/').at(-1)" :subtitle="g.description || undefined"
@@ -187,7 +187,7 @@ async function removeMember(user: string) {
     <activity-feed v-else-if="tab === 'activity'" :user="owner.name" />
 
     <v-card v-else-if="tab === 'snippets'" variant="outlined" class="border-outline-variant">
-      <v-list class="py-0">
+      <v-list class="py-0" role="group">
         <v-list-item
           v-for="s in ownerSnippets" :key="s.id" :to="`/snippets/${s.id}`" :prepend-icon="mdiCodeBraces" class="hairline-b py-2"
           :title="s.title" :subtitle="[s.private && t('Private'), s.files.join(', ')].filter(Boolean).join(' · ')"

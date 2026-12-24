@@ -92,7 +92,7 @@ const byPerson = computed(() => {
       </div>
       <v-progress-linear
         v-if="issue.estimateMinutes" :model-value="issue.spentSeconds / 60 / issue.estimateMinutes * 100" rounded height="6"
-        :color="issue.spentSeconds / 60 > issue.estimateMinutes ? 'error' : 'primary'"
+        :color="issue.spentSeconds / 60 > issue.estimateMinutes ? 'error' : 'primary'" :aria-label="t('Spent of the estimate')"
       />
       <v-text-field
         v-model="estimateText" :label="t('Estimate')" placeholder="4h, 1h 30m" density="compact" :hide-details="!wrongEstimate"

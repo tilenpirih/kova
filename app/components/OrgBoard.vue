@@ -132,7 +132,7 @@ function moveBy(issue: Card, step: -1 | 1) {
       <div class="flex gap-3 pb-2">
         <section
           v-for="col in data.columns" :key="col.name"
-          class="org-column snap-start shrink-0 flex flex-col rounded-xl bg-surface-container-low"
+          class="w-[85vw] sm:w-76 max-h-[calc(100dvh_-_18rem)] snap-start shrink-0 flex flex-col rounded-xl bg-surface-container-low"
         >
           <header class="flex items-center gap-1 px-3 py-2">
             <span class="text-title-small truncate">{{ col.name }}</span>
@@ -163,15 +163,3 @@ function moveBy(issue: Card, step: -1 | 1) {
     <v-empty-state v-else :icon="mdiViewColumnOutline" :headline="t('No boards yet')" :text="t('Its repositories\' boards show here together, column by column.')" />
   </div>
 </template>
-
-<style scoped>
-.org-column {
-  width: 19rem;
-  max-height: calc(100dvh - 18rem);
-}
-@media (max-width: 599px) {
-  .org-column {
-    width: 85vw;
-  }
-}
-</style>

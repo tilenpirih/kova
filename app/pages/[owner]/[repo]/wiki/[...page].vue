@@ -182,7 +182,7 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
             <div class="px-3 pb-2">
               <v-text-field v-model="typed" :prepend-inner-icon="mdiMagnify" data-search :placeholder="t('Search the wiki')" density="compact" hide-details clearable />
             </div>
-            <v-list density="compact" class="py-0" nav>
+            <v-list density="compact" class="py-0" nav role="group">
               <template v-for="[folder, list] in folders" :key="folder">
                 <v-list-subheader v-if="folder" class="min-h-7">
                   {{ folder.replace(/-/g, ' ') }}

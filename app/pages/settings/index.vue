@@ -252,9 +252,9 @@ async function disableTotp() {
               <v-text-field v-model="profile.fullName" :label="t('Full name')" hide-details />
               <v-text-field v-model="profile.email" :label="t('Email')" type="email" hide-details />
             </div>
-            <h3 class="text-title-small mt-2">
+            <h2 class="text-title-small mt-2">
               {{ t('Dates and times') }}
-            </h3>
+            </h2>
             <div class="grid gap-3 sm:grid-cols-3">
               <v-autocomplete v-model="profile.timezone" :items="TIMEZONES" :label="t('Time zone')" :placeholder="t('Browser ({timezone})', { timezone: dates.timezone })" persistent-placeholder clearable hide-details />
               <v-select v-model="profile.dateFormat" :items="[...DATE_FORMATS]" :label="t('Date')" hide-details />
@@ -267,9 +267,9 @@ async function disableTotp() {
                 </template>
               </i18n-t>
             </p>
-            <h3 class="text-title-small mt-2">
+            <h2 class="text-title-small mt-2">
               {{ t('Notifications') }}
-            </h3>
+            </h2>
             <v-switch
               v-if="site.mail" v-model="profile.emailNotifications" color="primary" hide-details
               :label="t('Email them to me too: mentions, assignments, and news in what I opened, commented on or watch')"

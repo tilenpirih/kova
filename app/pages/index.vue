@@ -43,7 +43,7 @@ const ROLES: Record<string, string> = { owner: t('Owner'), member: t('Member') }
         {{ t('You\'re not in any organization yet.') }}
       </p>
       <v-divider />
-      <v-list density="compact" class="py-0 bg-transparent" nav>
+      <v-list density="compact" class="py-0 bg-transparent" nav role="group">
         <v-list-item to="/explore?tab=orgs" :prepend-icon="mdiAccountGroupOutline" :title="t('All organizations')" rounded="lg" />
         <v-list-item to="/explore" :prepend-icon="mdiCompassOutline" :title="t('Explore')" rounded="lg" />
         <v-list-item to="/time" :prepend-icon="mdiTimerOutline" :title="t('Time tracking')" rounded="lg" />
@@ -52,10 +52,10 @@ const ROLES: Record<string, string> = { owner: t('Owner'), member: t('Member') }
 
     <section class="flex flex-col gap-4 min-w-0 order-1 lg:order-2" :class="{ 'lg:col-span-2': !user }">
       <div class="flex items-center gap-2">
-        <h1 v-if="!user" class="text-headline-small">
-          {{ t('Explore') }}
+        <h1 class="text-headline-small" :class="{ 'sr-only': user }">
+          {{ user ? t('Home') : t('Explore') }}
         </h1>
-        <v-tabs v-else v-model="tab" density="compact" color="primary" class="min-w-0">
+        <v-tabs v-if="user" v-model="tab" density="compact" color="primary" class="min-w-0">
           <v-tab value="activity" :prepend-icon="mdiPulse" :text="t('Activity')" />
           <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`${t('Repositories')} ${route.query.q ? '' : found?.count ?? ''}`" />
         </v-tabs>

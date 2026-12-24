@@ -191,7 +191,7 @@ function exportCsv() {
               <user-avatar v-if="group === 'user'" :name="key" :size="26" />
               <span class="flex-1 truncate">{{ group === 'day' ? dates.long(dates.toUtc(key, '12:00')) : key }}</span>
               <span class="hidden sm:inline text-body-small text-medium-emphasis">{{ t('{count} entry | {count} entries', g.entries.length) }}</span>
-              <v-progress-linear :model-value="total ? g.seconds / total * 100 : 0" color="primary" rounded height="6" class="hidden sm:block max-w-32" />
+              <v-progress-linear :model-value="total ? g.seconds / total * 100 : 0" color="primary" rounded height="6" class="hidden sm:block max-w-32" :aria-label="t('Share of the total')" />
               <span class="text-right whitespace-nowrap">
                 <b>{{ formatDuration(g.seconds) }}</b>
                 <span class="block text-body-small text-medium-emphasis">{{ hours(g.seconds) }} h<template v-if="rate"> · {{ amount(g.seconds) }}</template></span>
@@ -200,10 +200,14 @@ function exportCsv() {
           </v-expansion-panel-title>
           <v-expansion-panel-text>
             <div class="flex flex-col">
-              <div v-for="e in g.entries" :key="e.id" class="time-row hairline-b">
+              <!-- A table; on phones the issue on a line of its own, then when, how long and the buttons. -->
+              <div
+                v-for="e in g.entries" :key="e.id"
+                class="grid items-center gap-x-3 gap-y-1 sm:gap-3 py-[0.4rem] hairline-b grid-cols-[minmax(0,1fr)_auto_auto] sm:grid-cols-[9rem_6rem_minmax(0,1fr)_5rem_4.5rem]"
+              >
                 <span class="text-medium-emphasis whitespace-nowrap">{{ dates.date(e.startedAt) }} {{ dates.time(e.startedAt) }}</span>
-                <span>{{ e.user }}</span>
-                <span class="min-w-0">
+                <span class="hidden sm:inline">{{ e.user }}</span>
+                <span class="min-w-0 lt-sm:order-first lt-sm:col-span-3">
                   <nuxt-link :to="repoPath(e.issue!.owner, e.issue!.repo, 'issues', String(e.issue!.number))" class="text-primary">{{ e.issue!.repo }}#{{ e.issue!.number }}</nuxt-link>
                   {{ e.issue!.title }}
                   <span v-if="e.note" class="block text-body-small text-medium-emphasis">{{ e.note }}</span>
@@ -228,37 +232,3 @@ function exportCsv() {
     <time-entry-dialog v-model="editOpen" :entry="editing" @saved="refresh" />
   </div>
 </template>
-
-<style scoped>
-/* A table on wide screens, stacked on phones. */
-.time-row {
-  display: grid;
-  grid-template-columns: 9rem 6rem minmax(0, 1fr) 5rem 4.5rem;
-  gap: 0.75rem;
-  align-items: center;
-  padding: 0.4rem 0;
-}
-/* Phones: the issue on a line of its own, then when, how long and the buttons. */
-@media (max-width: 599px) {
-  .time-row {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: 'issue issue issue' 'when spent actions';
-    gap: 0.25rem 0.75rem;
-  }
-  .time-row > :nth-child(1) {
-    grid-area: when;
-  }
-  .time-row > :nth-child(2) {
-    display: none;
-  }
-  .time-row > :nth-child(3) {
-    grid-area: issue;
-  }
-  .time-row > :nth-child(4) {
-    grid-area: spent;
-  }
-  .time-row > :nth-child(5) {
-    grid-area: actions;
-  }
-}
-</style>

@@ -77,7 +77,7 @@ async function resetLink(u: { id: number, name: string, email: string }) {
       <v-table>
         <thead>
           <tr>
-            <th>{{ t('User') }}</th><th>{{ t('Email') }}</th><th>{{ t('Repos') }}</th><th>{{ t('2FA') }}</th><th>{{ t('Joined') }}</th><th>{{ t('Admin') }}</th><th />
+            <th>{{ t('User') }}</th><th>{{ t('Email') }}</th><th>{{ t('Repos') }}</th><th>{{ t('2FA') }}</th><th>{{ t('Joined') }}</th><th>{{ t('Admin') }}</th><th><span class="sr-only">{{ t('More') }}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -97,7 +97,7 @@ async function resetLink(u: { id: number, name: string, email: string }) {
               {{ timeAgo(u.createdAt) }}
             </td>
             <td>
-              <v-switch :model-value="u.isAdmin" :disabled="u.id === me?.id" hide-details density="compact" @update:model-value="(v: boolean | null) => setAdmin(u, !!v)" />
+              <v-switch :model-value="u.isAdmin" :disabled="u.id === me?.id" hide-details density="compact" :aria-label="t('{name}: admin', { name: u.name })" @update:model-value="(v: boolean | null) => setAdmin(u, !!v)" />
             </td>
             <td>
               <v-menu v-if="u.id !== me?.id">

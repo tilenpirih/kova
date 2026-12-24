@@ -315,7 +315,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
           <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
           <article v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="blob.html" />
         </div>
-        <lazy-code-view v-else-if="items.length" :key="blob.sha" class="flex-1 min-h-0" :items="items" :selected-lines="lines" @select="onLines" />
+        <lazy-code-view v-else-if="items.length" :key="blob.sha" tabindex="0" class="flex-1 min-h-0 focus-visible:[outline-offset:-2px]" :items="items" :selected-lines="lines" @select="onLines" />
         <div v-else-if="isPicture(view!.path)" class="flex-1 overflow-auto p-6 flex justify-center items-start">
           <img :src="link('raw', view!.path)" :alt="view!.path" class="picture max-w-full">
         </div>
@@ -325,10 +325,11 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
         />
       </template>
       <div v-else-if="view" ref="listing" class="relative flex-1 overflow-auto">
-        <div v-if="canEdit && isOverDropZone" class="drop-hint absolute inset-2 z-1 flex items-center justify-center rounded-xl text-title-medium text-primary pointer-events-none">
+        <div v-if="canEdit && isOverDropZone" class="absolute inset-2 z-1 bg-surface/85 [outline:2px_dashed_rgb(var(--v-theme-primary))] flex items-center justify-center rounded-xl text-title-medium text-primary pointer-events-none">
           {{ t('Drop to upload into {folder}', { folder: view.path || t('the top folder') }) }}
         </div>
-        <div class="folder" :class="{ 'folder--home': home }">
+        <!-- The top folder: the about column beside the files on wide screens, under the README on narrower ones. -->
+        <div :class="{ 'grid xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start': home }">
           <div class="min-w-0">
             <!-- Plain links, not v-list-items: a folder can hold hundreds (git/git's top has 563), and each list item was 1 KB
                  of markup with its own copy of the icon, which made the page 620 KB and its render the server's heaviest. -->
@@ -339,12 +340,12 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
                 </span>
                 <a
                   v-else data-row :href="link(e.type === 'tree' ? 'tree' : 'blob', view.path ? `${view.path}/${e.name}` : e.name)"
-                  class="entry flex items-center gap-3 min-h-10 px-4 hairline-b text-body-medium text-on-surface no-underline hover:bg-on-surface/4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary focus-visible:outline-offset--2"
+                  class="flex items-center gap-3 min-h-10 px-4 hairline-b text-body-medium text-on-surface no-underline hover:bg-on-surface/4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary focus-visible:outline-offset--2"
                 >
                   <i :class="e.type === 'tree' ? 'i-mdiFolder text-primary opacity-70' : 'i-mdiFileOutline text-medium-emphasis'" class="size-5 flex-none" />
-                  <span class="entry-name wrap-anywhere">{{ e.name }}</span>
+                  <span class="min-w-0 md:flex-[0_0_32%] wrap-anywhere">{{ e.name }}</span>
                   <template v-if="lastOf[e.name]">
-                    <span class="entry-subject truncate text-body-small text-medium-emphasis" :title="`${lastOf[e.name]!.subject}\n${lastOf[e.name]!.sha.slice(0, 7)} · ${lastOf[e.name]!.author}`">{{ lastOf[e.name]!.subject }}</span>
+                    <span class="hidden md:block flex-1 min-w-0 truncate text-body-small text-medium-emphasis" :title="`${lastOf[e.name]!.subject}\n${lastOf[e.name]!.sha.slice(0, 7)} · ${lastOf[e.name]!.author}`">{{ lastOf[e.name]!.subject }}</span>
                     <span class="ml-auto shrink-0 text-body-small text-medium-emphasis" :title="fullDate(lastOf[e.name]!.date)">{{ timeAgo(lastOf[e.name]!.date) }}</span>
                   </template>
                 </a>
@@ -363,7 +364,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
               <article v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="view.readme.html" />
             </template>
           </div>
-          <aside v-if="home && about" class="about flex flex-col gap-6 p-4 text-body-medium">
+          <aside v-if="home && about" class="flex flex-col gap-6 p-4 text-body-medium [border-top:thin_solid_rgba(var(--v-border-color),var(--v-border-opacity))] xl:[border-top:0] xl:sticky xl:top-0">
             <nuxt-link v-if="about.license" :to="link('blob', about.license.path)" class="flex items-center gap-2 no-underline text-on-surface hover:text-primary">
               <i class="i-mdiScaleBalance size-5 text-medium-emphasis flex-none" />{{ about.license.name ? t('{name} license', { name: about.license.name }) : t('License') }}
             </nuxt-link>
@@ -433,46 +434,3 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
     </template>
   </div>
 </template>
-
-<style scoped>
-/* The top folder: the about column beside the files on wide screens, under the README on narrower ones. */
-.folder--home {
-  display: grid;
-}
-.folder--home .about {
-  border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
-}
-@media (min-width: 1545px) {
-  .folder--home {
-    grid-template-columns: minmax(0, 1fr) 18rem;
-    align-items: start;
-  }
-  .folder--home .about {
-    position: sticky;
-    top: 0;
-    border-top: 0;
-  }
-}
-/* A row: the name, its last commit's subject from a third of the way across, the date at the end (phones: no subject).
-   The name's width is set before the commits arrive, so nothing moves when they do. */
-.entry-name {
-  min-width: 0;
-}
-.entry-subject {
-  display: none;
-}
-@media (min-width: 840px) {
-  .entry-name {
-    flex: 0 0 32%;
-  }
-  .entry-subject {
-    display: block;
-    flex: 1 1 0;
-    min-width: 0;
-  }
-}
-.drop-hint {
-  outline: 2px dashed rgb(var(--v-theme-primary));
-  background: rgba(var(--v-theme-surface), 0.85);
-}
-</style>

@@ -82,7 +82,7 @@ const unread = computed(() => notificationCount.value.unread)
     </v-main>
     <lazy-command-palette v-if="paletteLoaded" v-model="palette" />
     <keyboard-shortcuts ref="shortcuts" @search="palette = true" />
-    <v-bottom-navigation v-if="user" :active="smAndDown" grow color="primary">
+    <v-bottom-navigation v-if="user" tag="nav" :aria-label="t('Main pages')" :active="smAndDown" grow color="primary">
       <v-btn to="/" :prepend-icon="mdiHomeOutline" stacked :text="t('Home')" />
       <v-btn to="/explore" :prepend-icon="mdiCompassOutline" stacked :text="t('Explore')" />
       <v-btn to="/issues" :prepend-icon="mdiAlertCircleOutline" stacked :text="t('Issues')" />

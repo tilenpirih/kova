@@ -28,6 +28,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ reply: [], cancel: [], resolve: [resolved: boolean], apply: [comment: number], remove: [comment: number] }>()
 
+// A suggestion's lines, as in a diff: the sign hangs in the margin.
+const LINE = 'relative m-0 pl-7 pr-3 [font:0.8125rem/1.6_var(--v-font-code)] whitespace-pre-wrap break-all before:absolute before:left-3'
 const text = ref('')
 const busy = ref(false)
 async function send(pending = false) {
@@ -53,7 +55,7 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
 
 <template>
   <div class="diff-thread font-body">
-    <button v-if="resolvedBy && !open" type="button" class="resolved-bar flex items-center gap-2 w-full px-3 py-2 text-body-small text-medium-emphasis" @click="open = true">
+    <button v-if="resolvedBy && !open" type="button" class="flex items-center gap-2 w-full px-3 py-2 border-0 bg-transparent hover:bg-on-surface/4 text-left text-body-small text-medium-emphasis cursor-pointer" @click="open = true">
       <v-icon :icon="mdiCheckCircleOutline" color="success" size="16" />
 
       <i18n-t tag="span" keypath="Resolved by {name} · {count} comment | Resolved by {name} · {count} comments" :plural="comments().length">
@@ -79,9 +81,10 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
           <v-spacer />
           <v-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" :aria-label="t('Delete comment')" @click="emit('remove', c.id)" />
         </div>
+        <!-- The suggestion's own block below shows the change instead of its code. -->
         <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-        <div v-highlight class="markdown-body text-body-medium" v-html="c.html" />
-        <div v-if="suggestionOf(c.source)" class="suggestion rounded-lg overflow-hidden hairline">
+        <div v-highlight class="markdown-body text-body-medium [&_pre:has(code.language-suggestion)]:hidden" v-html="c.html" />
+        <div v-if="suggestionOf(c.source)" class="rounded-lg overflow-hidden hairline">
           <div class="flex items-center gap-2 px-3 py-1 text-label-medium bg-surface-container">
             <v-icon :icon="mdiFileReplaceOutline" size="16" />
             {{ t('Suggested change') }}
@@ -93,9 +96,9 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
             />
           </div>
           <template v-if="c.side === 'additions' && lineText(c.startLine ?? c.line ?? undefined) !== null && !outdated(c)">
-            <pre v-for="(l, i) in lineText(c.startLine ?? c.line ?? undefined)!.split('\n')" :key="`-${i}`" class="line removed">{{ l }}</pre>
+            <pre v-for="(l, i) in lineText(c.startLine ?? c.line ?? undefined)!.split('\n')" :key="`-${i}`" :class="LINE" class="bg-error/12 before:content-['-']">{{ l }}</pre>
           </template>
-          <pre v-for="(l, i) in suggestionOf(c.source)" :key="i" class="line added">{{ l }}</pre>
+          <pre v-for="(l, i) in suggestionOf(c.source)" :key="i" :class="LINE" class="bg-success/12 before:content-['+']">{{ l }}</pre>
           <div v-if="!suggestionOf(c.source)!.length" class="px-3 py-1 text-body-small text-medium-emphasis">
             {{ t('Delete this line.') }}
           </div>
@@ -138,44 +141,3 @@ const outdated = (c: IssueComment) => !!c.commitSha && !!props.headSha() && c.co
     </template>
   </div>
 </template>
-
-<style scoped>
-.resolved-bar {
-  background: none;
-  border: 0;
-  cursor: pointer;
-  text-align: left;
-  color: inherit;
-}
-.resolved-bar:hover {
-  background: rgba(var(--v-theme-on-surface), 0.04);
-}
-/* The suggestion's own block shows the change instead. */
-.markdown-body :deep(pre:has(code.language-suggestion)) {
-  display: none;
-}
-.suggestion .line {
-  margin: 0;
-  padding: 0 0.75rem 0 1.75rem;
-  position: relative;
-  font: 0.8125rem/1.6 var(--v-font-code);
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-.suggestion .line::before {
-  position: absolute;
-  left: 0.75rem;
-}
-.suggestion .removed {
-  background: rgba(var(--v-theme-error), 0.12);
-}
-.suggestion .removed::before {
-  content: '-';
-}
-.suggestion .added {
-  background: rgba(var(--v-theme-success), 0.12);
-}
-.suggestion .added::before {
-  content: '+';
-}
-</style>

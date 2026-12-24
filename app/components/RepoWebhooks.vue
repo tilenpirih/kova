@@ -160,9 +160,9 @@ function pretty(json: string) {
                       <v-spacer />
                       <v-btn :prepend-icon="mdiReplay" size="small" variant="tonal" :text="t('Send again')" @click="act(h, { action: 'redeliver', delivery: d.id })" />
                     </div>
-                    <pre class="payload">{{ pretty(d.payload) }}</pre>
+                    <pre class="m-0 max-h-80 overflow-auto p-3 rounded-lg bg-surface-container-highest [font:0.75rem/1.5_var(--v-font-code)] whitespace-pre-wrap break-all">{{ pretty(d.payload) }}</pre>
                     <span class="text-label-medium">{{ t('Answer') }}</span>
-                    <pre class="payload">{{ d.response || t('(empty)') }}</pre>
+                    <pre class="m-0 max-h-80 overflow-auto p-3 rounded-lg bg-surface-container-highest [font:0.75rem/1.5_var(--v-font-code)] whitespace-pre-wrap break-all">{{ d.response || t('(empty)') }}</pre>
                   </div>
                 </v-expansion-panel-text>
               </v-expansion-panel>
@@ -196,17 +196,3 @@ function pretty(json: string) {
     </v-form>
   </v-card>
 </template>
-
-<style scoped>
-.payload {
-  margin: 0;
-  max-height: 20rem;
-  overflow: auto;
-  padding: 0.75rem;
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface-container-highest));
-  font: 0.75rem/1.5 var(--v-font-code);
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-</style>

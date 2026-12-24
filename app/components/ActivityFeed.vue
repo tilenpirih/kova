@@ -69,7 +69,7 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
           <v-avatar v-else size="32" color="surface-container-highest">
             <v-icon :icon="mdiSync" size="18" />
           </v-avatar>
-          <v-icon :icon="look(a).icon" :color="look(a).color" size="16" class="kind-icon" />
+          <v-icon :icon="look(a).icon" :color="look(a).color" size="16" class="absolute -right-1.5 -bottom-1.5 box-content rounded-full bg-surface p-px" />
         </div>
         <div class="flex flex-col gap-1 min-w-0 flex-1">
           <div class="text-body-medium">
@@ -77,15 +77,15 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
             <b v-else>{{ a.kind === 'push' ? t('The mirror') : t('Someone') }}</b>
             {{ look(a).text }}
             <nuxt-link v-if="a.issue" :to="issueLink(a)" class="text-on-surface font-500 no-underline hover:underline">{{ a.issue.title }} <span class="text-medium-emphasis">#{{ a.issue.number }}</span></nuxt-link>
-            <nuxt-link v-if="a.kind === 'commit_comment'" :to="repoPath(a.owner, a.repo, 'commit', a.data.sha)" class="font-code text-primary no-underline hover:underline">{{ a.data.sha.slice(0, 7) }}</nuxt-link>
+            <nuxt-link v-if="a.kind === 'commit_comment'" :to="repoPath(a.owner, a.repo, 'commit', a.data.sha)" class="font-code font-500 text-primary no-underline hover:underline">{{ a.data.sha.slice(0, 7) }}</nuxt-link>
             <template v-if="a.kind === 'release'">
-              (<nuxt-link :to="repoPath(a.owner, a.repo, 'releases')" class="text-primary no-underline hover:underline">{{ a.data.tag }}</nuxt-link>)
+              (<nuxt-link :to="repoPath(a.owner, a.repo, 'releases')" class="font-500 text-primary no-underline hover:underline">{{ a.data.tag }}</nuxt-link>)
             </template>
             <!-- The template drops a line break between two elements, and the space with it. -->
             {{ ' ' }}
             <i18n-t tag="span" keypath="in {repo}">
               <template #repo>
-                <nuxt-link :to="repoPath(a.owner, a.repo)" class="text-primary no-underline hover:underline">{{ a.owner }}/{{ a.repo }}</nuxt-link>
+                <nuxt-link :to="repoPath(a.owner, a.repo)" class="font-500 text-primary no-underline hover:underline">{{ a.owner }}/{{ a.repo }}</nuxt-link>
               </template>
             </i18n-t>
             <span class="text-body-small text-medium-emphasis whitespace-nowrap" :title="dates.datetime(a.createdAt)"> · {{ dates.ago(a.createdAt) }}</span>
@@ -102,7 +102,7 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
               {{ t('and {count} more', { count: a.data.count - 3 }) }}
             </nuxt-link>
           </div>
-          <p v-if="a.excerpt" class="excerpt text-body-small text-medium-emphasis m-0">
+          <p v-if="a.excerpt" class="line-clamp-2 [border-left:3px_solid_rgba(var(--v-border-color),var(--v-border-opacity))] pl-2 text-body-small text-medium-emphasis m-0">
             {{ a.excerpt }}
           </p>
         </div>
@@ -117,23 +117,3 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
     />
   </div>
 </template>
-
-<style scoped>
-.kind-icon {
-  position: absolute;
-  right: -6px;
-  bottom: -6px;
-  border-radius: 50%;
-  background: rgb(var(--v-theme-surface));
-  padding: 1px;
-  box-sizing: content-box;
-}
-.excerpt {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  border-left: 3px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  padding-left: 0.5rem;
-}
-</style>

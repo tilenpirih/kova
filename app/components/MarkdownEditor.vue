@@ -247,11 +247,11 @@ function onPick(event: Event) {
       </v-tabs>
       <div v-if="tab === 'write'" class="flex items-center overflow-x-auto max-w-full px-1 ml-auto" role="toolbar" :aria-label="t('Formatting')">
         <v-btn
-          v-for="tool in TOOLS" :key="tool.label" v-tooltip="tool.key ? `${tool.label} (${mod}${tool.key.toUpperCase()})` : tool.label"
+          v-for="tool in TOOLS" :key="tool.label" :title="tool.key ? `${tool.label} (${mod}${tool.key.toUpperCase()})` : tool.label"
           :icon="tool.icon" :aria-label="tool.label" variant="text" size="small" density="comfortable" @click="tool.run"
         />
         <v-btn
-          v-tooltip="wiki ? t('A picture or file: or paste or drop one') : t('Picture: or paste or drop one')" :icon="mdiImageOutline"
+          :title="wiki ? t('A picture or file: or paste or drop one') : t('Picture: or paste or drop one')" :icon="mdiImageOutline"
           :aria-label="wiki ? t('Attach a file') : t('Attach a picture')" variant="text" size="small" density="comfortable" @click="fileInput?.click()"
         />
         <input ref="fileInput" type="file" :accept="wiki ? undefined : 'image/png,image/jpeg,image/gif,image/webp'" multiple hidden @change="onPick">

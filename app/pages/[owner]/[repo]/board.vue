@@ -178,11 +178,12 @@ const newColumn = ref('')
         :text="t('Mine')" @click="mine = !mine"
       />
     </div>
+    <!-- Phones: one column at a time, the next peeking in. -->
     <div class="flex-1 min-h-0 overflow-x-auto snap-x snap-mandatory md:snap-none">
       <transition-group tag="div" name="column" data-drop="column" data-list="board" class="relative flex gap-3 p-3 sm:p-4 h-full">
         <section
           v-for="col in shownColumns" :key="col.id" :data-drag="isDone(col) ? undefined : 'column'" :data-key="col.id"
-          class="board-column snap-start shrink-0 flex flex-col rounded-xl bg-surface-container-low"
+          class="w-[85vw] sm:w-76 snap-start shrink-0 flex flex-col rounded-xl bg-surface-container-low"
           :class="{ 'board-gap': columnDrag.dragging.value?.key === String(col.id) }"
         >
           <header
@@ -251,7 +252,7 @@ const newColumn = ref('')
             </transition-group>
           </board-cards>
         </section>
-        <v-form v-if="data?.canWrite" key="new" class="board-column shrink-0 flex gap-1 self-start snap-start" @submit.prevent="newColumn.trim() && columns({ action: 'add', name: newColumn }).then(() => newColumn = '')">
+        <v-form v-if="data?.canWrite" key="new" class="w-[85vw] sm:w-76 shrink-0 flex gap-1 self-start snap-start" @submit.prevent="newColumn.trim() && columns({ action: 'add', name: newColumn }).then(() => newColumn = '')">
           <v-text-field v-model="newColumn" :placeholder="t('New column')" density="compact" hide-details />
           <v-btn type="submit" :icon="mdiPlus" variant="tonal" :disabled="!newColumn.trim()" :aria-label="t('Add column')" />
         </v-form>
@@ -259,15 +260,3 @@ const newColumn = ref('')
     </div>
   </div>
 </template>
-
-<style scoped>
-.board-column {
-  width: 19rem;
-}
-/* Phones: one column at a time, the next peeking in. */
-@media (max-width: 599px) {
-  .board-column {
-    width: 85vw;
-  }
-}
-</style>

@@ -21,7 +21,7 @@ const items = computed(() => [
   <div class="grid gap-2 grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]" role="radiogroup">
     <button
       v-for="i in items" :key="String(i.value)" type="button" role="radio" :aria-checked="model === i.value"
-      class="swatch flex flex-col gap-1 p-1 rounded-xl text-left text-on-surface" :class="{ picked: model === i.value }" @click="model = i.value"
+      class="flex flex-col gap-1 p-1 rounded-xl border-2 border-solid bg-transparent hover:bg-on-surface/4 text-left text-on-surface cursor-pointer" :class="model === i.value ? 'border-primary' : 'border-transparent'" @click="model = i.value"
     >
       <span class="flex h-14 rounded-lg overflow-hidden hairline">
         <span v-for="half in [i.light, i.dark]" :key="half?.surface" class="flex-1 flex flex-col justify-between p-2" :style="{ background: half?.surface ?? '#888' }">
@@ -38,17 +38,3 @@ const items = computed(() => [
     </button>
   </div>
 </template>
-
-<style scoped>
-.swatch {
-  background: none;
-  border: 2px solid transparent;
-  cursor: pointer;
-}
-.swatch:hover {
-  background: rgba(var(--v-theme-on-surface), 0.04);
-}
-.swatch.picked {
-  border-color: rgb(var(--v-theme-primary));
-}
-</style>

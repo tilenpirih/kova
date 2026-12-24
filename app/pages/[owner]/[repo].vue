@@ -72,7 +72,9 @@ async function watchRepo() {
             <nuxt-link :to="c.path" class="text-medium-emphasis no-underline hover:underline truncate shrink-[8] min-w-[3ch]">{{ c.part }}</nuxt-link>
             <span class="text-medium-emphasis shrink-0">/</span>
           </template>
-          <nuxt-link :to="repoPath(owner, name)" class="text-on-surface no-underline truncate">{{ name }}</nuxt-link>
+          <h1 class="m-0 min-w-0 truncate [font:inherit]">
+            <nuxt-link :to="repoPath(owner, name)" class="text-on-surface no-underline">{{ name }}</nuxt-link>
+          </h1>
         </span>
         <v-chip v-if="repo.private" :prepend-icon="mdiLockOutline" size="small" variant="outlined" class="shrink-0 hidden sm:flex" :text="t('Private')" />
         <v-icon v-if="repo.private" :icon="mdiLockOutline" size="16" class="sm:hidden text-medium-emphasis shrink-0" :aria-label="t('Private')" />
@@ -89,12 +91,12 @@ async function watchRepo() {
         />
         <v-btn
           :to="user ? undefined : '/login'" :prepend-icon="repo.starred ? mdiStar : mdiStarOutline" :color="repo.starred ? 'warning' : undefined" variant="outlined"
-          size="small" class="shrink-0 icon-on-phone" :text="String(repo.stars)" :aria-label="repo.starred ? t('Unstar ({count})', { count: repo.stars }) : t('Star ({count})', { count: repo.stars })"
+          size="small" class="shrink-0 icon-on-phone" :text="String(repo.stars)" :aria-label="t('{count} star | {count} stars', repo.stars)" :title="repo.starred ? t('Unstar') : t('Star')"
           :aria-pressed="repo.starred" @click="user && star()"
         />
         <v-btn
           :to="user ? undefined : '/login'" :prepend-icon="mdiSourceFork" variant="outlined" size="small" class="shrink-0 icon-on-phone" :class="{ 'lt-sm:hidden': repo.template }" :text="String(repo.forks)"
-          :aria-label="t('Fork ({count})', { count: repo.forks })" :title="t('Fork: your own copy, to change and offer back')" @click="forking = !!user"
+          :aria-label="t('{count} fork | {count} forks', repo.forks)" :title="t('Fork: your own copy, to change and offer back')" @click="forking = !!user"
         />
         <v-btn
           v-if="repo.template" :to="{ path: '/new', query: { template: `${owner}/${name}` } }" :prepend-icon="mdiContentDuplicate" variant="tonal" color="primary" size="small"

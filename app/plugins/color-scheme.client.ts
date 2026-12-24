@@ -4,6 +4,8 @@ export default defineNuxtPlugin(nuxtApp => {
   onNuxtReady(() => nuxtApp.runWithContext(() => {
     const { choice, apply } = useColorScheme()
     apply()
+    // What the server sent for the device's scheme (site.ts) has done its work.
+    nextTick(() => document.getElementById('device-scheme')?.remove())
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => choice.value === 'system' && nuxtApp.runWithContext(apply))
   }))
 })

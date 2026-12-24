@@ -53,7 +53,7 @@ async function dispatch() {
   <div class="overflow-auto">
     <div v-if="data" class="page-container py-6 grid gap-6 md:grid-cols-[15rem_minmax(0,1fr)]">
       <aside class="flex flex-col gap-1">
-        <v-list density="compact" nav class="py-0">
+        <v-list density="compact" nav class="py-0" role="group">
           <v-list-item :to="at({ workflow: undefined, page: undefined })" :active="!route.query.workflow" :title="t('All workflows')" exact />
           <v-list-item
             v-for="w in data.workflows" :key="w.path" :to="at({ workflow: w.path, page: undefined })" :active="route.query.workflow === w.path"
@@ -76,7 +76,7 @@ async function dispatch() {
           :text="data.workflows.length ? t('They start when someone pushes or opens a pull request, as each workflow\'s on: says.') : t('Add GitHub Actions workflows (YAML) to .forgejo/workflows, .gitea/workflows or .github/workflows.')"
         />
         <v-card v-else variant="outlined" class="border-outline-variant">
-          <v-list class="py-0">
+          <v-list class="py-0" role="group">
             <v-list-item v-for="r in data.runs" :key="r.id" :to="`/${owner}/${name}/actions/runs/${r.number}`" lines="two" class="hairline-b">
               <template #prepend>
                 <run-status :status="r.held ? 'held' : r.status" class="mr-3" />

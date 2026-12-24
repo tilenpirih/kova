@@ -25,7 +25,7 @@ const HEADERS = [
   { title: t('Repository'), key: 'name', sortable: true },
   { title: t('On disk'), key: 'bytes', sortable: true, align: 'end' as const },
   { title: t('Last push'), key: 'pushedAt', sortable: true },
-  { title: '', key: 'actions', sortable: false, align: 'end' as const },
+  { title: t('More'), key: 'actions', sortable: false, align: 'end' as const, headerProps: { class: 'text-transparent' } },
 ]
 const packing = ref<string>()
 async function gc(owner: string, name: string) {

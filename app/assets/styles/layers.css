@@ -406,15 +406,10 @@ devframes-onboard {
    in variables. */
 pre.highlighted code span,
 .shiki-line span {
-  color: var(--shiki-light);
+  color: light-dark(var(--shiki-light), var(--shiki-dark));
+  /* The same in both. */
   font-style: var(--shiki-light-font-style);
   font-weight: var(--shiki-light-font-weight);
-}
-.v-theme--dark pre.highlighted code span,
-.v-theme--dark .shiki-line span {
-  color: var(--shiki-dark);
-  font-style: var(--shiki-dark-font-style);
-  font-weight: var(--shiki-dark-font-weight);
 }
 
 /* Empty states: a headline the size of a page title; Vuetify's display size is louder than the page around it. */

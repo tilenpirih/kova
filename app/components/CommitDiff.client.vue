@@ -210,7 +210,7 @@ onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
           {{ t('· {viewedCount} viewed', { viewedCount }) }}
         </template>
       </div>
-      <v-progress-linear v-if="viewed" :model-value="files.length ? viewedCount / files.length * 100 : 0" color="success" height="2" />
+      <v-progress-linear v-if="viewed" :model-value="files.length ? viewedCount / files.length * 100 : 0" color="success" height="2" :aria-label="t('Files viewed')" />
       <repo-tree class="flex-1 min-h-0" :paths="paths" :git-status="gitStatus" expanded @select="id => target = { id }" />
     </aside>
     <code-view

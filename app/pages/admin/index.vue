@@ -185,9 +185,9 @@ async function removeLogo() {
             <div class="flex flex-col gap-3 px-4 py-3">
               <div class="flex flex-wrap items-center gap-2">
                 <div class="flex-1 min-w-48">
-                  <h3 class="text-title-small">
+                  <h2 class="text-title-small">
                     {{ t('Every colour') }}
-                  </h3>
+                  </h2>
                   <p class="text-body-small text-medium-emphasis">
                     {{ t('One set by hand (in bold) stays whatever the colour above.') }}
                   </p>
@@ -199,9 +199,9 @@ async function removeLogo() {
                 </v-btn-toggle>
               </div>
               <section v-for="g in COLOR_GROUPS" :key="g.title">
-                <h4 class="text-label-medium text-medium-emphasis mb-1">
+                <h3 class="text-label-medium text-medium-emphasis mb-1">
                   {{ g.title }}
-                </h4>
+                </h3>
                 <div class="grid gap-1 grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]">
                   <v-menu v-for="key in g.keys" :key="key" :close-on-content-click="false">
                     <template #activator="{ props: menu }">

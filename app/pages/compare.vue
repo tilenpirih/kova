@@ -249,10 +249,11 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
             </p>
           </div>
           <div class="flex flex-col gap-2" role="list">
-            <div v-for="b in bars(c)" :key="b.key" class="bar-row" role="listitem" :title="`${b.name}: ${c.fmt(b.value)}`">
+            <div v-for="b in bars(c)" :key="b.key" class="grid items-center gap-3 grid-cols-[6rem_1fr_4.5rem] sm:grid-cols-[minmax(6rem,10rem)_1fr_5.5rem]" role="listitem" :title="`${b.name}: ${c.fmt(b.value)}`">
               <span class="text-body-medium truncate" :class="{ 'font-600': b.key === 'kova' }">{{ b.name }}</span>
               <div class="h-3">
-                <div class="bar" :class="b.key === 'kova' ? 'bg-primary' : 'bg-outline'" :style="{ width: `${b.pct}%` }" />
+                <!-- Rounded at the data end only, anchored to the baseline. -->
+                <div class="h-full min-w-0.5 rounded-r-1" :class="b.key === 'kova' ? 'bg-primary' : 'bg-outline'" :style="{ width: `${b.pct}%` }" />
               </div>
               <span class="text-body-medium text-right tabular-nums" :class="{ 'font-600': b.key === 'kova' }">{{ c.fmt(b.value) }}</span>
             </div>
@@ -261,7 +262,7 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
       </div>
 
       <v-card variant="outlined" class="border-outline-variant overflow-x-auto">
-        <table class="forge-table">
+        <table class="w-full min-w-208 border-collapse [&_:is(th,td)]:px-3 [&_:is(th,td)]:py-2 [&_:is(th,td)]:align-middle [&_:is(th,td)]:[border-bottom:thin_solid_rgba(var(--v-border-color),var(--v-border-opacity))] [&_th]:font-600">
           <thead>
             <tr>
               <th class="sticky left-0 bg-surface z-1 text-left">
@@ -276,30 +277,30 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
           </thead>
           <tbody v-for="g in TABLE" :key="g.group">
             <tr>
-              <th :colspan="MEASURED.length + 1" class="section text-left">
+              <th :colspan="MEASURED.length + 1" class="bg-surface-container-low text-left">
                 {{ g.group }}
               </th>
             </tr>
             <tr v-for="r in g.rows" :key="r.label">
-              <td class="sticky left-0 bg-surface z-1 feature">
+              <td class="sticky left-0 bg-surface z-1 min-w-36 sm:min-w-56 max-w-72">
                 {{ r.label }}
               </td>
-              <td v-for="f in MEASURED" :key="f.key" class="text-center tabular-nums" :class="{ ours: f.key === 'kova' }">
+              <td v-for="f in MEASURED" :key="f.key" class="text-center tabular-nums" :class="{ 'bg-primary/6': f.key === 'kova' }">
                 {{ r.cell(f) }}
               </td>
             </tr>
           </tbody>
           <tbody>
             <tr>
-              <th :colspan="MEASURED.length + 1" class="section text-left">
+              <th :colspan="MEASURED.length + 1" class="bg-surface-container-low text-left">
                 {{ t('Pages: first visit / coming back, and what a first visit downloads') }}
               </th>
             </tr>
             <tr v-for="p in pageKeys" :key="p">
-              <td class="sticky left-0 bg-surface z-1 feature">
+              <td class="sticky left-0 bg-surface z-1 min-w-36 sm:min-w-56 max-w-72">
                 {{ PAGES[p] }}
               </td>
-              <td v-for="f in MEASURED" :key="f.key" class="text-center tabular-nums" :class="{ ours: f.key === 'kova' }">
+              <td v-for="f in MEASURED" :key="f.key" class="text-center tabular-nums" :class="{ 'bg-primary/6': f.key === 'kova' }">
                 <template v-if="f.pages[p]?.browser">
                   {{ ms(f.pages[p]!.browser!.coldMs) }} / {{ ms(f.pages[p]!.browser!.warmMs) }}
                   <div class="text-label-small text-medium-emphasis">
@@ -309,10 +310,10 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
               </td>
             </tr>
             <tr>
-              <td class="sticky left-0 bg-surface z-1 feature">
+              <td class="sticky left-0 bg-surface z-1 min-w-36 sm:min-w-56 max-w-72">
                 {{ t('All six pages') }}
               </td>
-              <td v-for="f in MEASURED" :key="f.key" class="text-center tabular-nums font-500" :class="{ ours: f.key === 'kova' }">
+              <td v-for="f in MEASURED" :key="f.key" class="text-center tabular-nums font-500" :class="{ 'bg-primary/6': f.key === 'kova' }">
                 {{ ms(browsing(f)) }}
                 <div class="text-label-small text-medium-emphasis font-400">
                   {{ kb(traffic(f)) }}
@@ -376,7 +377,7 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
       </div>
 
       <v-card variant="outlined" class="border-outline-variant overflow-x-auto">
-        <table class="forge-table">
+        <table class="w-full min-w-208 border-collapse [&_:is(th,td)]:px-3 [&_:is(th,td)]:py-2 [&_:is(th,td)]:align-middle [&_:is(th,td)]:[border-bottom:thin_solid_rgba(var(--v-border-color),var(--v-border-opacity))] [&_th]:font-600">
           <thead>
             <tr>
               <th class="sticky left-0 bg-surface z-1 text-left">
@@ -389,15 +390,15 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
           </thead>
           <tbody v-for="s in SECTIONS" :key="s.title">
             <tr>
-              <th :colspan="FORGES.length + 1" class="section text-left">
+              <th :colspan="FORGES.length + 1" class="bg-surface-container-low text-left">
                 {{ s.title }}
               </th>
             </tr>
             <tr v-for="r in s.rows" :key="r.feature">
-              <td class="sticky left-0 bg-surface z-1 feature">
+              <td class="sticky left-0 bg-surface z-1 min-w-36 sm:min-w-56 max-w-72">
                 {{ r.feature }}
               </td>
-              <td v-for="f in FORGES" :key="f.key" :class="{ ours: f.key === 'ours' }">
+              <td v-for="f in FORGES" :key="f.key" :class="{ 'bg-primary/6': f.key === 'ours' }">
                 <div class="flex flex-col items-center gap-0.5 text-center">
                   <v-icon :icon="LOOK[mark(r[f.key])].icon" :color="LOOK[mark(r[f.key])].color" size="20" :aria-label="LOOK[mark(r[f.key])].label" />
                   <span v-if="note(r[f.key])" class="text-label-small text-medium-emphasis">{{ note(r[f.key]) }}</span>
@@ -410,51 +411,3 @@ const score = (key: typeof FORGES[number]['key']) => allRows.filter(r => mark(r[
     </section>
   </div>
 </template>
-
-<style scoped>
-.bar-row {
-  display: grid;
-  grid-template-columns: minmax(6rem, 10rem) 1fr 5.5rem;
-  align-items: center;
-  gap: 0.75rem;
-}
-/* Rounded at the data end only, anchored to the baseline. */
-.bar {
-  height: 100%;
-  min-width: 2px;
-  border-radius: 0 4px 4px 0;
-}
-.forge-table {
-  width: 100%;
-  min-width: 52rem;
-  border-collapse: collapse;
-}
-.forge-table th,
-.forge-table td {
-  padding: 0.5rem 0.75rem;
-  border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
-  vertical-align: middle;
-}
-.forge-table thead th {
-  font-weight: 600;
-}
-.forge-table .feature {
-  min-width: 14rem;
-  max-width: 18rem;
-}
-.forge-table .section {
-  background: rgb(var(--v-theme-surface-container-low));
-  font-weight: 600;
-}
-.forge-table td.ours {
-  background: rgba(var(--v-theme-primary), 0.06);
-}
-@media (max-width: 599px) {
-  .forge-table .feature {
-    min-width: 9rem;
-  }
-  .bar-row {
-    grid-template-columns: 6rem 1fr 4.5rem;
-  }
-}
-</style>

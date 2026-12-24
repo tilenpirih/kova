@@ -6,18 +6,9 @@ const more = computed(() => props.names.length - shown.value.length)
 </script>
 
 <template>
-  <span v-if="names.length" class="avatar-stack inline-flex items-center" :title="names.join(', ')">
+  <!-- A ring in the page's colour, so overlapping avatars stay apart. -->
+  <span v-if="names.length" class="inline-flex items-center [&>*]:shadow-[0_0_0_2px_rgb(var(--v-theme-surface))] [&>*+*]:-ml-1.5" :title="names.join(', ')">
     <user-avatar v-for="n in shown" :key="n" :name="n" :size="size" :tooltip="false" />
     <v-avatar v-if="more" :size="size" color="surface-container-highest" class="text-label-small">+{{ more }}</v-avatar>
   </span>
 </template>
-
-<style scoped>
-.avatar-stack > * + * {
-  margin-left: -6px;
-}
-/* A ring in the page's colour, so overlapping avatars stay apart. */
-.avatar-stack > * {
-  box-shadow: 0 0 0 2px rgb(var(--v-theme-surface));
-}
-</style>
