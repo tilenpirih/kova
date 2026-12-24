@@ -4,7 +4,7 @@ const body = z.object({
   id: z.number().int().optional(),
   title: z.string().trim().min(1).max(100),
   description: z.string().trim().max(2000).default(''),
-  dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  dueOn: z.iso.date().nullish(),
   closed: z.boolean().default(false),
 })
 

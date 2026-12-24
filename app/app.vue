@@ -39,7 +39,7 @@ const unread = computed(() => notificationCount.value.unread)
   <v-app>
     <!-- Phones keep the logo, the stopwatch, "+" and the account menu; the rest is in that menu. -->
     <v-app-bar flat border="b" density="comfortable">
-      <nuxt-link to="/" class="flex items-center gap-2 pl-3 sm:pl-4 text-on-surface no-underline min-w-0">
+      <nuxt-link to="/" :aria-label="site.name" class="flex items-center gap-2 pl-3 sm:pl-4 text-on-surface no-underline min-w-0">
         <img :src="logo" alt="" width="28" height="28" class="object-contain shrink-0">
         <span class="text-title-medium truncate hidden sm:inline">{{ site.name }}</span>
       </nuxt-link>

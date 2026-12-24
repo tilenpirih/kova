@@ -252,7 +252,7 @@ it('commitTally: people by how many commits they made, and in which week', async
 })
 
 it('imports: only http(s) from the internet, credentials not kept', async () => {
-  for (const host of ['127.0.0.1', '10.0.0.5', '192.168.1.1', '169.254.169.254', '[::1]', '::ffff:127.0.0.1', 'fd00::1', 'localhost'])
+  for (const host of ['127.0.0.1', '10.0.0.5', '192.168.1.1', '169.254.169.254', '[::1]', '::ffff:127.0.0.1', 'fd00::1', 'localhost', '::ffff:7f00:1', '224.0.0.1', '255.255.255.255', '192.0.2.1', '64:ff9b::7f00:1', '2002:7f00:1::'])
     assert.equal(await isPublicHost(host), false, host)
   assert.equal(await isPublicHost('8.8.8.8'), true)
   assert.equal(await isPublicHost('[2606:4700::1111]'), true)

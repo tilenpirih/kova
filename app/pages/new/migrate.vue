@@ -161,6 +161,7 @@ const warnings = (text: string) => text.trim().split('\n').filter(Boolean)
         <div class="flex-1 min-w-0">
           <div>
             <span class="text-medium-emphasis">{{ i.source }} →</span>
+            {{ ' ' }}
             <nuxt-link v-if="i.repoOwner && i.repoName" :to="repoPath(i.repoOwner, i.repoName)" class="text-primary">
               {{ i.repoOwner }}/{{ i.repoName }}
             </nuxt-link>

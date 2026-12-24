@@ -33,7 +33,10 @@ export default defineEventHandler(async event => {
   })
   try {
     await pipeline(event.node.req, count, createWriteStream(temp))
-    const id = insert('INSERT INTO release_assets (release_id, name, size) VALUES (?, ?, ?)', release.id, name, size)
+    // Nothing if the same name came in meanwhile: an upload may take minutes.
+    const id = one<{ id: number }>('INSERT INTO release_assets (release_id, name, size) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING id', release.id, name, size)?.id
+    if (!id)
+      throw createError({ statusCode: 409, message: t('{name} is there already', { name }) })
     await rename(temp, assetPath(repo.id, id))
     return { id, name, size }
   }

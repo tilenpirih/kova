@@ -81,7 +81,8 @@ const issueLink = (a: ActivityItem) => repoPath(a.owner, a.repo, a.issue!.pull ?
             <template v-if="a.kind === 'release'">
               (<nuxt-link :to="repoPath(a.owner, a.repo, 'releases')" class="text-primary no-underline hover:underline">{{ a.data.tag }}</nuxt-link>)
             </template>
-
+            <!-- The template drops a line break between two elements, and the space with it. -->
+            {{ ' ' }}
             <i18n-t tag="span" keypath="in {repo}">
               <template #repo>
                 <nuxt-link :to="repoPath(a.owner, a.repo)" class="text-primary no-underline hover:underline">{{ a.owner }}/{{ a.repo }}</nuxt-link>
