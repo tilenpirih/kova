@@ -21,20 +21,35 @@ export function rememberOrigin(o: string) {
 /** The site's address for links that leave the site (webhooks, email): NUXT_BASE_URL, else the one an admin uses. */
 export const siteUrl = () => String(useRuntimeConfig().baseUrl || savedOrigin() || 'http://localhost:3000').replace(/\/$/, '')
 
-/** Sends an event to the repo's active webhooks that want it, in the background: never waits, never throws. */
-export async function emitHook(repo: RepoRow, event: HookEvent, payload: object, senderId: number | null) {
+/**
+ * Sends an event to the repo's active webhooks that want it, in the background: never waits, never throws. `chat`
+ * false: not to Slack and Discord, where a whole channel reads along (a confidential issue) or it's only noise.
+ */
+export async function emitHook(repo: RepoRow, event: HookEvent, payload: object | Promise<object>, senderId: number | null, { chat = true } = {}) {
   const hooks = all<HookRow>('SELECT id, url, secret, events, format FROM webhooks WHERE repo_id = ? AND active = 1', repo.id)
-    .filter(h => event === 'ping' || h.events.split(' ').includes(event))
+    .filter(h => (chat || h.format === 'github') && (event === 'ping' || h.events.split(' ').includes(event)))
   if (!hooks.length)
     return
   try {
-    const full = await fullPayload(repo, payload, senderId)
+    const full = await fullPayload(repo, await payload, senderId)
     const json = JSON.stringify(full)
     await Promise.all(hooks.map(h => deliver(h, event, h.format === 'github' ? json : chatBody(h.format, event, full))))
   }
   catch (error) {
     console.warn(`[webhooks] ${repo.owner}/${repo.name} ${event}: ${(error as Error).message}`)
   }
+}
+
+/** The start of an answer's text: the rest, however much there is, isn't read. */
+async function firstText(answer: Response, length: number) {
+  let text = ''
+  // Leaving the loop cancels the rest.
+  for await (const chunk of answer.body?.pipeThrough(new TextDecoderStream()) ?? []) {
+    text += chunk
+    if (text.length >= length)
+      break
+  }
+  return text.slice(0, length)
 }
 
 /** POSTs one payload to one hook and logs it. Redirects aren't followed (they could point inside the network). */
@@ -52,7 +67,7 @@ export async function deliver(hook: HookRow, event: string, body: string) {
       signal: AbortSignal.timeout(10_000),
       headers: {
         'Content-Type': 'application/json',
-        'User-Agent': 'GitForge-Hookshot',
+        'User-Agent': 'Kova-Hookshot',
         'X-GitHub-Event': event,
         'X-GitHub-Delivery': guid,
         'X-Gitea-Event': event,
@@ -61,7 +76,7 @@ export async function deliver(hook: HookRow, event: string, body: string) {
       },
     })
     status = answer.status
-    response = (await answer.text()).slice(0, 2000)
+    response = await firstText(answer, 2000)
   }
   catch (error) {
     response = (error as Error).cause instanceof Error ? ((error as Error).cause as Error).message : (error as Error).message
@@ -102,8 +117,8 @@ export async function fullPayload(repo: RepoRow, payload: object, senderId: numb
 
 /** An issue or pull request as GitHub's payloads have it; `pull` when it is one. */
 function issuePayload(repo: RepoRow, issueId: number) {
-  const i = one<{ id: number, number: number, title: string, body: string, closedAt: string | null, createdAt: string, updatedAt: string, authorId: number | null }>(
-    'SELECT id, number, title, body, closed_at AS closedAt, created_at AS createdAt, updated_at AS updatedAt, author_id AS authorId FROM issues WHERE id = ?',
+  const i = one<{ id: number, number: number, title: string, body: string, closedAt: string | null, createdAt: string, updatedAt: string, authorId: number | null, confidential: number }>(
+    'SELECT id, number, title, body, confidential, closed_at AS closedAt, created_at AS createdAt, updated_at AS updatedAt, author_id AS authorId FROM issues WHERE id = ?',
     issueId,
   )!
   const pull = findPull(issueId)
@@ -121,22 +136,37 @@ function issuePayload(repo: RepoRow, issueId: number) {
     updated_at: i.updatedAt,
     closed_at: i.closedAt,
   }
-  return { issue, pull }
+  return { issue, pull, confidential: !!i.confidential }
 }
 
 /** issues or pull_request: opened, closed (merged says if it went in), reopened. */
 export function issueHook(repo: RepoRow, issueId: number, action: 'opened' | 'closed' | 'reopened', senderId: number | null) {
-  const { issue, pull } = issuePayload(repo, issueId)
+  const { issue, pull, confidential } = issuePayload(repo, issueId)
   if (!pull)
-    return emitHook(repo, 'issues', { action, issue }, senderId)
+    return emitHook(repo, 'issues', { action, issue }, senderId, { chat: !confidential })
   return emitHook(repo, 'pull_request', pullBody(repo, issueId, action), senderId)
 }
 
+/** pull_request, synchronize: its branch moved from `before` to `after`. */
+export function pullMovedHook(repo: RepoRow, issueId: number, before: string, after: string, senderId: number | null) {
+  // A chat hears of the push itself.
+  return emitHook(repo, 'pull_request', pullBody(repo, issueId, 'synchronize').then(body => ({ ...body, before, after })), senderId, { chat: false })
+}
+
 /** pull_request's payload: opened, closed, reopened, synchronize (its branch moved). */
-export function pullBody(repo: RepoRow, issueId: number, action: string) {
+export async function pullBody(repo: RepoRow, issueId: number, action: string) {
   const { issue, pull } = issuePayload(repo, issueId)
   if (!pull)
     throw new Error('Not a pull request')
+  const dir = repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)!
+  // A fork's branch is kept in refs/pull/<n>/head, and so is one that was deleted since.
+  const kept = () => refSha(dir, `refs/pull/${issue.number}/head`)
+  const [headSha, baseSha, here] = await Promise.all([
+    pull.headSha ?? (pull.headOwner ? kept() : refSha(dir, `refs/heads/${pull.head}`).then(sha => sha ?? kept())),
+    refSha(dir, `refs/heads/${pull.base}`),
+    repoPayload(repo),
+  ])
+  const fork = pull.headRepoId ? repoById(pull.headRepoId) : undefined
   return {
     action,
     number: issue.number,
@@ -146,21 +176,21 @@ export function pullBody(repo: RepoRow, issueId: number, action: string) {
       merged: !!pull.mergedAt,
       merged_at: pull.mergedAt,
       merge_commit_sha: pull.mergeSha,
-      head: { ref: pull.head, sha: pull.headSha },
-      base: { ref: pull.base },
+      head: { ref: pull.head, sha: headSha, label: `${pull.headOwner ?? repo.owner}:${pull.head}`, repo: pull.headOwner ? fork ? await repoPayload(fork) : null : here },
+      base: { ref: pull.base, sha: baseSha, label: `${repo.owner}:${pull.base}`, repo: here },
     },
   }
 }
 
 /** issue_comment: created, on an issue or a pull request. */
 export function commentHook(repo: RepoRow, issueId: number, commentId: number, senderId: number | null) {
-  const { issue } = issuePayload(repo, issueId)
+  const { issue, confidential } = issuePayload(repo, issueId)
   const c = one<{ id: number, body: string, createdAt: string }>('SELECT id, body, created_at AS createdAt FROM comments WHERE id = ?', commentId)!
   return emitHook(repo, 'issue_comment', {
     action: 'created',
     issue,
     comment: { id: c.id, body: c.body, user: userPayload(senderId), created_at: c.createdAt, html_url: `${issue.html_url}#comment-${c.id}` },
-  }, senderId)
+  }, senderId, { chat: !confidential })
 }
 
 /** push: one ref, with up to its 20 newest commits (oldest first, as GitHub lists them). */

@@ -7,16 +7,20 @@
 export function chatBody(format: 'slack' | 'discord', event: string, p: Record<string, any>) {
   const repo = p.repository?.full_name ?? ''
   const who = p.sender?.login ?? 'Someone'
-  const link = (text: string, url: string) => format === 'slack' ? `<${url}|${text.replace(/[<>|]/g, '')}>` : `[${text.replace(/[[\]]/g, '')}](${url})`
+  // What people wrote can't ping a whole channel: Slack reads <!channel> in unescaped text, Discord is told below.
+  const plain = (text: string) => format === 'slack' ? text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : text
+  const link = (text: string, url: string) => format === 'slack' ? `<${url}|${plain(text.replace(/\|/g, ''))}>` : `[${text.replace(/[[\]]/g, '')}](${url})`
   const item = (thing: { number: number, title: string, html_url: string }) => link(`#${thing.number} ${thing.title}`, thing.html_url)
   let text = `[${repo}] `
   if (event === 'push') {
+    const tag = String(p.ref).startsWith('refs/tags/')
     const branch = String(p.ref).replace(/^refs\/(?:heads|tags)\//, '')
     const commits = (p.commits ?? []) as { id: string, message: string, url: string }[]
     text += p.deleted
-      ? `${who} deleted ${branch}`
-      : `${who} pushed ${commits.length} ${commits.length === 1 ? 'commit' : 'commits'} to ${link(branch, p.compare)}`
-    text += commits.slice(-5).map(c => `\n${link(c.id.slice(0, 7), c.url)} ${c.message.split('\n')[0]}`).join('')
+      ? `${who} deleted ${tag ? 'tag ' : ''}${plain(branch)}`
+      : tag ? `${who} pushed tag ${link(branch, p.compare)}` : `${who} pushed ${commits.length} ${commits.length === 1 ? 'commit' : 'commits'} to ${link(branch, p.compare)}`
+    if (!tag)
+      text += commits.slice(-5).map(c => `\n${link(c.id.slice(0, 7), c.url)} ${plain(c.message.split('\n')[0]!)}`).join('')
   }
   else if (event === 'issues') {
     text += `${who} ${p.action} issue ${item(p.issue)}`
@@ -26,10 +30,10 @@ export function chatBody(format: 'slack' | 'discord', event: string, p: Record<s
   }
   else if (event === 'issue_comment') {
     const quote = String(p.comment.body).replace(/\s+/g, ' ').slice(0, 200)
-    text += `${who} commented on ${item(p.issue)}: ${quote}`
+    text += `${who} commented on ${item(p.issue)}: ${plain(quote)}`
   }
   else {
     text += `Webhook connected (${event})`
   }
-  return JSON.stringify(format === 'slack' ? { text } : { content: text.slice(0, 2000) })
+  return JSON.stringify(format === 'slack' ? { text } : { content: text.slice(0, 2000), allowed_mentions: { parse: [] } })
 }
