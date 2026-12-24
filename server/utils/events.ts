@@ -101,7 +101,7 @@ export function reviewRequestedEvent(repo: RepoRow, issueId: number, userIds: nu
       upsert(repo, id, issueId, 'review_requested', activityId)
     const requested = userById(id)
     if (requested)
-      emitHook(repo, 'pull_request', pullBody(repo, issueId, 'review_requested').then(body => ({ ...body, requested_reviewer: { id, login: requested.name } })), actorId, { chat: false })
+      emitHook(repo, 'pull_request', async () => ({ ...await pullBody(repo, issueId, 'review_requested'), requested_reviewer: { id, login: requested.name } }), actorId, { chat: false })
   }
 }
 

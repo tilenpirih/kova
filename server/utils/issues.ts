@@ -215,7 +215,7 @@ export function listIssues(repoId: number, user: SessionUser | undefined, query:
   if (query.label)
     and('i.id IN (SELECT issue_id FROM issue_labels WHERE label_id = ?)', Number(query.label) || 0)
   // By name, as GitHub's API (and the list's URL, which reads better than an id).
-  const labels = String(query.labels ?? '').split(',').map(l => l.trim()).filter(Boolean)
+  const labels = String(query.labels ?? '').split(',').map(l => l.trim()).filter(Boolean).slice(0, 20)
   if (labels.includes('-'))
     and('NOT EXISTS (SELECT 1 FROM issue_labels il WHERE il.issue_id = i.id)')
   for (const label of labels.filter(l => l !== '-'))

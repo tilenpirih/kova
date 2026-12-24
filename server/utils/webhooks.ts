@@ -24,15 +24,16 @@ export const siteUrl = () => String(useRuntimeConfig().baseUrl || savedOrigin() 
 
 /**
  * Sends an event to the repo's active webhooks that want it, in the background: never waits, never throws. `chat`
- * false: not to Slack and Discord, where a whole channel reads along (a confidential issue) or it's only noise.
+ * false: not to Slack and Discord, where a whole channel reads along (a confidential issue) or it's only noise. A
+ * payload that asks git is a function: most repos have no webhook to make it for.
  */
-export async function emitHook(repo: RepoRow, event: HookEvent, payload: object | Promise<object>, senderId: number | null, { chat = true } = {}) {
+export async function emitHook(repo: RepoRow, event: HookEvent, payload: object | (() => Promise<object>), senderId: number | null, { chat = true } = {}) {
   const hooks = all<HookRow>('SELECT id, url, secret, events, format, internal FROM webhooks WHERE repo_id = ? AND active = 1', repo.id)
     .filter(h => (chat || h.format === 'github') && (event === 'ping' || h.events.split(' ').includes(event)))
   if (!hooks.length)
     return
   try {
-    const full = await fullPayload(repo, await payload, senderId)
+    const full = await fullPayload(repo, typeof payload === 'function' ? await payload() : payload, senderId)
     const json = JSON.stringify(full)
     await Promise.all(hooks.map(h => deliver(h, event, h.format === 'github' ? json : chatBody(h.format, event, full))))
   }
@@ -157,13 +158,13 @@ export function issueHook(repo: RepoRow, issueId: number, action: 'opened' | 'cl
   const { issue, pull, confidential } = issuePayload(repo, issueId)
   if (!pull)
     return emitHook(repo, 'issues', { action, issue }, senderId, { chat: !confidential })
-  return emitHook(repo, 'pull_request', pullBody(repo, issueId, action), senderId)
+  return emitHook(repo, 'pull_request', () => pullBody(repo, issueId, action), senderId)
 }
 
 /** pull_request, synchronize: its branch moved from `before` to `after`. */
 export function pullMovedHook(repo: RepoRow, issueId: number, before: string, after: string, senderId: number | null) {
   // A chat hears of the push itself.
-  return emitHook(repo, 'pull_request', pullBody(repo, issueId, 'synchronize').then(body => ({ ...body, before, after })), senderId, { chat: false })
+  return emitHook(repo, 'pull_request', async () => ({ ...await pullBody(repo, issueId, 'synchronize'), before, after }), senderId, { chat: false })
 }
 
 /** pull_request's payload: opened, closed, reopened, synchronize (its branch moved). */
