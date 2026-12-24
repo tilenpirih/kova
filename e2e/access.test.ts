@@ -151,6 +151,9 @@ test('no endpoint breaks on nonsense', async () => {
     }
   }
   assert.deepEqual(broken, [], site.log())
+  // A page that isn't there is an answer: bots asking for it don't fill the log.
+  await assert.rejects(site.anyone('GET', '/wp-login.php'), { status: 404 })
+  assert.doesNotMatch(site.log(), /request error/)
 })
 
 test('a name git or the database can\'t take is refused, or cleaned, never a server error', async () => {

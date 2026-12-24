@@ -1,4 +1,4 @@
-/** What went wrong in a $fetch, for an alert: the API's message (server/plugins/invalid.ts words a refused field's). */
+/** What went wrong in a $fetch, for an alert: the API's message (server/plugins/errors.ts words a refused field's). */
 export function errorMessage(error: unknown) {
   const data = (error as { data?: { statusMessage?: string, message?: string } })?.data
   // No answer at all (offline, the server restarting): ofetch's own message is the URL and "<no response>".

@@ -100,7 +100,7 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 - Database: `node:sqlite`, plain SQL through `one`/`all`/`run`/`insert`/`transaction` (server/utils/db.ts), `?`
   parameters only, snake_case columns aliased to camelCase. Schema changes are a new entry in `server/db/migrations.ts`,
   never an edit of a shipped one.
-- API handlers: `readValidatedBody(event, zodSchema.parse)` (a refused field is worded by server/plugins/invalid.ts); `requireUser`/`requireAdmin`; repos through
+- API handlers: `readValidatedBody(event, zodSchema.parse)` (a refused field is worded by server/plugins/errors.ts); `requireUser`/`requireAdmin`; repos through
   `openRepo(event, 'read' | 'write' | 'admin')`, which hides private repos as 404s and follows a renamed repo's old
   address (`findRepoOrMoved`; plain `findRepo` only to ask whether a name is taken). Watch RAM: stream big output
   (`gitStream`, `sendStreamed`), don't buffer it. Not h3's `sendStream`: under load it drops an answer on a busy

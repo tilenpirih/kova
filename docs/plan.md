@@ -613,7 +613,7 @@ Bugs, some seventy of them. The ones that lost something or let someone in:
       subgroups, wikis and snippets got no maintenance
 - [x] A tag made by publishing a release started no CI, webhook or push mirror; a deleted branch stayed in its mirrors
 - [x] Chat messages could ping a whole channel (`@everyone`, `<!channel>`)
-- [x] A refused API call answered with zod's issues as JSON; now in words (server/plugins/invalid.ts)
+- [x] A refused API call answered with zod's issues as JSON; now in words (server/plugins/errors.ts)
 - [x] One new site in 256 never started: ssh2 made its host key a byte short (patches/ssh2.patch)
 - [x] An approval held for changes nobody had approved: after another base, or commits made while the pull request was
       closed (`stillApproved`); a pattern with many stars kept the server busy for seconds (`glob.ts`)
