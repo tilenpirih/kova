@@ -50,7 +50,7 @@ const linked = computed(() => mounted.value && route.hash === `#${props.anchor}`
 </script>
 
 <template>
-  <v-card :id="anchor" variant="outlined" class="comment-card border-outline-variant" :class="{ linked }">
+  <v-card :id="anchor" variant="outlined" class="scroll-mt-4" :class="linked ? 'border-primary ring-1 ring-primary' : 'border-outline-variant'">
     <!-- Wraps phrase by phrase on a phone, rather than squeezing "approved these changes" into a column. -->
     <div class="flex items-start gap-1 pl-4 pr-1 py-1 bg-surface-container-low text-body-small hairline-b">
       <div class="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 min-h-7 whitespace-nowrap">
@@ -69,7 +69,8 @@ const linked = computed(() => mounted.value && route.hash === `#${props.anchor}`
           </template>
           <v-card class="flex gap-1 p-1">
             <button
-              v-for="emoji in REACTIONS" :key="emoji" type="button" class="pick" :class="{ mine: reactions.some(r => r.emoji === emoji && r.mine) }"
+              v-for="emoji in REACTIONS" :key="emoji" type="button"
+              class="size-9 border-0 rounded-lg text-[1.125rem] cursor-pointer" :class="reactions.some(r => r.emoji === emoji && r.mine) ? 'bg-primary/16' : 'bg-transparent hover:bg-on-surface/4'"
               :aria-label="emoji" @click="emit('react', emoji, !reactions.some(r => r.emoji === emoji && r.mine))"
             >
               {{ emoji }}
@@ -105,29 +106,3 @@ const linked = computed(() => mounted.value && route.hash === `#${props.anchor}`
     </template>
   </v-card>
 </template>
-
-<style scoped>
-/* Clear of the window's edge when a link leads to it. */
-.comment-card {
-  scroll-margin-top: 1rem;
-}
-.comment-card.linked {
-  border-color: rgb(var(--v-theme-primary));
-  box-shadow: 0 0 0 1px rgb(var(--v-theme-primary));
-}
-.pick {
-  width: 2.25rem;
-  height: 2.25rem;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  font-size: 1.125rem;
-  cursor: pointer;
-}
-.pick:hover {
-  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
-}
-.pick.mine {
-  background: rgba(var(--v-theme-primary), 0.16);
-}
-</style>

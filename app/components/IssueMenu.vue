@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { IssueDetail, Repeat } from '#shared/types/issues'
-import { mdiBellOffOutline, mdiBellOutline, mdiDotsVertical, mdiLockOpenVariantOutline, mdiLockOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchPlus, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
+import { mdiBellOffOutline, mdiBellOutline, mdiDotsVertical, mdiLockOpenVariantOutline, mdiLockOutline, mdiMinusCircleOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchPlus, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
 
-// The issue's less used actions, out of the way: notifications, a branch for it, confidential, repeating, moving it; a
-// pull request's: back to draft, another base branch.
+// The issue's less used actions, out of the way: notifications, a branch for it, what it waits for, confidential,
+// repeating, moving it; a pull request's: back to draft, another base branch.
 const props = defineProps<{ issue: IssueDetail, owner: string, name: string }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: [], block: [] }>()
 
 const user = useUser()
 const dates = useDates()
@@ -116,6 +116,7 @@ async function saveRepeat(stop = false) {
       </template>
       <template v-if="isIssue && issue.canWrite && issue.state === 'open'">
         <v-list-item :prepend-icon="mdiSourceBranchPlus" :title="t('Create a branch')" @click="startBranch" />
+        <v-list-item :prepend-icon="mdiMinusCircleOutline" :title="t('Blocked by…')" :subtitle="t('Issues it waits for')" @click="emit('block')" />
         <v-list-item :prepend-icon="mdiTruckDeliveryOutline" :title="t('Move to another repository')" @click="moving = true; loadRepos()" />
       </template>
       <v-list-item v-if="isIssue && issue.canWrite" :prepend-icon="mdiRepeat" :title="issue.repeat ? t('Change how it repeats') : t('Repeat…')" @click="startRepeat" />

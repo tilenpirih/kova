@@ -311,7 +311,7 @@ async function remove() {
         >
           <v-list v-if="rules?.length" class="py-0">
             <v-list-item
-              v-for="r in rules" :key="r.id" :prepend-icon="mdiShieldLockOutline" class="hairline-b whole-subtitle"
+              v-for="r in rules" :key="r.id" :prepend-icon="mdiShieldLockOutline" class="hairline-b [&_.v-list-item-subtitle]:line-clamp-none"
               :subtitle="ruleSummary(r)"
             >
               <template #title>
@@ -332,15 +332,19 @@ async function remove() {
               v-model="rule.requiredChecks" :items="contexts" :label="t('Checks that must pass')" multiple chips closable-chips
               :title="t('Commit statuses from your CI (ci/build …): a pull request merges once these say success')" hide-details
             />
-            <fieldset class="switches">
-              <legend>{{ t('To merge a pull request') }}</legend>
+            <fieldset class="border-0 m-0 p-0 self-start">
+              <legend class="p-0 mb-1 text-body-medium text-medium-emphasis">
+                {{ t('To merge a pull request') }}
+              </legend>
               <v-switch v-model="rule.dropApprovals" :label="t('New changes need approving again')" color="primary" hide-details density="compact" />
               <v-switch v-model="rule.ownersApprove" :label="t('Code owners approve their files')" color="primary" hide-details density="compact" />
               <v-switch v-model="rule.threadsResolved" :label="t('All review threads are resolved')" color="primary" hide-details density="compact" />
               <v-switch v-model="rule.upToDate" :label="t('It has the latest commits of the branch')" color="primary" hide-details density="compact" />
             </fieldset>
-            <fieldset class="switches">
-              <legend>{{ t('Whoever can push') }}</legend>
+            <fieldset class="border-0 m-0 p-0 self-start">
+              <legend class="p-0 mb-1 text-body-medium text-medium-emphasis">
+                {{ t('Whoever can push') }}
+              </legend>
               <v-switch v-model="rule.allowForcePush" :label="t('Allow force-push')" color="primary" hide-details density="compact" />
               <v-switch v-model="rule.allowDeletion" :label="t('Allow deleting it')" color="primary" hide-details density="compact" />
             </fieldset>
@@ -407,18 +411,3 @@ async function remove() {
     </section-pages>
   </div>
 </template>
-
-<style scoped>
-.switches {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  align-self: start;
-}
-.switches legend {
-  padding: 0;
-  margin-bottom: 4px;
-  font-size: 14px;
-  opacity: 0.7;
-}
-</style>

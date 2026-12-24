@@ -11,7 +11,6 @@ const body = z.object({
   colors: z.object({ light: overrides, dark: overrides }),
   theme: z.string().refine(t => t === 'custom' || isThemeName(t), { error: () => t('Unknown theme') }),
   style: z.enum(['tonalSpot', 'vibrant', 'expressive', 'fidelity', 'neutral', 'monochrome']),
-  registration: z.enum(['open', 'closed']),
 })
 
 export default defineEventHandler(async event => {
@@ -22,6 +21,6 @@ export default defineEventHandler(async event => {
   const changed = (Object.keys(input) as (keyof typeof input)[]).filter(key => JSON.stringify(input[key]) !== JSON.stringify(before[key]))
   const saved = saveSite(input)
   if (changed.length)
-    audit(event, 'site.settings', { type: 'site' }, { changed, ...input.registration !== before.registration && { registration: input.registration } })
+    audit(event, 'site.settings', { type: 'site' }, { changed })
   return saved
 })

@@ -106,7 +106,7 @@ export function requireWrite(access: Access) {
     throw createError({ statusCode: 403, message: t('You need write access to this repository') })
 }
 
-const ISSUE_COLUMNS = `i.id, ro.name AS owner, r.name AS repo, i.number, i.title, i.closed_at AS closedAt, i.created_at AS createdAt, i.updated_at AS updatedAt, i.confidential,
+const ISSUE_COLUMNS = `i.id, ro.name AS owner, r.name AS repo, i.number, i.title, i.closed_at AS closedAt, i.created_at AS createdAt, i.updated_at AS updatedAt, i.confidential, ${BLOCKED} AS blocked,
   i.position, i.column_id AS columnId, i.estimate_minutes AS estimateMinutes, a.name AS author,
   m.id AS milestoneId, m.title AS milestoneTitle,
   p.head AS pullHead, p.base AS pullBase, p.draft AS pullDraft, p.merged_at AS pullMergedAt, p.head_owner AS pullHeadOwner,
@@ -121,9 +121,10 @@ function countJoins(where: string[]) {
   return `FROM issues i ${uses('r') || uses('ro') ? 'JOIN repos r ON r.id = i.repo_id JOIN users ro ON ro.id = r.owner_id ' : ''}${uses('a') ? 'LEFT JOIN users a ON a.id = i.author_id ' : ''}${uses('m') ? 'LEFT JOIN milestones m ON m.id = i.milestone_id ' : ''}LEFT JOIN pull_requests p ON p.issue_id = i.id`
 }
 
-type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone' | 'assignees' | 'pull' | 'confidential'> & {
+type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone' | 'assignees' | 'pull' | 'confidential' | 'blocked'> & {
   id: number
   confidential: number
+  blocked: number
   milestoneId: number | null
   milestoneTitle: string | null
   pullHead: string | null
@@ -168,6 +169,7 @@ export function queryIssues(repoId: number | null, where: string[] = [], params:
   return rows.map(({ milestoneId, milestoneTitle, pullHead, pullBase, pullDraft, pullMergedAt, pullHeadOwner, ...r }) => ({
     ...r,
     confidential: !!r.confidential,
+    blocked: !!r.blocked,
     state: r.closedAt ? 'closed' : 'open',
     // The owner's name when it was opened: a list needn't follow a fork's renames.
     pull: pullHead ? { head: pullHead, headOwner: pullHeadOwner, headRepo: null, base: pullBase!, draft: !!pullDraft, mergedAt: pullMergedAt } : null,

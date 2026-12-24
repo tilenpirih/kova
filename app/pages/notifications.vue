@@ -108,7 +108,7 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
                 <div class="text-body-small text-medium-emphasis">
                   {{ i.owner }}/{{ i.repo }} #{{ i.number }}
                 </div>
-                <div class="title text-body-large">
+                <div class="line-clamp-2 text-body-large">
                   {{ i.title }}
                 </div>
               </v-list-item>
@@ -133,7 +133,7 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
             <span class="block text-body-small text-medium-emphasis break-words">
               {{ n.owner }}/{{ n.repo }} {{ n.issue ? `#${n.issue.number}` : n.commit!.sha.slice(0, 7) }}
             </span>
-            <span class="title text-body-large" :class="n.unread ? 'font-600' : 'text-medium-emphasis'">
+            <span class="line-clamp-2 text-body-large" :class="n.unread ? 'font-600' : 'text-medium-emphasis'">
               {{ n.issue?.title ?? n.commit!.subject }}
             </span>
             <span class="block text-body-small text-medium-emphasis">
@@ -146,9 +146,9 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
             </span>
           </span>
         </a>
-        <span class="reason hidden sm:block shrink-0 text-label-medium">{{ REASONS[n.reason] ?? n.reason }}</span>
+        <span class="hidden sm:block shrink-0 rounded-full px-3 py-0.5 bg-on-surface/10 text-label-medium">{{ REASONS[n.reason] ?? n.reason }}</span>
         <button
-          type="button" class="read mx-2 shrink-0" :aria-label="n.unread ? t('Mark read') : t('Mark unread')" :title="n.unread ? t('Mark read') : t('Mark unread')"
+          type="button" class="round-button mx-2" :aria-label="n.unread ? t('Mark read') : t('Mark unread')" :title="n.unread ? t('Mark read') : t('Mark unread')"
           @click="mark([n.id], n.unread)"
         >
           <span class="size-5" :class="n.unread ? 'i-mdiCheck' : 'i-mdiEmailOutline'" />
@@ -161,31 +161,3 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
     />
   </div>
 </template>
-
-<style scoped>
-.title {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.reason {
-  background: rgba(var(--v-theme-on-surface), 0.1);
-  border-radius: 999px;
-  padding: 0.25em 0.9em;
-}
-.read {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-}
-.read:hover {
-  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
-}
-</style>

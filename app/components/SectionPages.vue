@@ -17,10 +17,12 @@ watch([section, list], () => {
 
 <template>
   <div class="grid gap-6 md:grid-cols-[13rem_minmax(0,1fr)]">
-    <nav ref="list" class="sections relative flex md:flex-col gap-1 overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0 md:self-start md:sticky md:top-4" :aria-label="label">
+    <nav ref="list" class="relative flex [scrollbar-width:none] md:flex-col gap-1 overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0 md:self-start md:sticky md:top-4" :aria-label="label">
       <!-- Another part starts without this one's filters and page. -->
       <nuxt-link
-        v-for="s in sections" :key="s.value" :to="{ path: route.path, query: { tab: s.value } }" replace class="text-label-large" :class="{ on: section === s.value }"
+        v-for="s in sections" :key="s.value" :to="{ path: route.path, query: { tab: s.value } }" replace
+        class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-label-large no-underline whitespace-nowrap"
+        :class="section === s.value ? 'bg-secondary-container text-on-secondary-container' : 'text-on-surface hover:bg-on-surface/4'"
         :aria-current="section === s.value ? 'page' : undefined"
       >
         <v-icon :icon="s.icon" size="18" />{{ s.title }}
@@ -31,26 +33,3 @@ watch([section, list], () => {
     </div>
   </div>
 </template>
-
-<style scoped>
-.sections {
-  scrollbar-width: none;
-}
-.sections a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  color: inherit;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.sections a:hover {
-  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
-}
-.sections a.on {
-  background: rgb(var(--v-theme-secondary-container));
-  color: rgb(var(--v-theme-on-secondary-container));
-}
-</style>

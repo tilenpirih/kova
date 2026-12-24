@@ -19,6 +19,9 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 - Styling: Vuetify components plus UnoCSS utilities. Vuetify's own utility classes are off (`settings.scss`), so use
   UnoCSS (`flex gap-2 p-4`), the theme colours (`bg-surface-container`, `text-on-surface`) and the type scale
   (`text-title-medium`, `text-medium-emphasis`) from `uno.config.ts`.
+  Utilities in the template, not a `<style>` block, also for what `v-html` or a Vuetify component puts inside:
+  `[&_p]:inline` on the parent. A block is for what they can't say (custom properties per theme, a class on thousands
+  of rows).
 - Theme colours live only in `vuetify.config.ts`; UnoCSS picks them up from there.
 - Icons: import from `@mdi/js`, pass as `:icon="mdiSourceBranch"`.
 - `@pierre/trees` and `@pierre/diffs`: their vanilla classes in `.client.vue` wrappers (`docs/plan.md` has the pattern).

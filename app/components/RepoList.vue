@@ -13,11 +13,11 @@ defineProps<{ repos: RepoSummary[], hideOwner?: boolean }>()
         <span class="flex items-center gap-2 min-w-0">
           <span class="text-title-small truncate">{{ hideOwner ? r.name : `${r.owner}/${r.name}` }}</span>
           <span v-if="r.private" class="i-mdiLockOutline size-3.5 shrink-0 text-medium-emphasis" role="img" :aria-label="t('Private')" :title="t('Private')" />
-          <span v-if="r.archived" class="tag text-label-small text-warning shrink-0">{{ t('Archived') }}</span>
+          <span v-if="r.archived" class="rounded-full px-2 bg-current/12 text-label-small text-warning shrink-0">{{ t('Archived') }}</span>
         </span>
         <span v-if="r.description" class="block truncate text-body-medium text-medium-emphasis">{{ r.description }}</span>
         <span v-if="r.topics.length" class="flex flex-wrap gap-1 mt-1">
-          <span v-for="topic in r.topics" :key="topic" class="tag text-label-small text-primary">{{ topic }}</span>
+          <span v-for="topic in r.topics" :key="topic" class="rounded-full px-2 bg-current/12 text-label-small text-primary">{{ topic }}</span>
         </span>
         <!-- Phones: the date under the description, not beside the name. -->
         <span class="sm:hidden text-label-small text-medium-emphasis" :title="fullDate(r.updatedAt)">{{ t('Updated {updatedAt}', { updatedAt: timeAgo(r.updatedAt) }) }}</span>
@@ -29,11 +29,3 @@ defineProps<{ repos: RepoSummary[], hideOwner?: boolean }>()
     </a>
   </div>
 </template>
-
-<style scoped>
-.tag {
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  border-radius: 999px;
-  padding: 0.1em 0.7em;
-}
-</style>

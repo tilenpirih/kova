@@ -32,7 +32,7 @@ const dates = useDates()
 // stayed empty on coming to the top folder from a subfolder.
 const aboutCommit = ref(home.value ? view.value!.commit : '')
 watch([home, () => view.value?.commit], ([h, c]) => h && c && (aboutCommit.value = c))
-interface About { languages: { name: string, color: string, percent: number }[], commits: number, releases: { count: number, latest: { tag: string, title: string, createdAt: string } } | null }
+interface About { languages: { name: string, color: string, percent: number }[], commits: number, license: { path: string, name: string | null } | null, releases: { count: number, latest: { tag: string, title: string, createdAt: string } } | null }
 const { data: about } = useFetch<About>(`${api}/about`, { query: { commit: aboutCommit }, server: false, enabled: () => !!aboutCommit.value })
 // Each entry's last commit, beside it as on GitHub: after the page, since a folder's history can take git a moment.
 const folderAt = computed(() => view.value?.type === 'tree' ? { commit: view.value.commit, path: view.value.path } : undefined)
@@ -364,6 +364,9 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
             </template>
           </div>
           <aside v-if="home && about" class="about flex flex-col gap-6 p-4 text-body-medium">
+            <nuxt-link v-if="about.license" :to="link('blob', about.license.path)" class="flex items-center gap-2 no-underline text-on-surface hover:text-primary">
+              <i class="i-mdiScaleBalance size-5 text-medium-emphasis flex-none" />{{ about.license.name ? t('{name} license', { name: about.license.name }) : t('License') }}
+            </nuxt-link>
             <section v-if="about.releases" class="flex flex-col gap-2">
               <nuxt-link :to="repoPath(owner, name, 'releases')" class="text-title-small text-on-surface no-underline hover:text-primary">
                 {{ t('Releases') }} <span class="text-medium-emphasis">{{ about.releases.count }}</span>

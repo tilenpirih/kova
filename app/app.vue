@@ -37,6 +37,7 @@ const unread = computed(() => notificationCount.value.unread)
 
 <template>
   <v-app>
+    <announcement-bar />
     <!-- Phones keep the logo, the stopwatch, "+" and the account menu; the rest is in that menu. -->
     <v-app-bar flat border="b" density="comfortable">
       <nuxt-link to="/" :aria-label="site.name" class="flex items-center gap-2 pl-3 sm:pl-4 text-on-surface no-underline min-w-0">
@@ -95,6 +96,7 @@ const unread = computed(() => notificationCount.value.unread)
       <v-btn to="/time" :prepend-icon="mdiTimerOutline" stacked :text="t('Time')" />
     </v-bottom-navigation>
     <confirm-dialog />
+    <picture-viewer />
     <!-- toast() (app/utils/toast.ts): up to four stacked behind each other, spread out and paused on hover. -->
     <v-snackbar-queue v-model="toasts" location="bottom end" total-visible="4" display-strategy="overflow" collapsed closable timer="bottom" />
   </v-app>

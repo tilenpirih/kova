@@ -205,6 +205,9 @@ async function enableTotp() {
   try {
     await $fetch('/api/me/totp', { method: 'POST', body: { code: code.value } })
     code.value = ''
+    // The site waited for this: everything else opens now.
+    if (user.value?.setUpTwoFactor)
+      return location.assign('/')
     toast.success(t('Two-factor sign-in is on. git over HTTP now needs an access token instead of the password.'))
     await refreshTotp()
   }
@@ -324,9 +327,13 @@ async function disableTotp() {
 
         <v-card variant="outlined" class="border-outline-variant" :title="t('Two-factor sign-in')">
           <div class="flex flex-col gap-3 px-4 pb-4">
+            <v-alert v-if="user?.setUpTwoFactor" type="info" variant="tonal" :icon="mdiShieldLockOutline" :text="t('This site asks for two-factor sign-in: set it up here to go on.')" />
             <template v-if="totp?.enabled">
               <v-alert type="success" variant="tonal" :icon="mdiShieldCheckOutline" :text="t('On: signing in asks for a code from your authenticator app.')" />
-              <v-form class="flex flex-wrap gap-2" @submit.prevent="disableTotp">
+              <p v-if="site.twoFactor === 'everyone' || (site.twoFactor === 'admins' && user?.isAdmin)" class="text-body-small text-medium-emphasis">
+                {{ t('This site asks for it: it stays on') }}.
+              </p>
+              <v-form v-else class="flex flex-wrap gap-2" @submit.prevent="disableTotp">
                 <v-password-input v-model="disablePassword" :label="t('Your password, to turn it off')" hide-details density="compact" class="min-w-56" />
                 <v-btn type="submit" variant="outlined" color="error" :text="t('Turn off')" />
               </v-form>

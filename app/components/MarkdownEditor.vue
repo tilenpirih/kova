@@ -264,7 +264,7 @@ function onPick(event: Event) {
         @click="suggestions = undefined" @blur="suggestions = undefined"
       />
       <!-- Pressing the mouse on it would take the focus, and with it the list, before the click. -->
-      <v-card v-if="suggestions" elevation="4" class="suggestions" role="listbox" :style="{ left: `${suggestions.left}px`, top: `${suggestions.top}px` }" @mousedown.prevent>
+      <v-card v-if="suggestions" elevation="4" class="absolute z-5 w-[min(18rem,100%)] py-1 bg-surface-container" role="listbox" :style="{ left: `${suggestions.left}px`, top: `${suggestions.top}px` }" @mousedown.prevent>
         <div
           v-for="(item, i) in suggestions.items" :key="item.insert" role="option" :aria-selected="i === active" class="flex items-center gap-2 px-3 py-1.5 text-body-medium cursor-pointer"
           :class="{ 'bg-secondary-container text-on-secondary-container': i === active }" @mousemove="active = i" @click="choose(item)"
@@ -283,12 +283,3 @@ function onPick(event: Event) {
     </p>
   </v-sheet>
 </template>
-
-<style scoped>
-.suggestions {
-  position: absolute;
-  z-index: 5;
-  width: min(18rem, 100%);
-  padding-block: 0.25rem;
-}
-</style>

@@ -9,7 +9,7 @@ export default defineNuxtPlugin(async nuxtApp => {
   if (import.meta.server) {
     const context = useRequestEvent()?.context
     site.value = { ...context!.site, mail: !!useRuntimeConfig().smtpUrl }
-    user.value = context?.user ?? null
+    user.value = context?.user ?? context?.halfUser ?? null
     // Imported here, not at the top: a static import keeps the library in the browser's bundle, unused or not.
     const { brandColors } = await import('~/utils/theme')
     brand.value = brandColors(site.value, user.value?.theme)

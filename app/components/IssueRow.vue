@@ -39,7 +39,8 @@ const when = computed(() => {
         <span class="text-title-small min-w-0 break-words">{{ issue.title }}</span>
         <span v-if="issue.check" class="size-4" :class="CHECKS[issue.check].icon" role="img" :aria-label="CHECKS[issue.check].label" :title="CHECKS[issue.check].label" />
         <span v-if="issue.confidential" class="i-mdiLockOutline size-3.5 text-warning" role="img" :aria-label="t('Confidential')" :title="t('Confidential')" />
-        <span v-if="issue.pull?.draft && issue.state === 'open'" class="draft text-label-small text-medium-emphasis">{{ t('Draft') }}</span>
+        <span v-if="issue.blocked" class="i-mdiMinusCircleOutline size-3.5 text-error" role="img" :aria-label="t('Blocked by another issue')" :title="t('Blocked by another issue')" />
+        <span v-if="issue.pull?.draft && issue.state === 'open'" class="hairline rounded-full px-1.5 text-label-small text-medium-emphasis">{{ t('Draft') }}</span>
         <issue-label v-for="l in issue.labels" :key="l.id" :name="l.name" :color="l.color" size="small" />
       </span>
       <span class="block text-body-small text-medium-emphasis mt-1 break-words">
@@ -56,11 +57,3 @@ const when = computed(() => {
     </span>
   </a>
 </template>
-
-<style scoped>
-.draft {
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 999px;
-  padding: 0 0.6em;
-}
-</style>

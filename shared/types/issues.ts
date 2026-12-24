@@ -44,6 +44,8 @@ export interface IssueSummary {
   closedAt: string | null
   /** Seen only by its author, the people on it, and those who can write to the repo. */
   confidential: boolean
+  /** It's open and waits for another issue that is too. */
+  blocked: boolean
   /** Set on a pull request. */
   pull: PullSummary | null
   /** In a repo's list of pull requests: what its commit's checks say, and where its reviews stand. */
@@ -163,6 +165,17 @@ export interface PullDetail extends PullSummary {
   canDeleteBranch: boolean
 }
 
+/** Another issue or pull request, as an issue's page names it. */
+export interface LinkedIssue {
+  id: number
+  /** owner/name */
+  repo: string
+  number: number
+  title: string
+  state: 'open' | 'closed' | 'merged'
+  isPull: boolean
+}
+
 /** An emoji on a text, and the people who put it there, first one first. */
 export interface Reaction {
   emoji: string
@@ -203,7 +216,7 @@ export interface IssueComment {
   mine?: boolean
   reactions?: Reaction[]
   /** Where it was mentioned. */
-  from?: { repo: string, number: number, title: string, state: 'open' | 'closed' | 'merged', isPull: boolean }
+  from?: Omit<LinkedIssue, 'id'>
 }
 
 export interface TimeEntry {
@@ -233,6 +246,9 @@ export interface IssueDetail extends IssueSummary {
   subscribed: boolean
   /** It comes back: a copy opens at `at`, then again every day, week or month. */
   repeat: { every: Repeat, at: string } | null
+  /** The issues it waits for, and those that wait for it, as far as the viewer can see them. */
+  blockedBy: LinkedIssue[]
+  blocks: LinkedIssue[]
   /** Branches made for it (named <number>-…). */
   branches: string[]
   /** The repo's default branch and all its branches, for making one. */

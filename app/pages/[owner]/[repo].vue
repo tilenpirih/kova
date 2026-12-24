@@ -152,10 +152,10 @@ async function watchRepo() {
         <!-- exact: the repo's home is an empty child path, which vue-router counts as active on every page of the repo. -->
         <v-tab value="code" :to="repoPath(owner, name)" exact :prepend-icon="mdiCodeTags" :text="t('Code')" />
         <v-tab value="issues" :to="repoPath(owner, name, 'issues')" :prepend-icon="mdiAlertCircleOutline">
-          {{ t('Issues') }}<span v-if="repo.openIssues" class="count">{{ repo.openIssues }}</span>
+          {{ t('Issues') }}<span v-if="repo.openIssues" class="ml-1.5 px-1.5 rounded-full bg-surface-container-high text-[0.75rem] leading-normal">{{ repo.openIssues }}</span>
         </v-tab>
         <v-tab value="pulls" :to="repoPath(owner, name, 'pulls')" :prepend-icon="mdiSourcePull">
-          {{ t('Pull requests') }}<span v-if="repo.openPulls" class="count">{{ repo.openPulls }}</span>
+          {{ t('Pull requests') }}<span v-if="repo.openPulls" class="ml-1.5 px-1.5 rounded-full bg-surface-container-high text-[0.75rem] leading-normal">{{ repo.openPulls }}</span>
         </v-tab>
         <v-tab value="board" :to="repoPath(owner, name, 'board')" :prepend-icon="mdiViewColumnOutline" :text="t('Board')" />
         <v-tab v-if="repo.access !== 'read'" value="time" :to="repoPath(owner, name, 'time')" :prepend-icon="mdiTimerOutline" :text="t('Time')" />
@@ -169,15 +169,3 @@ async function watchRepo() {
     <nuxt-page :repo="repo" class="flex-1 min-h-0" />
   </div>
 </template>
-
-<style scoped>
-/* How many are open, beside a tab's name. */
-.count {
-  margin-left: 6px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: rgb(var(--v-theme-surface-container-high));
-  font-size: 0.75rem;
-  line-height: 1.5;
-}
-</style>

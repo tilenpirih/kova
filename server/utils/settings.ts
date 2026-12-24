@@ -10,9 +10,9 @@ export const LOGO_TYPES: Record<string, string> = {
   ico: 'image/x-icon',
 }
 
-const DEFAULTS: Site = { name: 'Kova', theme: '', color: '', style: 'tonalSpot', colors: { light: {}, dark: {} }, logo: '', registration: 'open', version: '0' }
+const DEFAULTS: Site = { name: 'Kova', theme: '', color: '', style: 'tonalSpot', colors: { light: {}, dark: {} }, logo: '', registration: 'open', twoFactor: 'optional', announcement: null, version: '0' }
 // Stored as JSON text; the rest are plain strings.
-const JSON_KEYS = new Set(['colors'])
+const JSON_KEYS = new Set(['colors', 'announcement'])
 
 // Read on every request (middleware), so kept in memory: dropped on save, and when another worker (server/cluster.mjs)
 // has written to the database since (data_version counts other connections' commits only; one query, no table read).

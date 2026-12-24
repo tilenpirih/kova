@@ -88,6 +88,8 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
     canWrite,
     canEdit: canWrite || (!!user && user.id === issue.authorId),
     subscribed,
+    blockedBy: linkedIssues(issue.id, 'by', user),
+    blocks: linkedIssues(issue.id, 'blocks', user),
     repeat: repeat.every ? { every: repeat.every, at: repeat.at! } : null,
     branches,
     defaultBranch: ref,

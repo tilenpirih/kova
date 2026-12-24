@@ -6,6 +6,9 @@ const body = z.object({ password: z.string().min(1) })
 export default defineEventHandler(async event => {
   const user = requireUser(event)
   rateLimit(event, `totp:${user.id}`, 10, 15)
+  const { twoFactor } = event.context.site
+  if (twoFactor === 'everyone' || (twoFactor === 'admins' && user.isAdmin))
+    throw createError({ statusCode: 403, message: t('This site asks for it: it stays on') })
   const { password } = await readValidatedBody(event, body.parse)
   if (!await checkPassword(user.name, password) && !await ldapConfirms(user.id, password))
     throw createError({ statusCode: 400, message: t('Wrong password') })

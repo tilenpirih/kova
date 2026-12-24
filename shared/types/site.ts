@@ -15,6 +15,8 @@ export interface SessionUser {
   locale: string | null
   /** Notifications by email too (when the server has SMTP). */
   emailNotifications: boolean
+  /** The site asks them for two-factor sign-in, and they haven't set it up: nothing but their settings opens until then. */
+  setUpTwoFactor?: true
 }
 
 /** The site's own settings (admin → Branding). */
@@ -31,6 +33,10 @@ export interface Site {
   /** The uploaded logo's file extension; '' for the built-in icon. */
   logo: string
   registration: 'open' | 'closed'
+  /** Who has to sign in with a code too. */
+  twoFactor: 'optional' | 'admins' | 'everyone'
+  /** A line at the top of every page, until each person puts it away; `html` is its Markdown, `id` this one's. */
+  announcement: { text: string, html: string, kind: 'info' | 'warning', id: string } | null
   /** Changes on every save: the logo URL carries it, so browsers fetch a new one. */
   version: string
   /** Not a setting: whether this server sends email (NUXT_SMTP_URL), as pages see it. */

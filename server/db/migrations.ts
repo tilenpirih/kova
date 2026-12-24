@@ -1107,4 +1107,15 @@ export const MIGRATIONS = [
     UNIQUE (repo_id, pattern)
   );
   `,
+
+  // 61: an issue that waits for another one, here or in another repo.
+  `
+  CREATE TABLE issue_blockers (
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    blocked_by INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    PRIMARY KEY (issue_id, blocked_by)
+  ) WITHOUT ROWID;
+  CREATE INDEX issue_blockers_by ON issue_blockers (blocked_by);
+  `,
 ]

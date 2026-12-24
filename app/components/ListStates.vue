@@ -15,33 +15,14 @@ const states = computed(() => [
       <slot name="start" />
       <nuxt-link
         v-for="s in states" :key="s.value" :to="{ path: route.path, query: { ...route.query, page: undefined, state: s.value === 'open' ? undefined : s.value } }" replace
-        class="state text-label-large" :class="{ 'text-medium-emphasis': state !== s.value }" :aria-current="state === s.value ? 'page' : undefined"
+        class="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-label-large no-underline whitespace-nowrap hover:bg-on-surface/4" :class="state === s.value ? 'text-on-surface' : 'text-medium-emphasis'" :aria-current="state === s.value ? 'page' : undefined"
       >
         <span class="size-4" :class="s.icon" />{{ s.text }}
       </nuxt-link>
     </nav>
     <!-- Scrolls sideways on phones, rather than taking three lines. -->
-    <div v-if="$slots.default" class="filters flex items-center overflow-x-auto max-w-full sm:ml-auto">
+    <div v-if="$slots.default" class="flex items-center overflow-x-auto [scrollbar-width:none] max-w-full sm:ml-auto">
       <slot />
     </div>
   </div>
 </template>
-
-<style scoped>
-.state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border-radius: 8px;
-  color: inherit;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.state:hover {
-  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
-}
-.filters {
-  scrollbar-width: none;
-}
-</style>

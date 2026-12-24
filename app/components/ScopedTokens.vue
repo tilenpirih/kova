@@ -68,7 +68,7 @@ function botLine(b: Bot) {
       </v-alert>
       <v-list v-if="bots.length" density="compact" class="py-0">
         <v-list-item
-          v-for="b in bots" :key="b.id" class="whole-subtitle" :prepend-icon="b.fingerprint ? mdiKeyChainVariant : mdiRobotOutline" :title="`${b.name} · ${roleTitle(b.role)}`"
+          v-for="b in bots" :key="b.id" class="[&_.v-list-item-subtitle]:line-clamp-none [&_.v-list-item-subtitle]:break-words" :prepend-icon="b.fingerprint ? mdiKeyChainVariant : mdiRobotOutline" :title="`${b.name} · ${roleTitle(b.role)}`"
           :subtitle="botLine(b)"
         >
           <template #append>

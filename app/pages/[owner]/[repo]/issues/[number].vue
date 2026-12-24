@@ -202,6 +202,7 @@ async function discardReview() {
 async function commentOnLine(at: { path: string, line: number, startLine?: number, side: 'additions' | 'deletions', body: string, pending: boolean }) {
   return act('line', () => $fetch(`${api.value}/comments`, { method: 'POST', body: at }))
 }
+const blocking = ref(false)
 const canResolve = computed(() => !!issue.value && (issue.value.canWrite || (!!user.value && issue.value.author === user.value.name)))
 // In the conversation a thread is resolved at its first comment: an outdated one is nowhere else.
 const threadOf = (c: { path: string | null, line: number | null, side: string | null, commitSha: string | null }) => `${c.path}\0${c.side}\0${c.line}\0${c.commitSha}`
@@ -262,7 +263,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             {{ issue.title }} <span class="text-medium-emphasis font-400">#{{ issue.number }}</span>
           </h1>
           <v-btn v-if="issue.canEdit" :prepend-icon="mdiPencilOutline" variant="outlined" size="small" class="icon-on-phone mt-0.5" :aria-label="t('Edit')" :text="t('Edit')" @click="edit" />
-          <issue-menu :issue="issue" :owner="owner" :name="name" @changed="refresh" />
+          <issue-menu :issue="issue" :owner="owner" :name="name" @changed="refresh" @block="blocking = true" />
         </div>
         <div class="flex flex-wrap items-center gap-2 text-body-medium">
           <v-chip :prepend-icon="stateChip.icon" :color="stateChip.color" variant="flat" :text="stateChip.text" />
@@ -525,6 +526,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             </div>
           </div>
 
+          <issue-blockers v-if="!pull" v-model="blocking" :issue="issue" :owner="owner" :name="name" @changed="refresh" />
           <div v-if="issue.branches.length" class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">{{ t('Branches') }}</span>
             <div class="flex flex-wrap gap-1">

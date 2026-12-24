@@ -27,9 +27,9 @@ function over(e: Event) {
       <span v-for="n in top % 2 ? [top, 0] : [top, top / 2, 0]" :key="n">{{ n.toLocaleString(locale) }}</span>
     </div>
     <div class="relative flex items-stretch h-32 hairline-b" role="img" :aria-label="t('Commits a week over the last year, {count} at most', { count: Math.max(...weeks) })" @pointerover="over" @pointerleave="at = undefined">
-      <div class="absolute inset-x-0 top-0 gridline" />
-      <div v-if="top % 2 === 0" class="absolute inset-x-0 top-1/2 gridline" />
-      <div v-for="(n, w) in weeks" :key="w" :data-week="w" class="week relative flex-1 min-w-0 flex items-end justify-center px-px">
+      <div class="absolute inset-x-0 top-0 hairline-t" />
+      <div v-if="top % 2 === 0" class="absolute inset-x-0 top-1/2 hairline-t" />
+      <div v-for="(n, w) in weeks" :key="w" :data-week="w" class="relative flex-1 hover:bg-on-surface/4 min-w-0 flex items-end justify-center px-px">
         <div v-if="n" class="w-full max-w-6 rounded-t bg-primary min-h-[2px]" :style="{ height: `${n / top * 100}%` }" />
       </div>
     </div>
@@ -40,12 +40,3 @@ function over(e: Event) {
     <v-tooltip v-if="at" :model-value="true" :target="at.target" location="top" :text="tip" :open-delay="0" />
   </div>
 </template>
-
-<style scoped>
-.gridline {
-  border-top: 1px solid rgba(var(--v-border-color), calc(var(--v-border-opacity) * 0.7));
-}
-.week:hover {
-  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
-}
-</style>

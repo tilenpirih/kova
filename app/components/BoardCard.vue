@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { IssueSummary } from '#shared/types/issues'
-import { mdiArrowDown, mdiArrowRight, mdiArrowUp, mdiDotsVertical, mdiTimerOutline } from '@mdi/js'
+import { mdiArrowDown, mdiArrowRight, mdiArrowUp, mdiDotsVertical, mdiMinusCircleOutline, mdiTimerOutline } from '@mdi/js'
 
 // A kanban card: the issue's title (its link covers the card), labels, number, tracked time and people; a menu moves
 // it (phones, keyboards). Dragging is the board's (useDragSort): data-drag and the pointer handler fall through to the
@@ -41,6 +41,7 @@ const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
       </div>
       <div class="flex items-center gap-2 text-body-small text-medium-emphasis pr-2">
         <span>#{{ issue.number }}</span>
+        <v-icon v-if="issue.blocked" :icon="mdiMinusCircleOutline" size="14" color="error" :aria-label="t('Blocked by another issue')" :title="t('Blocked by another issue')" />
         <span
           v-if="issue.spentSeconds || issue.estimateMinutes" class="flex items-center gap-1"
           :class="{ 'text-error': issue.estimateMinutes && issue.spentSeconds > issue.estimateMinutes * 60 }"

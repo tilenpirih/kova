@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Site } from '#shared/types/site'
-import { mdiAccountMultipleOutline, mdiDeleteOutline, mdiHistory, mdiPaletteOutline, mdiRestore, mdiServerOutline, mdiSourceRepository, mdiUpload } from '@mdi/js'
+import { mdiAccountMultipleOutline, mdiCogOutline, mdiDeleteOutline, mdiHistory, mdiPaletteOutline, mdiRestore, mdiServerOutline, mdiSourceRepository, mdiUpload } from '@mdi/js'
 import { themeColors } from '~~/vuetify.config'
 import { KOVA_BLUE, siteTheme } from '#shared/themes'
 
@@ -11,6 +11,7 @@ const site = useSite()
 const theme = useTheme()
 const SECTIONS = [
   { value: 'branding', title: t('Branding'), icon: mdiPaletteOutline },
+  { value: 'general', title: t('General'), icon: mdiCogOutline },
   { value: 'users', title: t('Users'), icon: mdiAccountMultipleOutline },
   { value: 'repos', title: t('Repositories'), icon: mdiSourceRepository },
   { value: 'runners', title: t('Runners'), icon: mdiServerOutline },
@@ -25,7 +26,6 @@ const draft = reactive({
   color: site.value.color,
   style: site.value.style,
   colors: structuredClone(toRaw(site.value.colors)),
-  registration: site.value.registration,
 })
 watch(draft, () => applyBrand(theme, draft), { deep: true })
 // Your own colour starts from Kova's.
@@ -118,13 +118,9 @@ async function removeLogo() {
     <section-pages v-slot="{ section }" :sections="SECTIONS" :label="t('Site administration')">
       <template v-if="section === 'branding'">
         <div class="grid gap-6 md:grid-cols-2">
-          <v-card variant="outlined" class="border-outline-variant" :title="t('Name and sign-up')">
-            <div class="flex flex-col gap-3 px-4 pb-4">
-              <v-text-field v-model="draft.name" :label="t('Site name')" :hint="t('In the header and the browser tab')" />
-              <v-switch
-                :model-value="draft.registration === 'open'" :label="t('Anyone can create an account')" hide-details
-                @update:model-value="open => draft.registration = open ? 'open' : 'closed'"
-              />
+          <v-card variant="outlined" class="border-outline-variant" :title="t('Name')">
+            <div class="px-4 pb-4">
+              <v-text-field v-model="draft.name" :label="t('Site name')" :hint="t('In the header and the browser tab')" persistent-hint />
             </div>
           </v-card>
 
@@ -233,6 +229,7 @@ async function removeLogo() {
           <v-btn color="primary" size="large" :loading="saving" :text="t('Save branding')" @click="save" />
         </div>
       </template>
+      <admin-general v-else-if="section === 'general'" />
       <admin-users v-else-if="section === 'users'" />
       <admin-runners v-else-if="section === 'runners'" />
       <admin-repos v-else-if="section === 'repos'" />

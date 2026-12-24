@@ -7,6 +7,8 @@ declare module 'h3' {
   interface H3EventContext {
     /** Set by server/middleware/context.ts from the session cookie. */
     user?: SessionUser
+    /** Signed in, but the site asks for two-factor sign-in and it isn't set up: no `user` anywhere but in its set-up. */
+    halfUser?: SessionUser
     /** The session's row id, to mark "this device" in the list of sessions. */
     sessionId?: number
     site: Site
@@ -32,6 +34,15 @@ const toUser = ({ isAdmin, emailNotifications, ...row }: UserRow): SessionUser =
 export function userById(id: number) {
   const row = one<UserRow>(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ? AND u.kind = 'user' AND u.disabled_at IS NULL`, id)
   return row && toUser(row)
+}
+
+/** Whether an account signs in with a code from an app too. */
+export const hasTwoFactor = (userId: number) => !!one('SELECT 1 FROM users WHERE id = ? AND totp_enabled_at IS NOT NULL', userId)
+
+/** Whether the site asks two-factor sign-in of someone who hasn't set it up. */
+export function lacksTwoFactor(user: Pick<SessionUser, 'id' | 'isAdmin'>) {
+  const { twoFactor } = getSite()
+  return (twoFactor === 'everyone' || (twoFactor === 'admins' && user.isAdmin)) && !hasTwoFactor(user.id)
 }
 
 export function sessionUser(event: H3Event) {
@@ -170,7 +181,7 @@ export async function basicAuthUser(event: H3Event) {
     console.error(`LDAP: ${e.message}`)
     return undefined
   })
-  return checked && !checked.totp && !checked.disabled ? checked.user : undefined
+  return checked && !checked.totp && !checked.disabled && !lacksTwoFactor(checked.user) ? checked.user : undefined
 }
 
 export function requireUser(event: H3Event) {

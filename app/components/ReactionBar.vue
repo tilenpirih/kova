@@ -15,35 +15,12 @@ function who(people: string[]) {
 <template>
   <div v-if="reactions.length" class="flex flex-wrap gap-1 px-4 pb-3">
     <button
-      v-for="r in reactions" :key="r.emoji" type="button" class="reaction" :class="{ mine: r.mine }" :disabled="disabled" :aria-pressed="r.mine"
+      v-for="r in reactions" :key="r.emoji" type="button"
+      class="hairline inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-body font-500 text-[0.8125rem] leading-normal text-inherit cursor-pointer disabled:cursor-default"
+      :class="r.mine ? 'border-primary bg-primary/12' : 'bg-transparent enabled:hover:bg-on-surface/4'" :disabled="disabled" :aria-pressed="r.mine"
       :title="who(r.people)" @click="emit('react', r.emoji, !r.mine)"
     >
       {{ r.emoji }} <span>{{ r.people.length }}</span>
     </button>
   </div>
 </template>
-
-<style scoped>
-.reaction {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.125rem 0.625rem;
-  border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 999px;
-  background: none;
-  color: inherit;
-  font: 500 0.8125rem/1.5 var(--v-font-body);
-  cursor: pointer;
-}
-.reaction:disabled {
-  cursor: default;
-}
-.reaction:not(:disabled):hover {
-  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
-}
-.reaction.mine {
-  border-color: rgb(var(--v-theme-primary));
-  background: rgba(var(--v-theme-primary), 0.12);
-}
-</style>

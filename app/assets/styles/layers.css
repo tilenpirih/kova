@@ -162,8 +162,7 @@
    lost in the dark theme, which shows no shadow. */
 .v-menu > .v-overlay__content > :is(.v-list, .v-card, .v-sheet),
 .v-autocomplete__content > .v-list,
-.v-select__content > .v-list,
-.suggestions.v-card {
+.v-select__content > .v-list {
   background: rgb(var(--v-theme-surface-container));
 }
 .v-dialog > .v-overlay__content > :is(.v-card, .v-sheet, .v-form > .v-card) {
@@ -275,6 +274,10 @@ devframes-onboard {
 }
 .markdown-body img {
   max-width: 100%;
+}
+/* Opens large with a click (PictureViewer.vue); one in a link is the link's. */
+.markdown-body img:not(a img) {
+  cursor: zoom-in;
 }
 .markdown-body :where(code, pre) {
   font-family: var(--v-font-code);
@@ -418,11 +421,4 @@ pre.highlighted code span,
 .v-empty-state__headline {
   font-size: 1.5rem;
   line-height: 2rem;
-}
-
-/* A list row whose second line says what the row is about: all of it, not cut after a line. */
-.whole-subtitle .v-list-item-subtitle {
-  -webkit-line-clamp: unset;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }

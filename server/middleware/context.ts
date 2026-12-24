@@ -1,8 +1,14 @@
+import type { H3Event } from 'h3'
+
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 // Where CI jobs talk to the server with their own tokens (artifacts.ts reads those): not people's, so not wrong ones that
 // would soon have their address locked out.
 const RUNNER = /^\/(?:api\/actions|api\/actions_pipeline|twirp)\//
+
+// Someone the site asks for two-factor sign-in: until it's set up they're no one to the rest of the API, but may read
+// their own settings, set it up and sign out. The pages send them there (app/middleware/two-factor.global.ts).
+const SETTING_UP = (event: H3Event) => /^\/api\/me\/totp(?:\?|$)|^\/api\/auth\/logout(?:\?|$)/.test(event.path) || (event.method === 'GET' && /^\/api\/me(?:[/?]|$)/.test(event.path))
 
 /** Who is asking and the site's settings, for every handler and the server render. */
 export default defineEventHandler(async event => {
@@ -16,7 +22,11 @@ export default defineEventHandler(async event => {
   }
   event.context.site = { ...getSite(), oauth: oauthProviders().map(p => ({ id: p.id, name: p.name })) }
   // The browser's session; else, for API clients (a CI posting statuses), a token or password in Authorization.
-  const session = sessionUser(event)
+  let session = sessionUser(event)
+  if (session && lacksTwoFactor(session)) {
+    event.context.halfUser = { ...session, setUpTwoFactor: true }
+    session = SETTING_UP(event) ? event.context.halfUser : undefined
+  }
   event.context.user = session ?? (getHeader(event, 'authorization') && !RUNNER.test(event.path) ? await basicAuthUser(event) : undefined)
   // Their language from their profile, whichever device this is; else wordbake's pick (the cookie, the browser's).
   if (event.context.user?.locale)
