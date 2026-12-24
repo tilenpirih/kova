@@ -1,5 +1,9 @@
+import type { Token } from 'markdown-it'
 import MarkdownIt from 'markdown-it'
 import sanitizeHtml from 'sanitize-html'
+import { MENTION } from '../../shared/utils/mentions.ts'
+
+// No Nitro auto-imports in this file: test/markdown.test.ts runs it with plain node.
 
 // HTML in READMEs is common (centred logos, badges, <details>), so it's allowed through and then sanitized: no scripts,
 // styles, event handlers or javascript: links.
@@ -14,6 +18,112 @@ md.renderer.rules.list_item_open = (tokens, i, options, _env, self) => {
   return self.renderToken(tokens, i, options)
 }
 
+/** What #12, @name and commit SHAs in the text link to (issues and comments; a file's text has none). */
+export interface References {
+  /** owner/name: whose issues and commits they are. */
+  repo: string
+  /** The people named who are here, by their name in lower case: anyone else's stays text. */
+  people: Map<string, string>
+}
+
+// Not `references`: markdown-it keeps the text's own [name]: links under that name.
+interface Env { refs?: References, anchors?: boolean }
+
+const REPO = '(?:[\\w-][\\w.-]*/)+[\\w-][\\w.-]*'
+// @name, acme/site#12 or #12, a full SHA.
+const REFERENCE = new RegExp(`${MENTION.source}|(?<![\\w@/.#&-])(${REPO})?#(\\d+)\\b|(?<![\\w/.#-])([0-9a-f]{40})(?![\\w-])`, 'g')
+
+/** A text token split at its references, each a link. */
+function linkReferences(token: Token, { repo, people }: References, Make: typeof Token): Token[] {
+  const out: Token[] = []
+  const text = (content: string, type = 'text') => {
+    if (content)
+      out.push(Object.assign(new Make(type, type === 'text' ? '' : 'code', 0), { content, level: token.level }))
+  }
+  let from = 0
+  for (const m of token.content.matchAll(REFERENCE)) {
+    const [all, name, inRepo, number, sha] = m
+    const person = name && people.get(name.toLowerCase())
+    if (name && !person)
+      continue
+    text(token.content.slice(from, m.index))
+    from = m.index + all.length
+    const open = new Make('link_open', 'a', 1)
+    open.attrSet('href', person ? `/${person}` : sha ? `/${repo}/commit/${sha}` : `/${inRepo ?? repo}/issues/${number}`)
+    out.push(open)
+    if (sha)
+      text(sha.slice(0, 7), 'code_inline')
+    else
+      text(all)
+    out.push(new Make('link_close', 'a', -1))
+  }
+  if (!from)
+    return [token]
+  text(token.content.slice(from))
+  return out
+}
+
+// On markdown-it's tokens, so code, links' own text and URLs stay as written.
+md.core.ruler.after('linkify', 'references', state => {
+  const { refs } = state.env as Env
+  if (!refs)
+    return
+  for (const block of state.tokens) {
+    let inLink = 0
+    block.children = block.children?.flatMap(token => {
+      const html = token.type === 'html_inline' ? token.content : ''
+      if (token.type === 'link_open' || /^<a[\s>]/i.test(html))
+        inLink++
+      else if (token.type === 'link_close' || /^<\/a/i.test(html))
+        inLink = Math.max(0, inLink - 1)
+      return token.type === 'text' && !inLink ? linkReferences(token, refs, state.Token) : [token]
+    }) ?? null
+  }
+})
+
+/** A heading's anchor, as GitHub makes it: "What's new?" → "whats-new". */
+export const headingSlug = (text: string) => text.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '').replace(/ /g, '-')
+
+// The author's ids and the headings' own can't be one the page itself uses (or a global a script looks for).
+const ID = 'user-content-'
+
+md.core.ruler.push('anchors', state => {
+  if (!(state.env as Env).anchors)
+    return
+  const seen = new Map<string, number>()
+  state.tokens.forEach((token, i) => {
+    if (token.type !== 'heading_open')
+      return
+    const slug = headingSlug((state.tokens[i + 1]?.children ?? []).filter(t => t.type === 'text' || t.type === 'code_inline').map(t => t.content).join(''))
+    const n = seen.get(slug) ?? 0
+    seen.set(slug, n + 1)
+    if (slug)
+      token.attrSet('id', n ? `${slug}-${n}` : slug)
+  })
+})
+
+// GitHub's alerts: a quote whose first line is [!NOTE]. Their titles are part of the notation, English as there.
+const ALERTS: Record<string, string> = { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution' } // i18n: GitHub's notation
+md.core.ruler.after('inline', 'alerts', state => {
+  for (let i = 0; i < state.tokens.length - 2; i++) {
+    const [quote, paragraph, inline] = state.tokens.slice(i, i + 3) as [Token, Token, Token]
+    const kind = quote.type === 'blockquote_open' && paragraph.type === 'paragraph_open' && /^\[!(note|tip|important|warning|caution)\][ \t]*(?:\n|$)/i.exec(inline.content)?.[1]?.toLowerCase()
+    if (!kind)
+      continue
+    quote.attrSet('class', `alert alert-${kind}`)
+    // The marker's own line goes: its text, up to the line break.
+    const children = inline.children ?? []
+    const lineEnd = children.findIndex(t => t.type === 'softbreak' || t.type === 'hardbreak')
+    inline.children = lineEnd < 0 ? [] : children.slice(lineEnd + 1)
+    const title = new state.Token('inline', '', 0)
+    title.children = [Object.assign(new state.Token('text', '', 0), { content: ALERTS[kind] })]
+    const open = new state.Token('paragraph_open', 'p', 1)
+    open.attrSet('class', 'alert-title')
+    // Nothing after the marker in its paragraph: the title takes its place.
+    state.tokens.splice(i + 1, inline.children.length ? 0 : 3, open, title, new state.Token('paragraph_close', 'p', -1))
+  }
+})
+
 const ABSOLUTE = /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i
 
 /**
@@ -21,13 +131,16 @@ const ABSOLUTE = /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i
  * /owner/repo/blob/<ref>/<dir>/docs/a.md, an image loads from …/raw/…. A leading slash means the repo's root, as on GitHub
  * (`rootIsRepo`); in issues it means this site's root, where their #12 and @name links go.
  */
-export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = true, link }: {
+export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = true, link, anchors = false, references }: {
   repo: string
   ref: string
   dir: string
   rootIsRepo?: boolean
   /** Where a relative link (`blob`) or picture (`raw`) goes instead, from its path in the repo (the wiki's pages). */
   link?: (kind: 'blob' | 'raw', path: string, hash: string) => string
+  /** Headings get ids to link to (`#install`): for a page of its own (a README), not for one comment of many. */
+  anchors?: boolean
+  references?: References
 }) {
   const inRepo = (kind: 'blob' | 'raw', url: string) => {
     if (ABSOLUTE.test(url) || (!rootIsRepo && url.startsWith('/')))
@@ -37,29 +150,34 @@ export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = tr
       return link(kind, resolved.pathname, resolved.hash)
     return `/${repo}/${kind}/${ref.split('/').map(encodeURIComponent).join('/')}${resolved.pathname}${resolved.hash}`
   }
-  const html = sanitizeHtml(md.render(source), {
+  // A link to a place on this page: ids carry the prefix, so it does too.
+  const href = (url: string) => /^#./.test(url) && !url.startsWith(`#${ID}`) ? `#${ID}${url.slice(1).toLowerCase()}` : inRepo('blob', url)
+  const html = sanitizeHtml(md.render(source, { refs: references, anchors } satisfies Env), {
     allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'del', 'details', 'summary', 'picture', 'source'],
     allowedAttributes: {
-      'a': ['href', 'name', 'id', 'title'],
+      'a': ['href', 'name', 'title'],
       'img': ['src', 'alt', 'title', 'width', 'height', 'align'],
       'source': ['srcset', 'media', 'type'],
       'code': ['class'],
       'li': ['data-line'],
-      '*': ['align'],
+      '*': ['align', 'id'],
     },
+    allowedClasses: { blockquote: ['alert', 'alert-*'], p: ['alert-title'] },
     transformTags: {
-      a: (tag, attribs) => ({ tagName: tag, attribs: attribs.href ? { ...attribs, href: inRepo('blob', attribs.href) } : attribs }),
-      img: (tag, attribs) => ({ tagName: tag, attribs: attribs.src ? { ...attribs, src: inRepo('raw', attribs.src) } : attribs }),
+      'a': (tag, attribs) => ({ tagName: tag, attribs: attribs.href ? { ...attribs, href: href(attribs.href) } : attribs }),
+      'img': (tag, attribs) => ({ tagName: tag, attribs: attribs.src ? { ...attribs, src: inRepo('raw', attribs.src) } : attribs }),
       // <picture>'s light/dark variants: each candidate's URL ("a.png 2x, b.png 3x"), as GitHub does.
-      source: (tag, attribs) => ({ tagName: tag, attribs: attribs.srcset
+      'source': (tag, attribs) => ({ tagName: tag, attribs: attribs.srcset
         ? { ...attribs, srcset: attribs.srcset.split(',').map(c => {
             const [url = '', ...descriptor] = c.trim().split(/\s+/)
             return [inRepo('raw', url), ...descriptor].join(' ')
           }).join(', ') }
         : attribs }),
+      '*': (tag, { id, name, ...attribs }) => ({ tagName: tag, attribs: { ...attribs, ...(id ?? name) && { id: `${ID}${(id ?? name)!.toLowerCase()}` } } }),
     },
   })
   // Task lists (`- [ ]`, `- [x]`), added after sanitizing: the checkbox is our markup, never the author's.
-  return html.replace(/<li(?: data-line="(\d+)")?>(<p>)?\[([ x])\] /gi, (_, line, p = '', mark) =>
+  // So is a heading's link to itself, shown as it's pointed at.
+  return html.replace(/<h[1-6][^>]* id="([^"]+)"[^>]*>/g, (tag, id) => anchors ? `${tag}<a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1"></a>` : tag).replace(/<li(?: data-line="(\d+)")?>(<p>)?\[([ x])\] /gi, (_, line, p = '', mark) =>
     `<li class="task">${p}<input type="checkbox"${line ? ` data-line="${line}"` : ''} disabled${mark === ' ' ? '' : ' checked'}> `)
 }

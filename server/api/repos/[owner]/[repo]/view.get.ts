@@ -50,7 +50,7 @@ async function folder(dir: string, owner: string, name: string, ref: string, com
     const text = await git(dir, ['cat-file', 'blob', `${commit}:${file}`], { maxBuffer: MAX_BLOB }).catch(() => null)
     if (text != null) {
       const html = MARKDOWN.test(readmeName)
-        ? renderMarkdown(text, { repo: `${owner}/${name}`, ref, dir: path })
+        ? renderMarkdown(text, { repo: `${owner}/${name}`, ref, dir: path, anchors: true })
         : `<pre>${escapeHtml(text)}</pre>`
       readme = { path: file, html }
     }

@@ -1,3 +1,5 @@
+import { MENTION } from './mentions.ts'
+
 /**
  * `fn` applied to the markdown outside code (``` and ~~~ fences, `inline` spans), so #12 and @name written in code (a
  * suggestion's `@click`, say) stay as typed.
@@ -12,5 +14,5 @@ export function outsideCode(text: string, fn: (prose: string) => string) {
  * whose names aren't the people here who may share them. A link isn't a mention here, so no one is notified either.
  */
 export function linkMentions(text: string, base: string) {
-  return outsideCode(text, prose => prose.replace(/(^|[\s(])@([\w-](?:[\w.-]*[\w-])?)/g, `$1[@$2](${base}/$2)`))
+  return outsideCode(text, prose => prose.replace(MENTION, `[@$1](${base}/$1)`))
 }

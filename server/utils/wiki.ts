@@ -51,17 +51,24 @@ export function findGitRepo(owner: string, name: string) {
   return repo && { repo, wiki: !!code, dir: code ? wikiDir(repo) : repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)! }
 }
 
+/** A page's address from `[[Page]]` or `[[Page#Part]]`: `.md` marks it a page, whatever dots its name has (Node.js). */
+function pageLink(page: string) {
+  const [name = '', ...part] = page.split('#')
+  return `${name.trim() ? `${encodeURI(pageSlug(name))}.md` : ''}${part.length ? `#${encodeURIComponent(headingSlug(part.join('#')))}` : ''}`
+}
+
 /**
  * A page as HTML. `[[Page]]` and `[[Link text|Page]]` (GitHub's) and relative links open pages; pictures and other
  * files come from the wiki's own files.
  */
 export function renderWiki(source: string, repo: { owner: string, name: string }) {
-  const text = outsideCode(source, prose => prose.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g, (_, label: string, page?: string) => `[${label.trim()}](${encodeURI(pageSlug(page ?? label))})`))
+  const text = outsideCode(source, prose => prose.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g, (_, label: string, page?: string) => `[${label.trim()}](${pageLink(page ?? label)})`))
   const base = `/${repo.owner}/${repo.name}`
   return renderMarkdown(text, {
     repo: `${repo.owner}/${repo.name}`,
     ref: 'main',
     dir: '',
+    anchors: true,
     link: (kind, path, hash) => kind === 'raw' || /\.(?!md$)\w+$/i.test(path) ? `${base}/wiki-files${path}` : `${base}/wiki${path.replace(/\.md$/i, '')}${hash}`,
   })
 }
