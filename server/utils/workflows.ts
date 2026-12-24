@@ -1,4 +1,6 @@
+import type { Matcher, Piece } from './glob.ts'
 import { parse, stringify } from 'yaml'
+import { ANYTHING, char, FOLDERS, IN_NAME, matcher, maybe, oneOf, repeated } from './glob.ts'
 
 // GitHub Actions workflows, as far as the server's part goes: which events start one, and its jobs, each matrix
 // combination one job, each sent to a runner as a workflow of its own (what Gitea's jobparser does). The runner
@@ -29,51 +31,49 @@ export function parseWorkflow(text: string, file: string): Workflow | { error: s
   return { name: String(raw.name || file.split('/').pop()!.replace(/\.ya?ml$/, '')), on: events, raw }
 }
 
-const literal = (text: string) => text.replace(/[.*+?^$|(){}[\]\\/]/g, '\\$&')
-
 /**
  * GitHub's filter patterns: `*` anything but `/`, `**` anything (`**\/x` also x at the top), `?` none or one of the
  * character before it, `+` one or more of it, `[ab0-9]` one of those, `\` takes the next character as it is.
  */
-export function globToRegExp(pattern: string) {
+export function filterPattern(pattern: string): Matcher {
   // One entry per thing matched, so a `?` or `+` has something to count.
-  const parts: string[] = []
-  for (let i = 0; i < pattern.length; i++) {
-    const c = pattern[i]!
-    if (c === '*' && pattern[i + 1] === '*') {
-      i++
-      if (pattern[i + 1] === '/' && (i === 1 || pattern[i - 2] === '/')) {
-        parts.push('(?:.*/)?')
+  const pieces: Piece[] = []
+  try {
+    for (let i = 0; i < pattern.length; i++) {
+      const c = pattern[i]!
+      if (c === '*' && pattern[i + 1] === '*') {
         i++
+        if (pattern[i + 1] === '/' && (i === 1 || pattern[i - 2] === '/')) {
+          pieces.push(FOLDERS)
+          i++
+        }
+        else {
+          pieces.push(ANYTHING)
+        }
+      }
+      else if (c === '*') {
+        pieces.push(IN_NAME)
+      }
+      else if ((c === '?' || c === '+') && pieces.length) {
+        pieces.push(c === '?' ? maybe(pieces.pop()!) : repeated(pieces.pop()!))
+      }
+      else if (c === '[' && pattern.indexOf(']', i) > i) {
+        const end = pattern.indexOf(']', i)
+        pieces.push(oneOf(pattern.slice(i, end + 1)))
+        i = end
       }
       else {
-        parts.push('.*')
+        if (c === '\\' && i + 1 < pattern.length)
+          i++
+        pieces.push(char(pattern[i]!))
       }
     }
-    else if (c === '*') {
-      parts.push('[^/]*')
-    }
-    else if ((c === '?' || c === '+') && parts.length) {
-      parts.push(`(?:${parts.pop()})${c}`)
-    }
-    else if (c === '[' && pattern.indexOf(']', i) > i) {
-      const end = pattern.indexOf(']', i)
-      parts.push(pattern.slice(i, end + 1))
-      i = end
-    }
-    else {
-      if (c === '\\' && i + 1 < pattern.length)
-        i++
-      parts.push(literal(pattern[i]!))
-    }
+    if (pieces.length <= 1000)
+      return matcher(pieces)
   }
-  try {
-    return new RegExp(`^${parts.join('')}$`)
-  }
-  catch {
-    // Not a pattern after all (`[z-a]`): the name as written.
-    return new RegExp(`^${literal(pattern)}$`)
-  }
+  catch {}
+  // Not a pattern after all (`[z-a]`, or past belief): the name as written.
+  return { test: text => text === pattern }
 }
 
 /** A list of patterns, `!` ones taking back what earlier ones matched (GitHub's rule): whether `value` is in. */
@@ -81,9 +81,9 @@ function matchesList(patterns: string[], value: string) {
   let hit = false
   for (const p of patterns) {
     if (p.startsWith('!'))
-      hit = hit && !globToRegExp(p.slice(1)).test(value)
+      hit = hit && !filterPattern(p.slice(1)).test(value)
     else
-      hit = hit || globToRegExp(p).test(value)
+      hit = hit || filterPattern(p).test(value)
   }
   return hit
 }

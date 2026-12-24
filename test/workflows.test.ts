@@ -2,7 +2,7 @@ import type { Workflow } from '../server/utils/workflows.ts'
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { parse } from 'yaml'
-import { afterNeeds, cronMatches, globToRegExp, HEAD_START_MS, matrixCombinations, parseWorkflow, pickJob, planJobs, runsOn, schedules } from '../server/utils/workflows.ts'
+import { afterNeeds, cronMatches, filterPattern, HEAD_START_MS, matrixCombinations, parseWorkflow, pickJob, planJobs, runsOn, schedules } from '../server/utils/workflows.ts'
 
 const wf = (text: string) => parseWorkflow(text, '.github/workflows/ci.yml') as Workflow
 
@@ -28,8 +28,8 @@ jobs: { a: { runs-on: ubuntu-latest, steps: [{ run: echo }] } }`)
   const simple = wf('on: [push, workflow_dispatch]\njobs: { a: { runs-on: x } }')
   assert.equal(runsOn(simple, { event: 'push', ref: 'refs/tags/v1' }), true)
   assert.equal(runsOn(simple, { event: 'workflow_dispatch', ref: 'refs/heads/main' }), true)
-  assert.equal(globToRegExp('*.js').test('a/b.js'), false)
-  assert.equal(globToRegExp('**.js').test('a/b.js'), true)
+  assert.equal(filterPattern('*.js').test('a/b.js'), false)
+  assert.equal(filterPattern('**.js').test('a/b.js'), true)
   assert.equal((parseWorkflow('on: push', 'x.yml') as { error: string }).error, 'No jobs')
 })
 

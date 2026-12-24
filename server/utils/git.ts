@@ -735,7 +735,21 @@ export async function rebaseOnto(dir: string, baseBranch: string, mergeBase: str
 
 /** Branch protection patterns: a name, or `*` for any run of characters (release/*, *-stable). */
 export function matchesPattern(pattern: string, branch: string) {
-  return new RegExp(`^${pattern.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(branch)
+  const [first = '', ...rest] = pattern.split('*')
+  const last = rest.pop()
+  if (last === undefined)
+    return pattern === branch
+  const end = branch.length - last.length
+  if (first.length > end || !branch.startsWith(first) || !branch.endsWith(last))
+    return false
+  // Each part at the first place it fits, which leaves the most for the next: no trying again, as a regular expression
+  // would (for minutes, with enough stars).
+  let at = first.length
+  return rest.every(part => {
+    const found = branch.indexOf(part, at)
+    at = found + part.length
+    return found >= 0 && at <= end
+  })
 }
 
 /**
@@ -751,7 +765,22 @@ export function preReceiveHook(node: string) {
 const { execFileSync } = process.getBuiltinModule('node:child_process')
 const rules = JSON.parse(process.env.FORGE_RULES || '[]')
 const zero = /^0+$/
-const match = (pattern, branch) => new RegExp('^' + pattern.split('*').map(p => p.replace(/[.+?^\${}()|[\\]\\\\]/g, '\\\\$&')).join('.*') + '$').test(branch)
+// As matchesPattern in the app.
+const match = (pattern, branch) => {
+  const [first, ...rest] = pattern.split('*')
+  const last = rest.pop()
+  if (last === undefined)
+    return pattern === branch
+  const end = branch.length - last.length
+  if (first.length > end || !branch.startsWith(first) || !branch.endsWith(last))
+    return false
+  let at = first.length
+  return rest.every(part => {
+    const found = branch.indexOf(part, at)
+    at = found + part.length
+    return found >= 0 && at <= end
+  })
+}
 const ancestor = (a, b) => { try { execFileSync('git', ['merge-base', '--is-ancestor', a, b]); return true } catch { return false } }
 const refused = []
 for (const line of process.getBuiltinModule('node:fs').readFileSync(0, 'utf8').split('\\n').filter(Boolean)) {

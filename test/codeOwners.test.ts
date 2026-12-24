@@ -33,5 +33,5 @@ it('code owners: folders, depth, spaces, odd characters', () => {
   assert.deepEqual(owns('a+b(1).txt @a', 'a+b(1).txt'), ['@a'])
   assert.deepEqual(owns('a+b(1).txt @a', 'aab1.txt'), [])
   assert.deepEqual(owns('v?.md @a', 'v1.md'), ['@a'])
-  assert.deepEqual(owns('*/*/*/*/*/*/*/*/x @a', 'a/b/c/d/e/f/g/h/x'), [], 'too many stars to be a path')
+  assert.deepEqual(owns('*/*/*/*/*/*/*/*/x @a', 'a/b/c/d/e/f/g/h/x', 'a/b/x'), ['@a'], 'however many stars')
 })
