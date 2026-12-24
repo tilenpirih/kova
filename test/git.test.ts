@@ -213,6 +213,17 @@ it('grep: lines with the text as typed, any case, grouped by file; none is an em
   assert.equal((await grep(dir, commit, 'a', { maxBuffer: 20 })).truncated, true)
 })
 
+it('searches ignore the case of every alphabet, whatever the server\'s own language', async () => {
+  writeFileSync(join(work, 'čas.txt'), 'Čas teče\n')
+  sh('add', 'čas.txt')
+  sh('commit', '-qm', 'Čas za Žabe')
+  const commit = sh('rev-parse', 'HEAD')
+  assert.deepEqual((await grep(dir, commit, 'čAS')).files.map(f => f.path), ['čas.txt'])
+  assert.deepEqual((await log(dir, commit, { message: 'žabe' })).map(c => c.subject), ['Čas za Žabe'])
+  sh('rm', '-q', 'čas.txt')
+  sh('commit', '-qm', 'gone')
+})
+
 it('ref names: what git takes, nothing that reads as an option or a revision', async () => {
   assert.equal(await isRefName('refs/tags/v1.2.0'), true)
   assert.equal(await isRefName('refs/tags/release/2026-11'), true)

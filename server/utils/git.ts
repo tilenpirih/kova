@@ -15,8 +15,9 @@ import { publicAddresses } from './outbound.ts'
 const run = promisify(execFile)
 
 // Output we parse must not depend on the server's git config (diff.noprefix, color.ui=always …), and paths from users
-// are file names, not pathspecs: `*` or `:(top)` in one matches nothing special.
-export const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: '1' }
+// are file names, not pathspecs: `*` or `:(top)` in one matches nothing special. Its messages in English, and a search
+// that knows "Č" is a "č": without a UTF-8 locale (as in the Docker image) git knows a to z only.
+export const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: '1', LC_ALL: 'C.UTF-8', LANGUAGE: '' }
 
 export interface GitOptions {
   /** Fails past this much output (default 16 MB). */
