@@ -47,6 +47,7 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
   const ref = await defaultBranch(dir, refs) ?? 'main'
   const repoBranches = refs.filter(r => r.kind === 'branch').map(r => r.name)
   const render = (source: string) => renderIssueText(source, { owner: repo.owner, name: repo.name }, ref)
+  const reactions = reactionsOf(issue.id, user)
   // Pending review comments: their author's only.
   const thread = all<Omit<IssueComment, 'html' | 'canEdit' | 'pending' | 'edited' | 'mine'> & { authorId: number | null, pending: number, edited: number }>(
     `SELECT c.id, u.name AS author, c.author_id AS authorId, c.body AS source, c.kind, c.created_at AS createdAt,
@@ -60,7 +61,7 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
      WHERE c.issue_id = ? AND (c.pending = 0 OR c.author_id = ?) ORDER BY c.id`,
     issue.id,
     user?.id ?? 0,
-  ).map(({ authorId, pending, edited, ...c }) => ({ ...c, pending: !!pending, edited: !!edited, mine: !!user && user.id === authorId, html: ['comment', 'approved', 'changes_requested'].includes(c.kind) ? render(c.source) : '', canEdit: canWrite || (!!user && user.id === authorId) }))
+  ).map(({ authorId, pending, edited, ...c }) => ({ ...c, pending: !!pending, edited: !!edited, mine: !!user && user.id === authorId, html: ['comment', 'approved', 'changes_requested'].includes(c.kind) ? render(c.source) : '', reactions: reactions.get(c.id) ?? [], canEdit: canWrite || (!!user && user.id === authorId) }))
   // Tracked time is the team's business: shown to those with write access, and to each person their own.
   const time: TimeEntry[] = canWrite || user
     ? all<TimeEntry>(
@@ -79,6 +80,7 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
     pullDetail: pull ? await pullDetail({ dir, repo, access, issue, pull, user }) : null,
     source: issue.body,
     html: render(issue.body),
+    reactions: reactions.get(0) ?? [],
     thread,
     time,
     canWrite,

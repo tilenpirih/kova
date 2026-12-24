@@ -48,7 +48,7 @@ async function revert() {
     busy.value = false
   }
 }
-const deleteBranch = () => act(() => $fetch(`/api/repos/${props.owner}/${props.name}/branches/${props.pull.head}`, { method: 'DELETE' }), t('{name} deleted', { name: props.pull.head }))
+const deleteBranch = () => act(() => $fetch(`/api/repos/${props.owner}/${props.name}/branches/${encodeURIComponent(props.pull.head)}`, { method: 'DELETE' }), t('{name} deleted', { name: props.pull.head }))
 
 // One line per thing that matters: conflicts, approvals, draft.
 const checks = computed(() => {

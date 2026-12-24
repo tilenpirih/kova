@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CodeViewItem, CodeViewLineSelection } from '@pierre/diffs'
 import type { Commit, Repo, RepoView } from '#shared/types/git'
-import { mdiAccountDetailsOutline, mdiCodeTags, mdiContentCopy, mdiDeleteOutline, mdiDotsVertical, mdiDownload, mdiFileOutline, mdiFilePlusOutline, mdiHistory, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiRenameOutline, mdiSourceBranch, mdiSourceRepository, mdiTagOutline, mdiUpload } from '@mdi/js'
+import { mdiAccountDetailsOutline, mdiBookOpenPageVariantOutline, mdiCodeTags, mdiContentCopy, mdiDeleteOutline, mdiDotsVertical, mdiDownload, mdiFileOutline, mdiFilePlusOutline, mdiHistory, mdiLinkVariant, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiRenameOutline, mdiSourceBranch, mdiSourceRepository, mdiTagOutline, mdiUpload } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 const { locale } = useI18n()
@@ -50,6 +50,9 @@ const crumbs = computed(() => {
   return parts.map((title, i) => ({ title, path: parts.slice(0, i + 1).join('/') }))
 })
 
+// The branch or tag in the URL, for the list of them when there's no such file on it: the longest that fits.
+const current = computed(() => view.value?.ref ?? [...props.repo.branches, ...props.repo.tags].filter(r => spec.value === r || spec.value.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0] ?? spec.value.split('/')[0])
+
 // The tree's id for the current path: a directory's ends in '/'.
 const treeSelected = computed(() => view.value?.type === 'tree' && view.value.path ? `${view.value.path}/` : view.value?.path)
 const onTreeSelect = (id: string) => navigateTo(link(id.endsWith('/') ? 'tree' : 'blob', id.replace(/\/$/, '')))
@@ -58,6 +61,7 @@ const archive = (format: 'zip' | 'tar.gz') => `${repoPath(owner, name, 'archive'
 
 const IMAGE = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|bmp)$/i
 const blob = computed(() => view.value?.blob)
+const { copy } = useClipboard({ legacy: true })
 const items = computed<CodeViewItem<undefined>[]>(() => blob.value?.content == null
   ? []
   : [{ id: blob.value.sha, type: 'file', file: { name: view.value!.path, contents: blob.value.content, cacheKey: blob.value.sha }, version: 0 }])
@@ -67,10 +71,25 @@ const lines = computed((): CodeViewLineSelection | null => {
   const match = /^#L(\d+)(?:-L(\d+))?$/.exec(route.hash)
   return match && blob.value ? { id: blob.value.sha, range: { start: Number(match[1]), end: Number(match[2] ?? match[1]) } } : null
 })
+// A markdown file shows as a page; its text with ?plain (as GitHub's ?plain=1), or when the link is to lines of it. The
+// server doesn't get the part of the URL that names them: looked at once in the browser.
+const mounted = useMounted()
+const rendered = computed(() => !blaming.value && blob.value?.html !== undefined && route.query.plain === undefined && !(mounted.value && lines.value))
+const setPlain = (plain: boolean) => navigateTo({ path: route.path, query: plain ? { plain: '1' } : {} }, { replace: true })
+/** To this file as it is now, whatever the branch does later; with the lines selected. */
+const permalink = computed(() => link('blob', view.value?.path, view.value?.commit) + (lines.value ? route.hash : ''))
+async function copyPermalink() {
+  await copy(location.origin + permalink.value)
+  toast.success(t('Link copied'))
+}
+async function copyContents() {
+  await copy(blob.value!.content!)
+  toast.success(t('Copied'))
+}
 function onLines(selection: CodeViewLineSelection | null) {
   const range = selection?.range
   const [from, to] = range ? [Math.min(range.start, range.end), Math.max(range.start, range.end)] : []
-  router.replace({ hash: from ? (from === to ? `#L${from}` : `#L${from}-L${to}`) : '' })
+  router.replace({ query: route.query, hash: from ? (from === to ? `#L${from}` : `#L${from}-L${to}`) : '' })
 }
 
 // Editing in the browser: on a branch, for people who can write (protection is checked when committing).
@@ -107,12 +126,11 @@ function openUpload(dir: string) {
 const uploadChanges = () => Promise.all(uploads.value.map(async f => ({ path: uploadInto.value ? `${uploadInto.value}/${f.name}` : f.name, content: await base64(f), base64: true })))
 function committed(to: string, isNew: boolean, path?: string, kind: 'tree' | 'blob' = 'tree') {
   uploads.value = []
-  return navigateTo(isNew ? `${repoPath(owner, name, 'compare')}/${view.value!.ref}...${to}` : repoPath(owner, name, kind, to, path))
+  return navigateTo(isNew ? comparePath(owner, name, view.value!.ref, to) : repoPath(owner, name, kind, to, path))
 }
 
 // The tree's context menu: copy a path, its history; on a branch you can write to, edit, add, rename and delete,
 // a folder with everything in it, in one commit.
-const { copy } = useClipboard()
 const parentOf = (path: string) => path.split('/').slice(0, -1).join('/')
 function treeMenu(item: { kind: 'file' | 'directory', path: string }) {
   const edit = !canEdit.value
@@ -191,7 +209,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
   <div v-else class="flex">
     <aside class="hidden md:flex w-72 shrink-0 flex-col hairline-r">
       <div class="p-2">
-        <ref-select :repo="repo" :current="view?.ref" @change="onRefChange" />
+        <ref-select :repo="repo" :current="current" @change="onRefChange" />
       </div>
       <repo-tree
         v-if="files" class="flex-1 min-h-0" :paths="files" :selected="treeSelected" :menu="treeMenu" :movable="canEdit" :resets="treeResets"
@@ -202,7 +220,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
     <section class="flex-1 min-w-0 flex flex-col relative">
       <v-progress-linear v-if="status === 'pending'" indeterminate absolute />
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 hairline-b min-h-14">
-        <ref-select class="md:hidden w-full" :repo="repo" :current="view?.ref" @change="onRefChange" />
+        <ref-select class="md:hidden w-full" :repo="repo" :current="current" @change="onRefChange" />
         <nav class="flex flex-wrap items-center gap-1 text-title-small min-w-0" :aria-label="t('Path')">
           <nuxt-link :to="link('tree')" class="text-primary no-underline">
             {{ name }}
@@ -218,6 +236,10 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
         <!-- One group, right of the path or under it as a whole; on phones a file's rarer actions are in its menu. -->
         <div v-if="blob" class="flex items-center gap-1 ml-auto">
           <span class="text-body-small text-medium-emphasis">{{ formatBytes(blob.size) }}</span>
+          <v-btn
+            v-if="blob.html !== undefined && !blaming" :prepend-icon="rendered ? mdiCodeTags : mdiBookOpenPageVariantOutline" size="small" variant="text"
+            :text="rendered ? t('Code') : t('Preview')" @click="setPlain(rendered)"
+          />
           <v-btn v-if="blaming" :to="link('blob', view?.path)" :prepend-icon="mdiCodeTags" size="small" variant="text" :text="t('Code')" />
           <v-btn v-else-if="blob.content != null" :to="link('blame', view?.path)" :prepend-icon="mdiAccountDetailsOutline" size="small" variant="text" :text="t('Blame')" />
           <v-btn v-if="canEdit && !blaming && blob.content != null" :to="link('edit', view?.path)" :icon="mdiPencilOutline" size="small" variant="text" :aria-label="t('Edit this file')" :title="t('Edit this file')" />
@@ -227,13 +249,15 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
           <v-btn :href="`${link('raw', view?.path)}?download`" :icon="mdiDownload" size="small" variant="text" class="hidden sm:flex" :aria-label="t('Download')" :title="t('Download')" />
           <v-menu location="bottom end">
             <template #activator="{ props: menu }">
-              <v-btn v-bind="menu" :icon="mdiDotsVertical" size="small" variant="text" class="sm:hidden" :aria-label="t('More')" :title="t('More')" />
+              <v-btn v-bind="menu" :icon="mdiDotsVertical" size="small" variant="text" :aria-label="t('More')" :title="t('More')" />
             </template>
             <v-list density="compact" slim>
-              <v-list-item :to="link('commits', view?.path)" :prepend-icon="mdiHistory" :title="t('History')" />
-              <v-list-item :href="link('raw', view?.path)" target="_blank" :prepend-icon="mdiFileOutline" :title="t('Raw')" />
-              <v-list-item :href="`${link('raw', view?.path)}?download`" :prepend-icon="mdiDownload" :title="t('Download')" />
-              <v-list-item v-if="canEdit && !blaming" :prepend-icon="mdiDeleteOutline" base-color="error" :title="t('Delete this file')" @click="deleting = true" />
+              <v-list-item v-if="blob.content != null" :prepend-icon="mdiContentCopy" :title="t('Copy its text')" @click="copyContents" />
+              <v-list-item :prepend-icon="mdiLinkVariant" :title="t('Copy permalink')" :subtitle="t('To the file as it is now')" @click="copyPermalink" />
+              <v-list-item class="sm:hidden" :to="link('commits', view?.path)" :prepend-icon="mdiHistory" :title="t('History')" />
+              <v-list-item class="sm:hidden" :href="link('raw', view?.path)" target="_blank" :prepend-icon="mdiFileOutline" :title="t('Raw')" />
+              <v-list-item class="sm:hidden" :href="`${link('raw', view?.path)}?download`" :prepend-icon="mdiDownload" :title="t('Download')" />
+              <v-list-item v-if="canEdit && !blaming" class="sm:hidden" :prepend-icon="mdiDeleteOutline" base-color="error" :title="t('Delete this file')" @click="deleting = true" />
             </v-list>
           </v-menu>
         </div>
@@ -280,7 +304,11 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
       <v-alert v-if="error" type="warning" variant="tonal" class="m-4 flex-none" :text="errorMessage(error)" />
       <blame-view v-else-if="blob && blaming" class="flex-1 min-h-0" :owner="owner" :name="name" :spec="spec" />
       <template v-else-if="blob">
-        <code-view v-if="items.length" :key="blob.sha" class="flex-1 min-h-0" :items="items" :selected-lines="lines" @select="onLines" />
+        <div v-if="rendered" class="flex-1 min-h-0 overflow-auto">
+          <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
+          <article v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="blob.html" />
+        </div>
+        <code-view v-else-if="items.length" :key="blob.sha" class="flex-1 min-h-0" :items="items" :selected-lines="lines" @select="onLines" />
         <div v-else-if="IMAGE.test(view!.path)" class="flex-1 overflow-auto p-6 flex justify-center items-start">
           <img :src="link('raw', view!.path)" :alt="view!.path" class="max-w-full">
         </div>

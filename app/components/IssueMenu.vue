@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { IssueDetail, Repeat } from '#shared/types/issues'
-import { mdiBellOffOutline, mdiBellOutline, mdiDotsVertical, mdiLockOpenVariantOutline, mdiLockOutline, mdiRepeat, mdiSourceBranchPlus, mdiTruckDeliveryOutline } from '@mdi/js'
+import { mdiBellOffOutline, mdiBellOutline, mdiDotsVertical, mdiLockOpenVariantOutline, mdiLockOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchPlus, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
 
-// The issue's less used actions, out of the way: notifications, a branch for it, confidential, repeating, moving it.
+// The issue's less used actions, out of the way: notifications, a branch for it, confidential, repeating, moving it; a
+// pull request's: back to draft, another base branch.
 const props = defineProps<{ issue: IssueDetail, owner: string, name: string }>()
 const emit = defineEmits<{ changed: [] }>()
 
@@ -25,6 +26,31 @@ async function call(path: string, method: 'POST' | 'PUT' | 'PATCH', body: object
 }
 const subscribe = () => call('/subscription', 'PUT', { subscribed: !props.issue.subscribed }, props.issue.subscribed ? t('Unsubscribed: only mentions and assignments reach you') : t('Subscribed: everything on it reaches you'))
 const confidential = () => call('', 'PATCH', { confidential: !props.issue.confidential }, props.issue.confidential ? t('Everyone who sees the repository sees it now') : t('Only you, the people on it and those who can write see it now'))
+
+// A pull request: not ready after all, or meant for another branch.
+const openPull = computed(() => props.issue.canEdit && props.issue.state === 'open' && props.issue.pullDetail)
+async function patchPull(body: object, done: string) {
+  try {
+    await $fetch(`/api/repos/${props.owner}/${props.name}/pulls/${props.issue.number}`, { method: 'PATCH', body })
+    toast.success(done)
+    emit('changed')
+    return true
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
+const rebasing = ref(false)
+const base = ref('')
+const bases = computed(() => props.issue.repoBranches.filter(b => props.issue.pullDetail?.headOwner || b !== props.issue.pullDetail?.head))
+function startBase() {
+  base.value = props.issue.pullDetail!.base
+  rebasing.value = true
+}
+async function saveBase() {
+  if (await patchPull({ base: base.value }, t('It goes into {name} now', { name: base.value })))
+    rebasing.value = false
+}
 
 // A branch named after it, from the default branch.
 const branching = ref(false)
@@ -84,6 +110,10 @@ async function saveRepeat(stop = false) {
         :prepend-icon="issue.subscribed ? mdiBellOffOutline : mdiBellOutline" :title="issue.subscribed ? t('Unsubscribe') : t('Subscribe')"
         :subtitle="issue.subscribed ? t('Only mentions and assignments') : t('Hear of everything on it')" @click="subscribe"
       />
+      <template v-if="openPull">
+        <v-list-item :prepend-icon="mdiSourceBranch" :title="t('Change the base branch')" @click="startBase" />
+        <v-list-item v-if="!openPull.draft" :prepend-icon="mdiSourcePull" :title="t('Convert to draft')" @click="patchPull({ draft: true }, t('A draft now: it can\'t be merged'))" />
+      </template>
       <template v-if="isIssue && issue.canWrite && issue.state === 'open'">
         <v-list-item :prepend-icon="mdiSourceBranchPlus" :title="t('Create a branch')" @click="startBranch" />
         <v-list-item :prepend-icon="mdiTruckDeliveryOutline" :title="t('Move to another repository')" @click="moving = true; loadRepos()" />
@@ -95,6 +125,19 @@ async function saveRepeat(stop = false) {
       />
     </v-list>
   </v-menu>
+
+  <v-dialog v-model="rebasing" max-width="520">
+    <v-card :title="t('Change the base branch')" :subtitle="t('The branch it is merged into. Its commits and changes are compared with that one from then on.')">
+      <v-card-text>
+        <v-autocomplete v-model="base" :items="bases" :label="t('Base branch')" hide-details autofocus />
+      </v-card-text>
+      <v-card-actions>
+        <v-spacer />
+        <v-btn :text="t('Cancel')" @click="rebasing = false" />
+        <v-btn color="primary" variant="flat" :disabled="!base || base === issue.pullDetail?.base" :text="t('Change')" @click="saveBase" />
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 
   <v-dialog v-model="branching" max-width="520">
     <v-card :title="t('Create a branch')" :subtitle="t('For working on this issue; it shows on the issue.')">

@@ -13,7 +13,8 @@ if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
 useHead({ title: () => `${commit.value?.subject} · ${owner}/${name}` })
 // What an outside CI said about it.
-const { data: status } = await useFetch<{ checks: CommitCheck[] }>(() => `/api/repos/${owner}/${name}/statuses/${commit.value?.sha}`, { immediate: !!commit.value })
+const { data: status, refresh: refreshStatus } = await useFetch<{ checks: CommitCheck[] }>(() => `/api/repos/${owner}/${name}/statuses/${commit.value?.sha}`, { immediate: !!commit.value })
+useRefreshWhile(refreshStatus, () => !!status.value?.checks.some(c => c.state === 'pending'))
 
 // Comments on its lines: the gutter's "+" starts one.
 const user = useUser()
@@ -23,17 +24,21 @@ async function comment(at: { path: string, line: number, side: 'additions' | 'de
   try {
     await $fetch(commentsApi.value, { method: 'POST', body: at })
     await refreshComments()
+    return true
   }
   catch (e) {
     toast.error(e)
+    return false
   }
 }
 async function remove(id: number) {
+  if (!await confirmed({ title: t('Delete this comment?'), action: t('Delete') }))
+    return
   await $fetch(`${commentsApi.value}/${id}`, { method: 'DELETE' }).catch(toast.error)
   await refreshComments()
 }
 
-const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 'split', maxAge: 365 * 24 * 60 * 60 })
+const { diffStyle, chosen, narrow } = useDiffStyle()
 </script>
 
 <template>
@@ -60,7 +65,7 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
         </i18n-t>
         <code class="font-code">{{ commit.sha }}</code>
         <v-spacer />
-        <v-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
+        <v-btn-toggle v-if="!narrow" v-model="chosen" mandatory density="compact" variant="outlined" divided color="primary">
           <v-btn value="split" :text="t('Split')" size="small" />
           <v-btn value="unified" :text="t('Unified')" size="small" />
         </v-btn-toggle>
@@ -69,7 +74,7 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
     </header>
     <commit-diff
       class="flex-1 min-h-0" :src="`/api/repos/${owner}/${name}/commit/${commit.sha}/patch`" :diff-style="diffStyle"
-      :threads="comments" :can-comment="!!user && !repo.archived" @comment="comment" @remove="remove"
+      :threads="comments" :can-comment="!!user && !repo.archived" :on-comment="comment" @remove="remove"
     />
   </div>
 </template>

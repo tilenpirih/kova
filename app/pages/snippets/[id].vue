@@ -10,7 +10,7 @@ interface Snippet { id: number, owner: string, author: string | null, title: str
 const { data: snippet, error, refresh } = await useFetch<Snippet>(() => `/api/snippets/${id.value}`)
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
-useHead({ title: () => `${snippet.value?.title} · Snippet` })
+useHead({ title: () => `${snippet.value?.title} · ${t('Snippet')}` })
 const dates = useDates()
 
 const items = computed<CodeViewItem<undefined>[]>(() => (snippet.value?.files ?? [])
@@ -27,11 +27,13 @@ watch(editing, e => {
   if (e && snippet.value)
     draft.value = { owner: snippet.value.owner, title: snippet.value.title, description: snippet.value.description, private: snippet.value.private, files: snippet.value.files.map(f => ({ name: f.name, content: f.content ?? '' })) }
 }, { immediate: true })
+const saved = useUnsaved(() => editing.value && !!draft.value && !!snippet.value && JSON.stringify(draft.value.files) !== JSON.stringify(snippet.value.files.map(f => ({ name: f.name, content: f.content ?? '' }))))
 const busy = ref(false)
 async function save() {
   busy.value = true
   try {
     await $fetch(`/api/snippets/${id.value}`, { method: 'PUT', body: draft.value })
+    saved()
     await refresh()
     await navigateTo({ query: {} })
   }
@@ -40,10 +42,16 @@ async function save() {
   }
   busy.value = false
 }
-const confirming = ref(false)
 async function remove() {
-  await $fetch(`/api/snippets/${id.value}`, { method: 'DELETE' }).catch(toast.error)
-  await navigateTo('/snippets')
+  if (!await confirmed({ title: t('Delete {title}?', { title: snippet.value!.title }), text: t('Its files and history go for good.'), action: t('Delete') }))
+    return
+  try {
+    await $fetch(`/api/snippets/${id.value}`, { method: 'DELETE' })
+    await navigateTo('/snippets')
+  }
+  catch (e) {
+    toast.error(e)
+  }
 }
 </script>
 
@@ -71,7 +79,7 @@ async function remove() {
         />
         <template v-if="snippet.canEdit">
           <v-btn :prepend-icon="mdiPencilOutline" variant="tonal" :text="t('Edit')" @click="navigateTo({ query: { edit: '' } })" />
-          <v-btn :icon="mdiDeleteOutline" variant="text" :aria-label="t('Delete snippet')" @click="confirming = true" />
+          <v-btn :icon="mdiDeleteOutline" variant="text" :aria-label="t('Delete snippet')" @click="remove" />
         </template>
       </div>
       <p v-if="snippet.description" class="text-body-large">
@@ -86,14 +94,5 @@ async function remove() {
         <a v-for="f in snippet.files" :key="f.name" :href="`/snippets/${snippet.id}/raw/${encodeURIComponent(f.name)}`" class="text-primary font-code">{{ t('raw: {name}', { name: f.name }) }}</a>
       </div>
     </template>
-    <v-dialog v-model="confirming" max-width="420">
-      <v-card :title="t('Delete {title}?', { title: snippet.title })" :text="t('Its files and history go for good.')">
-        <v-card-actions>
-          <v-spacer />
-          <v-btn :text="t('Cancel')" @click="confirming = false" />
-          <v-btn color="error" variant="flat" :text="t('Delete')" @click="remove" />
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
   </div>
 </template>

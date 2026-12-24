@@ -11,10 +11,11 @@ const api = `/api/repos/${owner}/${name}`
 const route = useRoute()
 useHead({ title: () => `${t('Compare')} · ${owner}/${name}` })
 
-const spec = computed(() => [route.params.spec].flat().join('/'))
-const base = computed(() => spec.value.split('...')[0] || props.repo.defaultBranch || '')
-const head = computed(() => spec.value.split('...')[1] ?? '')
-const choose = (b: string, h: string) => navigateTo(`${repoPath(owner, name, 'compare')}/${b}...${h}`, { replace: true })
+// Only one branch: the one with the changes, as on GitHub.
+const spec = computed(() => [route.params.spec].flat().join('/').split('...'))
+const base = computed(() => (spec.value.length > 1 && spec.value[0]) || props.repo.defaultBranch || '')
+const head = computed(() => spec.value.at(-1) ?? '')
+const choose = (b: string, h: string) => navigateTo(comparePath(owner, name, b, h), { replace: true })
 const ready = computed(() => !!base.value && !!head.value && base.value !== head.value)
 // Forks' branches can be the head too, as owner:branch.
 const { data: forks } = useLazyFetch<{ owner: string, branches: string[] }[]>(`${api}/forks`, { server: false, default: () => [] })
@@ -38,6 +39,8 @@ watch(data, d => {
 }, { immediate: true })
 const busy = ref(false)
 async function open() {
+  if (busy.value)
+    return
   busy.value = true
   try {
     const { number } = await $fetch<{ number: number }>(`${api}/pulls`, { method: 'POST', body: { ...form, base: base.value, head: head.value } })
@@ -50,7 +53,7 @@ async function open() {
     busy.value = false
   }
 }
-const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 'split', maxAge: 365 * 24 * 60 * 60 })
+const { diffStyle, chosen, narrow } = useDiffStyle()
 </script>
 
 <template>
@@ -128,7 +131,7 @@ const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 
             <h2 class="text-title-medium flex-1">
               {{ t('Files changed') }}
             </h2>
-            <v-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
+            <v-btn-toggle v-if="!narrow" v-model="chosen" mandatory density="compact" variant="outlined" divided color="primary">
               <v-btn value="split" :text="t('Split')" size="small" />
               <v-btn value="unified" :text="t('Unified')" size="small" />
             </v-btn-toggle>

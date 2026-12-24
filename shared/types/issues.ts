@@ -99,6 +99,14 @@ export interface PullDetail extends PullSummary {
   canDeleteBranch: boolean
 }
 
+/** An emoji on a text, and the people who put it there, first one first. */
+export interface Reaction {
+  emoji: string
+  people: string[]
+  /** The viewer is one of them. */
+  mine: boolean
+}
+
 export interface IssueComment {
   id: number
   author: string | null
@@ -107,7 +115,7 @@ export interface IssueComment {
   html: string
   /**
    * 'comment'; a review: 'approved', 'changes_requested'; or an event: 'closed' (body: the pull request that fixed it),
-   * 'reopened', 'merged' (body: how).
+   * 'reopened', 'merged' (body: how), 'base' (a pull request's base branch changed; body: "from to").
    */
   kind: string
   createdAt: string
@@ -126,6 +134,7 @@ export interface IssueComment {
   /** Changed since it was written; written by the viewer, who may edit it. */
   edited?: boolean
   mine?: boolean
+  reactions?: Reaction[]
 }
 
 export interface TimeEntry {
@@ -143,6 +152,8 @@ export interface IssueDetail extends IssueSummary {
   pullDetail: PullDetail | null
   source: string
   html: string
+  /** On its own text; a comment's are on the comment. */
+  reactions: Reaction[]
   thread: IssueComment[]
   time: TimeEntry[]
   /** May change labels, assignee, state, board column, and track time. */

@@ -23,8 +23,8 @@ const props = defineProps<{
   /** Line comments may wait in a review (pull requests); `reviewing`: the viewer has some waiting. */
   review?: boolean
   reviewing?: boolean
-  /** @comment: saves a line comment; a prop, not an event, so the thread can wait for it. */
-  onComment?: (at: { path: string, line: number, startLine?: number, side: 'additions' | 'deletions', body: string, pending: boolean }) => Promise<unknown> | void
+  /** Saves a line comment, and says whether it did; a prop, not an event, so the thread can wait for it. */
+  onComment?: (at: { path: string, line: number, startLine?: number, side: 'additions' | 'deletions', body: string, pending: boolean }) => Promise<boolean>
 }>()
 
 const emit = defineEmits<{
@@ -34,7 +34,7 @@ const emit = defineEmits<{
   viewed: [path: string, blob: string | null]
 }>()
 
-const { data, status } = useFetch<{ patch: string | null }>(() => props.src, { server: false })
+const { data, status, error } = useFetch<{ patch: string | null }>(() => props.src, { server: false })
 
 const STATUS: Record<FileDiffMetadata['type'], GitStatus> = { 'change': 'modified', 'rename-pure': 'renamed', 'rename-changed': 'renamed', 'new': 'added', 'deleted': 'deleted' }
 
@@ -57,6 +57,17 @@ const threadsAt = computed(() => {
 /** Marked viewed at this version of the file. */
 const isViewed = (f: FileDiffMetadata) => !!props.viewed && !!f.newObjectId && props.viewed[f.name] === f.newObjectId
 const files = computed(() => data.value?.patch ? parsePatchFiles(data.value.patch).flatMap(p => p.files) : [])
+// CodeView draws a file again when its version changes: one more each time its threads, the new comment's place or its
+// fold do.
+const versions = new Map<string, { look: string, version: number }>()
+function versionOf(file: string, look: string) {
+  const last = versions.get(file)
+  if (last?.look === look)
+    return last.version
+  const version = (last?.version ?? 0) + 1
+  versions.set(file, { look, version })
+  return version
+}
 const items = computed(() => files.value.map((f): CodeViewItem<string> => {
   const spots = new Map<string, Spot>()
   for (const [key, list] of threadsAt.value) {
@@ -67,8 +78,7 @@ const items = computed(() => files.value.map((f): CodeViewItem<string> => {
     spots.set(keyOf(composer.value), composer.value)
   const annotations: DiffLineAnnotation<string>[] = [...spots.values()].map(s => ({ side: s.side, lineNumber: s.line, metadata: keyOf(s) }))
   const collapsed = isViewed(f)
-  // A new version when its threads or its fold change, so CodeView draws them.
-  return { id: f.name, type: 'diff', fileDiff: f, annotations, collapsed, version: annotations.length + (composer.value?.path === f.name ? 1000 : 0) + (collapsed ? 10_000 : 0) }
+  return { id: f.name, type: 'diff', fileDiff: f, annotations, collapsed, version: versionOf(f.name, `${collapsed} ${[...spots.keys()].join(' ')}`) }
 }))
 const viewedCount = computed(() => files.value.filter(isViewed).length)
 
@@ -100,7 +110,7 @@ function viewedBox(f: FileDiffMetadata) {
   input.checked = isViewed(f)
   const label = document.createElement('label')
   label.className = 'viewed-box'
-  label.append(input, 'Viewed')
+  label.append(input, t('Viewed'))
   return label
 }
 watch(() => props.viewed, () => files.value.forEach(f => boxes.get(f.name) && (boxes.get(f.name)!.checked = isViewed(f))))
@@ -130,7 +140,10 @@ function renderAnnotation(annotation: DiffLineAnnotation<string>) {
         ? linesText(spot.path, from ?? (composer.value && keyOf(composer.value) === key ? composer.value.start : undefined) ?? spot.line, spot.line)
         : null,
       lines: () => composer.value?.start && keyOf(composer.value) === key ? `${composer.value.start}–${spot.line}` : undefined,
-      submit: (body: string, pending: boolean) => props.onComment?.({ ...spot, startLine: composer.value?.start, body, pending }),
+      submit: async (body: string, pending: boolean) => {
+        if (await props.onComment?.({ ...spot, startLine: composer.value?.start, body, pending }))
+          composer.value = undefined
+      },
       review: !!props.review,
       reviewing: () => !!props.reviewing,
       onRemove: (comment: number) => emit('remove', comment),
@@ -150,13 +163,12 @@ function startComment(range: SelectedLineRange, path: string) {
   const side = range.side ?? 'additions'
   composer.value = { path, side, line: end, start: start < end && (range.endSide ?? side) === side ? start : undefined }
 }
-// The page saved the comment and refreshed: the thread has it now.
-watch(() => props.threads, () => composer.value = undefined)
 onBeforeUnmount(() => mounted.forEach(el => render(null, el)))
 </script>
 
 <template>
   <v-progress-linear v-if="status === 'pending'" indeterminate />
+  <v-empty-state v-else-if="error" :headline="t('Couldn\'t load the changes')" :text="errorMessage(error)" />
   <v-empty-state v-else-if="!data?.patch" :headline="t('Too big to show here')" :text="t('Browse its files instead, or clone the repository.')" />
   <div v-else class="flex">
     <aside class="hidden md:flex w-72 shrink-0 flex-col hairline-r">

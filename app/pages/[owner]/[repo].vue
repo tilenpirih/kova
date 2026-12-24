@@ -44,13 +44,18 @@ const forking = ref(false)
 // A fork's changes go back into the upstream's default branch; the compare page there picks another branch of the fork.
 const upstreamCompare = computed(() => {
   const up = repo.value?.fork
-  return up?.defaultBranch && repo.value!.defaultBranch ? `${repoPath(up.owner, up.name, 'compare')}/${up.defaultBranch}...${owner.value}:${repo.value!.defaultBranch}` : undefined
+  return up?.defaultBranch && repo.value!.defaultBranch ? comparePath(up.owner, up.name, up.defaultBranch, `${owner.value}:${repo.value!.defaultBranch}`) : undefined
 })
 async function watchRepo() {
   const was = repo.value!.watching
-  await $fetch(`/api/repos/${owner.value}/${name.value}/watch`, { method: was ? 'DELETE' : 'PUT' }).catch(toast.error)
-  toast.success(was ? t('Not watching: only what you take part in notifies you') : t('Watching: its issues and pull requests notify you'))
-  await refresh()
+  try {
+    await $fetch(`/api/repos/${owner.value}/${name.value}/watch`, { method: was ? 'DELETE' : 'PUT' })
+    toast.success(was ? t('Not watching: only what you take part in notifies you') : t('Watching: its issues and pull requests notify you'))
+    await refresh()
+  }
+  catch (e) {
+    toast.error(e)
+  }
 }
 </script>
 

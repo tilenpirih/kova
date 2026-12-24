@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import type { Repo } from '#shared/types/git'
-import type { Commit } from '#shared/types/git'
-import type { IssueDetail, Label, Milestone } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiDeleteOutline, mdiFileDocumentMultipleOutline, mdiHistory, mdiLockOutline, mdiPencilOutline, mdiPlay, mdiPlus, mdiRepeat, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiStop, mdiTimerOutline, mdiTruckDeliveryOutline } from '@mdi/js'
+import type { Commit, Repo } from '#shared/types/git'
+import type { IssueDetail, Label, Milestone, Reaction } from '#shared/types/issues'
+import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiFileDocumentMultipleOutline, mdiHistory, mdiLockOutline, mdiPencilOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -13,6 +12,7 @@ const { owner, name } = props.repo
 const route = useRoute()
 const number = computed(() => String(route.params.number))
 const api = computed(() => `/api/repos/${owner}/${name}/issues/${number.value}`)
+const pullApi = computed(() => `/api/repos/${owner}/${name}/pulls/${number.value}`)
 const user = useUser()
 
 const { data: issue, error, refresh } = await useFetch<IssueDetail>(api)
@@ -20,15 +20,18 @@ if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
 const pull = computed(() => issue.value?.pullDetail)
 if (issue.value && !!pull.value !== route.path.includes('/pull/'))
-  await navigateTo({ path: repoPath(owner, name, pull.value ? 'pull' : 'issues', number.value), query: route.query }, { replace: true })
+  await navigateTo({ path: repoPath(owner, name, pull.value ? 'pull' : 'issues', number.value), query: route.query, hash: route.hash }, { replace: true })
 useHead({ title: () => `${issue.value?.title} · ${pull.value ? t('Pull request') : t('Issue')} #${number.value}` })
+// What others did meanwhile: looked up when you come back to the page, and while its checks run.
+useRefreshOnReturn(refresh)
+useRefreshWhile(refresh, () => !!pull.value && issue.value?.state === 'open' && pull.value.checks.some(c => c.state === 'pending'))
 
 // A pull request's tabs, in the URL: ?tab=commits, ?tab=files.
 const router = useRouter()
 // The path given too: on its own, a query resolves /pull/<n> (an alias) to /issues/<n>, which sends back here without it.
 const pullTab = computed({ get: () => String(route.query.tab ?? 'conversation'), set: tab => router.replace({ path: route.path, query: { ...route.query, tab: tab === 'conversation' ? undefined : tab } }) })
-const { data: commits } = useFetch<Commit[]>(() => `/api/repos/${owner}/${name}/pulls/${number.value}/commits`, { server: false, immediate: !!pull.value, default: () => [] })
-const diffStyle = useCookie<'split' | 'unified'>('diff-style', { default: () => 'split', maxAge: 365 * 24 * 60 * 60 })
+const { data: commits, status: commitsStatus } = useFetch<Commit[]>(() => `${pullApi.value}/commits`, { server: false, immediate: !!pull.value, default: () => [] })
+const { diffStyle, chosen: chosenStyle, narrow } = useDiffStyle()
 const stateChip = computed(() => {
   const p = pull.value
   if (p?.mergedAt)
@@ -43,19 +46,42 @@ const { data: labels } = await useFetch<Label[]>(`/api/repos/${owner}/${name}/la
 const { data: milestones } = await useFetch<Milestone[]>(`/api/repos/${owner}/${name}/milestones`, { immediate: !!issue.value?.canWrite })
 const assigneeSearch = ref('')
 const { data: people } = useFetch('/api/users', { query: { q: refDebounced(assigneeSearch, 250) }, server: false, immediate: !!user.value })
-const { data: timer } = await useTimer()
 
-async function patch(body: object) {
+/**
+ * One thing at a time: its name in `busy` spins its button and holds the others, so a double click doesn't comment
+ * twice. The page follows; an error is shown, and `fn` can stop with one. Whether it went through.
+ */
+const busy = ref<string>()
+async function act(what: string, fn: () => Promise<unknown>) {
+  if (busy.value)
+    return false
+  busy.value = what
   try {
-    await $fetch(api.value, { method: 'PATCH', body })
+    await fn()
     await refresh()
+    return true
   }
   catch (e) {
     toast.error(e)
+    return false
+  }
+  finally {
+    busy.value = undefined
   }
 }
 
-// Title and text, edited in place.
+/** Changes the issue; `shown` at once, so two labels picked in a row both stay. */
+let changes = 0
+async function patch(body: object, shown: Partial<IssueDetail>) {
+  issue.value = { ...issue.value!, ...shown }
+  const mine = ++changes
+  await $fetch(api.value, { method: 'PATCH', body }).catch(toast.error)
+  // The last of several: an earlier one's answer would show the page as it was before the later ones.
+  if (mine === changes)
+    await refresh()
+}
+
+// Title and text, edited in place; only what changed is sent, so it doesn't undo what someone else changed in the other.
 const editing = ref(false)
 const draft = reactive({ title: '', body: '' })
 function edit() {
@@ -63,8 +89,10 @@ function edit() {
   editing.value = true
 }
 async function saveEdit() {
-  await patch(draft)
-  editing.value = false
+  const { title, source } = issue.value!
+  const body = { ...(draft.title !== title && { title: draft.title }), ...(draft.body !== source && { body: draft.body }) }
+  if (!Object.keys(body).length || await act('edit', () => $fetch(api.value, { method: 'PATCH', body })))
+    editing.value = false
 }
 // A task's checkbox, for whoever may edit the text: its line changes and is saved as an edit would be. Saves go one
 // at a time, each from the text the one before sent until the page has caught up, so ticking several in a row (on a
@@ -92,129 +120,106 @@ function tick(e: Event, url: string, source: string) {
   })
 }
 
-const comment = ref('')
-async function postComment(close?: boolean) {
-  try {
+/** Your emoji on the issue's text (no comment) or a comment: shown at once, then saved. */
+async function react(comment: number | undefined, emoji: string, on: boolean) {
+  const me = user.value!.name
+  const change = (list: Reaction[] = []) => {
+    const others = list.map(r => r.emoji === emoji ? { ...r, mine: on, people: [...r.people.filter(p => p !== me), ...(on ? [me] : [])] } : r)
+    return (on && !others.some(r => r.emoji === emoji) ? [...others, { emoji, people: [me], mine: true }] : others).filter(r => r.people.length)
+  }
+  const now = issue.value!
+  issue.value = comment === undefined
+    ? { ...now, reactions: change(now.reactions) }
+    : { ...now, thread: now.thread.map(c => c.id === comment ? { ...c, reactions: change(c.reactions) } : c) }
+  await $fetch(`${api.value}/reactions`, { method: 'PUT', body: { emoji, on, comment } }).catch(e => {
+    toast.error(e)
+    return refresh()
+  })
+}
+
+// What's typed stays in the tab until it's sent: a reload or a look at another page doesn't lose it.
+const talking = computed(() => [...new Set([issue.value?.author, ...(issue.value?.assignees ?? []), ...(issue.value?.thread.map(c => c.author) ?? [])])].filter(name => name && name !== user.value?.name) as string[])
+const comment = useTextDraft(() => `${owner}/${name}#${number.value}`)
+const reply = useTemplateRef<{ focus: () => void }>('reply')
+async function quote(text: string) {
+  comment.value = comment.value.trim() ? `${comment.value.trimEnd()}\n\n${text}` : text
+  await nextTick()
+  reply.value?.focus()
+}
+function postComment(close?: boolean) {
+  return act(close === undefined ? 'comment' : 'state', async () => {
     if (comment.value.trim())
       await $fetch(`${api.value}/comments`, { method: 'POST', body: { body: comment.value } })
     comment.value = ''
     if (close !== undefined)
       await $fetch(api.value, { method: 'PATCH', body: { state: close ? 'closed' : 'open' } })
-    await refresh()
-  }
-  catch (e) {
-    toast.error(e)
-  }
+  })
 }
-async function review(state: 'approved' | 'changes_requested') {
-  try {
-    await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/review`, { method: 'POST', body: { state, body: comment.value } })
+function review(state: 'approved' | 'changes_requested') {
+  return act(state, async () => {
+    await $fetch(`${pullApi.value}/review`, { method: 'POST', body: { state, body: comment.value } })
     comment.value = ''
-    await refresh()
-  }
-  catch (e) {
-    toast.error(e)
-  }
+  })
 }
 // Comments on lines of the diff: in the files tab under their line, in the conversation with where they are. One
 // made on an older head whose lines a push changed is outdated (a push carries the rest along, pulls.ts
 // carryComments): its line number belongs to that older version, so it shows in the conversation only, as on GitHub.
 const outdated = (c: { path: string | null, commitSha: string | null }) => !!c.path && !!c.commitSha && !!pull.value?.headSha && c.commitSha !== pull.value.headSha
 const lineComments = computed(() => issue.value?.thread.filter(c => c.path && !outdated(c)) ?? [])
+const lines = (c: { startLine: number | null, line: number | null }) => c.startLine ? `${c.startLine}–${c.line}` : c.line
 // Your review: line comments waiting in it (only you see them), sent with a verdict from the Files tab's Review menu
 // or the conversation's Approve and Ask for changes.
 const pending = computed(() => issue.value?.thread.filter(c => c.pending) ?? [])
 const reviewMenu = ref(false)
 const reviewForm = reactive({ state: 'comment' as 'comment' | 'approved' | 'changes_requested', body: '' })
 async function submitReview() {
-  try {
-    await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/review`, { method: 'POST', body: reviewForm })
+  if (await act('review', () => $fetch(`${pullApi.value}/review`, { method: 'POST', body: reviewForm }))) {
     Object.assign(reviewForm, { state: 'comment', body: '' })
     reviewMenu.value = false
     toast.success(t('Review sent'))
-    await refresh()
-  }
-  catch (e) {
-    toast.error(e)
   }
 }
 /** The waiting comments go out as a plain review, with what's typed in the comment box. */
 function sendPending() {
-  Object.assign(reviewForm, { state: 'comment', body: comment.value })
-  comment.value = ''
-  submitReview()
+  return act('review', async () => {
+    await $fetch(`${pullApi.value}/review`, { method: 'POST', body: { state: 'comment', body: comment.value } })
+    comment.value = ''
+  })
 }
 async function discardReview() {
-  await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/review`, { method: 'DELETE' }).catch(toast.error)
-  reviewMenu.value = false
-  await refresh()
+  const count = pending.value.length
+  if (!await confirmed({ title: t('Discard your review?'), text: t('Its {count} comment goes with it; nobody else saw it. | Its {count} comments go with it; nobody else saw them.', count), action: t('Discard') }))
+    return
+  if (await act('discard', () => $fetch(`${pullApi.value}/review`, { method: 'DELETE' })))
+    reviewMenu.value = false
 }
+/** Saves a comment on a line of the diff; whether it did (its box stays open if not). */
 async function commentOnLine(at: { path: string, line: number, startLine?: number, side: 'additions' | 'deletions', body: string, pending: boolean }) {
-  try {
-    await $fetch(`${api.value}/comments`, { method: 'POST', body: at })
-    await refresh()
-  }
-  catch (e) {
-    toast.error(e)
-  }
+  return act('line', () => $fetch(`${api.value}/comments`, { method: 'POST', body: at }))
 }
-async function resolveThread(at: { path: string, line: number, side: string, commitSha: string | null, resolved: boolean }) {
-  await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/threads`, { method: 'POST', body: at }).catch(toast.error)
-  await refresh()
-}
+const resolveThread = (at: { path: string, line: number, side: string, commitSha: string | null, resolved: boolean }) => act('resolve', () => $fetch(`${pullApi.value}/threads`, { method: 'POST', body: at }))
 async function applySuggestion(comment: number) {
-  try {
-    await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/suggestion`, { method: 'POST', body: { comment } })
+  if (await act('apply', () => $fetch(`${pullApi.value}/suggestion`, { method: 'POST', body: { comment } })))
     toast.success(t('Applied: a commit on the branch'))
-    await refresh()
-  }
-  catch (e) {
-    toast.error(e)
-  }
 }
 // Files you marked viewed, at the version you saw.
-const { data: viewed, refresh: refreshViewed } = useFetch<Record<string, string>>(() => `/api/repos/${owner}/${name}/pulls/${number.value}/viewed`, { server: false, immediate: !!issue.value?.pull && !!user.value, default: () => ({}) })
+const { data: viewed, refresh: refreshViewed } = useFetch<Record<string, string>>(() => `${pullApi.value}/viewed`, { server: false, immediate: !!issue.value?.pull && !!user.value, default: () => ({}) })
 async function markViewed(path: string, blob: string | null) {
-  await $fetch(`/api/repos/${owner}/${name}/pulls/${number.value}/viewed`, { method: 'POST', body: { path, blob } }).catch(toast.error)
+  await $fetch(`${pullApi.value}/viewed`, { method: 'POST', body: { path, blob } }).catch(toast.error)
   await refreshViewed()
 }
 // Your own comments, edited in place.
 const editingComment = ref<number>()
 const commentDraft = ref('')
 async function saveComment() {
-  try {
-    await $fetch(`${api.value}/comments/${editingComment.value}`, { method: 'PATCH', body: { body: commentDraft.value } })
+  if (commentDraft.value.trim() && await act('save', () => $fetch(`${api.value}/comments/${editingComment.value}`, { method: 'PATCH', body: { body: commentDraft.value } })))
     editingComment.value = undefined
-    await refresh()
-  }
-  catch (e) {
-    toast.error(e)
-  }
 }
 async function deleteComment(id: number) {
-  await $fetch(`${api.value}/comments/${id}`, { method: 'DELETE' }).catch(toast.error)
-  await refresh()
+  if (await confirmed({ title: t('Delete this comment?'), action: t('Delete') }))
+    await act('delete', () => $fetch(`${api.value}/comments/${id}`, { method: 'DELETE' }))
 }
 
-// Time tracking: the stopwatch, time added by hand, the estimate, and who spent how much.
-const timing = computed(() => timer.value && timer.value.owner === owner && timer.value.repo === name && String(timer.value.number) === number.value)
-// Started or stopped from the header's chip too: the entry shows, or goes.
-watch(() => !!timing.value, () => refresh())
-const elapsed = useElapsed(() => timing.value ? timer.value!.startedAt : undefined)
-async function track(body: object) {
-  try {
-    await $fetch(`${api.value}/time`, { method: 'POST', body })
-    // `timing` turns, and its watch brings the issue's entries.
-    await refreshNuxtData(['timer'])
-  }
-  catch (e) {
-    toast.error(e)
-  }
-}
-// Time typed in (from–to or a duration), new or a correction.
-const adding = ref(false)
-const editingEntry = ref<IssueDetail['time'][number]>()
-const editOpen = computed({ get: () => !!editingEntry.value, set: open => !open && (editingEntry.value = undefined) })
 const dates = useDates()
 // "acme/site#12": where a moved issue went, or came from.
 function movedLink(ref: string) {
@@ -222,26 +227,8 @@ function movedLink(ref: string) {
   const at = path.lastIndexOf('/')
   return repoPath(path.slice(0, at), path.slice(at + 1), 'issues', n)
 }
-const estimateText = ref('')
-watch(() => issue.value?.estimateMinutes, m => estimateText.value = m ? formatDuration(m * 60) : '', { immediate: true })
-function saveEstimate() {
-  const seconds = parseDuration(estimateText.value)
-  patch({ estimateMinutes: seconds === undefined ? null : Math.round(seconds / 60) })
-}
-const byPerson = computed(() => {
-  const totals = new Map<string, number>()
-  // A running stopwatch counts once stopped: its button shows it till then.
-  for (const t of issue.value?.time ?? []) {
-    if (t.seconds !== null)
-      totals.set(t.user, (totals.get(t.user) ?? 0) + t.seconds)
-  }
-  return [...totals].sort((a, b) => b[1] - a[1])
-})
-async function deleteTime(id: number) {
-  await $fetch(`/api/time/${id}`, { method: 'DELETE' }).catch(toast.error)
-  await refresh()
-}
 const eventText = (kind: string) => ({ closed: t('closed this'), reopened: t('reopened this'), merged: t('merged this') } as Record<string, string>)[kind] ?? kind
+const EVENT_ICONS: Record<string, string> = { merged: mdiSourceMerge, moved_to: mdiTruckDeliveryOutline, moved_from: mdiTruckDeliveryOutline, closed: mdiCheckCircleOutline, base: mdiSourceBranch }
 const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squashed'), rebase: t('rebased') } as Record<string, string>)[how] ?? how
 </script>
 
@@ -250,15 +237,14 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
     <!-- Files changed takes the whole width, as a commit's and a comparison's diffs do: split diffs need it. -->
     <div class="page-container py-6 flex flex-col gap-4" :class="{ '!max-w-none': pull && pullTab === 'files' }">
       <header class="flex flex-col gap-2 hairline-b pb-4">
-        <div v-if="editing" class="flex gap-2">
-          <v-text-field v-model="draft.title" :label="t('Title')" hide-details />
-        </div>
-        <h1 v-else class="text-headline-small flex flex-wrap items-center gap-2">
-          {{ issue.title }} <span class="text-medium-emphasis font-400">#{{ issue.number }}</span>
-          <v-spacer />
-          <v-btn v-if="issue.canEdit" :prepend-icon="mdiPencilOutline" variant="outlined" size="small" :text="t('Edit')" @click="edit" />
+        <v-text-field v-if="editing" v-model="draft.title" :label="t('Title')" hide-details @keydown.enter.prevent="saveEdit" />
+        <div v-else class="flex items-start gap-1">
+          <h1 class="text-headline-small flex-1 min-w-0 wrap-anywhere">
+            {{ issue.title }} <span class="text-medium-emphasis font-400">#{{ issue.number }}</span>
+          </h1>
+          <v-btn v-if="issue.canEdit" :prepend-icon="mdiPencilOutline" variant="outlined" size="small" class="icon-on-phone mt-0.5" :aria-label="t('Edit')" :text="t('Edit')" @click="edit" />
           <issue-menu :issue="issue" :owner="owner" :name="name" @changed="refresh" />
-        </h1>
+        </div>
         <div class="flex flex-wrap items-center gap-2 text-body-medium">
           <v-chip :prepend-icon="stateChip.icon" :color="stateChip.color" variant="flat" :text="stateChip.text" />
           <v-chip
@@ -296,7 +282,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             </template>
           </i18n-t>
         </div>
-        <v-tabs v-if="pull" v-model="pullTab" density="compact" color="primary" class="-mb-4 mt-1">
+        <v-tabs v-if="pull" v-model="pullTab" density="compact" color="primary" show-arrows class="-mb-4 mt-1">
           <v-tab value="conversation" :prepend-icon="mdiCommentTextMultipleOutline" :text="t('Conversation')" />
           <v-tab value="commits" :prepend-icon="mdiHistory" :text="`${t('Commits')} ${pull.ahead}`" />
           <v-tab value="files" :prepend-icon="mdiFileDocumentMultipleOutline" :text="t('Files changed')" />
@@ -311,6 +297,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
 
       <!-- A pull request's commits and files, the width of the page. -->
       <v-card v-if="pull && pullTab === 'commits'" variant="outlined" class="border-outline-variant">
+        <v-progress-linear v-if="commitsStatus === 'pending'" indeterminate />
         <v-list class="py-0">
           <v-list-item v-for="c in commits" :key="c.sha" :to="repoPath(owner, name, 'commit', c.sha)" class="hairline-b">
             <template #prepend>
@@ -326,7 +313,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
       </v-card>
       <div v-else-if="pull && pullTab === 'files'" class="flex flex-col gap-2 -mx-4 sm:-mx-6 lg:-mx-8">
         <div class="flex justify-end gap-2 px-4">
-          <v-btn-toggle v-model="diffStyle" mandatory density="compact" variant="outlined" divided color="primary">
+          <v-btn-toggle v-if="!narrow" v-model="chosenStyle" mandatory density="compact" variant="outlined" divided color="primary">
             <v-btn value="split" :text="t('Split')" size="small" />
             <v-btn value="unified" :text="t('Unified')" size="small" />
           </v-btn-toggle>
@@ -344,8 +331,11 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
                   <v-radio value="changes_requested" :label="t('Ask for changes')" :disabled="!pull.canReview" />
                 </v-radio-group>
                 <div class="flex gap-2 justify-end">
-                  <v-btn v-if="pending.length" variant="text" color="error" :text="t('Discard')" @click="discardReview" />
-                  <v-btn color="primary" :text="t('Submit review')" @click="submitReview" />
+                  <v-btn v-if="pending.length" variant="text" color="error" :disabled="!!busy" :text="t('Discard')" @click="discardReview" />
+                  <v-btn
+                    color="primary" :loading="busy === 'review'" :disabled="!!busy || (reviewForm.state === 'comment' && !pending.length && !reviewForm.body.trim())"
+                    :text="t('Submit review')" @click="submitReview"
+                  />
                 </div>
               </div>
             </v-card>
@@ -355,72 +345,64 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch?head=${pull.headSha}`" :diff-style="diffStyle"
           :threads="lineComments" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" :can-resolve="issue.canWrite || (!!user && issue.author === user.name)"
           :can-apply="issue.canWrite && !pull.mergedAt && issue.state === 'open'" :viewed="user ? viewed : undefined" review :reviewing="pending.length > 0"
-          @comment="commentOnLine" @remove="deleteComment" @resolve="resolveThread" @apply="applySuggestion" @viewed="markViewed"
+          :on-comment="commentOnLine" @remove="deleteComment" @resolve="resolveThread" @apply="applySuggestion" @viewed="markViewed"
         />
       </div>
 
       <div v-show="!pull || pullTab === 'conversation'" class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section class="flex flex-col gap-4 min-w-0">
-          <v-card variant="outlined" class="border-outline-variant">
-            <div class="flex items-center gap-2 px-4 py-2 bg-surface-container-low text-body-small hairline-b">
-              <user-avatar v-if="issue.author" :name="issue.author" :size="22" />
-              <b>{{ issue.author ?? t('Someone') }}</b> <span class="text-medium-emphasis" :title="fullDate(issue.createdAt)">{{ timeAgo(issue.createdAt) }}</span>
+          <comment-card
+            :anchor="`issue-${issue.number}`" :author="issue.author" :created-at="issue.createdAt" :source="issue.source" :html="issue.html" :empty="t('No description.')"
+            :reactions="issue.reactions" :ticking="issue.canEdit" :can-edit="issue.canEdit" :editing="editing"
+            @tick="issue.canEdit && tick($event, api, issue.source)" @react="(emoji, on) => react(undefined, emoji, on)" @quote="quote" @edit="edit"
+          >
+            <markdown-editor v-model="draft.body" :owner="owner" :repo="name" :people="talking" :rows="8" autofocus @submit="saveEdit" />
+            <div class="flex gap-2 justify-end">
+              <v-btn variant="text" :text="t('Cancel')" @click="editing = false" />
+              <v-btn color="primary" :loading="busy === 'edit'" :disabled="!draft.title.trim()" :text="t('Save')" @click="saveEdit" />
             </div>
-            <div v-if="editing" class="p-3 flex flex-col gap-2">
-              <markdown-editor v-model="draft.body" :owner="owner" :repo="name" :rows="8" autofocus @submit="saveEdit" />
-              <div class="flex gap-2 justify-end">
-                <v-btn variant="text" :text="t('Cancel')" @click="editing = false" />
-                <v-btn color="primary" :text="t('Save')" @click="saveEdit" />
-              </div>
-            </div>
-            <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-            <article v-else v-highlight class="markdown-body px-4 py-3" @change="issue.canEdit && tick($event, api, issue.source)" v-html="(issue.canEdit ? tickable(issue.html) : issue.html) || `<p><em>${t('No description.')}</em></p>`" />
-          </v-card>
+          </comment-card>
 
           <template v-for="c in issue.thread" :key="c.id">
-            <v-card v-if="['comment', 'approved', 'changes_requested'].includes(c.kind)" variant="outlined" :class="c.kind === 'approved' ? 'border-success' : c.kind === 'changes_requested' ? 'border-error' : 'border-outline-variant'">
-              <!-- Wraps phrase by phrase on a phone, rather than squeezing "approved these changes" into a column. -->
-              <div class="flex flex-wrap items-center gap-x-2 px-4 py-1 bg-surface-container-low text-body-small hairline-b whitespace-nowrap">
-                <user-avatar v-if="c.author" :name="c.author" :size="22" />
-                <b>{{ c.author ?? t('Someone') }}</b>
+            <comment-card
+              v-if="['comment', 'approved', 'changes_requested'].includes(c.kind)" :anchor="`comment-${c.id}`" :author="c.author" :created-at="c.createdAt" :source="c.source" :html="c.html"
+              :class="c.kind === 'approved' ? 'border-success' : c.kind === 'changes_requested' ? 'border-error' : undefined"
+              :reactions="c.pending ? undefined : c.reactions" :ticking="c.mine" :can-edit="c.mine" :can-delete="c.canEdit" :edited="c.edited" :editing="editingComment === c.id"
+              @tick="c.mine && tick($event, `${api}/comments/${c.id}`, c.source)" @react="(emoji, on) => react(c.id, emoji, on)" @quote="quote"
+              @edit="editingComment = c.id; commentDraft = c.source" @remove="deleteComment(c.id)"
+            >
+              <template #verdict>
                 <span v-if="c.kind === 'approved'" class="flex items-center gap-1 text-success"><v-icon :icon="mdiCheckCircle" size="16" />{{ t('approved these changes') }}</span>
                 <span v-else-if="c.kind === 'changes_requested'" class="flex items-center gap-1 text-error"><v-icon :icon="mdiCloseCircle" size="16" />{{ t('asked for changes') }}</span>
-                <span class="text-medium-emphasis" :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
-                <span v-if="outdated(c)" class="text-medium-emphasis font-code truncate min-w-0">{{ c.path }}:{{ c.startLine ? `${c.startLine}–${c.line}` : c.line }}</span>
-                <nuxt-link v-else-if="c.path" :to="{ path: $route.path, query: { tab: 'files' } }" class="text-primary font-code truncate min-w-0">
-                  {{ c.path }}:{{ c.startLine ? `${c.startLine}–${c.line}` : c.line }}
-                </nuxt-link>
+              </template>
+              <template #about>
+                <span v-if="outdated(c)" class="text-medium-emphasis font-code truncate min-w-0">{{ c.path }}:{{ lines(c) }}</span>
+                <nuxt-link v-else-if="c.path" :to="{ path: route.path, query: { tab: 'files' } }" class="text-primary font-code truncate min-w-0">{{ c.path }}:{{ lines(c) }}</nuxt-link>
                 <v-chip v-if="outdated(c)" size="x-small" variant="outlined" :text="t('Outdated')" :title="t('The lines it was on have changed since')" />
                 <v-chip v-if="c.resolvedBy" size="x-small" variant="tonal" color="success" :text="t('Resolved by {name}', { name: c.resolvedBy })" />
                 <v-chip v-if="c.pending" size="x-small" variant="tonal" color="warning" :text="t('Pending')" />
-                <span v-if="c.edited" class="text-medium-emphasis">{{ t('· edited') }}</span>
-                <v-spacer />
-                <v-btn
-                  v-if="c.mine && editingComment !== c.id" :icon="mdiPencilOutline" size="x-small" variant="text" :aria-label="t('Edit comment')"
-                  @click="editingComment = c.id; commentDraft = c.source"
-                />
-                <v-btn v-if="c.canEdit" :icon="mdiDeleteOutline" size="x-small" variant="text" :aria-label="t('Delete comment')" @click="deleteComment(c.id)" />
+              </template>
+              <markdown-editor v-model="commentDraft" :owner="owner" :repo="name" :people="talking" :rows="4" autofocus @submit="saveComment" />
+              <div class="flex gap-2 justify-end">
+                <v-btn variant="text" :text="t('Cancel')" @click="editingComment = undefined" />
+                <v-btn color="primary" :loading="busy === 'save'" :disabled="!commentDraft.trim()" :text="t('Save')" @click="saveComment" />
               </div>
-              <div v-if="editingComment === c.id" class="p-3 flex flex-col gap-2">
-                <markdown-editor v-model="commentDraft" :owner="owner" :repo="name" :rows="4" autofocus @submit="commentDraft.trim() && saveComment()" />
-                <div class="flex gap-2 justify-end">
-                  <v-btn variant="text" :text="t('Cancel')" @click="editingComment = undefined" />
-                  <v-btn color="primary" :disabled="!commentDraft.trim()" :text="t('Save')" @click="saveComment" />
-                </div>
-              </div>
-              <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server -->
-              <article v-else-if="c.html" v-highlight class="markdown-body px-4 py-3" @change="c.mine && tick($event, `${api}/comments/${c.id}`, c.source)" v-html="c.mine ? tickable(c.html) : c.html" />
-            </v-card>
+            </comment-card>
             <div v-else class="flex flex-wrap items-center gap-x-2 pl-4 text-body-small text-medium-emphasis">
-              <v-icon
-                :icon="c.kind === 'merged' ? mdiSourceMerge : c.kind.startsWith('moved') ? mdiTruckDeliveryOutline : c.kind === 'closed' ? mdiCheckCircleOutline : mdiAlertCircleOutline"
-                :color="c.kind === 'reopened' ? 'success' : 'tertiary'" size="18"
-              />
+              <v-icon :icon="EVENT_ICONS[c.kind] ?? mdiAlertCircleOutline" :color="c.kind === 'reopened' ? 'success' : 'tertiary'" size="18" />
               <b>{{ c.author ?? t('Someone') }}</b>
               <template v-if="c.kind.startsWith('moved') && c.source">
                 {{ c.kind === 'moved_to' ? t('moved this to') : t('moved this here from') }}
                 <nuxt-link :to="movedLink(c.source)" class="text-primary">{{ c.source }}</nuxt-link>
               </template>
+              <i18n-t v-else-if="c.kind === 'base'" keypath="changed the base from {from} to {to}" tag="span">
+                <template #from>
+                  <span class="branch-chip">{{ c.source.split(' ')[0] }}</span>
+                </template>
+                <template #to>
+                  <span class="branch-chip">{{ c.source.split(' ')[1] }}</span>
+                </template>
+              </i18n-t>
               <template v-else>
                 {{ eventText(c.kind) }}
               </template>
@@ -431,7 +413,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
                 {{ t('in') }} <nuxt-link v-if="c.source.startsWith('#')" :to="repoPath(owner, name, 'pull', c.source.slice(1))" class="text-primary">{{ c.source }}</nuxt-link>
                 <nuxt-link v-else :to="repoPath(owner, name, 'commit', c.source)" class="text-primary font-code">{{ c.source.slice(0, 7) }}</nuxt-link>
               </template>
-              {{ timeAgo(c.createdAt) }}
+              <span :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
             </div>
           </template>
 
@@ -441,21 +423,22 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             <v-alert v-if="pending.length" type="warning" variant="tonal" density="compact">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="flex-1 min-w-48">{{ t('{count} line comment waits in your review: only you see it until you send your review. | {count} line comments wait in your review: only you see them until you send your review.', pending.length) }}</span>
-                <v-btn size="small" variant="text" :text="t('Discard')" @click="discardReview" />
-                <v-btn size="small" variant="flat" color="warning" :text="t('Send review')" @click="sendPending" />
+                <v-btn size="small" variant="text" :disabled="!!busy" :text="t('Discard')" @click="discardReview" />
+                <v-btn size="small" variant="flat" color="warning" :loading="busy === 'review'" :disabled="!!busy" :text="t('Send review')" @click="sendPending" />
               </div>
             </v-alert>
-            <markdown-editor v-model="comment" :owner="owner" :repo="name" :placeholder="t('Leave a comment')" :rows="4" @submit="comment.trim() && postComment()" />
-            <div class="flex gap-2 justify-end">
+            <markdown-editor ref="reply" v-model="comment" :owner="owner" :repo="name" :people="talking" :placeholder="t('Leave a comment')" :rows="4" @submit="comment.trim() && postComment()" />
+            <div class="flex flex-wrap gap-2 justify-end">
               <v-btn
                 v-if="issue.canEdit && !pull?.mergedAt" variant="outlined" :prepend-icon="issue.state === 'open' ? mdiCheckCircleOutline : mdiAlertCircleOutline"
+                :loading="busy === 'state'" :disabled="!!busy"
                 :text="issue.state === 'open' ? (comment.trim() ? t('Close with comment') : pull ? t('Close pull request') : t('Close issue')) : t('Reopen')" @click="postComment(issue.state === 'open')"
               />
               <template v-if="pull?.canReview">
-                <v-btn variant="outlined" color="error" :text="t('Ask for changes')" @click="review('changes_requested')" />
-                <v-btn variant="tonal" color="success" :prepend-icon="mdiCheckCircle" :text="t('Approve')" @click="review('approved')" />
+                <v-btn variant="outlined" color="error" :loading="busy === 'changes_requested'" :disabled="!!busy" :text="t('Ask for changes')" @click="review('changes_requested')" />
+                <v-btn variant="tonal" color="success" :prepend-icon="mdiCheckCircle" :loading="busy === 'approved'" :disabled="!!busy" :text="t('Approve')" @click="review('approved')" />
               </template>
-              <v-btn color="primary" :disabled="!comment.trim()" :text="t('Comment')" @click="postComment()" />
+              <v-btn color="primary" :loading="busy === 'comment'" :disabled="!!busy || !comment.trim()" :text="t('Comment')" @click="postComment()" />
             </div>
           </div>
           <v-alert v-else type="info" variant="tonal" density="compact">
@@ -474,7 +457,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             <span class="text-label-large text-medium-emphasis">{{ t('Assignees') }}</span>
             <v-autocomplete
               v-if="issue.canWrite" v-model:search="assigneeSearch" :model-value="issue.assignees" :items="[...new Set([...issue.assignees, ...(people ?? []).map(p => p.name)])]"
-              multiple chips closable-chips :placeholder="t('No one')" density="compact" hide-details @update:model-value="(assignees: string[]) => patch({ assignees })"
+              multiple chips closable-chips :placeholder="t('No one')" density="compact" hide-details @update:model-value="(assignees: string[]) => patch({ assignees }, { assignees })"
             >
               <template #chip="{ props: chip, item }">
                 <v-chip v-bind="chip" size="small" class="pl-1">
@@ -498,7 +481,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             <span class="text-label-large text-medium-emphasis">{{ t('Labels') }}</span>
             <v-select
               v-if="issue.canWrite" :model-value="issue.labels.map(l => l.id)" :items="labels ?? []" item-title="name" item-value="id" multiple
-              :placeholder="t('None')" density="compact" hide-details @update:model-value="(ids: number[]) => patch({ labels: ids })"
+              :placeholder="t('None')" density="compact" hide-details @update:model-value="(ids: number[]) => patch({ labels: ids }, { labels: (labels ?? []).filter(l => ids.includes(l.id)) })"
             >
               <template #selection="{ item }">
                 <issue-label :name="item.name" :color="item.color" size="small" class="mr-1" />
@@ -529,73 +512,16 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
               v-if="issue.canWrite" :model-value="issue.milestone?.id ?? null"
               :items="[...(milestones ?? []), ...(issue.milestone && !milestones?.some(m => m.id === issue!.milestone!.id) ? [issue.milestone] : [])]"
               item-title="title" item-value="id" :placeholder="t('None')" density="compact" hide-details clearable
-              @update:model-value="(milestone: number | null) => patch({ milestone })"
+              @update:model-value="(id: number | null) => patch({ milestone: id }, { milestone: milestones?.find(m => m.id === id) ?? null })"
             />
             <nuxt-link v-else :to="{ path: repoPath(owner, name, 'issues'), query: { milestone: issue.milestone!.id, state: 'all' } }" class="text-body-medium text-primary no-underline">
               {{ issue.milestone!.title }}
             </nuxt-link>
           </div>
 
-          <v-card v-if="issue.canWrite" variant="outlined" class="border-outline-variant">
-            <div class="flex items-center gap-2 px-4 pt-3">
-              <v-icon :icon="mdiTimerOutline" />
-              <span class="text-title-small">{{ t('Time tracking') }}</span>
-            </div>
-            <div class="flex flex-col gap-3 p-4">
-              <v-btn
-                v-if="timing" :prepend-icon="mdiStop" color="error" variant="flat" block
-                :text="`${t('Stop')} · ${elapsed ? formatDuration(elapsed, { clock: true }) : '…'}`" @click="track({ action: 'stop' })"
-              />
-              <v-btn v-else :prepend-icon="mdiPlay" color="primary" variant="flat" block :text="t('Start timer')" @click="track({ action: 'start' })" />
-
-              <div v-if="issue.spentSeconds || issue.estimateMinutes" class="flex justify-between text-body-medium">
-                <span>{{ t('Spent') }}</span>
-                <b>{{ formatDuration(issue.spentSeconds) }}</b>
-              </div>
-              <v-progress-linear
-                v-if="issue.estimateMinutes" :model-value="issue.spentSeconds / 60 / issue.estimateMinutes * 100" rounded height="6"
-                :color="issue.spentSeconds / 60 > issue.estimateMinutes ? 'error' : 'primary'"
-              />
-              <v-text-field
-                v-model="estimateText" :label="t('Estimate')" placeholder="e.g. 4h" density="compact" hide-details
-                :error="!!estimateText && parseDuration(estimateText) === undefined" @blur="saveEstimate" @keyup.enter="saveEstimate"
-              />
-
-              <v-btn :prepend-icon="mdiPlus" variant="tonal" :text="t('Add time worked')" @click="adding = true" />
-
-              <template v-if="byPerson.length">
-                <v-divider />
-                <div v-for="[person, seconds] in byPerson" :key="person" class="flex items-center gap-2 text-body-medium">
-                  <user-avatar :name="person" :size="22" />
-                  <nuxt-link :to="`/${person}`" class="text-primary flex-1">{{ person }}</nuxt-link>
-                  <span>{{ formatDuration(seconds) }}</span>
-                </div>
-                <details class="text-body-small">
-                  <summary class="cursor-pointer text-medium-emphasis">
-                    {{ t('{count} entry | {count} entries', issue.time.length) }}
-                  </summary>
-                  <div v-for="entry in issue.time" :key="entry.id" class="flex items-center gap-1 py-1 hairline-b">
-                    <span class="flex-1 min-w-0">
-                      <b>{{ entry.user }}</b> {{ entry.seconds === null ? t('running') : formatDuration(entry.seconds) }}
-                      <span class="text-medium-emphasis"> · {{ dates.date(entry.startedAt) }} {{ dates.time(entry.startedAt) }}</span>
-                      <span v-if="entry.note" class="block text-medium-emphasis truncate">{{ entry.note }}</span>
-                    </span>
-                    <template v-if="entry.user === user?.name && entry.seconds !== null">
-                      <v-btn :icon="mdiPencilOutline" size="x-small" variant="text" :aria-label="t('Edit entry')" @click="editingEntry = entry" />
-                      <v-btn :icon="mdiDeleteOutline" size="x-small" variant="text" :aria-label="t('Delete entry')" @click="deleteTime(entry.id)" />
-                    </template>
-                  </div>
-                </details>
-              </template>
-            </div>
-          </v-card>
-          <div v-else-if="issue.spentSeconds" class="text-body-medium flex items-center gap-2">
-            <v-icon :icon="mdiTimerOutline" size="18" /> {{ t('{time} tracked', { time: formatDuration(issue.spentSeconds) }) }}
-          </div>
+          <issue-time :issue="issue" :owner="owner" :name="name" @changed="refresh" />
         </aside>
       </div>
     </div>
-    <time-entry-dialog v-model="adding" :issue="{ owner, repo: name, number: issue.number, title: issue.title }" @saved="refresh" />
-    <time-entry-dialog v-model="editOpen" :entry="editingEntry && { ...editingEntry, issue: { owner, repo: name, number: issue.number, title: issue.title } }" @saved="refresh" />
   </div>
 </template>

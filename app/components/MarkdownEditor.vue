@@ -1,22 +1,49 @@
 <script setup lang="ts">
-import { mdiCodeTags, mdiFormatBold, mdiFormatHeader2, mdiFormatItalic, mdiFormatListBulleted, mdiFormatListChecks, mdiFormatListNumbered, mdiFormatQuoteClose, mdiImageOutline, mdiLinkVariant } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiCodeTags, mdiFormatBold, mdiFormatHeader2, mdiFormatItalic, mdiFormatListBulleted, mdiFormatListChecks, mdiFormatListNumbered, mdiFormatQuoteClose, mdiImageOutline, mdiLinkVariant, mdiSourcePull } from '@mdi/js'
 
 // Markdown as typed, the way a forge keeps it (code, ```suggestion blocks and tables survive as they are): a textarea
 // with a toolbar and shortcuts, pictures pasted, dropped or attached, and a Preview the server renders as it will show.
-// wiki: previewed as a page of the repo's wiki ([[links]], links between pages).
-const props = defineProps<{ owner: string, repo: string, placeholder?: string, rows?: number, autofocus?: boolean, wiki?: boolean }>()
+// Typing @ or # offers people and issues, and Enter goes on with a list.
+const props = defineProps<{
+  owner: string
+  repo: string
+  placeholder?: string
+  rows?: number
+  autofocus?: boolean
+  /** Previewed as a page of the repo's wiki ([[links]], links between pages). */
+  wiki?: boolean
+  /** Those in the conversation: first in the list after an @. */
+  people?: string[]
+}>()
 const emit = defineEmits<{ submit: [] }>()
 
 const text = defineModel<string>({ required: true })
+const user = useUser()
 const tab = ref('write')
-const preview = ref('')
-watch(tab, async t => {
-  if (t === 'preview')
-    preview.value = (await $fetch<{ html: string }>(`/api/repos/${props.owner}/${props.repo}/markdown`, { method: 'POST', body: { text: text.value, wiki: props.wiki } })).html
+const preview = ref<string>()
+watch(tab, async now => {
+  if (now !== 'preview')
+    return
+  preview.value = undefined
+  const { html } = await $fetch<{ html: string }>(`/api/repos/${props.owner}/${props.repo}/markdown`, { method: 'POST', body: { text: text.value, wiki: props.wiki } }).catch(e => {
+    toast.error(e)
+    return { html: '' }
+  })
+  preview.value = html
 })
 
 const field = useTemplateRef<{ $el: HTMLElement }>('field')
 const textarea = () => field.value?.$el.querySelector('textarea')
+/** To write at the end of the text, wherever the page is. */
+async function focus() {
+  tab.value = 'write'
+  await nextTick()
+  const el = textarea()
+  el?.focus()
+  el?.setSelectionRange(el.value.length, el.value.length)
+  el?.scrollIntoView({ block: 'nearest' })
+}
+defineExpose({ focus })
 
 /** Replaces start…end with `value` and selects its part from…to. */
 function replace(start: number, end: number, value: string, from = value.length, to = from) {
@@ -64,7 +91,89 @@ const TOOLS = [
 ]
 const mod = /Mac|iPhone|iPad/.test(import.meta.client ? navigator.platform : '') ? '⌘' : 'Ctrl+'
 
+// @ and #: who, or which issue, in a list under the cursor as they're typed. Not in a wiki, where they link to nothing.
+interface Suggestion { insert: string, title: string, subtitle?: string, icon?: string }
+const suggestions = shallowRef<{ items: Suggestion[], start: number, left: number, top: number }>()
+const active = ref(0)
+const writing = useTemplateRef<HTMLElement>('writing')
+/** The word being typed before the cursor, when it starts with @ or #. */
+function typed(el: HTMLTextAreaElement) {
+  const before = el.value.slice(0, el.selectionStart)
+  const word = /(?:^|[\s(])([@#])([\w.-]*)$/.exec(before)
+  // In a code block it stays text.
+  if (!word || el.selectionStart !== el.selectionEnd || before.split('\n').filter(line => /^\s{0,3}```/.test(line)).length % 2)
+    return
+  return { sign: word[1]!, q: word[2]!, start: el.selectionStart - word[2]!.length - 1 }
+}
+async function find(sign: string, q: string): Promise<Suggestion[]> {
+  if (sign === '#') {
+    const found = await $fetch<{ number: number, title: string, closed: number, pull: number }[]>(`/api/repos/${props.owner}/${props.repo}/issues/suggest`, { query: { q } })
+    return found.map(i => ({ insert: `#${i.number}`, title: i.title, subtitle: `#${i.number}`, icon: i.pull ? mdiSourcePull : i.closed ? mdiCheckCircleOutline : mdiAlertCircleOutline }))
+  }
+  const here = (props.people ?? []).filter(name => name.toLowerCase().startsWith(q.toLowerCase()))
+  const found = await $fetch<{ name: string, fullName: string }[]>('/api/users', { query: { q } })
+  const others = found.filter(u => !here.includes(u.name))
+  return [...here.map(name => ({ name, fullName: found.find(u => u.name === name)?.fullName ?? '' })), ...others].slice(0, 8).map(u => ({ insert: `@${u.name}`, title: u.name, subtitle: u.fullName }))
+}
+const suggest = useDebounceFn(async () => {
+  const el = textarea()
+  const word = el && typed(el)
+  if (!word || !user.value)
+    return suggestions.value = undefined
+  const items = await find(word.sign, word.q).catch((): Suggestion[] => [])
+  // Typed on, or gone elsewhere, while it was looked up.
+  const now = typed(el)
+  if (now?.start !== word.start || now.q !== word.q || document.activeElement !== el)
+    return
+  const at = caretPosition(el, word.start)
+  const [box, area] = [writing.value!.getBoundingClientRect(), el.getBoundingClientRect()]
+  active.value = 0
+  suggestions.value = items.length
+    // Kept inside the box on the right: the list is 18rem wide.
+    ? { items, start: word.start, left: Math.max(0, Math.min(area.left - box.left + at.left, box.width - 288)), top: area.top - box.top + at.top + at.height + 4 }
+    : undefined
+}, 120)
+function choose(item: Suggestion) {
+  const el = textarea()!
+  replace(suggestions.value!.start, el.selectionStart, `${item.insert} `)
+  suggestions.value = undefined
+}
+/** The keys of the open list; whether it took this one. */
+function onListKey(event: KeyboardEvent) {
+  const { items } = suggestions.value!
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+    active.value = (active.value + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length
+  else if (event.key === 'Enter' || event.key === 'Tab')
+    choose(items[active.value]!)
+  else if (event.key === 'Escape')
+    suggestions.value = undefined
+  else
+    return false
+  event.preventDefault()
+  event.stopPropagation()
+  return true
+}
+/** Enter at the end of a list's line: another item, or out of the list from an empty one. */
+function onEnter(event: KeyboardEvent) {
+  const el = textarea()!
+  const start = el.value.lastIndexOf('\n', el.selectionStart - 1) + 1
+  const atEnd = el.selectionStart === el.selectionEnd && [undefined, '\n'].includes(el.value[el.selectionStart])
+  const next = atEnd ? nextItem(el.value.slice(start, el.selectionStart)) : undefined
+  if (next === undefined)
+    return
+  event.preventDefault()
+  if (next)
+    replace(el.selectionStart, el.selectionStart, `\n${next}`)
+  else
+    replace(start, el.selectionStart, '')
+}
+
 function onKeydown(event: KeyboardEvent) {
+  // Composing a character (Chinese, Japanese …): the keys are the input method's.
+  if (event.isComposing || (suggestions.value && !event.ctrlKey && !event.metaKey && onListKey(event)))
+    return
+  if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey)
+    return onEnter(event)
   if (!(event.ctrlKey || event.metaKey))
     return
   if (event.key === 'Enter') {
@@ -81,10 +190,15 @@ function onKeydown(event: KeyboardEvent) {
 
 // Pictures (in a wiki, any file, kept in the wiki itself): a placeholder at the cursor while it uploads, then its link.
 const fileInput = ref<HTMLInputElement>()
+let uploads = 0
 async function upload(files: File[]) {
+  // Dropped on the preview.
+  if (files.length && tab.value !== 'write')
+    await focus()
   for (const file of files) {
-    const name = file.name.replace(/\.\w+$/, '').replace(/[[\]]/g, '') || 'picture'
-    const mark = `![Uploading ${name}…]()`
+    const name = file.name.replace(/\.\w+$/, '').replace(/[[\]]/g, '') || t('picture')
+    // Numbered: pasted pictures are all called "image".
+    const mark = `![${t('Uploading {name}…', { name })}](#${++uploads})`
     const el = textarea()!
     // On a line of its own.
     const newline = el.selectionStart && text.value[el.selectionStart - 1] !== '\n' ? '\n' : ''
@@ -109,11 +223,11 @@ function onPaste(event: ClipboardEvent) {
     upload(files)
   }
 }
+const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') // i18n: the browser's word for them
 function onDrop(event: DragEvent) {
   const files = pictures(event.dataTransfer?.files)
   if (files.length) {
     event.preventDefault()
-    textarea()?.focus()
     upload(files)
   }
 }
@@ -125,7 +239,7 @@ function onPick(event: Event) {
 </script>
 
 <template>
-  <v-sheet border rounded="lg" @paste="onPaste" @dragover="($event.dataTransfer?.types.includes(t('Files'))) && $event.preventDefault()" @drop="onDrop">
+  <v-sheet border rounded="lg" @paste="onPaste" @dragover="hasFiles($event) && $event.preventDefault()" @drop="onDrop">
     <div class="flex flex-wrap items-center hairline-b">
       <v-tabs v-model="tab" density="compact" color="primary" class="shrink-0">
         <v-tab value="write" :text="t('Write')" />
@@ -143,11 +257,38 @@ function onPick(event: Event) {
         <input ref="fileInput" type="file" :accept="wiki ? undefined : 'image/png,image/jpeg,image/gif,image/webp'" multiple hidden @change="onPick">
       </div>
     </div>
-    <v-textarea
-      v-if="tab === 'write'" ref="field" v-model="text" :placeholder="placeholder ?? t('Markdown: **bold**, `code`, - lists, #12 for an issue, {\'@\'}name for a person')"
-      :rows="rows ?? 6" :autofocus="autofocus" auto-grow variant="plain" hide-details class="px-3" @keydown="onKeydown"
-    />
+    <div v-if="tab === 'write'" ref="writing" class="relative">
+      <v-textarea
+        ref="field" v-model="text" :placeholder="placeholder ?? t('Markdown: **bold**, `code`, - lists, #12 for an issue, {\'@\'}name for a person')"
+        :rows="rows ?? 6" :autofocus="autofocus" auto-grow variant="plain" hide-details class="px-3" @keydown="onKeydown" @input="wiki || suggest()"
+        @click="suggestions = undefined" @blur="suggestions = undefined"
+      />
+      <!-- Pressing the mouse on it would take the focus, and with it the list, before the click. -->
+      <v-card v-if="suggestions" elevation="4" class="suggestions" role="listbox" :style="{ left: `${suggestions.left}px`, top: `${suggestions.top}px` }" @mousedown.prevent>
+        <div
+          v-for="(item, i) in suggestions.items" :key="item.insert" role="option" :aria-selected="i === active" class="flex items-center gap-2 px-3 py-1.5 text-body-medium cursor-pointer"
+          :class="{ 'bg-secondary-container text-on-secondary-container': i === active }" @mousemove="active = i" @click="choose(item)"
+        >
+          <v-icon v-if="item.icon" :icon="item.icon" size="18" class="shrink-0" />
+          <user-avatar v-else :name="item.title" :size="20" :tooltip="false" />
+          <span class="truncate">{{ item.title }}</span>
+          <span class="text-body-small shrink-0 ml-auto opacity-75">{{ item.subtitle }}</span>
+        </div>
+      </v-card>
+    </div>
     <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-    <div v-else v-highlight class="markdown-body px-4 py-3 min-h-24" v-html="preview || `<p>${t('Nothing to preview')}</p>`" />
+    <div v-else-if="preview" v-highlight class="markdown-body px-4 py-3 min-h-24" v-html="preview" />
+    <p v-else class="px-4 py-3 min-h-24 text-body-medium text-medium-emphasis">
+      {{ preview === undefined ? t('Loading…') : t('Nothing to preview') }}
+    </p>
   </v-sheet>
 </template>
+
+<style scoped>
+.suggestions {
+  position: absolute;
+  z-index: 5;
+  width: min(18rem, 100%);
+  padding-block: 0.25rem;
+}
+</style>

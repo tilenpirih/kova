@@ -10,6 +10,8 @@ const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCo
 // A folder at a commit never changes: its entries, README and last commit kept, by the ref it was asked by too (the
 // README's links use it). ~5–300 KB each, a big folder or README the most.
 const folders = memo<RepoView>(48)
+// A markdown file as a page, by the same.
+const documents = memo<string>(24)
 
 /** A path at `?spec=<ref>/<path>`: a directory's entries and README, or a file's contents. */
 export default defineEventHandler(async (event): Promise<RepoView> => {
@@ -29,7 +31,11 @@ export default defineEventHandler(async (event): Promise<RepoView> => {
       content = lfs.size <= MAX_BLOB ? await readFile(lfs.file) : null
     // Git's own test: a NUL byte in the first 8000.
     const binary = content?.subarray(0, 8000).includes(0) ?? false
-    return { ref: at.ref, commit, path, last, type: 'blob', blob: { sha: entry.sha, size: lfs?.size ?? entry.size, binary, content: content && !binary ? content.toString() : null } }
+    const text = content && !binary ? content.toString() : null
+    const html = text && MARKDOWN.test(path)
+      ? await documents([dir, commit, path, at.ref].join('\0'), async () => renderMarkdown(text, { repo: `${owner}/${name}`, ref: at.ref, dir: path.split('/').slice(0, -1).join('/'), anchors: true }))
+      : undefined
+    return { ref: at.ref, commit, path, last, type: 'blob', blob: { sha: entry.sha, size: lfs?.size ?? entry.size, binary, content: text, html } }
   }
 
   return folders([dir, commit, path, at.ref].join('\0'), () => folder(dir, owner, name, at.ref, commit, path, last))

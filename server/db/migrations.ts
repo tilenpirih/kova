@@ -1000,4 +1000,19 @@ export const MIGRATIONS = [
   CREATE INDEX tokens_user ON tokens (user_id);
   CREATE INDEX notifications_issue ON notifications (issue_id);
   `,
+
+  // 51: emoji on an issue's or pull request's own text (comment_id null) or on a comment (server/utils/reactions.ts).
+  `
+  CREATE TABLE reactions (
+    id INTEGER PRIMARY KEY,
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    comment_id INTEGER REFERENCES comments ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    emoji TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE UNIQUE INDEX reactions_once ON reactions (issue_id, coalesce(comment_id, 0), user_id, emoji);
+  CREATE INDEX reactions_comment ON reactions (comment_id);
+  CREATE INDEX reactions_user ON reactions (user_id);
+  `,
 ]

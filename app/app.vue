@@ -92,6 +92,7 @@ const unread = computed(() => notificationCount.value.unread)
       </v-btn>
       <v-btn to="/time" :prepend-icon="mdiTimerOutline" stacked :text="t('Time')" />
     </v-bottom-navigation>
+    <confirm-dialog />
     <!-- toast() (app/utils/toast.ts): up to four stacked behind each other, spread out and paused on hover. -->
     <v-snackbar-queue v-model="toasts" location="bottom end" total-visible="4" display-strategy="overflow" collapsed closable timer="bottom" />
   </v-app>

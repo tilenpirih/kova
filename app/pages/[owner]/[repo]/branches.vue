@@ -9,14 +9,16 @@ definePageMeta({ alias: '/:owner()/:repo()/tags' })
 const { owner, name } = props.repo
 const route = useRoute()
 const kind = computed(() => route.path.endsWith('/tags') ? 'tag' : 'branch')
-useHead({ title: () => `${kind.value === 'tag' ? 'Tags' : 'Branches'} · ${owner}/${name}` })
+useHead({ title: () => `${kind.value === 'tag' ? t('Tags') : t('Branches')} · ${owner}/${name}` })
 
 const { data: refs, refresh } = await useFetch<RefDetail[]>(`/api/repos/${owner}/${name}/refs`)
 const user = useUser()
 const canWrite = props.repo.access !== 'read'
 async function remove(branch: string) {
+  if (!await confirmed({ title: t('Delete the branch {name}?', { name: branch }), text: t('Commits that are on no other branch go with it.'), action: t('Delete') }))
+    return
   try {
-    await $fetch(`/api/repos/${owner}/${name}/branches/${branch}`, { method: 'DELETE' })
+    await $fetch(`/api/repos/${owner}/${name}/branches/${encodeURIComponent(branch)}`, { method: 'DELETE' })
     toast.success(t('{name} deleted', { name: branch }))
     await Promise.all([refresh(), refreshNuxtData()])
   }
@@ -71,7 +73,7 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
                   :text="`#${r.pull}`" class="mr-1"
                 />
                 <v-btn
-                  v-else-if="user && r.ahead" :to="`${repoPath(owner, name, 'compare')}/${repo.defaultBranch}...${r.name}`" :icon="mdiSourcePull" variant="text"
+                  v-else-if="user && r.ahead" :to="comparePath(owner, name, repo.defaultBranch!, r.name)" :icon="mdiSourcePull" variant="text"
                   size="small" :aria-label="t('Open a pull request from {name}', { name: r.name })"
                 />
                 <v-btn v-if="canWrite" :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: r.name })" @click="remove(r.name)" />

@@ -14,7 +14,9 @@ const canWrite = props.repo.access !== 'read' && !props.repo.archived
 
 const slug = computed(() => [route.params.page ?? []].flat().join('/') || 'Home')
 const mode = computed(() => route.query.new !== undefined ? 'new' : route.query.edit !== undefined ? 'edit' : route.query.history !== undefined ? 'history' : 'view')
-const go = (query: Record<string, string | undefined>, page = slug.value) => navigateTo({ path: `/${owner}/${name}/wiki/${page === 'Home' ? '' : page}`, query })
+const pathOf = (page: string) => repoPath(owner, name, 'wiki', page === 'Home' ? undefined : page)
+const apiOf = (page: string) => `${api}/${page.split('/').map(encodeURIComponent).join('/')}`
+const go = (query: Record<string, string | undefined>, page = slug.value) => navigateTo({ path: pathOf(page), query })
 
 // ?q= searches the pages' titles and text (in the URL, to link to).
 const q = computed(() => String(route.query.q ?? ''))
@@ -27,8 +29,8 @@ const { data: wiki, refresh: refreshList } = await useFetch<{ head: string | nul
 const folders = computed(() => Map.groupBy(wiki.value?.pages ?? [], p => p.folder))
 interface Page { slug: string, title: string, markdown: string, html: string, head: string | null, at: string | null, last: Commit | null }
 // A page that isn't there yet (error) is an empty state that offers to write it, not an error page.
-const { data: page, error, refresh: refreshPage } = await useFetch<Page>(() => `${api}/${slug.value}`, { query: computed(() => ({ at: route.query.at })) })
-const { data: history } = useFetch<{ history: Commit[] }>(() => `${api}/${slug.value}`, {
+const { data: page, error, refresh: refreshPage } = await useFetch<Page>(() => apiOf(slug.value), { query: computed(() => ({ at: route.query.at })) })
+const { data: history } = useFetch<{ history: Commit[] }>(() => apiOf(slug.value), {
   query: { history: '' },
   immediate: mode.value === 'history',
   watch: [() => mode.value === 'history' && slug.value],
@@ -46,13 +48,17 @@ watch(mode, m => {
   if (m === 'new')
     Object.assign(draft, { title: String(route.query.title ?? ''), content: '', message: '' })
 }, { immediate: true })
+const saved = useUnsaved(() => mode.value === 'new' ? !!draft.content : mode.value === 'edit' && !!page.value && (draft.content !== page.value.markdown || draft.title !== page.value.title))
 async function save() {
+  if (saving.value || !draft.title.trim())
+    return
   saving.value = true
   try {
-    const { slug: saved } = mode.value === 'new'
+    const { slug: to } = mode.value === 'new'
       ? await $fetch<{ slug: string }>(api, { method: 'POST', body: { ...draft, message: draft.message.trim() || defaultMessage.value } })
-      : await $fetch<{ slug: string }>(`${api}/${slug.value}`, { method: 'PUT', body: { ...draft, message: draft.message.trim() || defaultMessage.value, base: page.value?.head ?? null } })
-    await go({}, saved)
+      : await $fetch<{ slug: string }>(apiOf(slug.value), { method: 'PUT', body: { ...draft, message: draft.message.trim() || defaultMessage.value, base: page.value?.head ?? null } })
+    saved()
+    await go({}, to)
     await Promise.all([refreshList(), refreshPage()])
   }
   catch (e) {
@@ -61,9 +67,17 @@ async function save() {
   saving.value = false
 }
 async function remove() {
-  await $fetch(`${api}/${slug.value}`, { method: 'DELETE' }).catch(toast.error)
-  await refreshList()
-  await go({}, 'Home')
+  if (!await confirmed({ title: t('Delete {title}?', { title: page.value!.title }), text: t('Its history stays in the wiki\'s git repository.'), action: t('Delete') }))
+    return
+  try {
+    await $fetch(apiOf(slug.value), { method: 'DELETE' })
+    saved()
+    await go({}, 'Home')
+    await refreshList()
+  }
+  catch (e) {
+    toast.error(e)
+  }
 }
 
 const cloneUrl = `${useRequestURL({ xForwardedHost: true, xForwardedProto: true }).origin}/${owner}/${name}.wiki.git`
@@ -108,7 +122,7 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
             </h1>
             <v-list class="py-0 rounded-lg hairline">
               <v-list-item
-                v-for="r in wiki.results" :key="r.slug" :to="`/${owner}/${name}/wiki/${r.slug === 'Home' ? '' : r.slug}`" class="hairline-b"
+                v-for="r in wiki.results" :key="r.slug" :to="pathOf(r.slug)" class="hairline-b"
                 :title="r.folder ? `${r.folder.replace(/-/g, ' ')} / ${r.title}` : r.title"
               >
                 <v-list-item-subtitle v-for="m in r.matches" :key="m.line" class="font-code text-body-small">
@@ -174,7 +188,7 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
                 </v-list-subheader>
                 <v-list-item
                   v-for="p in list" :key="p.slug" :title="p.title" :active="p.slug === slug" :class="{ 'pl-6': folder }"
-                  :to="`/${owner}/${name}/wiki/${p.slug === 'Home' ? '' : p.slug}`"
+                  :to="pathOf(p.slug)"
                 />
               </template>
             </v-list>

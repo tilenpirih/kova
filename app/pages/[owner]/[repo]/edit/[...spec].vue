@@ -30,7 +30,27 @@ function changes() {
     ? [{ path: path.value, content: text.value }]
     : [{ path: path.value, content: text.value }, { path: original, content: null }]
 }
-const done = (to: string, isNew: boolean) => navigateTo(isNew ? `${repoPath(owner, name, 'compare')}/${branch.value}...${to}` : repoPath(owner, name, 'blob', to, path.value))
+const dirty = computed(() => text.value !== (creating ? '' : view.value?.blob?.content ?? '') || (!creating && path.value !== original))
+const saved = useUnsaved(() => dirty.value)
+function done(to: string, isNew: boolean) {
+  saved()
+  return navigateTo(isNew ? comparePath(owner, name, branch.value!, to) : repoPath(owner, name, 'blob', to, path.value))
+}
+// Markdown as it will show.
+const markdown = computed(() => /\.(?:md|markdown|mdown)$/i.test(fileName.value))
+const showing = ref<'text' | 'preview'>('text')
+const preview = ref<string>()
+watch(showing, async now => {
+  preview.value = undefined
+  if (now === 'text')
+    return
+  const { html } = await $fetch<{ html: string }>(`${api}/markdown`, { method: 'POST', body: { text: text.value, file: path.value, ref: branch.value } }).catch(e => {
+    toast.error(e)
+    return { html: '' }
+  })
+  preview.value = html
+})
+watch(markdown, is => is || (showing.value = 'text'))
 const back = () => navigateTo(repoPath(owner, name, creating ? 'tree' : 'blob', view.value?.ref, original))
 </script>
 
@@ -46,11 +66,20 @@ const back = () => navigateTo(repoPath(owner, name, creating ? 'tree' : 'blob', 
           v-model="path" density="compact" hide-details class="font-code min-w-60 flex-1 max-w-[40rem]" :aria-label="t('File path')"
           :placeholder="creating ? t('Name the file; a / makes folders') : undefined" :autofocus="creating"
         />
+        <v-btn-toggle v-if="markdown" v-model="showing" mandatory density="compact" variant="outlined" divided color="primary">
+          <v-btn value="text" :text="t('Write')" size="small" />
+          <v-btn value="preview" :text="t('Preview')" size="small" />
+        </v-btn-toggle>
         <v-spacer />
         <v-btn variant="text" :text="t('Cancel')" @click="back" />
-        <v-btn color="primary" :prepend-icon="mdiSourceCommit" :disabled="!fileName" :text="t('Commit changes…')" @click="dialog = true" />
+        <v-btn color="primary" :prepend-icon="mdiSourceCommit" :disabled="!fileName || !dirty" :text="t('Commit changes…')" @click="dialog = true" />
       </div>
-      <code-editor :key="fileName.split('.').at(-1)" v-model="text" :name="fileName" class="flex-1 min-h-0" />
+      <code-editor v-show="showing === 'text'" :key="fileName.split('.').at(-1)" v-model="text" :name="fileName" class="flex-1 min-h-0" />
+      <div v-if="showing === 'preview'" class="flex-1 min-h-0 overflow-auto">
+        <v-progress-linear v-if="preview === undefined" indeterminate />
+        <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
+        <article v-else v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="preview" />
+      </div>
       <commit-dialog v-model="dialog" :repo="repo" :branch="branch" :parent="view!.commit" :default-message="defaultMessage" :changes="changes" @done="done" />
     </template>
   </div>

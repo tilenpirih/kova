@@ -3,6 +3,9 @@ export function repoPath(owner: string, name: string, ...parts: (string | undefi
   return `/${[owner, name, ...parts].filter(Boolean).join('/').split('/').map(encodeURIComponent).join('/')}`
 }
 
+/** The page that compares two branches and opens a pull request: what `head` would bring into `base`. */
+export const comparePath = (owner: string, name: string, base: string, head: string) => repoPath(owner, name, 'compare', `${base}...${head}`)
+
 /**
  * A click on a plain `<a href>` inside a long list, through the router: one handler on the list instead of a NuxtLink
  * per row, which costs the server more to render than the rest of the page (a folder of 563, a blame of 300 hunks).

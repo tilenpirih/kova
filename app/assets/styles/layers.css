@@ -120,6 +120,18 @@
   color: rgb(var(--v-theme-on-secondary-container));
 }
 
+/* What floats over the page, a tone above it as in Material 3: on the page's own surface colour a menu's edge was
+   lost in the dark theme, which shows no shadow. */
+.v-menu > .v-overlay__content > :is(.v-list, .v-card, .v-sheet),
+.v-autocomplete__content > .v-list,
+.v-select__content > .v-list,
+.suggestions.v-card {
+  background: rgb(var(--v-theme-surface-container));
+}
+.v-dialog > .v-overlay__content > :is(.v-card, .v-sheet, .v-form > .v-card) {
+  background: rgb(var(--v-theme-surface-container-high));
+}
+
 /* Vuetify keeps a card's title and subtitle on one line and cuts the rest: on a phone that loses what they say. */
 .v-card-title,
 .v-card-subtitle {
@@ -237,6 +249,54 @@ devframes-onboard {
   padding-left: 1em;
   border-left: 3px solid rgba(var(--v-border-color), var(--v-border-opacity));
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+/* A heading's own link (READMEs, wikis), in the margin beside it while the pointer is on the heading. */
+.markdown-body :is(h1, h2, h3, h4, h5, h6) {
+  position: relative;
+  scroll-margin-top: 1rem;
+}
+.markdown-body .anchor {
+  position: absolute;
+  right: 100%;
+  top: 0;
+  width: 1.25rem;
+  text-align: center;
+  text-decoration: none;
+  opacity: 0;
+}
+.markdown-body .anchor::before {
+  content: '#';
+}
+.markdown-body :is(h1, h2, h3, h4, h5, h6):hover > .anchor {
+  opacity: 0.6;
+}
+/* GitHub's alerts (> [!NOTE]): the quote's line and title in the colour of its kind. */
+.markdown-body .alert {
+  --alert: var(--v-theme-info);
+  padding: 0.5em 1em;
+  border-left-color: rgb(var(--alert));
+  background: rgba(var(--alert), 0.06);
+  border-radius: 0 6px 6px 0;
+  color: inherit;
+}
+.markdown-body .alert > * + * {
+  margin-top: 0.5em;
+}
+.markdown-body .alert-tip {
+  --alert: var(--v-theme-success);
+}
+.markdown-body .alert-important {
+  --alert: var(--v-theme-primary);
+}
+.markdown-body .alert-warning {
+  --alert: var(--v-theme-warning);
+}
+.markdown-body .alert-caution {
+  --alert: var(--v-theme-error);
+}
+.markdown-body .alert-title {
+  font-weight: 600;
+  color: rgb(var(--alert));
 }
 .markdown-body table {
   border-collapse: collapse;

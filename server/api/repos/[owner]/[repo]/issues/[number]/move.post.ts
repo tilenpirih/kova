@@ -31,6 +31,16 @@ export default defineEventHandler(async event => {
       copy.id,
       issue.id,
     )
+    // Reactions: the copies are in the same order as the comments they were made from.
+    const numbered = 'SELECT id, row_number() OVER (ORDER BY id) AS n FROM comments WHERE issue_id = ? AND pending = 0 AND path IS NULL'
+    run('INSERT INTO reactions (issue_id, user_id, emoji, created_at) SELECT ?, user_id, emoji, created_at FROM reactions WHERE issue_id = ? AND comment_id IS NULL', copy.id, issue.id)
+    run(
+      `INSERT INTO reactions (issue_id, comment_id, user_id, emoji, created_at)
+       SELECT ?, b.id, x.user_id, x.emoji, x.created_at FROM (${numbered}) a JOIN (${numbered}) b ON b.n = a.n JOIN reactions x ON x.comment_id = a.id`,
+      copy.id,
+      issue.id,
+      copy.id,
+    )
     run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'moved_from\')', copy.id, user.id, `${repo.owner}/${repo.name}#${issue.number}`)
     run('INSERT INTO issue_subscriptions (user_id, issue_id, subscribed) SELECT user_id, ?, subscribed FROM issue_subscriptions WHERE issue_id = ?', copy.id, issue.id)
     run('UPDATE time_entries SET issue_id = ? WHERE issue_id = ?', copy.id, issue.id)

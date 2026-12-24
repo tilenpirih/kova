@@ -64,8 +64,8 @@ export interface RepoView {
   last: Commit | null
   entries?: TreeEntry[]
   readme?: { path: string, html: string } | null
-  /** content: null when binary or too big to show. */
-  blob?: { sha: string, size: number, binary: boolean, content: string | null }
+  /** content: null when binary or too big to show. html: a markdown file, rendered. */
+  blob?: { sha: string, size: number, binary: boolean, content: string | null, html?: string }
 }
 
 export interface CommitDetail extends Commit {
