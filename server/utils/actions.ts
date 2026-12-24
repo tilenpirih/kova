@@ -619,8 +619,8 @@ export async function actionsOnRefMoved(dir: string, repo: RepoRow, actorId: num
 }
 
 /**
- * A pull request opened, reopened, or (from a fork) pushed to: its pull_request workflows, from its head commit. Never
- * throws. A fork's workflow is anyone's code on these runners, so it gets no secrets, and unless both its author and
+ * A pull request opened, reopened, ready for review, closed, or (from a fork) pushed to: its pull_request workflows,
+ * from its head commit. Never throws. A fork's workflow is anyone's code on these runners, so it gets no secrets, and unless both its author and
  * whoever did this can write here, it waits for someone who can to let it run (approveRun), again after each push.
  */
 export function actionsOnPull(repo: RepoRow, issueId: number, action: string, actorId: number | null) {
@@ -637,8 +637,10 @@ export function actionsOnPull(repo: RepoRow, issueId: number, action: string, ac
   // What waited for the commit before this one isn't worth a look any more.
   for (const old of fork ? heldRuns(issueId) : [])
     cancelRun(old.id)
-  git(dir, ['rev-parse', '--verify', '--quiet', fork ? `refs/pull/${number}/head` : `refs/heads/${pull.head}`])
-    .then(out => pullRuns(dir, repo, issueId, action, actorId, out.trim(), fork))
+  // A closed one's branch may be gone already.
+  const kept = `refs/pull/${number}/head`
+  Promise.resolve(pull.mergedAt ? pull.headSha : refSha(dir, fork ? kept : `refs/heads/${pull.head}`).then(sha => sha ?? refSha(dir, kept)))
+    .then(sha => sha ? pullRuns(dir, repo, issueId, action, actorId, sha, fork) : undefined)
     .catch(error => console.warn(`[actions] ${repo.owner}/${repo.name}: ${(error as Error).message}`))
 }
 
@@ -648,7 +650,8 @@ async function pullRuns(dir: string, repo: RepoRow, issueId: number, action: str
   // Runs check out refs/pull/<n>/head, as on Gitea: kept at the head they test.
   await git(dir, ['update-ref', `refs/pull/${issue.number}/head`, sha])
   // Path filters look at everything the pull request changes, as GitHub's do; unknown lets them through.
-  const paths = await git(dir, ['diff', '--name-only', '-z', `refs/heads/${pull.base}...${sha}`, '--']).then(out => out.split('\0').filter(Boolean), () => undefined)
+  const from = pull.mergedAt ? [pull.mergeBase!, sha] : [`refs/heads/${pull.base}...${sha}`]
+  const paths = await git(dir, ['diff', '--name-only', '-z', ...from, '--']).then(out => out.split('\0').filter(Boolean), () => undefined)
   await startRuns(repo, dir, {
     event: 'pull_request',
     action,
@@ -662,6 +665,24 @@ async function pullRuns(dir: string, repo: RepoRow, issueId: number, action: str
     title: issue.title,
     ...fork,
   })
+}
+
+/** A release went out: its `release` workflows, from the tag's commit. Never throws. */
+export async function actionsOnRelease(repo: RepoRow, tag: string, body: NonNullable<ReturnType<typeof releaseBody>>, actorId: number | null) {
+  const dir = repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)!
+  const sha = await refSha(dir, `refs/tags/${tag}`)
+  if (!sha)
+    return
+  await startRuns(repo, dir, {
+    event: 'release',
+    action: body.release.prerelease ? 'prereleased' : 'released',
+    ref: `refs/tags/${tag}`,
+    filterRef: `refs/tags/${tag}`,
+    sha,
+    payload: await fullPayload(repo, body, actorId),
+    actorId,
+    title: body.release.name || tag,
+  }).catch(error => console.warn(`[actions] ${repo.owner}/${repo.name}: ${(error as Error).message}`))
 }
 
 /** "Run workflow" (workflow_dispatch): a workflow from a branch's head, with the inputs given. */

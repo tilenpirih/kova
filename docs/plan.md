@@ -630,7 +630,8 @@ Features:
       finds along with people; keyboard shortcuts
 - [x] MCP: code, commits, CI logs, merging, and commits without a clone
 - [x] A workflow's `concurrency` (one run of a group at a time, `cancel-in-progress`) and `run-name`; their expressions
-      worked out by the server (`expressions.ts`). A job's own `concurrency` isn't looked at
+      worked out by the server (`expressions.ts`). A job's own `concurrency` isn't looked at. Workflows on `release`,
+      and on a pull request's `ready_for_review` and `closed`
 - [x] CI badges at GitHub's address (`…/actions/workflows/ci.yml/badge.svg`), copied from the Actions page
 - [x] Commits signed with GPG verified too (openpgp.ts: node's crypto, no library), with the keys in Settings → Keys
 - [x] Markdown: Mermaid diagrams (app/utils/diagrams.ts: drawn in the browser, loaded only for a page that has one, as

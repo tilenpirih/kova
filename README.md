@@ -346,14 +346,14 @@ docker run -d --name kova-runner --restart unless-stopped \
   gitea/act_runner:latest
 ```
 
-Workflows start on `push` (branch, tag and path filters), `pull_request` (opened, synchronize, reopened),
-`workflow_dispatch` ("Run workflow" in the Actions tab, with its inputs) and `schedule` (cron, in UTC, from the default
-branch). Matrices, `needs` and job `if: always()` work, and so do a workflow's `run-name` and `concurrency`: one run of a
-group at a time, the newest waiting for it or, with `cancel-in-progress`, taking its place;
-`uses:` actions come from GitHub; the job's token (`github.token`) clones and pushes its repository. Secrets and variables are in
-repository Settings. Each job's result is a commit status, so pull requests show it and a protected branch can require
-it. An organization has secrets and variables too, for every repository in it and its subgroups; the nearest one of a
-name wins.
+Workflows start on `push` (branch, tag and path filters), `pull_request` (opened, synchronize, reopened, and
+ready_for_review and closed where asked for), `release` (once it's published), `workflow_dispatch` ("Run workflow" in
+the Actions tab, with its inputs) and `schedule` (cron, in UTC, from the default branch). Matrices, `needs` and job
+`if: always()` work, and so do a workflow's `run-name` and `concurrency`: one run of a group at a time, the newest
+waiting for it or, with `cancel-in-progress`, taking its place. `uses:` actions come from GitHub; the job's token
+(`github.token`) clones and pushes its repository. Secrets and variables are in repository Settings. Each job's result
+is a commit status, so pull requests show it and a protected branch can require it. An organization has secrets and
+variables too, for every repository in it and its subgroups; the nearest one of a name wins.
 
 A pull request from a fork runs only once someone with write access allows it (on the pull request or the run, again
 after each push), without secrets or variables and with a token that only reads.

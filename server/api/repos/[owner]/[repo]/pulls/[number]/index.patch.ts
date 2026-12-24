@@ -33,8 +33,10 @@ export default defineEventHandler(async event => {
   if (draft !== undefined)
     run('UPDATE pull_requests SET draft = ? WHERE issue_id = ?', draft ? 1 : 0, issue.id)
   if (draft === false) {
-    if (pull.draft)
+    if (pull.draft) {
       await askCodeOwners(dir, repo, issue.id, user.id)
+      actionsOnPull(repo, issue.id, 'ready_for_review', user.id)
+    }
     await tryAutoMerge(issue.id)
   }
   return { ok: true }

@@ -153,10 +153,10 @@ export function cronMatches(expression: string, at: Date) {
 }
 
 export interface Trigger {
-  event: 'push' | 'pull_request' | 'workflow_dispatch' | 'schedule'
+  event: 'push' | 'pull_request' | 'release' | 'workflow_dispatch' | 'schedule'
   /** push: refs/heads/x or refs/tags/x; pull_request: the base branch's refs/heads/x. */
   ref: string
-  /** pull_request: opened, synchronize, reopened. */
+  /** pull_request: opened, synchronize, reopened, ready_for_review, closed; release: released or prereleased. */
   action?: string
   /** The files the change touches; undefined: unknown (a new branch), so path filters let it through. */
   paths?: string[]
@@ -173,6 +173,9 @@ export function runsOn(workflow: Workflow, t: Trigger) {
     return true
   if (t.event === 'schedule')
     return !!t.at && schedules(workflow).some(cron => cronMatches(cron, t.at!))
+  // GitHub sends each of these as a release goes out; a workflow that asks for several still runs once.
+  if (t.event === 'release')
+    return list(filters.types)?.some(type => ['published', 'created', t.action].includes(type)) ?? true
   if (t.event === 'pull_request') {
     const types = list(filters.types) ?? ['opened', 'synchronize', 'reopened']
     if (!types.includes(t.action ?? 'opened') || !passes(filters, 'branches', t.ref.replace(/^refs\/heads\//, '')))

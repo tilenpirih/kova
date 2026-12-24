@@ -208,7 +208,7 @@ export function commentHook(repo: RepoRow, issueId: number, commentId: number, s
 }
 
 /** release: published (not a draft). */
-export function releaseHook(repo: RepoRow, tag: string, senderId: number | null) {
+export function releaseBody(repo: RepoRow, tag: string) {
   const r = one<{ id: number, title: string, body: string, prerelease: number, createdAt: string, authorId: number | null }>(
     'SELECT id, title, body, prerelease, created_at AS createdAt, author_id AS authorId FROM releases WHERE repo_id = ? AND tag = ?',
     repo.id,
@@ -217,7 +217,7 @@ export function releaseHook(repo: RepoRow, tag: string, senderId: number | null)
   if (!r)
     return
   const url = `${siteUrl()}/${repo.owner}/${repo.name}`
-  return emitHook(repo, 'release', {
+  return {
     action: 'published',
     release: {
       id: r.id,
@@ -231,7 +231,7 @@ export function releaseHook(repo: RepoRow, tag: string, senderId: number | null)
       author: userPayload(r.authorId),
       html_url: `${url}/releases`,
     },
-  }, senderId)
+  }
 }
 
 /** workflow_run: completed, a CI run and how it ended. A chat hears only of those that didn't go through. */

@@ -124,3 +124,11 @@ it('a run\'s title and concurrency group, their expressions worked out', () => {
   assert.equal(settings(`concurrency:\n  group: x\n  cancel-in-progress: ${e(`github.ref != 'refs/heads/main'`)}`).cancels, false)
   assert.throws(() => settings(`concurrency: ${e('matrix.os')}`))
 })
+
+it('a release runs a workflow once, whichever of its types it asks for', () => {
+  const on = (types: string) => parseWorkflow(`on: {release: ${types}}\njobs: {a: {runs-on: x}}`, 'w.yml') as Workflow
+  const out = (types: string, action = 'released') => runsOn(on(types), { event: 'release', ref: 'refs/tags/v1', action })
+  assert.ok(out('null') && out('{types: [published]}') && out('{types: created}') && out('{types: [released, published]}'))
+  assert.ok(!out('{types: [prereleased]}') && out('{types: [prereleased]}', 'prereleased') && !out('{types: [deleted]}'))
+  assert.ok(!runsOn(on('null'), { event: 'push', ref: 'refs/tags/v1' }))
+})

@@ -64,10 +64,11 @@ export function issueEvent(repo: RepoRow, issueId: number, action: 'opened' | 'c
   notify(repo, issueId, activityId, actorId, text)
   noteMentions(repo, issueId, actorId, text)
   issueHook(repo, issueId, action, actorId)
-  if (pull && action !== 'closed')
-    actionsOnPull(repo, issueId, action, actorId)
-  else if (pull)
+  // A fork's closed one has nothing to run any more, nor to ask anyone to let run.
+  if (pull && action === 'closed')
     heldRuns(issueId).forEach(r => cancelRun(r.id))
+  if (pull && !(action === 'closed' && pull.headOwner))
+    actionsOnPull(repo, issueId, action, actorId)
 }
 
 /** A comment, or a review (approved, changes asked for), on an issue or pull request. */
@@ -156,7 +157,11 @@ export function commitCommentEvent(repo: RepoRow, commit: { sha: string, subject
 /** A release published. */
 export function releaseEvent(repo: RepoRow, tag: string, title: string, actorId: number | null) {
   record(repo.id, actorId, 'release', null, { tag, title })
-  releaseHook(repo, tag, actorId)
+  const body = releaseBody(repo, tag)
+  if (!body)
+    return
+  emitHook(repo, 'release', body, actorId)
+  actionsOnRelease(repo, tag, body, actorId)
 }
 
 /**
