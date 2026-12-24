@@ -33,7 +33,8 @@ export interface GitOptions {
  */
 export async function gitRaw(dir: string, args: string[], { maxBuffer = 16 * 1024 * 1024, input, env, timeout = 30_000 }: GitOptions = {}) {
   const running = run('git', ['--git-dir', dir, ...args], { env: env ? { ...gitEnv, ...env } : gitEnv, maxBuffer, timeout, encoding: 'buffer' })
-  running.child.stdin?.end(input)
+  // git may stop reading early (it failed, or has what it needs): its exit code says so, not a broken pipe here.
+  running.child.stdin?.on('error', () => {}).end(input)
   return (await running).stdout
 }
 
@@ -590,14 +591,15 @@ function who(author: Person, committer = author) {
  */
 export async function mergeTree(dir: string, base: string, head: string) {
   try {
-    return { tree: (await git(dir, ['merge-tree', '--write-tree', '--name-only', '--no-messages', base, head])).trim(), conflicts: [] as string[] }
+    // -z: a path as it is, not "\304\215.txt" in quotes.
+    return { tree: (await git(dir, ['merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', base, head])).split('\0')[0]!.trim(), conflicts: [] as string[] }
   }
   catch (error) {
-    // Exit 1: conflicts. The first line is still a tree, with conflict markers; then the paths.
+    // Exit 1: conflicts. The first is still a tree, with conflict markers; then the paths.
     const out = String((error as { stdout?: Buffer }).stdout ?? '')
     if ((error as { code?: number }).code !== 1 || !out)
       throw error
-    const [marked = '', ...paths] = out.trim().split('\n')
+    const [marked = '', ...paths] = out.split('\0')
     return { tree: null, conflicts: [...new Set(paths.filter(Boolean))], marked }
   }
 }
@@ -671,9 +673,12 @@ export async function deleteRef(dir: string, ref: string, old: string) {
 
 /**
  * The commits mergeBase..head replayed on `baseBranch` (a rebase without a worktree, `git replay`): the new tip, or
- * undefined if one of them conflicts. Nothing is moved; the caller updates the branch.
+ * undefined if one of them conflicts, or is a merge (git replay takes none). Nothing is moved; the caller updates the
+ * branch.
  */
 export async function rebaseOnto(dir: string, baseBranch: string, mergeBase: string, head: string, committer: Person) {
+  if ((await git(dir, ['rev-list', '-n1', '--merges', `${mergeBase}..${head}`])).trim())
+    return
   try {
     const out = await git(dir, ['replay', '--ref-action=print', '--advance', baseBranch, `${mergeBase}..${head}`], { env: who(committer) })
     return /^update \S+ ([0-9a-f]+)/m.exec(out)?.[1]

@@ -8,15 +8,23 @@ const body = z.object({
 
 /** A new account. The very first one is the site's admin; after that, only while registration is open. */
 export default defineEventHandler(async event => {
-  rateLimit(event, `register:${clientIp(event)}`, 10, 60)
+  if (!event.context.user?.isAdmin)
+    rateLimit(event, `register:${clientIp(event)}`, 10, 60)
   const { name, email, password } = await readValidatedBody(event, body.parse)
-  const first = !one(`SELECT 1 FROM users WHERE kind = 'user' LIMIT 1`)
-  if (!first && event.context.site.registration !== 'open' && !event.context.user?.isAdmin)
+  const isFirst = () => !one(`SELECT 1 FROM users WHERE kind = 'user' LIMIT 1`)
+  if (!isFirst() && event.context.site.registration !== 'open' && !event.context.user?.isAdmin)
     throw createError({ statusCode: 403, message: t('Registration is closed') })
-  assertFreeName(name)
-  if (one('SELECT 1 FROM users WHERE email = ?', email))
-    throw createError({ statusCode: 409, message: t('An account with this email exists') })
-  const id = insert('INSERT INTO users (name, email, password_hash, is_admin) VALUES (?, ?, ?, ?)', name, email, await hashPassword(password), first ? 1 : 0)
+  const hash = await hashPassword(password)
+  // Hashing takes a while: whether the name is free and this is the first account is asked right before it's made.
+  const id = transaction(() => {
+    assertFreeName(name)
+    if (one('SELECT 1 FROM users WHERE email = ?', email))
+      throw createError({ statusCode: 409, message: t('An account with this email exists') })
+    const first = isFirst()
+    if (!first && event.context.site.registration !== 'open' && !event.context.user?.isAdmin)
+      throw createError({ statusCode: 403, message: t('Registration is closed') })
+    return insert('INSERT INTO users (name, email, password_hash, is_admin) VALUES (?, ?, ?, ?)', name, email, hash, Number(first))
+  })
   audit(event, 'user.created', userTarget({ id, name }), { via: event.context.user ? 'admin' : 'register' })
   // An admin adding someone stays signed in as themselves.
   if (!event.context.user)

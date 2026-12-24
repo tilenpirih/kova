@@ -32,7 +32,7 @@ async function sendLink() {
 }
 
 // Only a path on this site: ?next=https://elsewhere must not send anyone off after signing in.
-const next = computed(() => String(route.query.next ?? '').startsWith('/') && !String(route.query.next).startsWith('//') ? String(route.query.next) : '/')
+const next = computed(() => localPath(route.query.next))
 
 async function submit() {
   busy.value = true

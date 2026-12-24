@@ -45,6 +45,12 @@ export function seeConfidential(user?: SessionUser): { where: string, params: SQ
   }
 }
 
+/** SQL for the notifications (`i`, `r`: their issue and repo) someone may still see: they may have lost access since. */
+export function visibleNotifications(user: SessionUser) {
+  const [repos, issues] = [visibleRepos(user), seeConfidential(user)]
+  return { where: `${repos.where} AND (i.id IS NULL OR ${issues.where})`, params: [...repos.params, ...issues.params] }
+}
+
 export function canSeeConfidential(user: SessionUser | undefined, issueId: number) {
   const see = seeConfidential(user)
   return !!one(`SELECT 1 FROM issues i WHERE i.id = ? AND ${see.where}`, issueId, ...see.params)
@@ -77,7 +83,9 @@ export function copyIssue(issueId: number, repoId: number) {
 /** Repeating issues that are due: a copy of each opens, carrying the repeat on to the next time. */
 export function openRepeats(at = now()) {
   for (const due of all<{ id: number, repoId: number, repeat: Repeat, repeatAt: string, authorId: number | null }>(
-    'SELECT id, repo_id AS repoId, repeat, repeat_at AS repeatAt, author_id AS authorId FROM issues WHERE repeat_at <= ?',
+    // An archived repo is read-only: its next one waits until it's back.
+    `SELECT i.id, i.repo_id AS repoId, i.repeat, i.repeat_at AS repeatAt, i.author_id AS authorId FROM issues i JOIN repos r ON r.id = i.repo_id
+     WHERE i.repeat_at <= ? AND r.archived_at IS NULL`,
     at,
   )) {
     const copy = transaction(() => {
@@ -235,14 +243,15 @@ export function userId(name: string) {
 }
 
 /**
- * Issue and comment text as HTML: markdown, with #12 linking to that issue and @name to that person. Relative links
- * point into the default branch.
+ * Issue and comment text as HTML: markdown, with #12 linking to that issue, acme/site#12 to another repo's, @name to
+ * that person and a commit's SHA to it. Relative links point into the default branch.
  */
 export function renderIssueText(source: string, repo: { owner: string, name: string }, defaultRef: string) {
-  const linked = outsideCode(source, text => text
-    .replace(/(^|[\s(])#(\d+)\b/g, `$1[#$2](/${repo.owner}/${repo.name}/issues/$2)`)
-    .replace(/(^|[\s(])@([\w-][\w.-]*)/g, '$1[@$2](/$2)'))
-  return renderMarkdown(linked, { repo: `${repo.owner}/${repo.name}`, ref: defaultRef || 'main', dir: '', rootIsRepo: false })
+  // More names than any text means to mention: the first hundred.
+  const names = mentionsIn(source).slice(0, 100)
+  const people = names.length ? all<{ name: string }>(`SELECT name FROM users WHERE name IN (${names.map(() => '?').join(', ')})`, ...names) : []
+  const full = `${repo.owner}/${repo.name}`
+  return renderMarkdown(source, { repo: full, ref: defaultRef || 'main', dir: '', rootIsRepo: false, references: { repo: full, people: new Map(people.map(p => [p.name.toLowerCase(), p.name])) } })
 }
 
 export const TIME_COLUMNS = `t.id, u.name AS user, t.started_at AS startedAt, t.seconds, t.note`

@@ -12,13 +12,6 @@ export default defineEventHandler(async event => {
   const mergeBase = (await git(dir, ['merge-base', base.commit, head.commit]).catch(() => '')).trim() || null
   const commits: Commit[] = mergeBase ? await log(dir, head.commit, { count: 250, range: mergeBase }) : []
   const { conflicts } = commits.length ? await mergeTree(dir, base.commit, head.commit) : { conflicts: [] }
-  const open = one<{ number: number }>(
-    `SELECT i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id
-     WHERE i.repo_id = ? AND p.head = ? AND p.head_repo_id IS ? AND p.base = ? AND i.closed_at IS NULL`,
-    repo.id,
-    head.name,
-    head.fork?.id ?? null,
-    base.name,
-  )
-  return { base: base.name, head: String(query.head), mergeBase, headSha: head.commit, commits, conflicts, open: open?.number ?? null }
+  const open = openPullLike(repo.id, { head: head.name, headRepoId: head.fork?.id ?? null, headOwner: head.fork?.owner ?? null }, base.name)
+  return { base: base.name, head: String(query.head), mergeBase, headSha: head.commit, commits, conflicts, open: open ?? null }
 })

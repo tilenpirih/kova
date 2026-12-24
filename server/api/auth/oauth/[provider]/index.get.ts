@@ -16,14 +16,13 @@ export default defineEventHandler(async event => {
     url = await authorizeUrl(provider, state, verifier)
   }
   catch (e) {
-    return sendRedirect(event, `/login?error=${encodeURIComponent(`${provider.name} can't be reached: ${(e as Error).message}`)}`)
+    return sendRedirect(event, `/login?error=${encodeURIComponent(t('{provider} can\'t be reached: {message}', { provider: provider.name, message: (e as Error).message }))}`)
   }
   setCookie(event, 'oauth_state', JSON.stringify({
     provider: provider.id,
     state,
     verifier,
-    // Only a path on this site.
-    next: next.startsWith('/') && !next.startsWith('//') ? next : '/',
+    next: localPath(next),
     link: query.link === '1',
     // An invite being taken up with this account (links.ts).
     invite: typeof query.invite === 'string' ? query.invite : undefined,

@@ -37,7 +37,9 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: 409, message: t('That line isn\'t there any more') })
   // Its lines (one, or from startLine) become the suggested ones.
   const first = c.startLine ?? c.line
-  file.splice(first - 1, c.line - first + 1, ...lines)
+  // In the file's own line ends: a Windows file keeps its \r.
+  const end = file[c.line - 1]!.endsWith('\r') ? '\r' : ''
+  file.splice(first - 1, c.line - first + 1, ...lines.map(l => l + end))
   const me = { name: user.fullName || user.name, email: user.email }
   const message = `Apply suggestion${c.author ? ` from @${c.author}` : ''}\n\nOn ${c.path}:${first === c.line ? c.line : `${first}-${c.line}`} in #${issue.number}.`
   const sha = await commitFiles(dir, detail.headSha, [{ path: c.path, content: file.join('\n') }], message, me)

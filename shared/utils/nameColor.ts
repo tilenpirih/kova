@@ -13,5 +13,7 @@ export function nameColor(name: string) {
 /** "carol" → "C", "dave-kovac" or "Dave Kovač" → "DK". */
 export function initials(name: string) {
   const parts = name.split(/[\s._-]+/).filter(Boolean)
-  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts.at(-1)![0] : '')).toUpperCase() || '?'
+  // Whole characters: an emoji's first half draws a box.
+  const first = (part = '') => String.fromCodePoint(part.codePointAt(0)!)
+  return (parts.length ? first(parts[0]) + (parts.length > 1 ? first(parts.at(-1)) : '') : '').toUpperCase() || '?'
 }

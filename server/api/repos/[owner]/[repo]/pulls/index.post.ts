@@ -82,15 +82,8 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: 400, message: t('Pick two different branches') })
   if (!(await git(dir, ['rev-list', '--count', `${base.commit}..${head.commit}`])).trim().replace(/^0$/, ''))
     throw createError({ statusCode: 400, message: t('{name} already has everything on {name2}', { name: base.name, name2: input.head }) })
-  const open = one<{ number: number }>(
-    `SELECT i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id
-     WHERE i.repo_id = ? AND p.head = ? AND p.head_repo_id IS ? AND p.base = ? AND i.closed_at IS NULL`,
-    repo.id,
-    head.name,
-    head.fork?.id ?? null,
-    base.name,
-  )
+  const open = openPullLike(repo.id, { head: head.name, headRepoId: head.fork?.id ?? null, headOwner: head.fork?.owner ?? null }, base.name)
   if (open)
-    throw createError({ statusCode: 409, message: t('#{number} already asks to merge {name} into {name2}', { number: open.number, name: input.head, name2: base.name }) })
+    throw createError({ statusCode: 409, message: t('#{number} already asks to merge {name} into {name2}', { number: open, name: input.head, name2: base.name }) })
   return { number: await createPull(dir, repo, user.id, { title: input.title, body: input.body, head, base: base.name, draft: input.draft }) }
 })

@@ -39,7 +39,7 @@ export function totpCode(secret: string, step: number) {
 export function totpStep(secret: string, code: string, now = Date.now()) {
   const current = Math.floor(now / 1000 / STEP_SECONDS)
   return [current - 1, current, current + 1].find(step =>
-    code.length === 6 && timingSafeEqual(Buffer.from(totpCode(secret, step)), Buffer.from(code)))
+    /^\d{6}$/.test(code) && timingSafeEqual(Buffer.from(totpCode(secret, step)), Buffer.from(code)))
 }
 
 /**

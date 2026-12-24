@@ -123,6 +123,10 @@ export default defineEventHandler(async event => {
   if ((!writer && !author) || (!writer && metadata))
     throw createError({ statusCode: 403, message: t('You need write access to this repository') })
 
+  const merged = !!findPull(issue.id)?.mergedAt
+  if (merged && input.state === 'open')
+    throw createError({ statusCode: 409, message: t('It\'s merged: more changes need a new pull request') })
+
   let added: number[] = []
   const changed = transaction(() => {
     const set = (column: string, value: string | number | null) => run(`UPDATE issues SET ${column} = ? WHERE id = ?`, value, issue.id)
@@ -163,7 +167,7 @@ export default defineEventHandler(async event => {
           )
       set('column_id', column?.id ?? null)
       // The last column is "done".
-      if (column)
+      if (column && !merged)
         state ??= column.last ? 'closed' : 'open'
     }
     set('updated_at', now())

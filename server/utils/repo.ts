@@ -1,7 +1,10 @@
 import type { H3Event } from 'h3'
 import type { Access, RepoSummary } from '#shared/types/git'
 import type { SessionUser } from '#shared/types/site'
-import { createReadStream } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { createReadStream, renameSync } from 'node:fs'
+import { mkdir, rm } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { z } from 'zod'
 
 export interface RepoRow {
@@ -71,8 +74,36 @@ export function creatableOwner(user: Pick<SessionUser, 'id' | 'isAdmin'>, name: 
   return owner
 }
 
-/** A new repo's row (its folder made already), which its maker watches. Its id. */
-export function addRepo(user: Pick<SessionUser, 'id' | 'isAdmin'>, owner: { id: number, kind: 'user' | 'org' }, name: string, description: string, isPrivate: boolean) {
+/**
+ * A new repo: `make` fills a folder (an import may take minutes) beside where it goes, then the folder and its row go in
+ * together. Of two at once by the same name, the later one gets a 409 and only its own folder goes. Its id and folder.
+ */
+export async function makeRepo(user: Pick<SessionUser, 'id' | 'isAdmin'>, owner: { id: number, name: string, kind: 'user' | 'org' }, repo: { name: string, description: string, private: boolean }, make: (dir: string) => Promise<unknown>) {
+  const dir = repoDir(useRuntimeConfig().dataDir, owner.name, repo.name)!
+  const temp = `${dir}.${randomBytes(6).toString('hex')}.new`
+  await mkdir(dirname(dir), { recursive: true })
+  try {
+    await make(temp)
+    const id = transaction(() => {
+      if (findRepo(owner.name, repo.name))
+        throw createError({ statusCode: 409, message: t('{name}/{name2} exists', { name: owner.name, name2: repo.name }) })
+      const id = addRepo(user, owner, repo.name, repo.description, repo.private)
+      renameSync(temp, dir)
+      return id
+    })
+    return { id, dir }
+  }
+  catch (error) {
+    await rm(temp, { recursive: true, force: true })
+    // A folder no repo here has: left by hand, or a repo put there to be adopted.
+    if (['ENOTEMPTY', 'EEXIST'].includes((error as NodeJS.ErrnoException).code ?? ''))
+      throw createError({ statusCode: 409, message: t('There is a folder of that name on the server already') })
+    throw error
+  }
+}
+
+/** A new repo's row, which its maker watches. Its id. */
+function addRepo(user: Pick<SessionUser, 'id' | 'isAdmin'>, owner: { id: number, kind: 'user' | 'org' }, name: string, description: string, isPrivate: boolean) {
   const id = insert('INSERT INTO repos (owner_id, name, description, private) VALUES (?, ?, ?, ?)', owner.id, name, description, isPrivate ? 1 : 0)
   run('INSERT INTO watches (user_id, repo_id) VALUES (?, ?)', user.id, id)
   // In an organization whose members don't all write (its base role), the one who made it still runs it, as on GitHub.

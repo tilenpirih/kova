@@ -147,8 +147,6 @@ export function releaseEvent(repo: RepoRow, tag: string, title: string, actorId:
   record(repo.id, actorId, 'release', null, { tag, title })
 }
 
-const MENTION = /(?<![\w@/])@([\w-][\w.-]*)/g
-
 /**
  * Notifies the people following an issue: those @mentioned in this text, its assignees, its author, everyone who
  * commented, those who subscribed, and the repo's watchers (each for the first of those reasons), but not the one who
@@ -173,7 +171,7 @@ function notify(repo: RepoRow, issueId: number, activityId: number, actorId: num
 function followers(actorId: number | null, text: string, groups: [number[], string][]) {
   const found: string[] = []
   outsideCode(text, prose => {
-    found.push(...[...prose.matchAll(MENTION)].map(m => m[1]!.replace(/\.$/, '')))
+    found.push(...mentionsIn(prose))
     return prose
   })
   const names = [...new Set(found)]

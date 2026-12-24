@@ -42,6 +42,7 @@ function label(e: AuditEntry) {
     case 'auth.login': return t('Signed in')
     case 'auth.login_failed': return t('Sign-in failed')
     case 'auth.password_changed': return t('Changed the password')
+    case 'auth.email_changed': return t('Changed the email address')
     case 'auth.password_set': return t('Set a password')
     case 'auth.password_reset': return t('Set a new password with a link')
     case 'auth.two_factor_enabled': return t('Turned two-factor sign-in on')
@@ -109,6 +110,7 @@ function detail(e: AuditEntry) {
     // The name typed, unless it's the account's (then that's the target).
     case 'auth.login_failed': return [e.targetName ? '' : d.login, REASONS[d.reason] ?? d.reason].filter(Boolean).join(' · ')
     case 'user.created': return d.via === 'register' ? t('signed up') : d.via === 'admin' ? t('by an admin') : d.via === 'invite' ? t('with an invite') : d.via === 'ldap' ? t('at the first LDAP sign-in') : t('with {provider}', { provider: d.via })
+    case 'auth.email_changed': return `${d.from} → ${d.to}`
     case 'user.invited':
     case 'user.invite_revoked': return d.email
     case 'repo.created': return d.import ?? ''

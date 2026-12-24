@@ -978,4 +978,26 @@ export const MIGRATIONS = [
   ALTER TABLE pull_requests ADD COLUMN head_owner TEXT;
   CREATE INDEX pull_requests_head_repo ON pull_requests (head_repo_id);
   `,
+
+  // 50: a bot (an access token of a repo or organization) goes with what it was for: only its `bots` row did, and the
+  // account left behind, its token still good, passed for a person. Those left so far are turned off, their tokens gone:
+  // told by having no email, password or other sign-in, and a bot's name. And indexes for looking up by issue, author or milestone, which read whole tables.
+  // base_sha: where a pull request's base was before it was merged, for reverting one whose commits were rebased.
+  `
+  CREATE TRIGGER bots_gone AFTER DELETE ON bots BEGIN
+    DELETE FROM users WHERE id = OLD.user_id;
+  END;
+  UPDATE users SET disabled_at = ${NOW} WHERE kind = 'user' AND disabled_at IS NULL AND email IS NULL AND password_hash IS NULL
+    AND email_notifications = 0 AND name LIKE '%-bot%' AND id NOT IN (SELECT user_id FROM bots) AND id NOT IN (SELECT user_id FROM user_identities);
+  DELETE FROM tokens WHERE user_id IN (SELECT id FROM users WHERE kind = 'user' AND disabled_at IS NOT NULL AND email IS NULL AND password_hash IS NULL
+    AND email_notifications = 0 AND name LIKE '%-bot%' AND id NOT IN (SELECT user_id FROM bots) AND id NOT IN (SELECT user_id FROM user_identities));
+  ALTER TABLE pull_requests ADD COLUMN base_sha TEXT;
+  CREATE INDEX issue_subscriptions_issue ON issue_subscriptions (issue_id);
+  CREATE INDEX activity_issue ON activity (issue_id);
+  CREATE INDEX issues_author ON issues (author_id);
+  CREATE INDEX issues_milestone ON issues (milestone_id);
+  CREATE INDEX comments_author ON comments (author_id);
+  CREATE INDEX tokens_user ON tokens (user_id);
+  CREATE INDEX notifications_issue ON notifications (issue_id);
+  `,
 ]

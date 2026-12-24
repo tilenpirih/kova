@@ -124,9 +124,13 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
       ref.slice(11),
     )
     await carryComments(dir, pulls, old, sha).catch(error => console.warn(`[pulls] ${dir}: ${(error as Error).message}`))
+    for (const pull of pulls)
+      pullMovedHook(repo, pull.issueId, old, sha, userId)
   }
+  if (ref.startsWith('refs/heads/') && zero.test(sha))
+    retargetPulls(repo, ref.slice(11), userId)
   // Pull requests from this repo's branch into the repo it's a fork of.
-  await forkMoved(repo, moved).catch(error => console.warn(`[forks] ${dir}: ${(error as Error).message}`))
+  await forkMoved(repo, moved, userId).catch(error => console.warn(`[forks] ${dir}: ${(error as Error).message}`))
   pushEvent(repo, moved, commits, userId)
   queuePushMirrors(repo.id)
   if (onDefault)
@@ -134,6 +138,56 @@ export async function refMoved(dir: string, repo: RepoRow, userId: number | null
   // A CI job's own push (its token) starts no workflows: a workflow that pushes would run forever (GitHub's rule).
   if (!ci)
     await actionsOnRefMoved(dir, repo, userId, moved, commits)
+}
+
+/** An open pull request for the same branches as one into `base` would be, if there is one: its number. */
+export function openPullLike(repoId: number, pull: { head: string, headRepoId: number | null, headOwner: string | null }, base: string) {
+  // A deleted fork's leaves no id: its owner's name tells it from this repo's own branch.
+  return one<{ number: number }>(
+    `SELECT i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id
+     WHERE i.repo_id = ? AND p.head = ? AND p.head_repo_id IS ? AND (p.head_owner IS NULL) = ? AND p.base = ? AND i.closed_at IS NULL`,
+    repoId,
+    pull.head,
+    pull.headRepoId,
+    Number(!pull.headOwner),
+    base,
+  )?.number
+}
+
+/** An open pull request asks for its merge into another branch from now on, with a line in its thread saying so. */
+export function changeBase(issueId: number, from: string, to: string, userId: number | null) {
+  transaction(() => {
+    run('UPDATE pull_requests SET base = ? WHERE issue_id = ?', to, issueId)
+    run('UPDATE issues SET updated_at = ? WHERE id = ?', now(), issueId)
+    // No branch has a space in its name.
+    run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'base\')', issueId, userId, `${from} ${to}`)
+  })
+}
+
+/**
+ * A branch is gone: the open pull requests into it move to where it was merged (stacked ones: B into A, A into main,
+ * once A is merged and deleted), as on GitHub. One whose own branch that is, or with such a pull request open already,
+ * stays as it is.
+ */
+function retargetPulls(repo: RepoRow, branch: string, userId: number | null) {
+  const to = one<{ base: string }>(
+    `SELECT p.base FROM pull_requests p JOIN issues i ON i.id = p.issue_id
+     WHERE i.repo_id = ? AND p.head = ? AND p.head_owner IS NULL AND p.merged_at IS NOT NULL ORDER BY p.merged_at DESC LIMIT 1`,
+    repo.id,
+    branch,
+  )?.base
+  if (!to)
+    return
+  const pulls = all<{ issueId: number, head: string, headRepoId: number | null, headOwner: string | null }>(
+    `SELECT p.issue_id AS issueId, p.head, p.head_repo_id AS headRepoId, p.head_owner AS headOwner FROM pull_requests p JOIN issues i ON i.id = p.issue_id
+     WHERE i.repo_id = ? AND p.base = ? AND p.merged_at IS NULL AND i.closed_at IS NULL`,
+    repo.id,
+    branch,
+  )
+  for (const pull of pulls) {
+    if ((pull.head !== to || pull.headOwner) && !openPullLike(repo.id, pull, to))
+      changeBase(pull.issueId, branch, to, userId)
+  }
 }
 
 /**
@@ -239,7 +293,7 @@ export function findPull(issueId: number) {
 }
 
 /** A ref's commit, or null. Refs here are refs/heads/<a branch name checked when saved> or refs/pull/<n>/head. */
-async function refSha(dir: string, ref: string) {
+export async function refSha(dir: string, ref: string) {
   return (await git(dir, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).catch(() => '')).trim() || null
 }
 
@@ -404,10 +458,12 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
     throw createError({ statusCode: 409, message: t('{base} moved while merging: try again', { base: pull.base }) })
   })
 
-  const messages = await git(dir, ['log', '--format=%B', `${mergeBase}..${head}`]).catch(() => '')
-  const fixes = [...`${issue.title}\n${issue.body}\n${messages}`.matchAll(CLOSING)].map(m => Number(m[1]))
+  // "Fixes #12" counts once it's on the default branch (GitHub's rule), as for a push.
+  const onDefault = pull.base === await defaultBranch(dir, await listRefs(dir))
+  const messages = onDefault ? await git(dir, ['log', '--format=%B', `${mergeBase}..${head}`]).catch(() => '') : ''
+  const fixes = onDefault ? [...`${issue.title}\n${issue.body}\n${messages}`.matchAll(CLOSING)].map(m => Number(m[1])) : []
   transaction(() => {
-    run('UPDATE pull_requests SET head_sha = ?, merge_base = ?, merge_sha = ?, merged_at = ?, merged_by = ? WHERE issue_id = ?', head, mergeBase, sha, now(), user.id, issue.id)
+    run('UPDATE pull_requests SET head_sha = ?, base_sha = ?, merge_base = ?, merge_sha = ?, merged_at = ?, merged_by = ? WHERE issue_id = ?', head, base, mergeBase, sha, now(), user.id, issue.id)
     run('UPDATE issues SET closed_at = ?, updated_at = ? WHERE id = ?', now(), now(), issue.id)
     run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'merged\')', issue.id, user.id, method)
     run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), repo.id)

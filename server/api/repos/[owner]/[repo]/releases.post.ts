@@ -28,11 +28,17 @@ export default defineEventHandler(async event => {
     if (!target)
       throw createError({ statusCode: 400, message: t('The repository is empty: push something to tag first') })
     // A lightweight tag, made only if it still doesn't exist.
-    await updateRef(dir, `refs/tags/${input.tag}`, (await openSpec(dir, target)).commit, '')
+    const { commit } = await openSpec(dir, target)
+    await updateRef(dir, `refs/tags/${input.tag}`, commit, '')
+    // As if it was pushed: workflows on tags run, push mirrors and webhooks get it.
+    await refMoved(dir, repo, user.id, { old: '0'.repeat(commit.length), sha: commit, ref: `refs/tags/${input.tag}` }).catch(() => {})
   }
 
   const title = input.title || input.tag
   if (input.id) {
+    const was = one<{ draft: number }>('SELECT draft FROM releases WHERE id = ? AND repo_id = ?', input.id, repo.id)
+    if (!was)
+      throw createError({ statusCode: 404, message: t('No such release') })
     run(
       'UPDATE releases SET tag = ?, title = ?, body = ?, draft = ?, prerelease = ? WHERE id = ? AND repo_id = ?',
       input.tag,
@@ -43,6 +49,9 @@ export default defineEventHandler(async event => {
       input.id,
       repo.id,
     )
+    // A draft going out is the release.
+    if (was.draft && !input.draft)
+      releaseEvent(repo, input.tag, title, user.id)
     return { id: input.id }
   }
   const id = insert(

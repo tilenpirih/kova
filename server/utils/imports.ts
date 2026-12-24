@@ -122,15 +122,12 @@ async function runImport(job: ImportRow) {
   const auth = { username: login.login, password: source.token }
 
   step(t('Copying the code'))
-  await mkdir(dirname(dir), { recursive: true })
-  await cloneBare(info.cloneUrl, dir, auth, 3600_000).catch(async (error: Error) => {
-    await rm(dir, { recursive: true, force: true })
-    throw error
+  const { id: repoId } = await makeRepo(me, target, { name: job.name, description: info.description.slice(0, 500), private: info.private }, async temp => {
+    await cloneBare(info.cloneUrl, temp, auth, 3600_000)
+    // Pull requests' heads (forks' ones too, and deleted branches'), each to refs/pull/<its number here>/head below.
+    if (options.issues)
+      await fetchRefs(temp, info.cloneUrl, [`+${forge.pullRefs}:refs/import/*`], auth).catch((e: Error) => warn(t('Pull requests\' commits: {error}', { error: e.message })))
   })
-  // Pull requests' heads (forks' ones too, and deleted branches'), each to refs/pull/<its number here>/head below.
-  if (options.issues)
-    await fetchRefs(dir, info.cloneUrl, [`+${forge.pullRefs}:refs/import/*`], auth).catch((e: Error) => warn(t('Pull requests\' commits: {error}', { error: e.message })))
-  const repoId = addRepo(me, target, job.name, info.description.slice(0, 500), info.private)
   audit(undefined, 'repo.created', { type: 'repo', id: repoId, name: `${target.name}/${job.name}` }, { private: info.private, import: info.cloneUrl }, { id: user.id, name: user.name })
   run('UPDATE repos SET pushed_at = ?, topics = ? WHERE id = ?', now(), info.topics.join(' '), repoId)
   await refreshSchedules(repoId, dir).catch(() => {})

@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import type { SessionUser } from '#shared/types/site'
 import type { PushedRef } from './pulls'
 import type { RepoRow } from './repo'
-import { link, mkdir, readdir, rm } from 'node:fs/promises'
+import { link, mkdir, readdir } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 
 // Forks (migration 49): someone's own copy of a repo, to change without write access and offer back as a pull request.
@@ -53,17 +53,10 @@ export async function forkRepo(event: H3Event, user: SessionUser, upstream: Repo
   if (findRepo(owner.name, name))
     throw createError({ statusCode: 409, message: t('{name}/{name2} exists', { name: owner.name, name2: name }) })
   assertRepoName(owner, name)
-  const dir = repoDir(dataDir(), owner.name, name)!
-  await mkdir(dirname(dir), { recursive: true })
-  try {
+  const { id } = await makeRepo(user, owner, { name, description: upstream.description, private: !!upstream.private }, async dir => {
     await cloneLocal(upDir, dir)
     await linkLfs(upDir, dir)
-  }
-  catch (error) {
-    await rm(dir, { recursive: true, force: true })
-    throw error
-  }
-  const id = addRepo(user, owner, name, upstream.description, !!upstream.private)
+  })
   run('UPDATE repos SET fork_id = ?, topics = ?, pushed_at = ? WHERE id = ?', upstream.id, upstream.topics, now(), id)
   audit(event, 'repo.created', { type: 'repo', id, name: `${owner.name}/${name}` }, { private: !!upstream.private, fork: `${upstream.owner}/${upstream.name}` })
   // ponytail: its scheduled workflows start with its first push to the default branch (refMoved), as GitHub keeps a
@@ -120,7 +113,7 @@ export async function syncForkPull(dir: string, number: number, pull: { head: st
  * A branch of `repo` moved: the open pull requests from it into the repo it's a fork of follow, their review threads
  * too. Their CI doesn't run (actionsOnPull says why).
  */
-export async function forkMoved(repo: RepoRow, moved: PushedRef) {
+export async function forkMoved(repo: RepoRow, moved: PushedRef, userId: number | null) {
   if (!repo.forkId || !moved.ref.startsWith('refs/heads/'))
     return
   const pulls = all<{ issueId: number, number: number, repoId: number, base: string, head: string, headRepoId: number }>(
@@ -137,7 +130,9 @@ export async function forkMoved(repo: RepoRow, moved: PushedRef) {
     const dir = repoDir(dataDir(), upstream.owner, upstream.name)!
     const was = (await git(dir, ['rev-parse', '--verify', '--quiet', `refs/pull/${pull.number}/head`]).catch(() => '')).trim()
     const sha = await syncForkPull(dir, pull.number, pull)
-    if (was && sha && was !== sha)
+    if (was && sha && was !== sha) {
       await carryComments(dir, [pull], was, sha)
+      pullMovedHook(upstream, pull.issueId, was, sha, userId)
+    }
   }
 }

@@ -1,14 +1,29 @@
 import { z } from 'zod'
 
-const body = z.object({ draft: z.boolean() })
+const body = z.object({ draft: z.boolean().optional(), base: z.string().min(1).optional() })
 
-/** Marks a pull request ready for review, or back to draft: its author or people with write access. */
+/**
+ * Marks a pull request ready for review, or back to draft, or changes the branch it goes into: its author or people
+ * with write access.
+ */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
-  const { issue, access } = await openPull(event)
+  const { issue, access, pull, dir, repo } = await openPull(event)
   if (issue.authorId !== user.id && !hasAccess(access, 'write'))
     throw createError({ statusCode: 403, message: t('You need write access to this repository') })
-  const { draft } = await readValidatedBody(event, body.parse)
-  run('UPDATE pull_requests SET draft = ? WHERE issue_id = ?', draft ? 1 : 0, issue.id)
+  const { draft, base } = await readValidatedBody(event, body.parse)
+  if (base !== undefined && base !== pull.base) {
+    if (issue.closedAt)
+      throw createError({ statusCode: 409, message: t('The pull request is closed') })
+    const to = await openBranch(dir, base)
+    if (to.name === pull.head && !pull.headOwner)
+      throw createError({ statusCode: 400, message: t('Pick two different branches') })
+    const like = openPullLike(repo.id, pull, to.name)
+    if (like)
+      throw createError({ statusCode: 409, message: t('#{number} already asks to merge {name} into {name2}', { number: like, name: headLabel(pull), name2: to.name }) })
+    changeBase(issue.id, pull.base, to.name, user.id)
+  }
+  if (draft !== undefined)
+    run('UPDATE pull_requests SET draft = ? WHERE issue_id = ?', draft ? 1 : 0, issue.id)
   return { ok: true }
 })

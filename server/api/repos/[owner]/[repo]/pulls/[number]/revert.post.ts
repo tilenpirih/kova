@@ -8,9 +8,11 @@ export default defineEventHandler(async event => {
   if (!pull.mergeSha || !pull.headSha || !pull.mergeBase)
     throw createError({ statusCode: 400, message: t('Only a merged pull request can be reverted') })
   // Where the base was before it went in: a merge or squash commit's first parent, or before its rebased commits.
+  // Kept since migration 50; for one merged before, worked out: a rebase leaves out commits the base had already.
+  const kept = one<{ sha: string | null }>('SELECT base_sha AS sha FROM pull_requests WHERE issue_id = ?', issue.id)?.sha
   const method = one<{ body: string }>(`SELECT body FROM comments WHERE issue_id = ? AND kind = 'merged' ORDER BY id DESC`, issue.id)?.body
   const count = method === 'rebase' ? Number((await git(dir, ['rev-list', '--count', `${pull.mergeBase}..${pull.headSha}`])).trim()) : 1
-  const before = (await git(dir, ['rev-parse', '--verify', '--quiet', `${pull.mergeSha}~${count}^{commit}`]).catch(() => '')).trim()
+  const before = (await git(dir, ['rev-parse', '--verify', '--quiet', kept ? `${kept}^{commit}` : `${pull.mergeSha}~${count}^{commit}`]).catch(() => '')).trim()
   const base = await openBranch(dir, pull.base)
   if (!before)
     throw createError({ statusCode: 409, message: t('Its merge isn\'t in this repository anymore') })

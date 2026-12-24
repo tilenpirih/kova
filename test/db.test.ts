@@ -37,3 +37,21 @@ it('refuses a database a newer version upgraded', () => {
   db.close()
   assert.throws(() => openDb(file), /knows/)
 })
+
+it('a bot goes with the repo or organization it was for; a person\'s account stays', () => {
+  const db = openDb(join(work, 'bots.db'))
+  db.exec(`
+    INSERT INTO users (id, kind, name) VALUES (1, 'user', 'ann'), (2, 'org', 'acme'), (3, 'user', 'site-deploy-bot'), (4, 'user', 'acme-ci-bot');
+    INSERT INTO repos (id, owner_id, name) VALUES (1, 2, 'site');
+    INSERT INTO bots (user_id, repo_id, role) VALUES (3, 1, 'write');
+    INSERT INTO bots (user_id, org_id, role) VALUES (4, 2, 'write');
+    INSERT INTO tokens (user_id, name, token_hash) VALUES (3, 'deploy', 'x'), (4, 'ci', 'y');
+  `)
+  const names = () => (db.prepare('SELECT name FROM users ORDER BY id').all() as { name: string }[]).map(u => u.name)
+  db.exec('DELETE FROM repos WHERE id = 1')
+  assert.deepEqual(names(), ['ann', 'acme', 'acme-ci-bot'])
+  db.exec('DELETE FROM users WHERE id = 2')
+  assert.deepEqual(names(), ['ann'])
+  assert.equal(db.prepare('SELECT 1 FROM tokens').get(), undefined)
+  db.close()
+})
