@@ -139,7 +139,7 @@ const SECTIONS: { title: string, rows: Row[] }[] = [
       { feature: t('Pull and push mirrors'), ours: 'yes', gitea: 'yes', forgejo: 'yes', gitlab: ['partial', t('Pull mirrors are a paid tier')], github: 'no' },
       { feature: t('Wiki'), ours: ['yes', t('Folders, uploads, search')], gitea: ['yes', t('No search')], forgejo: 'yes', gitlab: ['yes', t('Group wikis are a paid tier')], github: 'yes' },
       { feature: t('Snippets'), ours: ['yes', t('Git-backed, clonable')], gitea: 'no', forgejo: 'no', gitlab: 'yes', github: ['yes', t('Gists')] },
-      { feature: t('Signed commits, verified'), ours: ['partial', t('SSH keys, no GPG')], gitea: 'yes', forgejo: 'yes', gitlab: 'yes', github: 'yes' },
+      { feature: t('Signed commits, verified'), ours: ['yes', t('SSH and GPG keys')], gitea: 'yes', forgejo: 'yes', gitlab: 'yes', github: 'yes' },
       { feature: t('Template repositories'), ours: 'yes', gitea: 'yes', forgejo: 'yes', gitlab: ['partial', t('Templates of a group are a paid tier')], github: 'yes' },
     ],
   },

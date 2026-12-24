@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
+import { checkPgpSignature, readPgpKey } from '../server/utils/openpgp.ts'
 import { readSignature, signaturesOf } from '../server/utils/signatures.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'kova-sign-'))
@@ -37,6 +38,30 @@ it('commits signed with every kind of SSH key hold; a changed one doesn\'t', { s
   // Someone else's key in a signature that isn't theirs.
   const other = readFileSync(join(root, 'key1.pub'), 'utf8').split(' ')[1]!
   assert.notEqual(readSignature(Buffer.from(raw.toString().replace(/U1NIU0lH[\w+/]{40}/, m => m.slice(0, 20) + other.slice(0, 28))))?.valid, true)
+})
+
+it('a GPG signature is read, for its key to check (openpgp.test.ts)', { skip: spawnSync('gpg', ['--version']).error ? 'gpg is not installed' : false }, async () => {
+  // A short path: gpg-agent's socket is in it.
+  const home = mkdtempSync(join(tmpdir(), 'kpgp-'))
+  const gpg = (...args: string[]) => execFileSync('gpg', ['--batch', '--pinentry-mode', 'loopback', '--passphrase', '', ...args], { env: { ...env, GNUPGHOME: home }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  try {
+    gpg('--quick-gen-key', 'Čin <cin@acme.com>', 'ed25519')
+    const key = readPgpKey(gpg('--armor', '--export'))!
+    const dir = join(root, 'gpg')
+    const git = (...args: string[]) => execFileSync('git', ['-C', dir, ...args], { env: { ...env, GNUPGHOME: home }, encoding: 'utf8' }).trim()
+    execFileSync('git', ['init', '-q', dir], { env })
+    git('-c', `user.signingkey=${key.fingerprint}`, 'commit', '-q', '--allow-empty', '-S', '-m', 'Signed\n\nČšž, with a body')
+    const sha = git('rev-parse', 'HEAD')
+    const found = (await signaturesOf(join(dir, '.git'), [sha])).get(sha)!
+    assert.deepEqual([found.valid, found.fingerprint, found.committerEmail], [false, null, 'cin@acme.com'])
+    assert.equal(checkPgpSignature(found.pgp!, key.signing[0]!), true)
+    const raw = execFileSync('git', ['-C', dir, 'cat-file', 'commit', sha], { env })
+    assert.equal(checkPgpSignature(readSignature(Buffer.from(raw.toString().replace('with a body', 'with a bomb')))!.pgp!, key.signing[0]!), false)
+  }
+  finally {
+    spawnSync('gpgconf', ['--kill', 'all'], { env: { ...env, GNUPGHOME: home } })
+    rmSync(home, { recursive: true, force: true })
+  }
 })
 
 it('other signatures are there, but not checked', () => {

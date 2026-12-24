@@ -8,7 +8,7 @@ export function accountSections(): Section[] {
     { value: 'profile', title: t('Profile'), icon: mdiAccountOutline, about: t('Name, picture, email, time zone, notifications, theme') },
     { value: 'security', title: t('Security'), icon: mdiShieldLockOutline, about: t('Passkeys, two-factor sign-in, connected accounts, sessions') },
     { value: 'tokens', title: t('Tokens'), icon: mdiKeyOutline, about: t('For git over HTTPS, the API and AI assistants (MCP)') },
-    { value: 'keys', title: t('SSH keys'), icon: mdiKeyChainVariant, about: t('For git over SSH and signed commits') },
+    { value: 'keys', title: t('Keys'), icon: mdiKeyChainVariant, about: t('SSH keys for git, SSH and GPG keys for signed commits') },
   ]
 }
 

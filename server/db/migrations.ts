@@ -1118,4 +1118,30 @@ export const MIGRATIONS = [
   ) WITHOUT ROWID;
   CREATE INDEX issue_blockers_by ON issue_blockers (blocked_by);
   `,
+
+  // 62: GPG keys, for signed commits (server/utils/openpgp.ts): the key someone pasted, and those in it that sign, each
+  // found by the id a signature names. Two people may have the same one: whose commit it is, the address says.
+  `
+  CREATE TABLE gpg_keys (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    -- "Ann Lee <ann@acme.com>", from the key.
+    name TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    UNIQUE (user_id, fingerprint)
+  );
+  CREATE TABLE gpg_signing_keys (
+    key_id TEXT NOT NULL,
+    gpg_key INTEGER NOT NULL REFERENCES gpg_keys ON DELETE CASCADE,
+    fingerprint TEXT NOT NULL,
+    -- As a JSON Web Key.
+    jwk TEXT NOT NULL,
+    -- Unix seconds a signature has to be made between; NULL: it doesn't expire.
+    valid_from INTEGER NOT NULL,
+    valid_until INTEGER,
+    PRIMARY KEY (key_id, gpg_key)
+  ) WITHOUT ROWID;
+  CREATE INDEX gpg_signing_keys_key ON gpg_signing_keys (gpg_key);
+  `,
 ]

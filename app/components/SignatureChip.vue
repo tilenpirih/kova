@@ -5,14 +5,21 @@ import { mdiCheckDecagram, mdiSealVariant } from '@mdi/js'
 // A signed commit's badge: verified or not, and why when it's opened.
 const { signature } = defineProps<{ signature: SignatureState }>()
 const why = computed(() => {
-  const { verified, by, fingerprint } = signature
+  const { verified, by, kind } = signature
+  if (kind === 'gpg') {
+    return verified
+      ? t('Signed with {name}\'s GPG key, and the committer\'s address is theirs.', { name: by! })
+      : by
+        ? t('Signed with {name}\'s GPG key, but the committer\'s address isn\'t the one of their account.', { name: by })
+        : t('Signed with a GPG key no one here has in their settings, one that had expired, or the commit was changed after it was signed.')
+  }
   if (verified)
     return t('Signed with {name}\'s SSH key, and the committer\'s address is theirs.', { name: by! })
   if (by)
     return t('Signed with {name}\'s SSH key, but the committer\'s address isn\'t the one of their account.', { name: by })
-  return fingerprint
+  return kind
     ? t('Signed with an SSH key no one here has in their settings, or the commit was changed after it was signed.')
-    : t('Signed with a key that can\'t be checked here: only SSH signatures can.')
+    : t('Signed with a kind of key that can\'t be checked here: SSH and GPG keys can.')
 })
 </script>
 

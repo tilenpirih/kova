@@ -629,6 +629,7 @@ Features:
 - [x] Two-factor sign-in required of admins or everyone; who may sign up; an announcement; settings in parts, which ⌘K
       finds along with people; keyboard shortcuts
 - [x] MCP: code, commits, CI logs, merging, and commits without a clone
+- [x] Commits signed with GPG verified too (openpgp.ts: node's crypto, no library), with the keys in Settings → Keys
 - [x] Markdown: Mermaid diagrams (app/utils/diagrams.ts: drawn in the browser, loaded only for a page that has one, as
       pictures in both themes' colours), `:tada:` and footnotes
 
@@ -639,7 +640,7 @@ site administration's repositories 11,000 → 1,080, notifications 72 → 28. Fi
 
 Known limits:
 
-- [ ] GPG and X.509 signatures only show as signed, not verified (`signatures.ts`)
+- [ ] X.509 signatures only show as signed, not verified (`signatures.ts`)
 - [ ] A repository called `insights` inside a subgroup is hidden by the page of that name: every word in `REPO_WORDS` is
 - [ ] Cards dragged between the same two for ever run out of numbers between them (some fifty times; board.vue)
 

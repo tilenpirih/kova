@@ -1,19 +1,24 @@
+import type { PgpSignature } from './openpgp.ts'
 import { Buffer } from 'node:buffer'
 import { createHash, verify } from 'node:crypto'
 import ssh2 from 'ssh2'
 import { gitRaw, memo } from './git.ts'
+import { readPgpSignature } from './openpgp.ts'
 import { fingerprint as fingerprintOf } from './ssh.ts'
 
 // Commits signed with an SSH key (git's gpg.format = ssh): checked here, without ssh-keygen, against the keys people
 // have in their settings (commitSignatures, signers.ts). The format is OpenSSH's PROTOCOL.sshsig. No Nitro
 // auto-imports: test/signatures.test.ts runs it with plain node.
-// ponytail: GPG and X.509 signatures only say they're there; they'd take a key store and an OpenPGP library.
+// GPG's don't carry their key, so they're only read here (openpgp.ts) and checked against the keys people have.
+// ponytail: X.509 signatures only say they're there; they'd take a list of authorities to trust.
 
 export interface CommitSignature {
-  /** The signature holds for this commit and this key; whose key it is, is another question. */
+  /** An SSH signature holds for this commit and this key; whose key it is, is another question. */
   valid: boolean
   /** The key's fingerprint, as ssh-keygen -l prints it; null for the kinds not read here. */
   fingerprint: string | null
+  /** A GPG signature, still to be checked with its key. */
+  pgp?: PgpSignature
   /** Who the commit says made it. */
   committerEmail: string
 }
@@ -92,9 +97,11 @@ export function readSignature(raw: Buffer): CommitSignature | undefined {
   if (!found)
     return undefined
   const payload = Buffer.from(header.replace(/^gpgsig(?:-sha256)? .*\n(?: .*\n)*/gm, '') + (end < 0 ? '' : text.slice(end + 1)), 'latin1')
-  const ssh = checkSshSignature(found[1]!.replace(/^ /gm, ''), payload)
+  const armored = found[1]!.replace(/^ /gm, '')
+  const pgp = readPgpSignature(armored, payload)
+  const ssh = pgp ? undefined : checkSshSignature(armored, payload)
   const committerEmail = Buffer.from(/^committer [^<\n]*<([^>\n]*)>/m.exec(header)?.[1] ?? '', 'latin1').toString()
-  return { valid: false, fingerprint: null, ...ssh, committerEmail }
+  return { valid: false, fingerprint: null, ...ssh, ...(pgp && { pgp }), committerEmail }
 }
 
 const kept = memo<Map<string, CommitSignature>>(128)

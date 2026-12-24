@@ -92,7 +92,7 @@ so point a separate DNS-only name at the server for it).
 
 ## git over SSH
 
-Kova runs its own SSH server for git (no shell), on port 2222 by default; people add their keys in Settings → SSH keys.
+Kova runs its own SSH server for git (no shell), on port 2222 by default; people add their keys in Settings → Keys.
 Clone URLs then read `ssh://git@git.example.com:2222/owner/repo.git`.
 
 For the shorter `git@git.example.com:owner/repo.git`, git's SSH has to be on port 22, where the server's own sshd

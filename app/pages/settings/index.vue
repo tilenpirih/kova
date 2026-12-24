@@ -388,30 +388,33 @@ async function disableTotp() {
         </v-card>
       </template>
 
-      <v-card v-if="section === 'keys'" variant="outlined" class="border-outline-variant" :title="t('SSH keys')" :subtitle="t('Clone and push over SSH with one of these, no password asked. Commits you sign with one show as verified.')">
-        <div class="flex flex-col gap-3 px-4 pb-4">
-          <v-list v-if="keys?.length" density="compact" class="py-0">
-            <v-list-item
-              v-for="k in keys" :key="k.id" :prepend-icon="mdiKeyChainVariant" :title="k.name" lines="three"
-              :subtitle="[k.type, t('added {when}', { when: dates.ago(k.createdAt) }), k.lastUsedAt ? t('last used {when}', { when: dates.ago(k.lastUsedAt) }) : t('never used'), k.fingerprint].join(' · ')"
-            >
-              <template #append>
-                <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: k.name })" @click="deleteKey(k.id, k.name)" />
-              </template>
-            </v-list-item>
-          </v-list>
-          <v-form class="flex flex-col gap-2" @submit.prevent="addKey">
-            <v-textarea
-              v-model="newKey.key" :label="t('Public key')" :placeholder="t('ssh-ed25519 AAAA… you{\'@\'}laptop')" rows="3" auto-grow class="font-code"
-              :hint="t('The line from ~/.ssh/id_ed25519.pub; ssh-keygen -t ed25519 makes one.')" persistent-hint
-            />
-            <div class="flex flex-wrap gap-2">
-              <v-text-field v-model="newKey.name" :label="t('Name (else the key\'s comment)')" density="compact" hide-details class="min-w-56" />
-              <v-btn type="submit" color="primary" :disabled="!newKey.key.trim()" :text="t('Add key')" />
-            </div>
-          </v-form>
-        </div>
-      </v-card>
+      <template v-if="section === 'keys'">
+        <v-card variant="outlined" class="border-outline-variant" :title="t('SSH keys')" :subtitle="t('Clone and push over SSH with one of these, no password asked. Commits you sign with one show as verified.')">
+          <div class="flex flex-col gap-3 px-4 pb-4">
+            <v-list v-if="keys?.length" density="compact" class="py-0 [&_.v-list-item-subtitle]:line-clamp-none">
+              <v-list-item
+                v-for="k in keys" :key="k.id" :prepend-icon="mdiKeyChainVariant" :title="k.name" lines="three"
+                :subtitle="[k.type, t('added {when}', { when: dates.ago(k.createdAt) }), k.lastUsedAt ? t('last used {when}', { when: dates.ago(k.lastUsedAt) }) : t('never used'), k.fingerprint].join(' · ')"
+              >
+                <template #append>
+                  <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: k.name })" @click="deleteKey(k.id, k.name)" />
+                </template>
+              </v-list-item>
+            </v-list>
+            <v-form class="flex flex-col gap-2" @submit.prevent="addKey">
+              <v-textarea
+                v-model="newKey.key" :label="t('Public key')" :placeholder="t('ssh-ed25519 AAAA… you{\'@\'}laptop')" rows="3" auto-grow class="font-code"
+                :hint="t('The line from ~/.ssh/id_ed25519.pub; ssh-keygen -t ed25519 makes one.')" persistent-hint
+              />
+              <div class="flex flex-wrap gap-2">
+                <v-text-field v-model="newKey.name" :label="t('Name (else the key\'s comment)')" density="compact" hide-details class="min-w-56" />
+                <v-btn type="submit" color="primary" :disabled="!newKey.key.trim()" :text="t('Add key')" />
+              </div>
+            </v-form>
+          </div>
+        </v-card>
+        <gpg-keys />
+      </template>
 
       <v-card v-if="section === 'tokens'" variant="outlined" class="border-outline-variant" :title="t('Access tokens')" :subtitle="t('Use one as the password for git over HTTP, for API clients or for AI assistants (MCP).')">
         <div class="flex flex-col gap-3 px-4 pb-4">

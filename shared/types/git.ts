@@ -83,9 +83,11 @@ export interface CommitDetail extends Commit {
 /** A commit's signature: with a key of the account the committer's address belongs to (verified), or not. */
 export interface SignatureState {
   verified: boolean
-  /** Whose key it is; null: no one's here, or a kind that isn't read (GPG). */
+  /** The key's; null: one that isn't read here (X.509). */
+  kind: 'ssh' | 'gpg' | null
+  /** Whose key it is; null: no one's here. */
   by: string | null
-  /** The SSH key's; null for other kinds. */
+  /** The key's; of a GPG key no one here has, only the id the signature names. */
   fingerprint: string | null
 }
 

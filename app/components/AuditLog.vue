@@ -53,6 +53,8 @@ function label(e: AuditEntry) {
     case 'auth.token_deleted': return t('Deleted an access token')
     case 'auth.ssh_key_added': return t('Added an SSH key')
     case 'auth.ssh_key_removed': return t('Removed an SSH key')
+    case 'auth.gpg_key_added': return t('Added a GPG key')
+    case 'auth.gpg_key_removed': return t('Removed a GPG key')
     case 'auth.identity_removed': return t('Disconnected an account elsewhere')
     case 'user.created': return t('Account made')
     case 'user.admin_granted': return t('Made an admin')
