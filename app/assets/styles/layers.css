@@ -240,6 +240,13 @@ devframes-onboard {
   padding-bottom: 0.3em;
   border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+/* Jumped to, they stay clear of the README's bar. */
+.markdown-body [id] {
+  scroll-margin-top: 4rem;
+}
 .markdown-body h1 {
   font-size: 2em;
 }

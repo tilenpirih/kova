@@ -51,11 +51,35 @@ export interface IssueSummary {
   review?: 'approved' | 'changes_requested' | 'waiting'
 }
 
-/** A file of ISSUE_TEMPLATE/: its front matter (labels by name) and its text. */
-export interface IssueTemplate { file: string, name: string, about: string, title: string, labels: string[], assignees: string[], body: string }
+/** A question of an issue form, or text between them (markdown: `html` is all it has). */
+export interface IssueField {
+  type: 'markdown' | 'input' | 'textarea' | 'dropdown' | 'checkboxes'
+  id: string
+  label: string
+  /** The description, and a markdown field's text; as HTML once it's through the API. */
+  html: string
+  placeholder: string
+  /** What it starts with; a dropdown's option. */
+  value: string
+  options: { label: string, required: boolean }[]
+  multiple: boolean
+  required: boolean
+  /** A textarea for code or a log: the language its answer is set in. */
+  render: string
+}
+
+/** A file of ISSUE_TEMPLATE/: its front matter (labels by name) and its text, or its questions if it's a form. */
+export interface IssueTemplate { file: string, name: string, about: string, title: string, labels: string[], assignees: string[], body: string, fields?: IssueField[] }
 
 /** What a new issue or pull request starts from (server/utils/templates.ts). */
-export interface Templates { issues: IssueTemplate[], pull: string }
+export interface Templates {
+  issues: IssueTemplate[]
+  /** An issue may also start from nothing. */
+  blank: boolean
+  /** Places to go instead, such as a forum. */
+  links: { name: string, url: string, about: string }[]
+  pull: string
+}
 
 /** A pull request's branches and whether it's in, as lists show it. */
 export interface PullSummary {

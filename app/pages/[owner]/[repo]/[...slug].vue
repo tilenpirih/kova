@@ -235,6 +235,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
         <!-- One group, right of the path or under it as a whole; on phones a file's rarer actions are in its menu. -->
         <div v-if="blob" class="flex items-center gap-1 ml-auto">
           <span class="text-body-small text-medium-emphasis">{{ formatBytes(blob.size) }}</span>
+          <page-outline v-if="rendered" :html="blob.html!" />
           <v-btn
             v-if="blob.html !== undefined && !blaming" :prepend-icon="rendered ? mdiCodeTags : mdiBookOpenPageVariantOutline" size="small" variant="text"
             :text="rendered ? t('Code') : t('Preview')" @click="setPlain(rendered)"
@@ -342,8 +343,18 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
                 </a>
               </template>
             </nav>
-            <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
-            <article v-if="view.readme" v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="view.readme.html" />
+            <template v-if="view.readme">
+              <div class="sticky top-0 z-1 flex items-center gap-1 min-h-11 pl-4 pr-2 bg-background hairline-b">
+                <v-icon :icon="mdiBookOpenPageVariantOutline" size="18" class="text-medium-emphasis mr-2" />
+                <nuxt-link :to="link('blob', view.readme.path)" class="flex-1 truncate text-title-small text-on-surface no-underline hover:underline">
+                  {{ view.readme.path.split('/').pop() }}
+                </nuxt-link>
+                <v-btn v-if="canEdit" :to="link('edit', view.readme.path)" :icon="mdiPencilOutline" size="small" variant="text" :aria-label="t('Edit this file')" :title="t('Edit this file')" />
+                <page-outline :html="view.readme.html" />
+              </div>
+              <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
+              <article v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="view.readme.html" />
+            </template>
           </div>
           <aside v-if="home && about" class="about flex flex-col gap-6 p-4 text-body-medium">
             <section v-if="about.releases" class="flex flex-col gap-2">

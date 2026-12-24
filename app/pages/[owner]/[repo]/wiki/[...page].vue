@@ -146,6 +146,7 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
               <h1 class="text-headline-small flex-1 min-w-48">
                 {{ page.title }}
               </h1>
+              <page-outline v-if="mode !== 'history'" :html="page.html" label />
               <v-btn :prepend-icon="mdiHistory" variant="text" :text="mode === 'history' ? t('Page') : t('History')" @click="go(mode === 'history' ? {} : { history: '' })" />
               <v-btn v-if="canWrite && !page.at" :prepend-icon="mdiPencilOutline" variant="tonal" :text="t('Edit')" @click="go({ edit: '' })" />
               <v-btn v-if="canWrite" :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="t('New page')" @click="go({ new: '' })" />
