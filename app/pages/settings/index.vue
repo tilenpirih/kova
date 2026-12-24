@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser'
 import type { TimeFormat } from '~/stores/dates'
-import { mdiAccountOutline, mdiCameraOutline, mdiCellphone, mdiContentCopy, mdiDeleteOutline, mdiFingerprint, mdiKeyChainVariant, mdiKeyOutline, mdiLaptop, mdiShieldCheckOutline, mdiShieldLockOutline } from '@mdi/js'
+import { mdiCameraOutline, mdiCellphone, mdiContentCopy, mdiDeleteOutline, mdiFingerprint, mdiKeyChainVariant, mdiKeyOutline, mdiLaptop, mdiShieldCheckOutline, mdiShieldLockOutline } from '@mdi/js'
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
 import { renderSVG } from 'uqr'
 
@@ -10,12 +10,7 @@ useHead({ title: t('Settings') })
 const user = useUser()
 const dates = useDates()
 const route = useRoute()
-const SECTIONS = [
-  { value: 'profile', title: t('Profile'), icon: mdiAccountOutline },
-  { value: 'security', title: t('Security'), icon: mdiShieldLockOutline },
-  { value: 'tokens', title: t('Tokens'), icon: mdiKeyOutline },
-  { value: 'keys', title: t('SSH keys'), icon: mdiKeyChainVariant },
-]
+const SECTIONS = accountSections()
 
 // Profile and how dates and times show. Saved, the page reloads its user so every date follows at once.
 const TIMEZONES = Intl.supportedValuesOf('timeZone')

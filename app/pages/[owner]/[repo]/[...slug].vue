@@ -304,7 +304,8 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
         <nuxt-link :to="repoPath(owner, name, 'commit', view.last.sha)" class="hidden sm:inline font-code text-medium-emphasis no-underline hover:underline shrink-0">{{ view.last.sha.slice(0, 7) }}</nuxt-link>
         <span class="text-medium-emphasis shrink-0" :title="fullDate(view.last.date)">{{ timeAgo(view.last.date) }}</span>
         <nuxt-link v-if="home && about" :to="link('commits')" class="flex items-center gap-1 text-medium-emphasis no-underline hover:text-primary shrink-0">
-          <i class="i-mdiHistory size-4" />{{ t('{count} commit | {count} commits', { count: about.commits.toLocaleString(locale) }, about.commits) }}
+          <i class="i-mdiHistory size-4" /><span class="sm:hidden" aria-hidden="true">{{ about.commits.toLocaleString(locale) }}</span>
+          <span class="max-sm:sr-only">{{ t('{count} commit | {count} commits', { count: about.commits.toLocaleString(locale) }, about.commits) }}</span>
         </nuxt-link>
       </div>
 

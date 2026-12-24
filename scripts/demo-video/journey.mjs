@@ -8,6 +8,7 @@ import { Buffer } from 'node:buffer'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import process from 'node:process'
+import { DatabaseSync } from 'node:sqlite'
 import { request } from 'playwright-core'
 
 const DIR = new URL('.', import.meta.url).pathname
@@ -468,6 +469,58 @@ const STEPS = {
       ['migrate', '/new/migrate'],
     ])
       await still(b, user, { path, file: `${dir}${name}.jpg`, scheme: 'dark' })
+  },
+
+  // The README's and the website's screenshots: docs/media, WebP, 1920 × 1080 and phones at 540 × 960.
+  shots: async b => {
+    const media = `${DIR}../../docs/media/`
+    const [alice, bob] = [await as('alice'), await as('bob')]
+    // Bob's stopwatch has been running for a while.
+    const db = new DatabaseSync(`${DIR}.work/data/app.db`)
+    db.prepare(`INSERT INTO time_entries (issue_id, user_id, started_at)
+      SELECT i.id, u.id, ? FROM issues i JOIN repos r ON r.id = i.repo_id JOIN users o ON o.id = r.owner_id JOIN users u ON u.name = 'bob'
+      WHERE o.name = 'acme' AND r.name = 'website' AND i.number = 4`).run(new Date(Date.now() - 41 * 60_000 - 16_000).toISOString())
+    db.close()
+    const wide = { viewport: { width: 1440, height: 810 }, deviceScaleFactor: 4 / 3 }
+    const phone = { viewport: { width: 360, height: 640 }, deviceScaleFactor: 1.5, isMobile: true, hasTouch: true }
+    async function shoot(name, path, { who = alice, scheme = 'dark', size = wide, run } = {}) {
+      const ctx = await b.newContext({ ...size, colorScheme: scheme, locale: 'en-GB', timezoneId: 'Europe/Ljubljana', storageState: await who.api.storageState() })
+      const p = await ctx.newPage()
+      await p.goto(BASE + path, { waitUntil: 'networkidle' })
+      await p.waitForFunction(() => document.getElementById('__nuxt')?.__vue_app__?.$nuxt?.isHydrating === false)
+      await run?.(p)
+      await sleep(600)
+      const png = await p.screenshot({ type: 'png' })
+      await ctx.close()
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'png_pipe', '-i', '-', '-c:v', 'libwebp', '-quality', '86', `${media}${name}.webp`], { input: png })
+    }
+    const file = '/acme/kova/blob/main/server/utils/git.ts'
+    const { sha } = (await alice.call('GET', '/repos/acme/kova/commits?ref=main&q=pings&limit=1')).commits[0]
+    await shoot('home', '/')
+    await shoot('code', file)
+    await shoot('code-light', file, { scheme: 'light' })
+    await shoot('commit', `/acme/kova/commit/${sha}`)
+    await shoot('pull', `/${SITE}/pull/23`)
+    await shoot('review', `/${SITE}/pull/23?tab=files`)
+    await shoot('board', `/${SITE}/board`)
+    await shoot('issues', '/acme/kova/issues')
+    await shoot('checks', `/${APP}/actions/runs/${facts.run}`, { run: p => p.getByText('Unit tests', { exact: true }).click() })
+    await shoot('picture', `/${SITE}/pull/${facts.picture}?tab=files`, { run: async p => {
+      await p.getByRole('button', { name: 'Compare the pictures' }).click()
+      await p.getByRole('button', { name: 'Swipe', exact: true }).click()
+    } })
+    await shoot('time', '/time', { who: bob, run: p => p.getByLabel('Hourly rate', { exact: true }).fill('65') })
+    await shoot('palette', '/acme/kova', { run: async p => {
+      await p.keyboard.press('Control+k')
+      await p.keyboard.type('pull')
+      await sleep(900)
+    } })
+    await shoot('themes', '/settings', { scheme: 'light', run: p => p.getByText('Dracula', { exact: true }).first().evaluate(e => e.scrollIntoView({ block: 'center' })) })
+    await shoot('phone-repo', `/${SITE}`, { size: phone })
+    await shoot('phone-code', file, { size: phone })
+    await shoot('phone-board', `/${SITE}/board`, { size: phone })
+    await shoot('phone-issue', `/${SITE}/issues/2`, { size: phone })
+    await shoot('phone-time', '/time', { size: phone, who: bob })
   },
 
   // The same Kova on a desktop, a tablet and a phone, in one recording (an iframe each), so the three play in step.

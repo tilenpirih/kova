@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
 import type { ProtectionRule, TagRule } from '#shared/types/issues'
-import { mdiAccountMultipleOutline, mdiAccountPlusOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiCogOutline, mdiDeleteOutline, mdiPencilOutline, mdiPlayCircleOutline, mdiShieldLockOutline, mdiSourceBranch, mdiSwapHorizontal, mdiSync, mdiTagOutline, mdiWebhook } from '@mdi/js'
+import { mdiAccountPlusOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiDeleteOutline, mdiPencilOutline, mdiShieldLockOutline, mdiSourceBranch, mdiSwapHorizontal, mdiSync, mdiTagOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 const ROLES = repoRoles()
@@ -15,14 +15,7 @@ useHead({ title: () => `${t('Settings')} · ${owner}/${name}` })
 
 // Its parts, one at a time (?tab=), so a page isn't fifteen cards long. Maintainers get those that are theirs.
 const admin = props.repo.access === 'admin'
-const SECTIONS = [
-  ...(admin || props.repo.mirror ? [{ value: 'general', title: t('General'), icon: mdiCogOutline }] : []),
-  ...(admin ? [{ value: 'access', title: t('Access'), icon: mdiAccountMultipleOutline }] : []),
-  { value: 'branches', title: t('Branches and tags'), icon: mdiSourceBranch },
-  { value: 'webhooks', title: t('Webhooks'), icon: mdiWebhook },
-  { value: 'mirrors', title: t('Push mirrors'), icon: mdiSync },
-  { value: 'ci', title: t('CI'), icon: mdiPlayCircleOutline },
-]
+const SECTIONS = repoSections(props.repo)
 
 const form = reactive({ description: props.repo.description, private: props.repo.private, template: props.repo.template, topics: [...props.repo.topics] })
 async function save(body: Record<string, unknown> = form) {

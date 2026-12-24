@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Site } from '#shared/types/site'
-import { mdiAccountMultipleOutline, mdiCogOutline, mdiDeleteOutline, mdiHistory, mdiPaletteOutline, mdiRestore, mdiServerOutline, mdiSourceRepository, mdiUpload } from '@mdi/js'
+import { mdiDeleteOutline, mdiRestore, mdiUpload } from '@mdi/js'
 import { themeColors } from '~~/vuetify.config'
 import { KOVA_BLUE, siteTheme } from '#shared/themes'
 
@@ -9,14 +9,7 @@ useHead({ title: t('Site administration') })
 
 const site = useSite()
 const theme = useTheme()
-const SECTIONS = [
-  { value: 'branding', title: t('Branding'), icon: mdiPaletteOutline },
-  { value: 'general', title: t('General'), icon: mdiCogOutline },
-  { value: 'users', title: t('Users'), icon: mdiAccountMultipleOutline },
-  { value: 'repos', title: t('Repositories'), icon: mdiSourceRepository },
-  { value: 'runners', title: t('Runners'), icon: mdiServerOutline },
-  { value: 'audit', title: t('Audit log'), icon: mdiHistory },
-]
+const SECTIONS = adminSections()
 
 // Branding: edited on a copy, previewed live on the whole page, and put back if left unsaved.
 const user = useUser()

@@ -86,7 +86,7 @@ defineExpose({ show: () => open.value = true })
             </dl>
           </section>
           <div class="flex items-center justify-between gap-4 sm:col-span-2 -mt-3 py-1.5">
-            <span class="text-body-medium">{{ t('Go to a file, repository or page') }}</span>
+            <span class="text-body-medium">{{ t('Go to a file, repository, person or setting') }}</span>
             <v-hotkey keys="cmd+k" />
           </div>
         </div>

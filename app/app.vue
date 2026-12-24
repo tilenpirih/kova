@@ -50,7 +50,7 @@ const unread = computed(() => notificationCount.value.unread)
       <v-btn variant="tonal" class="hidden md:flex mr-2 text-medium-emphasis" :prepend-icon="mdiMagnify" @click="palette = true">
         {{ t('Go to…') }}<v-hotkey keys="cmd+k" class="ml-3" />
       </v-btn>
-      <v-btn :icon="mdiMagnify" class="md:hidden" :aria-label="t('Go to a file, repository or page')" @click="palette = true" />
+      <v-btn :icon="mdiMagnify" class="md:hidden" :aria-label="t('Go to a file, repository, person or setting')" @click="palette = true" />
       <template v-if="user">
         <running-timer />
         <!-- Phones: in the bottom navigation instead (Inbox). Still here, it keeps the count fresh for both. -->
@@ -82,7 +82,7 @@ const unread = computed(() => notificationCount.value.unread)
     </v-main>
     <lazy-command-palette v-if="paletteLoaded" v-model="palette" />
     <keyboard-shortcuts ref="shortcuts" @search="palette = true" />
-    <v-bottom-navigation v-if="user" tag="nav" :aria-label="t('Main pages')" :active="smAndDown" grow color="primary">
+    <v-bottom-navigation v-if="user" tag="nav" :aria-label="t('Main pages')" :active="smAndDown" grow color="primary" class="[&_.v-btn]:min-w-0 [&_.v-btn]:basis-0 [&_.v-btn]:px-0">
       <v-btn to="/" :prepend-icon="mdiHomeOutline" stacked :text="t('Home')" />
       <v-btn to="/explore" :prepend-icon="mdiCompassOutline" stacked :text="t('Explore')" />
       <v-btn to="/issues" :prepend-icon="mdiAlertCircleOutline" stacked :text="t('Issues')" />

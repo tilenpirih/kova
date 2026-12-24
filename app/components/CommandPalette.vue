@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Repo, RepoSummary } from '#shared/types/git'
-import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiBookOpenPageVariantOutline, mdiChartBar, mdiCodeBraces, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiDownloadOutline, mdiEyeOutline, mdiFileOutline, mdiFileSearchOutline, mdiFlagOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiPackageVariantClosed, mdiPlayCircleOutline, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiTransferRight, mdiViewColumnOutline } from '@mdi/js'
+import type { Section } from '~/utils/sections'
+import { mdiAccountGroupOutline, mdiAccountOutline, mdiAlertCircleOutline, mdiBellOutline, mdiBookOpenPageVariantOutline, mdiChartBar, mdiCodeBraces, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiDownloadOutline, mdiEyeOutline, mdiFileOutline, mdiFileSearchOutline, mdiFlagOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiPackageVariantClosed, mdiPlayCircleOutline, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiTransferRight, mdiViewColumnOutline } from '@mdi/js'
 
 // ⌘K / Ctrl+K: go to a page, a repository, and inside one its files, branches and tabs, or search its code.
 // Every word typed has to appear (any order, any case); our own filter, so each group can be capped.
@@ -26,19 +27,22 @@ watch([open, () => `${owner.value}/${name.value}`], async ([isOpen, key]) => {
   }
 }, { immediate: true })
 
-// What's typed, looked up on the server too: repositories past the newest ones, and this one's issues by title or number.
-const found = shallowRef<{ repos: RepoSummary[], issues: { number: number, title: string, pull: number }[] }>({ repos: [], issues: [] })
+// What's typed, looked up on the server too: repositories past the newest ones, people, and this repository's issues by
+// title or number.
+interface Found { repos: RepoSummary[], people: { name: string, fullName: string }[], issues: { number: number, title: string, pull: number }[] }
+const found = shallowRef<Found>({ repos: [], people: [], issues: [] })
 watchDebounced(search, async text => {
   const q = text.trim()
   if (q.length < 2 && !/^#?\d/.test(q))
-    return found.value = { repos: [], issues: [] }
-  const [repos, issues] = await Promise.all([
+    return found.value = { repos: [], people: [], issues: [] }
+  const [repos, people, issues] = await Promise.all([
     $fetch<RepoSummary[]>('/api/repos', { query: { q } }).catch(() => []),
-    name.value ? $fetch<{ number: number, title: string, pull: number }[]>(`/api/repos/${owner.value}/${name.value}/issues/suggest`, { query: { q: q.replace(/^#/, '') } }).catch(() => []) : [],
+    user.value ? $fetch<Found['people']>('/api/users', { query: { q } }).catch(() => []) : [],
+    name.value ? $fetch<Found['issues']>(`/api/repos/${owner.value}/${name.value}/issues/suggest`, { query: { q: q.replace(/^#/, '') } }).catch(() => []) : [],
   ])
   // An answer that came after more was typed.
   if (search.value.trim() === q)
-    found.value = { repos, issues }
+    found.value = { repos, people, issues }
 }, { debounce: 200 })
 
 const terms = computed(() => search.value.toLowerCase().split(/\s+/).filter(Boolean))
@@ -48,6 +52,10 @@ function matches(...texts: (string | undefined)[]) {
 }
 
 interface Item { title: string, subtitle?: string, prependIcon?: string, to?: string | { path: string, query: Record<string, string> } }
+// A settings page's parts, once something is typed: they would bury the rest.
+function parts(sections: Section[], path: string): Item[] {
+  return terms.value.length ? sections.map(s => ({ title: s.title, subtitle: s.about, prependIcon: s.icon, to: { path, query: { tab: s.value } } })) : []
+}
 // The palette follows `to` only on a mouse click; Enter runs onClick.
 function group(title: string, items: Item[], max = 8) {
   const shown = items.filter(i => matches(i.title, i.subtitle)).slice(0, max).map(({ to, ...i }) => ({ ...i, onClick: () => navigateTo(to) }))
@@ -96,6 +104,7 @@ const items = computed(() => {
       prependIcon: r.private ? mdiLockOutline : mdiSourceRepository,
       to: repoPath(r.owner, r.name),
     }))),
+    ...group(t('People'), found.value.people.map(p => ({ title: p.name, subtitle: p.fullName || undefined, prependIcon: mdiAccountOutline, to: `/${p.name}` })), 5),
     ...group(t('Organizations'), (orgs.value ?? []).flatMap(o => [
       { title: o.name, prependIcon: mdiAccountGroupOutline, to: `/${o.name}` },
       { title: t('{name} board', { name: o.name }), subtitle: t('Its repositories\' boards together'), prependIcon: mdiViewColumnOutline, to: `/${o.name}?tab=board` },
@@ -120,6 +129,9 @@ const items = computed(() => {
           ]
         : []),
     ]),
+    ...(h ? group(t('Settings of {repo}', { repo: h.key }), parts(repoSections(h.repo), at('settings'))) : []),
+    ...(user.value ? group(t('Your settings'), parts(accountSections(), '/settings')) : []),
+    ...(user.value?.isAdmin ? group(t('Site administration'), parts(adminSections(), '/admin')) : []),
   ]
 })
 </script>
@@ -127,6 +139,6 @@ const items = computed(() => {
 <template>
   <v-command-palette
     v-model="open" v-model:search="search" :items="items" no-filter max-width="640"
-    :placeholder="t('Go to a file, repository or page')" :no-data-text="t('No file, repository or page matches')"
+    :placeholder="t('Go to a file, repository, person or setting')" :no-data-text="t('Nothing matches')"
   />
 </template>
