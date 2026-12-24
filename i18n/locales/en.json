@@ -1641,7 +1641,7 @@
   "Variable": "Variable",
   "Variable {name} saved": "Variable {name} saved",
   "Verified": "Verified",
-  "Verified: signed with {name}'s SSH key": "Verified: signed with {name}'s SSH key",
+  "Verified: signed by {name}": "Verified: signed by {name}",
   "Vibrant": "Vibrant",
   "Viewed": "Viewed",
   "Virtualized, searchable; drag to move files": "Virtualized, searchable; drag to move files",

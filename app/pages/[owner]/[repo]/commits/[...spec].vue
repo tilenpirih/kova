@@ -31,6 +31,10 @@ const days = computed(() => {
   }
   return groups
 })
+// Once for all rows, not a component and a resolved link in each: "{name} committed {when}" in its pieces, and a link
+// to each person's commits.
+const sentence = t('{name} committed {when}', { name: '{name}', when: '{when}' }).split(/(\{\w+\})/)
+const byAuthor = computed(() => Object.fromEntries([...new Set(data.value?.commits.map(c => c.author))].map(a => [a, here({ author: a })])))
 const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits', ref, data.value?.path))
 </script>
 
@@ -64,18 +68,17 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
                   <check-icon :state="data?.checks[c.sha]" class="ml-1 align-text-bottom" />
                   <i
                     v-if="data?.verified[c.sha]" class="i-mdiCheckDecagram size-4 ml-1 align-text-bottom text-success" role="img" :aria-label="t('Verified')"
-                    :title="t('Verified: signed with {name}\'s SSH key', { name: data.verified[c.sha]! })"
+                    :title="t('Verified: signed by {name}', { name: data.verified[c.sha]! })"
                   />
                 </div>
                 <div class="text-[.875rem] leading-4 tracking-[.0178571em] opacity-[var(--v-medium-emphasis-opacity)]">
-                  <i18n-t tag="span" keypath="{name} committed {when}">
-                    <template #name>
-                      <a :href="here({ author: c.author })" class="text-inherit no-underline hover:underline" :title="t('Commits by {name}', { name: c.author })">{{ c.author }}</a>
+                  <template v-for="piece in sentence" :key="piece">
+                    <a v-if="piece === '{name}'" :href="byAuthor[c.author]" class="text-inherit no-underline hover:underline" :title="t('Commits by {name}', { name: c.author })">{{ c.author }}</a>
+                    <span v-else-if="piece === '{when}'" :title="fullDate(c.date)">{{ timeAgo(c.date) }}</span>
+                    <template v-else>
+                      {{ piece }}
                     </template>
-                    <template #when>
-                      <span :title="fullDate(c.date)">{{ timeAgo(c.date) }}</span>
-                    </template>
-                  </i18n-t>
+                  </template>
                 </div>
               </div>
               <a :href="repoPath(owner, name, 'commit', c.sha)" class="font-code text-body-small text-medium-emphasis no-underline hover:underline">{{ c.sha.slice(0, 7) }}</a>

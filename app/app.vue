@@ -81,7 +81,6 @@ const unread = computed(() => notificationCount.value.unread)
       <nuxt-page />
     </v-main>
     <lazy-command-palette v-if="paletteLoaded" v-model="palette" />
-    <keyboard-shortcuts ref="shortcuts" @search="palette = true" />
     <v-bottom-navigation v-if="user" tag="nav" :aria-label="t('Main pages')" :active="smAndDown" grow color="primary" class="[&_.v-btn]:min-w-0 [&_.v-btn]:basis-0 [&_.v-btn]:px-0">
       <v-btn to="/" :prepend-icon="mdiHomeOutline" stacked :text="t('Home')" />
       <v-btn to="/explore" :prepend-icon="mdiCompassOutline" stacked :text="t('Explore')" />
@@ -95,8 +94,12 @@ const unread = computed(() => notificationCount.value.unread)
       </v-btn>
       <v-btn to="/time" :prepend-icon="mdiTimerOutline" stacked :text="t('Time')" />
     </v-bottom-navigation>
-    <confirm-dialog />
-    <picture-viewer />
+    <!-- Dialogs nobody can open before the page runs: not rendered on the server, where each costs every page. -->
+    <client-only>
+      <keyboard-shortcuts ref="shortcuts" @search="palette = true" />
+      <confirm-dialog />
+      <picture-viewer />
+    </client-only>
     <!-- toast() (app/utils/toast.ts): up to four stacked behind each other, spread out and paused on hover. -->
     <v-snackbar-queue v-model="toasts" location="bottom end" total-visible="4" display-strategy="overflow" collapsed closable timer="bottom" />
   </v-app>

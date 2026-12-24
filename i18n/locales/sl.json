@@ -1641,7 +1641,7 @@
   "Variable": "Spremenljivka",
   "Variable {name} saved": "Spremenljivka {name} shranjena",
   "Verified": "Preverjeno",
-  "Verified: signed with {name}'s SSH key": "Preverjeno: podpisano s ključem SSH uporabnika {name}",
+  "Verified: signed by {name}": "Preverjeno: s podpisom uporabnika {name}",
   "Vibrant": "Živahna",
   "Viewed": "Pregledano",
   "Virtualized, searchable; drag to move files": "Virtualizirano, z iskanjem; datoteke premikate z vlečenjem",
