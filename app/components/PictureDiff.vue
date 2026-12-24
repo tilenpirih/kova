@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiClose } from '@mdi/js'
+import { mdiClose, mdiUnfoldMoreVertical } from '@mdi/js'
 
 // A picture before and after a change: side by side, or one over the other with a line to drag between them.
 const props = defineProps<{ name: string, before?: string, after?: string }>()
@@ -37,6 +37,15 @@ function measure(side: 'before' | 'after', e: Event) {
   const { naturalWidth, naturalHeight } = e.target as HTMLImageElement
   Object.assign(pictures[side]!, { width: naturalWidth, height: naturalHeight })
 }
+// The line follows a press or a drag anywhere on the picture; the slider under it is for the keyboard.
+function slide(e: PointerEvent) {
+  const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  swipe.value = Math.min(100, Math.max(0, (e.clientX - box.left) / box.width * 100))
+}
+function grab(e: PointerEvent) {
+  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  slide(e)
+}
 const about = (p: Picture) => [p.width && `${p.width} × ${p.height}`, formatBytes(p.bytes)].filter(Boolean).join(' · ')
 </script>
 
@@ -53,10 +62,15 @@ const about = (p: Picture) => [p.width && `${p.width} × ${p.height}`, formatByt
       </div>
       <v-alert v-if="failed" type="error" variant="tonal" class="m-4" :text="errorMessage(failed)" />
       <div v-else-if="both && mode === 'swipe'" class="p-4 flex flex-col items-center gap-2 overflow-auto">
-        <div class="picture relative">
-          <img :src="pictures.before!.url" :alt="t('Before')" class="block max-w-full max-h-[65dvh]" :style="{ clipPath: `inset(0 ${100 - swipe}% 0 0)` }">
-          <img :src="pictures.after!.url" :alt="t('After')" class="absolute inset-0 size-full object-fill" :style="{ clipPath: `inset(0 0 0 ${swipe}%)` }">
-          <span class="absolute inset-y-0 w-0.5 bg-primary" :style="{ left: `${swipe}%` }" />
+        <div
+          class="picture relative cursor-ew-resize touch-pan-y select-none"
+          @pointerdown.left="grab" @pointermove="$event.buttons === 1 && slide($event)"
+        >
+          <img :src="pictures.before!.url" :alt="t('Before')" draggable="false" class="block max-w-full max-h-[65dvh]" :style="{ clipPath: `inset(0 ${100 - swipe}% 0 0)` }">
+          <img :src="pictures.after!.url" :alt="t('After')" draggable="false" class="absolute inset-0 size-full object-fill" :style="{ clipPath: `inset(0 0 0 ${swipe}%)` }">
+          <span class="absolute inset-y-0 w-0.5 -ml-px bg-primary pointer-events-none" :style="{ left: `${swipe}%` }">
+            <v-icon :icon="mdiUnfoldMoreVertical" size="20" class="absolute top-1/2 left-1/2 -translate-1/2 box-content! p-1.5 rounded-full bg-primary text-on-primary" />
+          </span>
         </div>
         <div class="flex items-center gap-3 w-full max-w-md text-label-large text-medium-emphasis">
           {{ t('Before') }}

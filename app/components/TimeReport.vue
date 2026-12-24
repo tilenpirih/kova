@@ -58,7 +58,8 @@ function pickPeriod(title: string) {
 const rate = useCookie<number | null>('time_rate', { default: () => null, maxAge: 365 * 86_400 })
 const currency = useCookie<string>('time_currency', { default: () => 'EUR', maxAge: 365 * 86_400 })
 // In the pages' language, not the browser's, which the server doesn't know.
-const money = computed(() => new Intl.NumberFormat(getLocale(), { style: 'currency', currency: currency.value }))
+const { locale } = useI18n()
+const money = computed(() => new Intl.NumberFormat(locale.value, { style: 'currency', currency: currency.value }))
 const hours = (seconds: number) => (seconds / 3600).toFixed(2)
 const amount = (seconds: number) => rate.value ? money.value.format(seconds / 3600 * rate.value) : ''
 const query = computed(() => ({

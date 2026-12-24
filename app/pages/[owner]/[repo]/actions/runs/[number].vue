@@ -53,32 +53,49 @@ async function loadLog() {
 }
 onMounted(() => watch(() => [job.value?.id, job.value?.logLines], loadLog, { immediate: true }))
 
-// The log in parts: what the runner did before the first step, each step's lines, what it did after the last.
+// The log in parts: what the runner did before the first step, each step's lines, what it did after the last. While it
+// runs, whatever is written belongs to what runs now: a step's own count comes a moment after its lines.
 const sections = computed(() => {
   const j = job.value
   if (!j)
     return []
-  const steps = j.steps.map((s, i) => ({ key: `s${i}`, name: s.name, status: s.result ?? (s.startedAt ? 'running' : 'blocked'), from: s.logIndex, to: s.logIndex + s.logLength, took: took(s.startedAt, s.stoppedAt) }))
-  const first = steps[0]?.from ?? j.logLines
-  const last = steps.at(-1)?.to ?? j.logLines
+  const live = !DONE.includes(j.status)
+  // The runner says a step started before it knows where its lines begin: until then they are the set-up's.
+  const begun = j.steps.filter(s => s.startedAt && (s.logIndex || s.result))
+  const end = (s: Step) => live && begun.includes(s) && !s.result ? j.logLines : s.logIndex + s.logLength
+  const first = begun[0]?.logIndex ?? j.logLines
+  const last = live && j.steps.some(s => !s.result) ? j.logLines : begun.length ? end(begun.at(-1)!) : j.logLines
   return [
-    ...(first > 0 ? [{ key: 'setup', name: t('Set up job'), status: j.steps.length ? 'success' : j.status, from: 0, to: first, took: '' }] : []),
-    ...steps,
-    ...(j.logLines > last ? [{ key: 'complete', name: t('Complete job'), status: DONE.includes(j.status) ? j.status : 'running', from: last, to: j.logLines, took: '' }] : []),
+    ...(first > 0 ? [{ key: 'setup', name: t('Set up job'), status: begun.length ? 'success' : j.status, from: 0, to: first, took: '' }] : []),
+    ...j.steps.map((s, i) => ({ key: `s${i}`, name: s.name, status: s.result ?? (begun.includes(s) ? 'running' : 'blocked'), from: s.logIndex, to: end(s), took: took(s.startedAt, s.stoppedAt) })),
+    ...(j.logLines > last ? [{ key: 'complete', name: t('Complete job'), status: live ? 'running' : j.status, from: last, to: j.logLines, took: '' }] : []),
   ]
 })
 const open = ref(new Set<string>())
-// A failed or running step opens by itself, once: closed again, it stays closed.
+// A running step opens by itself and folds again once it succeeded, so what runs now is in view; a failed one opens and
+// stays. Once each: what someone opened or closed themselves stays as they left it.
 let opened = new Set<string>()
+let ours = new Set<string>()
 watch(() => job.value?.id, () => {
   open.value = new Set()
   opened = new Set()
+  ours = new Set()
 }, { flush: 'sync' })
-watch(sections, list => list.filter(s => (s.status === 'failure' || s.status === 'running') && !opened.has(s.key)).forEach(s => {
-  opened.add(s.key)
-  open.value.add(s.key)
+watch(sections, list => list.forEach(({ key, status }) => {
+  if ((status === 'failure' || status === 'running') && !opened.has(key)) {
+    opened.add(key)
+    ours.add(key)
+    open.value.add(key)
+  }
+  else if (status === 'success' && ours.delete(key)) {
+    open.value.delete(key)
+  }
 }), { immediate: true })
-const toggle = (key: string) => open.value.has(key) ? open.value.delete(key) : open.value.add(key)
+function toggle(key: string) {
+  ours.delete(key)
+  if (!open.value.delete(key))
+    open.value.add(key)
+}
 
 // What the jobs kept (upload-artifact): a zip each, until their days are up.
 async function deleteArtifact(a: Artifact) {
