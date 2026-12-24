@@ -5,7 +5,7 @@ import { mdiAlertCircleOutline, mdiArchiveOutline, mdiBookOpenPageVariantOutline
 const route = useRoute()
 const owner = computed(() => String(route.params.owner))
 const name = computed(() => String(route.params.repo))
-const { data: repo, error, refresh } = await useFetch(() => `/api/repos/${owner.value}/${name.value}`)
+const { data: repo, error, refresh } = await useFetch(() => `/api/repos/${owner.value}/${name.value}`, { key: () => repoKey(owner.value, name.value) })
 // /acme/platform is the subgroup's page when acme has no repo platform (the two never share a name). Nuxt's dev build
 // warns once (E4016) that the child page isn't rendered then: it isn't meant to be.
 const group = computed(() => error.value?.statusCode === 404 ? `${owner.value}/${name.value}` : undefined)
@@ -89,18 +89,16 @@ async function watchRepo() {
         />
         <v-btn
           :to="user ? undefined : '/login'" :prepend-icon="repo.starred ? mdiStar : mdiStarOutline" :color="repo.starred ? 'warning' : undefined" variant="outlined"
-          size="small" class="shrink-0" :text="String(repo.stars)" :aria-label="repo.starred ? t('Unstar ({count})', { count: repo.stars }) : t('Star ({count})', { count: repo.stars })"
+          size="small" class="shrink-0 icon-on-phone" :text="String(repo.stars)" :aria-label="repo.starred ? t('Unstar ({count})', { count: repo.stars }) : t('Star ({count})', { count: repo.stars })"
           :aria-pressed="repo.starred" @click="user && star()"
         />
         <v-btn
-          :to="user ? undefined : '/login'" :prepend-icon="mdiSourceFork" variant="outlined" size="small" class="shrink-0" :text="String(repo.forks)"
+          :to="user ? undefined : '/login'" :prepend-icon="mdiSourceFork" variant="outlined" size="small" class="shrink-0 icon-on-phone" :text="String(repo.forks)"
           :aria-label="t('Fork ({count})', { count: repo.forks })" :title="t('Fork: your own copy, to change and offer back')" @click="forking = !!user"
         />
         <v-menu :close-on-content-click="false">
           <template #activator="{ props }">
-            <v-btn v-bind="props" :prepend-icon="mdiCodeTags" color="primary" variant="flat" size="small" class="shrink-0" :aria-label="t('Clone')">
-              <span class="hidden sm:inline">{{ t('Clone') }}</span>
-            </v-btn>
+            <v-btn v-bind="props" :prepend-icon="mdiCodeTags" color="primary" variant="flat" size="small" class="shrink-0 icon-on-phone" :text="t('Clone')" :aria-label="t('Clone')" />
           </template>
           <v-card max-width="440" :title="t('Clone')">
             <template #append>
@@ -149,8 +147,12 @@ async function watchRepo() {
       <v-tabs :model-value="tab" density="compact" color="primary" class="self-start max-w-full -mb-px">
         <!-- exact: the repo's home is an empty child path, which vue-router counts as active on every page of the repo. -->
         <v-tab value="code" :to="repoPath(owner, name)" exact :prepend-icon="mdiCodeTags" :text="t('Code')" />
-        <v-tab value="issues" :to="repoPath(owner, name, 'issues')" :prepend-icon="mdiAlertCircleOutline" :text="t('Issues')" />
-        <v-tab value="pulls" :to="repoPath(owner, name, 'pulls')" :prepend-icon="mdiSourcePull" :text="t('Pull requests')" />
+        <v-tab value="issues" :to="repoPath(owner, name, 'issues')" :prepend-icon="mdiAlertCircleOutline">
+          {{ t('Issues') }}<span v-if="repo.openIssues" class="count">{{ repo.openIssues }}</span>
+        </v-tab>
+        <v-tab value="pulls" :to="repoPath(owner, name, 'pulls')" :prepend-icon="mdiSourcePull">
+          {{ t('Pull requests') }}<span v-if="repo.openPulls" class="count">{{ repo.openPulls }}</span>
+        </v-tab>
         <v-tab value="board" :to="repoPath(owner, name, 'board')" :prepend-icon="mdiViewColumnOutline" :text="t('Board')" />
         <v-tab v-if="repo.access !== 'read'" value="time" :to="repoPath(owner, name, 'time')" :prepend-icon="mdiTimerOutline" :text="t('Time')" />
         <v-tab value="commits" :to="repoPath(owner, name, 'commits')" :prepend-icon="mdiHistory" :text="t('Commits')" />
@@ -163,3 +165,15 @@ async function watchRepo() {
     <nuxt-page :repo="repo" class="flex-1 min-h-0" />
   </div>
 </template>
+
+<style scoped>
+/* How many are open, beside a tab's name. */
+.count {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgb(var(--v-theme-surface-container-high));
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+</style>

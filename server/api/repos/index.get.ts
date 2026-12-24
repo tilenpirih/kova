@@ -29,30 +29,41 @@ defineRouteMeta({
           type: 'boolean',
         },
       },
+      {
+        in: 'query',
+        name: 'mine',
+        description: 'Only those you have a role in: yours, your organizations\', shared with you',
+        schema: {
+          type: 'boolean',
+        },
+      },
+      {
+        in: 'query',
+        name: 'q',
+        description: 'Words in the name, description or topics',
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'query',
+        name: 'sort',
+        description: 'updated (the default), stars or name',
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'query',
+        name: 'page',
+        description: 'From 1, 200 a page',
+        schema: {
+          type: 'integer',
+        },
+      },
     ],
   },
 })
 
-/**
- * The repos the user can see, last pushed first; `?owner=` only one user's or organization's (`&subgroups` and those
- * of the subgroups below it).
- */
-export default defineEventHandler(event => {
-  const visible = visibleRepos(event.context.user)
-  const query = getQuery(event)
-  const owner = query.owner ? String(query.owner) : undefined
-  const nested = query.subgroups !== undefined && query.subgroups !== 'false'
-  const user = event.context.user
-  // ?writable: those they can push to (where an issue may move, say).
-  const writable = query.writable !== undefined && user ? writableRepos(user) : { where: '1', params: [] }
-  const rows = all<RepoRow>(
-    `SELECT ${REPO_COLUMNS} FROM repos r JOIN users o ON o.id = r.owner_id
-     WHERE ${visible.where} AND ${writable.where} ${owner ? `AND ${nested ? OWNED_BY : 'o.name = ?'}` : ''}
-     ORDER BY coalesce(r.pushed_at, r.created_at) DESC LIMIT 200`,
-    ...visible.params,
-    ...writable.params,
-    ...(owner ? nested ? [owner, owner] : [owner] : []),
-  )
-  // ponytail: the newest 200; paging when someone has more.
-  return rows.map(toSummary)
-})
+/** The repos the user can see, 200 at a time: findRepos has the filters. */
+export default defineEventHandler(event => findRepos(event.context.user, getQuery(event), 200).repos)

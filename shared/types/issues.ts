@@ -1,4 +1,4 @@
-import type { CommitCheck } from './git'
+import type { CheckState, CommitCheck } from './git'
 
 /** How often a repeating issue comes back. */
 export type Repeat = 'daily' | 'weekly' | 'monthly'
@@ -46,7 +46,16 @@ export interface IssueSummary {
   confidential: boolean
   /** Set on a pull request. */
   pull: PullSummary | null
+  /** In a repo's list of pull requests: what its commit's checks say, and where its reviews stand. */
+  check?: CheckState
+  review?: 'approved' | 'changes_requested' | 'waiting'
 }
+
+/** A file of ISSUE_TEMPLATE/: its front matter (labels by name) and its text. */
+export interface IssueTemplate { file: string, name: string, about: string, title: string, labels: string[], assignees: string[], body: string }
+
+/** What a new issue or pull request starts from (server/utils/templates.ts). */
+export interface Templates { issues: IssueTemplate[], pull: string }
 
 /** A pull request's branches and whether it's in, as lists show it. */
 export interface PullSummary {
@@ -89,6 +98,8 @@ export interface PullDetail extends PullSummary {
   /** People whose last review approves, or asks for changes. */
   approvals: string[]
   changesRequested: string[]
+  /** Those who reviewed it, by their last word, and those asked to who haven't yet. */
+  reviewers: { name: string, state: 'waiting' | 'approved' | 'changes_requested' }[]
   requiredApprovals: number
   /** What an outside CI says about its head, and which of them the base branch needs. */
   checks: CommitCheck[]

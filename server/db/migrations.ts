@@ -1015,4 +1015,16 @@ export const MIGRATIONS = [
   CREATE INDEX reactions_comment ON reactions (comment_id);
   CREATE INDEX reactions_user ON reactions (user_id);
   `,
+
+  // 52: people asked to review a pull request who haven't yet (server/utils/reviewers.ts); their review takes it off.
+  `
+  CREATE TABLE review_requests (
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    asked_by INTEGER REFERENCES users ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    PRIMARY KEY (issue_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX review_requests_user ON review_requests (user_id);
+  `,
 ]

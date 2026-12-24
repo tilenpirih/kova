@@ -1,5 +1,3 @@
-import type { SQLInputValue } from 'node:sqlite'
-
 defineRouteMeta({
   openAPI: {
     tags: [
@@ -47,7 +45,7 @@ defineRouteMeta({
       {
         in: 'query',
         name: 'labels',
-        description: 'Label names, comma-separated: issues that have every one',
+        description: 'Label names, comma-separated: issues that have every one; -: none',
         schema: {
           type: 'string',
         },
@@ -55,7 +53,7 @@ defineRouteMeta({
       {
         in: 'query',
         name: 'assignee',
-        description: 'A username',
+        description: 'A username; -: no one',
         schema: {
           type: 'string',
         },
@@ -63,17 +61,39 @@ defineRouteMeta({
       {
         in: 'query',
         name: 'milestone',
-        description: 'A milestone\'s id',
+        description: 'A milestone\'s id; -: none',
         schema: {
-          type: 'integer',
+          type: 'string',
         },
       },
       {
         in: 'query',
         name: 'q',
-        description: 'Words in the title',
+        description: 'Words in the title or text, or #12',
         schema: {
           type: 'string',
+        },
+      },
+      {
+        in: 'query',
+        name: 'author',
+        description: 'A username',
+        schema: {
+          type: 'string',
+        },
+      },
+      {
+        in: 'query',
+        name: 'sort',
+        description: '',
+        schema: {
+          type: 'string',
+          enum: [
+            'newest',
+            'oldest',
+            'updated',
+            'comments',
+          ],
         },
       },
       {
@@ -88,45 +108,8 @@ defineRouteMeta({
   },
 })
 
-/**
- * Issues, newest first, a page (?page=) at a time: ?state=open|closed|all, ?label=<id>, ?labels=<name,name>,
- * ?assignee=<name>, ?milestone=<id>, ?q=<words in the title>.
- */
+/** Issues, a page (?page=) at a time, newest first unless ?sort= says otherwise. The filters: listIssues. */
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event)
-  const query = getQuery(event)
-  const see = seeConfidential(event.context.user)
-  const where: string[] = [ONLY_ISSUES, see.where]
-  const params: SQLInputValue[] = [...see.params]
-  if (query.state !== 'all')
-    where.push(query.state === 'closed' ? 'i.closed_at IS NOT NULL' : 'i.closed_at IS NULL')
-  if (query.label) {
-    where.push('i.id IN (SELECT issue_id FROM issue_labels WHERE label_id = ?)')
-    params.push(Number(query.label))
-  }
-  // By name, as GitHub's API (and the issue list's URL, which reads better than an id).
-  for (const label of String(query.labels ?? '').split(',').map(l => l.trim()).filter(Boolean)) {
-    where.push('i.id IN (SELECT il.issue_id FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE l.name = ?)')
-    params.push(label)
-  }
-  if (query.assignee) {
-    where.push('i.id IN (SELECT ia.issue_id FROM issue_assignees ia JOIN users u ON u.id = ia.user_id WHERE u.name = ?)')
-    params.push(String(query.assignee))
-  }
-  if (query.milestone) {
-    where.push('i.milestone_id = ?')
-    params.push(Number(query.milestone))
-  }
-  if (query.q) {
-    where.push(`i.title LIKE ? ESCAPE '\\'`)
-    params.push(`%${String(query.q).replace(/[%_\\]/g, '\\$&')}%`)
-  }
-  const counts = one<{ open: number, closed: number }>(
-    `SELECT count(*) FILTER (WHERE closed_at IS NULL) AS open, count(*) FILTER (WHERE closed_at IS NOT NULL) AS closed FROM issues i
-     WHERE repo_id = ? AND id NOT IN (SELECT issue_id FROM pull_requests) AND ${see.where}`,
-    repo.id,
-    ...see.params,
-  )!
-  const pages = Math.ceil(countIssues(repo.id, where, params) / PAGE_SIZE)
-  return { counts, pages, issues: queryIssues(repo.id, where, params, PAGE_SIZE, { offset: pageOffset(query.page) }) }
+  return listIssues(repo.id, event.context.user, getQuery(event), ONLY_ISSUES)
 })

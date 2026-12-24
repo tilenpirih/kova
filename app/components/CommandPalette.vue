@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Repo, RepoSummary } from '#shared/types/git'
-import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiCodeBraces, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiDownloadOutline, mdiFileOutline, mdiFileSearchOutline, mdiFlagOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiPackageVariantClosed, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiTransferRight, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiBellOutline, mdiBookOpenPageVariantOutline, mdiCodeBraces, mdiCodeTags, mdiCogOutline, mdiCompassOutline, mdiDownloadOutline, mdiEyeOutline, mdiFileOutline, mdiFileSearchOutline, mdiFlagOutline, mdiHistory, mdiHomeOutline, mdiLockOutline, mdiPackageVariantClosed, mdiPlayCircleOutline, mdiPlus, mdiSourceBranch, mdiSourcePull, mdiSourceRepository, mdiTimerOutline, mdiTransferRight, mdiViewColumnOutline } from '@mdi/js'
 
 // ⌘K / Ctrl+K: go to a page, a repository, and inside one its files, branches and tabs, or search its code.
 // Every word typed has to appear (any order, any case); our own filter, so each group can be capped.
@@ -25,6 +25,21 @@ watch([open, () => `${owner.value}/${name.value}`], async ([isOpen, key]) => {
     here.value = repo && files ? { key, repo, files } : undefined
   }
 }, { immediate: true })
+
+// What's typed, looked up on the server too: repositories past the newest ones, and this one's issues by title or number.
+const found = shallowRef<{ repos: RepoSummary[], issues: { number: number, title: string, pull: number }[] }>({ repos: [], issues: [] })
+watchDebounced(search, async text => {
+  const q = text.trim()
+  if (q.length < 2 && !/^#?\d/.test(q))
+    return found.value = { repos: [], issues: [] }
+  const [repos, issues] = await Promise.all([
+    $fetch<RepoSummary[]>('/api/repos', { query: { q } }).catch(() => []),
+    name.value ? $fetch<{ number: number, title: string, pull: number }[]>(`/api/repos/${owner.value}/${name.value}/issues/suggest`, { query: { q: q.replace(/^#/, '') } }).catch(() => []) : [],
+  ])
+  // An answer that came after more was typed.
+  if (search.value.trim() === q)
+    found.value = { repos, issues }
+}, { debounce: 200 })
 
 const terms = computed(() => search.value.toLowerCase().split(/\s+/).filter(Boolean))
 function matches(...texts: (string | undefined)[]) {
@@ -51,9 +66,12 @@ const items = computed(() => {
         { title: t('Pull requests'), prependIcon: mdiSourcePull, to: at('pulls') },
         { title: t('Board'), prependIcon: mdiViewColumnOutline, to: at('board') },
         { title: t('Commits'), prependIcon: mdiHistory, to: at('commits') },
+        { title: t('Actions'), prependIcon: mdiPlayCircleOutline, to: at('actions') },
+        { title: t('Wiki'), prependIcon: mdiBookOpenPageVariantOutline, to: at('wiki') },
+        { title: t('Branches'), prependIcon: mdiSourceBranch, to: at('branches') },
         { title: t('Releases'), prependIcon: mdiPackageVariantClosed, to: at('releases') },
         { title: t('Milestones'), prependIcon: mdiFlagOutline, to: at('milestones') },
-        { title: t('Time'), prependIcon: mdiTimerOutline, to: at('time') },
+        ...(h.repo.access !== 'read' ? [{ title: t('Time'), prependIcon: mdiTimerOutline, to: at('time') }] : []),
         ...(h.repo.access === 'admin' || h.repo.access === 'maintain' ? [{ title: t('Settings'), prependIcon: mdiCogOutline, to: at('settings') }] : []),
       ] as Item[]).map(i => ({ ...i, subtitle: h.key }))
     : []
@@ -65,9 +83,13 @@ const items = computed(() => {
     : []
   return [
     ...group(h ? h.key : '', repoItems, terms.value.length ? 4 : 8),
+    // Matched on the server, which also looks at numbers.
+    ...(h && terms.value.length && found.value.issues.length
+      ? [{ type: 'subheader' as const, title: t('Issues and pull requests') }, ...found.value.issues.slice(0, 6).map(i => ({ title: `#${i.number} ${i.title}`, prependIcon: i.pull ? mdiSourcePull : mdiAlertCircleOutline, onClick: () => navigateTo(at(i.pull ? 'pull' : 'issues', String(i.number))) }))]
+      : []),
     ...group(t('Files'), files, 30),
     ...group(t('Branches'), terms.value.length ? (h?.repo.branches ?? []).map(b => ({ title: b, prependIcon: mdiSourceBranch, to: at('tree', b) })) : [], 5),
-    ...group(t('Repositories'), (repos.value ?? []).map(r => ({
+    ...group(t('Repositories'), [...new Map([...repos.value ?? [], ...found.value.repos].map(r => [`${r.owner}/${r.name}`, r])).values()].map(r => ({
       title: `${r.owner}/${r.name}`,
       subtitle: r.description || undefined,
       prependIcon: r.private ? mdiLockOutline : mdiSourceRepository,
@@ -84,6 +106,8 @@ const items = computed(() => {
         ? [
             { title: t('Notifications'), prependIcon: mdiBellOutline, to: '/notifications' },
             { title: t('Your issues'), prependIcon: mdiAlertCircleOutline, to: '/issues' },
+            { title: t('Your pull requests'), prependIcon: mdiSourcePull, to: '/issues?type=pulls' },
+            { title: t('Pull requests waiting for your review'), prependIcon: mdiEyeOutline, to: '/issues?filter=review' },
             { title: t('Time tracking'), prependIcon: mdiTimerOutline, to: '/time' },
             { title: t('New repository'), prependIcon: mdiPlus, to: '/new' },
             { title: t('Import repository'), prependIcon: mdiDownloadOutline, to: '/new?import' },

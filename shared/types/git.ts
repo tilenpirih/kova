@@ -39,6 +39,9 @@ export interface Repo {
   fork: { owner: string, name: string, defaultBranch: string | null } | null
   /** How many forks of it the viewer can see. */
   forks: number
+  /** Open ones the viewer can see. */
+  openIssues: number
+  openPulls: number
 }
 
 export interface Commit {

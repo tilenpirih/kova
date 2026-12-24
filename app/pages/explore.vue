@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { RepoSummary } from '#shared/types/git'
 import { mdiAccountGroupOutline, mdiAccountOutline, mdiMagnify, mdiPlus, mdiSourceRepository } from '@mdi/js'
 
 // Everything the visitor can see: repositories, organizations, people. Tabs and search live in the URL.
@@ -7,17 +6,11 @@ useHead({ title: t('Explore') })
 const user = useUser()
 const route = useRoute()
 const router = useRouter()
-const tab = computed({ get: () => String(route.query.tab ?? 'repos'), set: t => router.replace({ query: { ...route.query, tab: t } }) })
-const search = ref(String(route.query.q ?? ''))
-// The field's ✕ makes it null.
-const q = refDebounced(computed(() => search.value ?? ''), 250)
-watch(q, value => router.replace({ query: { ...route.query, q: value || undefined } }))
-
-const { data: repos } = await useFetch<RepoSummary[]>('/api/repos', { default: () => [] })
-const sort = ref<'updated' | 'stars'>('updated')
-const shownRepos = computed(() => repos.value
-  .filter(r => `${r.owner}/${r.name} ${r.description} ${r.topics.join(' ')}`.toLowerCase().includes(q.value.toLowerCase()))
-  .sort((a, b) => sort.value === 'stars' ? b.stars - a.stars : 0))
+const tab = computed({ get: () => String(route.query.tab ?? 'repos'), set: t => router.replace({ query: { ...route.query, page: undefined, tab: t === 'repos' ? undefined : t } }) })
+const search = useQuerySearch(250)
+const q = computed(() => String(route.query.q ?? ''))
+const sort = computed({ get: () => route.query.sort === 'stars' ? 'stars' : 'updated', set: s => router.replace({ query: { ...route.query, page: undefined, sort: s === 'stars' ? s : undefined } }) })
+const { data: found } = await useFetch('/api/explore', { query: computed(() => ({ q: q.value, sort: sort.value, page: route.query.page })) })
 const { data: orgs } = await useFetch('/api/owners', { query: { kind: 'org', q }, default: () => [] })
 const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', q }, default: () => [] })
 </script>
@@ -33,7 +26,7 @@ const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', 
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <v-tabs v-model="tab" color="primary" density="compact" class="hairline-b">
-        <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`${t('Repositories')} ${shownRepos.length}`" />
+        <v-tab value="repos" :prepend-icon="mdiSourceRepository" :text="`${t('Repositories')} ${found?.count ?? ''}`" />
         <v-tab value="orgs" :prepend-icon="mdiAccountGroupOutline" :text="`${t('Organizations')} ${orgs.length}`" />
         <v-tab value="people" :prepend-icon="mdiAccountOutline" :text="`${t('People')} ${people.length}`" />
       </v-tabs>
@@ -46,8 +39,9 @@ const { data: people } = await useFetch('/api/owners', { query: { kind: 'user', 
     </div>
 
     <template v-if="tab === 'repos'">
-      <repo-list v-if="shownRepos.length" :repos="shownRepos" />
-      <v-empty-state v-else :icon="mdiSourceRepository" :headline="q ? t('No repositories match “{q}”', { q }) : t('No repositories yet')" />
+      <repo-list v-if="found?.repos.length" :repos="found.repos" />
+      <list-pages v-if="found" :pages="found.pages" />
+      <v-empty-state v-if="found && !found.count" :icon="mdiSourceRepository" :headline="q ? t('No repositories match “{q}”', { q }) : t('No repositories yet')" />
     </template>
 
     <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

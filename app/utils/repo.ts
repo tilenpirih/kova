@@ -33,3 +33,6 @@ export function pullHeadPath(owner: string, name: string, pull: { head: string, 
   const at = pull.headRepo.lastIndexOf('/')
   return repoPath(pull.headRepo.slice(0, at), pull.headRepo.slice(at + 1), 'tree', pull.head)
 }
+
+/** The key of a repo's own data ([repo].vue): `refreshNuxtData(repoKey(…))` when what its header or tabs show changed. */
+export const repoKey = (owner: string, name: string) => `repo:${owner}/${name}`.toLowerCase()

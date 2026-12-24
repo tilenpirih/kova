@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Commit, Repo } from '#shared/types/git'
+import type { Templates } from '#shared/types/issues'
 import { mdiAlertOutline, mdiArrowLeft, mdiCheckCircle, mdiSourceBranch, mdiSourcePull } from '@mdi/js'
 
 // /owner/repo/compare/<base>...<head>: what merging head into base would bring, and the form to ask for it.
@@ -29,7 +30,12 @@ watch([base, head], () => ready.value && execute())
 
 // The title from the one commit, else from the branch's name (fix/login-redirect → Fix login redirect); it follows
 // another pick of branches until it's typed over.
-const form = reactive({ title: '', body: '', draft: false })
+const form = reactive({ title: '', body: '', draft: false, reviewers: [] as string[] })
+// The repo's PULL_REQUEST_TEMPLATE.md starts the text.
+const { data: templates } = await useFetch<Templates>(`${api}/issues/templates`)
+form.body = templates.value?.pull ?? ''
+const user = useUser()
+const { data: people } = useLazyFetch<string[]>(`${api}/pulls/reviewers`, { server: false, default: () => [] })
 let suggested = ''
 watch(data, d => {
   if (!d || form.title !== suggested)
@@ -44,6 +50,7 @@ async function open() {
   busy.value = true
   try {
     const { number } = await $fetch<{ number: number }>(`${api}/pulls`, { method: 'POST', body: { ...form, base: base.value, head: head.value } })
+    refreshNuxtData(repoKey(owner, name))
     await navigateTo(repoPath(owner, name, 'pull', String(number)))
   }
   catch (e) {
@@ -106,6 +113,10 @@ const { diffStyle, chosen, narrow } = useDiffStyle()
             <v-form class="flex flex-col gap-3 p-4" @submit.prevent="open">
               <v-text-field v-model="form.title" :label="t('Title')" hide-details />
               <markdown-editor v-model="form.body" :owner="owner" :repo="name" :rows="6" :placeholder="t('What it changes and why. Fixes #12 closes that issue when it\'s merged.')" @submit="form.title && open()" />
+              <v-autocomplete
+                v-if="people.some(p => p !== user?.name)" v-model="form.reviewers" :items="people.filter(p => p !== user?.name)" :label="t('Ask for a review')"
+                multiple chips closable-chips density="compact" hide-details
+              />
               <div class="flex flex-wrap items-center gap-2">
                 <v-switch v-model="form.draft" :label="t('Draft: not ready to merge yet')" hide-details density="compact" />
                 <v-spacer />

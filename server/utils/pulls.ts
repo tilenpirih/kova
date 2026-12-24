@@ -315,6 +315,32 @@ function reviews(issueId: number, authorId: number | null) {
   return { approvals: rows.filter(r => r.kind === 'approved').map(r => r.name), changesRequested: rows.filter(r => r.kind === 'changes_requested').map(r => r.name) }
 }
 
+/** Where the reviews of each of these pull requests stand, for lists; those no one reviewed or was asked to aren't in it. */
+export function reviewStates(issueIds: number[]) {
+  const states = new Map<number, 'approved' | 'changes_requested' | 'waiting'>()
+  if (!issueIds.length)
+    return states
+  const list = issueIds.map(() => '?').join(', ')
+  // Each reviewer's last word, as in reviews().
+  const rows = all<{ id: number, kind: string }>(
+    `SELECT id, kind FROM (
+       SELECT c.issue_id AS id, c.kind, row_number() OVER (PARTITION BY c.issue_id, c.author_id ORDER BY c.id DESC) AS nth
+       FROM comments c JOIN issues i ON i.id = c.issue_id
+       WHERE c.issue_id IN (${list}) AND c.kind IN ('approved', 'changes_requested') AND c.author_id IS NOT i.author_id AND c.author_id IS NOT NULL
+     ) WHERE nth = 1`,
+    ...issueIds,
+  )
+  for (const { id, kind } of rows) {
+    if (kind === 'changes_requested' || !states.has(id))
+      states.set(id, kind as 'approved' | 'changes_requested')
+  }
+  for (const { id } of all<{ id: number }>(`SELECT DISTINCT issue_id AS id FROM review_requests WHERE issue_id IN (${list})`, ...issueIds)) {
+    if (states.get(id) !== 'changes_requested')
+      states.set(id, 'waiting')
+  }
+  return states
+}
+
 export interface PullContext {
   dir: string
   repo: RepoRow
@@ -365,6 +391,7 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
   }
 
   const { approvals, changesRequested } = reviews(issue.id, issue.authorId)
+  const asked = askedReviewers(issue.id)
   const requiredApprovals = rule?.requiredApprovals ?? 0
   const checks = headSha ? commitChecks(repo.id, headSha) : []
   const requiredChecks = rule?.requiredChecks ?? []
@@ -413,6 +440,12 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
     mergedBy: pull.mergedBy,
     approvals,
     changesRequested,
+    // Asked again after a review: waiting for the next one.
+    reviewers: [
+      ...asked.map(name => ({ name, state: 'waiting' as const })),
+      ...approvals.filter(name => !asked.includes(name)).map(name => ({ name, state: 'approved' as const })),
+      ...changesRequested.filter(name => !asked.includes(name)).map(name => ({ name, state: 'changes_requested' as const })),
+    ].sort((a, b) => a.name.localeCompare(b.name)),
     requiredApprovals,
     checks,
     requiredChecks,

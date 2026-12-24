@@ -21,6 +21,7 @@ function why(reason: string) {
   switch (reason) {
     case 'mention': return t('you were mentioned')
     case 'assigned': return t('it\'s assigned to you')
+    case 'review_requested': return t('your review was asked for')
     case 'author': return t('you opened it')
     case 'commit_author': return t('it\'s your commit')
     case 'participating': return t('you commented on it')
@@ -44,6 +45,7 @@ function did(kind: string, review: string | null, actor: string | null) {
     case 'comment': return t('{actor} commented', p)
     case 'review': return review === 'approved' ? t('{actor} approved these changes', p) : t('{actor} asked for changes', p)
     case 'assigned': return t('{actor} assigned you', p)
+    case 'review_requested': return t('{actor} asked for your review', p)
   }
   return `${p.actor} ${kind}`
 }
@@ -82,6 +84,17 @@ export function assignedEvent(repo: RepoRow, issueId: number, userIds: number[],
   for (const id of userIds) {
     if (id !== actorId)
       upsert(repo, id, issueId, 'assigned', activityId)
+  }
+}
+
+/** People asked for a review of a pull request: they hear of it, and webhooks do. */
+export function reviewRequestedEvent(repo: RepoRow, issueId: number, userIds: number[], actorId: number | null) {
+  if (!userIds.length)
+    return
+  const activityId = record(repo.id, actorId, 'review_requested', issueId, { reviewers: userIds })
+  for (const id of userIds) {
+    if (id !== actorId)
+      upsert(repo, id, issueId, 'review_requested', activityId)
   }
 }
 
@@ -207,8 +220,8 @@ function upsert(repo: RepoRow, userId: number, issueId: number, reason: string, 
 /** The notification as a push to their browsers (push.ts), if they turned that on: who did what, and the link. */
 function push(repo: RepoRow, userId: number, issueId: number, activityId: number) {
   const issue = one<{ number: number, title: string, isPull: number }>('SELECT i.number, i.title, p.issue_id IS NOT NULL AS isPull FROM issues i LEFT JOIN pull_requests p ON p.issue_id = i.id WHERE i.id = ?', issueId)
-  const a = one<{ kind: string, actor: string | null, review: string | null }>(
-    `SELECT a.kind, u.name AS actor, json_extract(a.data, '$.review') AS review FROM activity a LEFT JOIN users u ON u.id = a.actor_id WHERE a.id = ?`,
+  const a = one<{ kind: string, actor: string | null, comment: number | null, review: string | null }>(
+    `SELECT a.kind, u.name AS actor, json_extract(a.data, '$.comment') AS comment, json_extract(a.data, '$.review') AS review FROM activity a LEFT JOIN users u ON u.id = a.actor_id WHERE a.id = ?`,
     activityId,
   )
   if (!issue || !a)
@@ -216,7 +229,7 @@ function push(repo: RepoRow, userId: number, issueId: number, activityId: number
   pushTo(userId, {
     title: `${issue.title} (#${issue.number})`,
     body: `${repo.owner}/${repo.name}: ${did(a.kind, a.review, a.actor)}`,
-    url: `/${repo.owner}/${repo.name}/${issue.isPull ? 'pull' : 'issues'}/${issue.number}`,
+    url: `/${repo.owner}/${repo.name}/${issue.isPull ? 'pull' : 'issues'}/${issue.number}${a.comment ? `#comment-${a.comment}` : ''}`,
   })
 }
 
@@ -235,11 +248,14 @@ function email(repo: RepoRow, to: string, issueId: number, reason: string, activ
     return
   const text = a.comment ? one<{ body: string }>('SELECT body FROM comments WHERE id = ?', a.comment)?.body : a.kind.endsWith('_opened') ? issue.body : ''
   const site = siteUrl()
-  const url = `${site}/${repo.owner}/${repo.name}/${issue.isPull ? 'pull' : 'issues'}/${issue.number}`
+  const host = new URL(site).hostname
+  const path = `${repo.owner}/${repo.name}/${issue.isPull ? 'pull' : 'issues'}/${issue.number}`
+  // One conversation in the mail program: every email on it answers the same (never sent) first one.
+  const thread = `<${path}@${host}>`
   sendMail(
     to,
     `[${repo.owner}/${repo.name}] ${issue.title} (#${issue.number})`,
-    `${did(a.kind, a.review, a.actor)}.${text ? `\n\n${text}` : ''}\n\n${url}\n\n${footer(reason, site)}`,
-    { 'List-ID': `${repo.owner}/${repo.name} <${repo.name}.${repo.owner.replaceAll('/', '.')}.${new URL(site).hostname}>` },
+    `${did(a.kind, a.review, a.actor)}.${text ? `\n\n${text}` : ''}\n\n${site}/${path}${a.comment ? `#comment-${a.comment}` : ''}\n\n${footer(reason, site)}`,
+    { 'List-ID': `${repo.owner}/${repo.name} <${repo.name}.${repo.owner.replaceAll('/', '.')}.${host}>`, 'In-Reply-To': thread, 'References': thread },
   )
 }

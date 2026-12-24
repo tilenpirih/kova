@@ -27,7 +27,7 @@ async function mute(owner: string, repo: string, number: number) {
 }
 const { data: count } = useNuxtData<{ unread: number }>('notifications-count')
 
-const REASONS: Record<string, string> = { mention: t('Mentioned'), assigned: t('Assigned'), author: t('Yours'), participating: t('Participating'), subscribed: t('Subscribed'), watching: t('Watching') }
+const REASONS: Record<string, string> = { mention: t('Mentioned'), assigned: t('Assigned'), review_requested: t('Review'), author: t('Yours'), participating: t('Participating'), subscribed: t('Subscribed'), watching: t('Watching') }
 const DONE: Record<string, string> = {
   issue_opened: t('opened it'),
   pull_opened: t('opened it'),
@@ -40,6 +40,7 @@ const DONE: Record<string, string> = {
   commit_comment: t('commented'),
   review: t('reviewed it'),
   assigned: t('assigned you'),
+  review_requested: t('asked for your review'),
 }
 function icon(n: NotificationItem) {
   if (!n.issue)
@@ -50,7 +51,12 @@ function icon(n: NotificationItem) {
     return { icon: mdiSourcePull, color: n.issue.state === 'open' ? 'success' : 'error' }
   return n.issue.state === 'open' ? { icon: mdiAlertCircleOutline, color: 'success' } : { icon: mdiCheckCircleOutline, color: 'tertiary' }
 }
-const link = (n: NotificationItem) => n.issue ? repoPath(n.owner, n.repo, n.issue.pull ? 'pull' : 'issues', String(n.issue.number)) : repoPath(n.owner, n.repo, 'commit', n.commit!.sha)
+// To the comment it's about, when it is about one.
+function link(n: NotificationItem) {
+  return n.issue
+    ? `${repoPath(n.owner, n.repo, n.issue.pull ? 'pull' : 'issues', String(n.issue.number))}${n.last?.comment ? `#comment-${n.last.comment}` : ''}`
+    : repoPath(n.owner, n.repo, 'commit', n.commit!.sha)
+}
 
 async function mark(ids: number[] | undefined, read = true) {
   await $fetch('/api/notifications', { method: 'PATCH', body: { ids, read } }).catch(toast.error)

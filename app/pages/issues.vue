@@ -1,44 +1,62 @@
 <script setup lang="ts">
 import type { IssueSummary } from '#shared/types/issues'
-import { mdiAccountArrowLeftOutline, mdiAlertCircleOutline, mdiCheckCircleOutline, mdiPencilOutline } from '@mdi/js'
+import { mdiAccountArrowLeftOutline, mdiCheckCircleOutline, mdiEyeOutline, mdiPencilOutline } from '@mdi/js'
 
-// Your issues in every repo you can see: the ones you're on, or the ones you opened. Filters in the URL.
+// Your issues and pull requests in every repo you can see: the ones you're on, the ones you opened, and the pull
+// requests that wait for your review. Filters in the URL.
 definePageMeta({ middleware: 'auth' })
-useHead({ title: t('Your issues') })
 const route = useRoute()
 const router = useRouter()
-const filter = computed(() => ({ filter: String(route.query.filter ?? 'assigned'), state: String(route.query.state ?? 'open'), page: route.query.page ? String(route.query.page) : undefined }))
-const setFilter = (change: Record<string, string>) => router.replace({ query: { ...route.query, page: undefined, ...change } })
-const { data } = await useFetch<{ counts: { open: number, closed: number }, pages: number, issues: IssueSummary[] }>('/api/me/issues', { query: filter })
+const filter = computed(() => ({
+  type: route.query.type === 'pulls' || route.query.filter === 'review' ? 'pulls' : 'issues',
+  filter: String(route.query.filter ?? 'assigned'),
+  state: String(route.query.state ?? 'open'),
+  page: route.query.page ? String(route.query.page) : undefined,
+}))
+const pulls = computed(() => filter.value.type === 'pulls')
+useHead({ title: () => pulls.value ? t('Your pull requests') : t('Your issues') })
+const withQuery = (change: Record<string, string | undefined>) => ({ query: { ...route.query, page: undefined, ...change } })
+// Only pull requests wait for a review.
+const setType = (type: string) => router.replace(withQuery(type === 'pulls' ? { type } : { type: undefined, filter: route.query.filter === 'review' ? undefined : filter.value.filter }))
+const { data, refresh } = await useFetch<{ counts: { open: number, closed: number }, pages: number, issues: IssueSummary[] }>('/api/me/issues', { query: filter })
+useRefreshOnReturn(refresh)
+
+const empty = computed(() => {
+  const open = filter.value.state === 'open'
+  if (filter.value.filter === 'review')
+    return open ? t('No pull requests wait for your review') : t('No closed pull requests waited for your review')
+  if (filter.value.filter === 'created')
+    return pulls.value ? (open ? t('No open pull requests opened by you') : t('No closed pull requests opened by you')) : open ? t('No open issues opened by you') : t('No closed issues opened by you')
+  return pulls.value ? (open ? t('No open pull requests on you') : t('No closed pull requests on you')) : open ? t('No open issues on you') : t('No closed issues on you')
+})
 </script>
 
 <template>
   <div class="page-container py-6 flex flex-col gap-3">
-    <h1 class="text-headline-small">
-      {{ t('Your issues') }}
-    </h1>
-    <div class="flex flex-wrap items-center gap-2">
-      <v-btn-toggle :model-value="filter.filter" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(f: string) => setFilter({ filter: f })">
-        <v-btn value="assigned" :prepend-icon="mdiAccountArrowLeftOutline" :text="t('On you')" />
-        <v-btn value="created" :prepend-icon="mdiPencilOutline" :text="t('Opened by you')" />
-      </v-btn-toggle>
-      <v-btn-toggle :model-value="filter.state" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="(state: string) => setFilter({ state })">
-        <v-btn value="open" :prepend-icon="mdiAlertCircleOutline" :text="t('{count} Open', { count: data?.counts.open ?? 0 })" />
-        <v-btn value="closed" :prepend-icon="mdiCheckCircleOutline" :text="t('{count} Closed', { count: data?.counts.closed ?? 0 })" />
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+      <h1 class="text-headline-small">
+        {{ pulls ? t('Your pull requests') : t('Your issues') }}
+      </h1>
+      <v-btn-toggle :model-value="filter.type" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="setType">
+        <v-btn value="issues" size="small" :text="t('Issues')" />
+        <v-btn value="pulls" size="small" :text="t('Pull requests')" />
       </v-btn-toggle>
     </div>
-    <template v-if="data?.issues.length">
-      <v-card variant="outlined" class="border-outline-variant">
-        <v-list class="py-0">
-          <issue-row v-for="i in data.issues" :key="`${i.owner}/${i.repo}#${i.number}`" :issue="i" show-repo />
-        </v-list>
-      </v-card>
-      <list-pages :pages="data.pages" />
-    </template>
-    <v-empty-state
-      v-else-if="data" :icon="mdiCheckCircleOutline"
-      :headline="filter.filter === 'assigned' ? (filter.state === 'open' ? t('No open issues on you') : t('No closed issues on you')) : (filter.state === 'open' ? t('No open issues opened by you') : t('No closed issues opened by you'))"
-      :text="filter.filter === 'assigned' && filter.state === 'open' ? t('Issues and pull requests someone assigns to you show up here, from every repository.') : undefined"
-    />
+    <v-tabs :model-value="filter.filter" density="compact" color="primary" class="max-w-full" @update:model-value="f => router.replace(withQuery({ filter: f === 'assigned' ? undefined : String(f) }))">
+      <v-tab value="assigned" :prepend-icon="mdiAccountArrowLeftOutline" :text="t('On you')" />
+      <v-tab value="created" :prepend-icon="mdiPencilOutline" :text="t('Opened by you')" />
+      <v-tab v-if="pulls" value="review" :prepend-icon="mdiEyeOutline" :text="t('For your review')" />
+    </v-tabs>
+    <v-card variant="outlined" class="border-outline-variant">
+      <list-states :counts="data?.counts" :state="filter.state" :kind="pulls ? 'pulls' : 'issues'" />
+      <div v-if="data?.issues.length" @click="followLink">
+        <issue-row v-for="i in data.issues" :key="`${i.owner}/${i.repo}#${i.number}`" :issue="i" show-repo />
+      </div>
+      <v-empty-state
+        v-else-if="data" :icon="mdiCheckCircleOutline" :headline="empty"
+        :text="filter.filter === 'assigned' && filter.state === 'open' ? t('Issues and pull requests someone assigns to you show up here, from every repository.') : undefined"
+      />
+    </v-card>
+    <list-pages v-if="data" :pages="data.pages" />
   </div>
 </template>

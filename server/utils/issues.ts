@@ -189,6 +189,59 @@ export function pageOffset(page: unknown) {
   return (Math.max(1, Math.trunc(Number(page)) || 1) - 1) * PAGE_SIZE
 }
 
+const ORDERS: Record<string, string> = { newest: 'i.number DESC', oldest: 'i.number', updated: 'i.updated_at DESC', comments: 'comments DESC, i.number DESC' }
+
+/**
+ * A repo's issues, or its pull requests, as its list asks for them (the query of the page's URL): ?state (open, closed,
+ * all; merged for pull requests), label (id) or labels (names), assignee and author (names), milestone (id), q (in the
+ * title or text, or #12), sort and page. "-" for a label, assignee or milestone: those without one. With how many are
+ * open and closed under the same filters.
+ */
+export function listIssues(repoId: number, user: SessionUser | undefined, query: Record<string, unknown>, kind: typeof ONLY_ISSUES | typeof ONLY_PULLS) {
+  const see = seeConfidential(user)
+  const where = [kind, see.where]
+  const params: SQLInputValue[] = [...see.params]
+  const and = (sql: string, ...values: SQLInputValue[]) => {
+    where.push(sql)
+    params.push(...values)
+  }
+  if (query.label)
+    and('i.id IN (SELECT issue_id FROM issue_labels WHERE label_id = ?)', Number(query.label) || 0)
+  // By name, as GitHub's API (and the list's URL, which reads better than an id).
+  const labels = String(query.labels ?? '').split(',').map(l => l.trim()).filter(Boolean)
+  if (labels.includes('-'))
+    and('i.id NOT IN (SELECT issue_id FROM issue_labels)')
+  for (const label of labels.filter(l => l !== '-'))
+    and('i.id IN (SELECT il.issue_id FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE l.name = ?)', label)
+  if (query.assignee === '-')
+    and('i.id NOT IN (SELECT issue_id FROM issue_assignees)')
+  else if (query.assignee)
+    and('i.id IN (SELECT ia.issue_id FROM issue_assignees ia JOIN users u ON u.id = ia.user_id WHERE u.name = ?)', String(query.assignee))
+  if (query.author)
+    and('a.name = ?', String(query.author))
+  if (query.milestone === '-')
+    and('i.milestone_id IS NULL')
+  else if (query.milestone)
+    and('i.milestone_id = ?', Number(query.milestone) || 0)
+  const q = String(query.q ?? '').trim()
+  if (q) {
+    const text = `%${q.replace(/[%_\\]/g, '\\$&')}%`
+    and(`(i.title LIKE ? ESCAPE '\\' OR i.body LIKE ? ESCAPE '\\' OR i.number = ?)`, text, text, Number(/^#?(\d+)$/.exec(q)?.[1] ?? 0))
+  }
+  const counts = one<{ open: number, closed: number }>(
+    `SELECT count(*) FILTER (WHERE i.closed_at IS NULL) AS open, count(*) FILTER (WHERE i.closed_at IS NOT NULL) AS closed
+     ${ISSUE_JOINS} WHERE i.repo_id = ? AND ${where.join(' AND ')}`,
+    repoId,
+    ...params,
+  )!
+  const state = String(query.state ?? 'open')
+  if (state !== 'all')
+    where.push(state === 'merged' ? 'p.merged_at IS NOT NULL' : state === 'closed' ? 'i.closed_at IS NOT NULL' : 'i.closed_at IS NULL')
+  const total = state === 'all' ? counts.open + counts.closed : state === 'merged' ? countIssues(repoId, where, params) : state === 'closed' ? counts.closed : counts.open
+  const issues = queryIssues(repoId, where, params, PAGE_SIZE, { offset: pageOffset(query.page), order: ORDERS[String(query.sort)] ?? ORDERS.newest })
+  return { counts, pages: Math.ceil(total / PAGE_SIZE), issues }
+}
+
 /** Issue id → its labels. */
 export function labelsOf(issueIds: number[]) {
   const map = new Map<number, Label[]>()

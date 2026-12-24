@@ -33,6 +33,13 @@ export default defineEventHandler(async (event): Promise<Repo> => {
   const refs = await listRefs(dir)
   const forkedFrom = repo.forkId ? repoById(repo.forkId) : undefined
   const upstream = forkedFrom && accessTo(forkedFrom, user) ? forkedFrom : undefined
+  const see = seeConfidential(user)
+  const open = one<{ issues: number, pulls: number }>(
+    `SELECT count(*) FILTER (WHERE p.issue_id IS NULL) AS issues, count(p.issue_id) AS pulls
+     FROM issues i LEFT JOIN pull_requests p ON p.issue_id = i.id WHERE i.repo_id = ? AND i.closed_at IS NULL AND ${see.where}`,
+    repo.id,
+    ...see.params,
+  )!
   const upDir = upstream && repoDir(useRuntimeConfig().dataDir, upstream.owner, upstream.name)
   return {
     owner: repo.owner,
@@ -52,5 +59,7 @@ export default defineEventHandler(async (event): Promise<Repo> => {
     mirror: repo.mirrorUrl ? { url: repo.mirrorUrl, syncedAt: repo.mirrorSyncedAt, error: repo.mirrorError } : null,
     fork: upDir ? { owner: upstream.owner, name: upstream.name, defaultBranch: await defaultBranch(upDir, await listRefs(upDir)) } : null,
     forks: forkCount(repo.id, user),
+    openIssues: open.issues,
+    openPulls: open.pulls,
   }
 })

@@ -19,6 +19,8 @@ export default defineEventHandler(async event => {
     // Sent now: dated now, so they read in order with the review.
     run('UPDATE comments SET pending = 0, created_at = ? WHERE issue_id = ? AND author_id = ? AND pending = 1', now(), issue.id, user.id)
     run('UPDATE issues SET updated_at = ? WHERE id = ?', now(), issue.id)
+    // What they were asked for.
+    run('DELETE FROM review_requests WHERE issue_id = ? AND user_id = ?', issue.id, user.id)
     if (input.state === 'comment' && !input.body.trim())
       return pending[0]!.id
     return insert('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, ?)', issue.id, user.id, input.body, input.state)

@@ -5,26 +5,30 @@ defineRouteMeta({
     tags: [
       'Issues',
     ],
-    summary: 'Your issues: on you, or opened by you',
+    summary: 'Your issues or pull requests: on you, opened by you, or waiting for your review',
   },
 })
 
 /**
- * Your issues across the repos you can see, a page (?page=) at a time: ?filter=assigned (to you, the default) or created
- * (by you), ?state=open|closed.
+ * Your issues across the repos you can see, a page (?page=) at a time: ?filter=assigned (to you, the default), created
+ * (by you) or review (pull requests that wait for your review), ?type=pulls for pull requests, ?state=open|closed.
  */
+const MINE: Record<string, string> = {
+  assigned: 'i.id IN (SELECT issue_id FROM issue_assignees WHERE user_id = ?)',
+  created: 'i.author_id = ?',
+  review: 'i.id IN (SELECT issue_id FROM review_requests WHERE user_id = ?)',
+}
+
 export default defineEventHandler(event => {
   const user = requireUser(event)
   const query = getQuery(event)
   const visible = visibleRepos(user)
   const see = seeConfidential(user)
-  const where = [visible.where, see.where, 'i.id NOT IN (SELECT issue_id FROM pull_requests)', query.filter === 'created' ? 'i.author_id = ?' : 'i.id IN (SELECT issue_id FROM issue_assignees WHERE user_id = ?)']
+  const filter = String(query.filter ?? 'assigned')
+  const where = [visible.where, see.where, query.type === 'pulls' || filter === 'review' ? ONLY_PULLS : ONLY_ISSUES, MINE[filter] ?? MINE.assigned!]
   const params: SQLInputValue[] = [...visible.params, ...see.params, user.id]
-  const counts = one<{ open: number, closed: number }>(
-    `SELECT count(*) FILTER (WHERE i.closed_at IS NULL) AS open, count(*) FILTER (WHERE i.closed_at IS NOT NULL) AS closed
-     FROM issues i JOIN repos r ON r.id = i.repo_id WHERE ${where.join(' AND ')}`,
-    ...params,
-  )!
-  const shown = [...where, query.state === 'closed' ? 'i.closed_at IS NOT NULL' : 'i.closed_at IS NULL']
-  return { counts, pages: Math.ceil(countIssues(null, shown, params) / PAGE_SIZE), issues: queryIssues(null, shown, params, PAGE_SIZE, { offset: pageOffset(query.page) }) }
+  const counts = { open: countIssues(null, [...where, 'i.closed_at IS NULL'], params), closed: countIssues(null, [...where, 'i.closed_at IS NOT NULL'], params) }
+  const closed = query.state === 'closed'
+  const shown = [...where, closed ? 'i.closed_at IS NOT NULL' : 'i.closed_at IS NULL']
+  return { counts, pages: Math.ceil((closed ? counts.closed : counts.open) / PAGE_SIZE), issues: queryIssues(null, shown, params, PAGE_SIZE, { offset: pageOffset(query.page) }) }
 })

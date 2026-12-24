@@ -22,6 +22,8 @@ const pull = computed(() => issue.value?.pullDetail)
 if (issue.value && !!pull.value !== route.path.includes('/pull/'))
   await navigateTo({ path: repoPath(owner, name, pull.value ? 'pull' : 'issues', number.value), query: route.query, hash: route.hash }, { replace: true })
 useHead({ title: () => `${issue.value?.title} · ${pull.value ? t('Pull request') : t('Issue')} #${number.value}` })
+// Closed, merged or open again: the counts on the repo's tabs.
+watch(() => issue.value?.state, () => refreshNuxtData(repoKey(owner, name)))
 // What others did meanwhile: looked up when you come back to the page, and while its checks run.
 useRefreshOnReturn(refresh)
 useRefreshWhile(refresh, () => !!pull.value && issue.value?.state === 'open' && pull.value.checks.some(c => c.state === 'pending'))
@@ -453,6 +455,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
         </section>
 
         <aside class="flex flex-col gap-4">
+          <pull-reviewers v-if="pull" :pull="pull" :author="issue.author" :owner="owner" :name="name" :number="issue.number" :can-edit="issue.canEdit" @changed="refresh" />
           <div class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">{{ t('Assignees') }}</span>
             <v-autocomplete

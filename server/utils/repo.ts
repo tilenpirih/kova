@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3'
+import type { SQLInputValue } from 'node:sqlite'
 import type { Access, RepoSummary } from '#shared/types/git'
 import type { SessionUser } from '#shared/types/site'
 import { randomBytes } from 'node:crypto'
@@ -196,6 +197,39 @@ export function writableRepos(user: SessionUser) {
   if (user.isAdmin)
     return { where: '1', params: [] }
   return { where: `r.id IN (SELECT repo_id FROM repo_access WHERE user_id = ? AND role != 'read')`, params: [user.id] }
+}
+
+const REPO_ORDERS: Record<string, string> = { updated: 'coalesce(r.pushed_at, r.created_at) DESC', stars: 'stars DESC, coalesce(r.pushed_at, r.created_at) DESC', name: 'o.name, r.name' }
+
+/**
+ * Repos the user can see, `limit` at a time (?page=, from 1), last pushed first or by ?sort=stars|name. ?owner= only
+ * one user's or organization's (&subgroups and those of the subgroups below it), ?writable those they can push to,
+ * ?mine those they have a role in (theirs, their organizations', shared with them), ?q= words that all appear in the
+ * name, description or topics.
+ */
+export function findRepos(user: SessionUser | undefined, query: Record<string, unknown>, limit: number) {
+  const visible = visibleRepos(user)
+  const where = [visible.where]
+  const params: SQLInputValue[] = [...visible.params]
+  const and = (sql: string, ...values: SQLInputValue[]) => {
+    where.push(sql)
+    params.push(...values)
+  }
+  const on = (key: string) => query[key] !== undefined && query[key] !== 'false'
+  if (query.owner)
+    on('subgroups') ? and(OWNED_BY, String(query.owner), String(query.owner)) : and('o.name = ?', String(query.owner))
+  if (on('writable') && user) {
+    const writable = writableRepos(user)
+    and(writable.where, ...writable.params)
+  }
+  if (on('mine') && user)
+    and('r.id IN (SELECT repo_id FROM repo_access WHERE user_id = ?)', user.id)
+  for (const word of String(query.q ?? '').split(/\s+/).filter(Boolean).slice(0, 10))
+    and(`(o.name || '/' || r.name || ' ' || r.description || ' ' || r.topics) LIKE ? ESCAPE '\\'`, `%${word.replace(/[%_\\]/g, '\\$&')}%`)
+  const from = `FROM repos r JOIN users o ON o.id = r.owner_id WHERE ${where.join(' AND ')}`
+  const page = Math.max(1, Math.trunc(Number(query.page)) || 1)
+  const rows = all<RepoRow>(`SELECT ${REPO_COLUMNS} ${from} ORDER BY ${REPO_ORDERS[String(query.sort)] ?? REPO_ORDERS.updated} LIMIT ${limit} OFFSET ${(page - 1) * limit}`, ...params)
+  return { repos: rows.map(toSummary), count: () => one<{ n: number }>(`SELECT count(*) AS n ${from}`, ...params)!.n }
 }
 
 /** The newest commit date on any branch, for repos that came from disk or a push. */
