@@ -18,7 +18,7 @@ export default defineEventHandler(async event => {
     setHeaders(event, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${repo.name}-job-${job.id}.log"`, 'X-Content-Type-Options': 'nosniff' })
     return sendStreamed(event, createReadStream(jobLogFile(repo.id, job.id)))
   }
-  const from = Math.max(0, Number(getQuery(event).from) || 0)
+  const from = whole(getQuery(event).from, 0, Number.MAX_SAFE_INTEGER)
   // ponytail: reads the whole file for the lines after `from`; an offset index if logs get to many megabytes.
   const text = from < job.logLines ? await readFile(jobLogFile(repo.id, job.id), 'utf8').catch(() => '') : ''
   const lines = text.split('\n').slice(from, job.logLines).map(line => {

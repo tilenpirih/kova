@@ -15,7 +15,7 @@ defineRouteMeta({
 /** Commits on the default branch by week and by person, and what the last ?days= (30) brought. */
 export default defineEventHandler(async (event): Promise<Insights> => {
   const { repo, dir } = await openRepo(event)
-  const days = Math.min(365, Math.max(1, Math.trunc(Number(getQuery(event).days)) || 30))
+  const days = whole(Number(getQuery(event).days) || 30, 1, 365)
   // Weeks start on Monday, in UTC; this one is the last. The epoch was a Thursday.
   const today = Math.floor(Date.now() / 1000 / DAY)
   const start = (today - (today + 3) % 7 - (WEEKS - 1) * 7) * DAY

@@ -40,7 +40,7 @@ export default defineEventHandler(event => {
     return { total, issues: issues.map(i => ({ ...i, column: name, columnId: columnId(i) })) }
   }
   if (query.column)
-    return page(String(query.column), Math.max(0, Math.trunc(Number(query.offset)) || 0))
+    return page(String(query.column), whole(query.offset))
   const pages = names.map(name => ({ name, ...page(name, 0) }))
   return {
     columns: pages.map(p => ({ name: p.name, done: done.has(p.name), total: p.total })),

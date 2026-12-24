@@ -5,7 +5,7 @@ export interface ApiRequest { path: string, method?: 'POST' | 'PATCH', query?: R
 
 const repoArgs = z.object({ owner: z.string().min(1).describe('User or organization; a subgroup by its path, acme/platform'), repo: z.string().min(1) })
 const numberArgs = repoArgs.extend({ number: z.number().int().min(1).describe('Issue or pull request number') })
-const page = z.number().int().min(1).optional()
+const page = z.number().int().min(1).max(1_000_000).optional()
 const base = ({ owner, repo }: z.infer<typeof repoArgs>) => `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
 
 function tool<S extends z.ZodObject>(description: string, input: S, request: (args: z.infer<S>) => ApiRequest, result?: (data: any, args: z.infer<S>) => unknown) {

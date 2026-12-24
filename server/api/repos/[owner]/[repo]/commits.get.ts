@@ -8,7 +8,7 @@ export default defineEventHandler(async event => {
   const { dir, repo } = await openRepo(event)
   const query = getQuery(event)
   const at = await openQuerySpec(event, dir)
-  const page = Math.max(1, Math.floor(Number(query.page)) || 1)
+  const page = whole(query.page, 1)
   // One more than a page tells whether there's a next one.
   const [message, author] = [query.q, query.author].map(v => String(v ?? '').trim().slice(0, 200))
   const bySha = /^[0-9a-f]{7,64}$/i.test(message!) && await resolveSpec(dir, message!)

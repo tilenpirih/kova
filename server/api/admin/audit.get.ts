@@ -7,7 +7,6 @@ const query = z.object({
   action: z.string().regex(/^[a-z_]+(?:\.[a-z_]+)?$/).optional(),
   /** Part of what it was done to: acme/website, alice. */
   target: z.string().trim().max(200).optional(),
-  page: z.coerce.number().int().min(1).default(1),
 })
 
 /** Site administration → Audit log: everything, newest first, 50 a page. */
@@ -28,5 +27,5 @@ export default defineEventHandler(async event => {
     where.push(`target_name LIKE ? ESCAPE '\\'`)
     params.push(`%${q.target.replace(/[\\%_]/g, c => `\\${c}`)}%`)
   }
-  return auditPage(where.join(' AND '), params, q.page)
+  return auditPage(where.join(' AND '), params, whole(getQuery(event).page, 1))
 })

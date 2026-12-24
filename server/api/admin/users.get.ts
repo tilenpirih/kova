@@ -8,7 +8,7 @@ export default defineEventHandler(event => {
   const where = `u.kind = 'user' AND ${NOT_BOT}${q ? ` AND (u.name || ' ' || u.full_name || ' ' || u.email) LIKE ? ESCAPE '\\'` : ''}`
   const params = q ? [`%${q.replace(/[%_\\]/g, '\\$&')}%`] : []
   const { count } = one<{ count: number }>(`SELECT count(*) AS count FROM users u WHERE ${where}`, ...params)!
-  const page = Math.max(1, Math.trunc(Number(query.page)) || 1)
+  const page = whole(query.page, 1)
   const users = all<{ id: number, name: string, email: string, isAdmin: number, twoFactor: number, disabled: number, createdAt: string, repos: number }>(
     `SELECT u.id, u.name, u.email, u.is_admin AS isAdmin, u.totp_enabled_at IS NOT NULL AS twoFactor, u.disabled_at IS NOT NULL AS disabled, u.created_at AS createdAt,
        (SELECT count(*) FROM repos r WHERE r.owner_id = u.id) AS repos

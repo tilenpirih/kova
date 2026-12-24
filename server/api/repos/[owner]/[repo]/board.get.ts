@@ -8,7 +8,7 @@ export default defineEventHandler(async event => {
   const canWrite = hasAccess(access, 'write')
   const filter = boardFilter(query, event.context.user)
   if (query.column) {
-    const board = repoBoard(repo, canWrite, filter, { only: Number(query.column), offset: Math.max(0, Math.trunc(Number(query.offset)) || 0) })
+    const board = repoBoard(repo, canWrite, filter, { only: Number(query.column), offset: whole(query.offset) })
     return { total: board.columns[0]?.total ?? 0, issues: board.issues }
   }
   return { ...repoBoard(repo, canWrite, filter), canWrite }

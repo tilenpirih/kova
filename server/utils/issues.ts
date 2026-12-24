@@ -193,7 +193,7 @@ export const PAGE_SIZE = 50
 
 /** The ?page= of a list: its offset. */
 export function pageOffset(page: unknown) {
-  return (Math.max(1, Math.trunc(Number(page)) || 1) - 1) * PAGE_SIZE
+  return (whole(page, 1) - 1) * PAGE_SIZE
 }
 
 const ORDERS: Record<string, string> = { newest: 'i.number DESC', oldest: 'i.number', updated: 'i.updated_at DESC', comments: 'comments DESC, i.number DESC' }
