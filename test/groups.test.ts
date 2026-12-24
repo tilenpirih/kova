@@ -24,6 +24,14 @@ it('reserves every word a repo\'s pages, and an owner\'s API, start with', () =>
     assert.ok(!reservedInGroup(w), w)
 })
 
+it('finds a subgroup before every server route of a repo', () => {
+  const dir = 'server/routes/[owner]/[repo]'
+  for (const file of readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts'))) {
+    const path = file.replace(/(?:\.(?:get|post|put|delete))?\.ts$/, '').replace(/\[\.\.\.\w+\]/g, 'a/b').replace(/\[\w+\]/g, 'a')
+    assert.equal(groupRoute(`/acme/platform/api/${path}`, names => names.find(n => n === 'acme/platform')), `/acme%2Fplatform/api/${path}`, `${file} isn't in SERVER_ROUTE`)
+  }
+})
+
 it('gives a subgroup\'s name one segment in API and server-route paths, and leaves pages and the rest alone', () => {
   const groups = new Set(['acme/platform', 'acme/platform/backend'])
   const isGroup = (names: string[]) => names.filter(n => groups.has(n)).sort((a, b) => b.length - a.length)[0]

@@ -42,6 +42,7 @@ repository you can't see is a 404, as if it didn't exist.
 | Commit status (outside CI) | `POST /api/repos/acme/site/statuses/<sha>` `{ "state": "success", "context": "ci/build" }` |
 | Run a workflow | `POST /api/repos/acme/site/actions/dispatch` `{ "workflow": ".github/workflows/deploy.yml", "branch": "main" }` |
 | Workflow runs | `GET /api/repos/acme/site/actions/runs` |
+| A workflow's badge | `GET /acme/site/actions/workflows/ci.yml/badge.svg` (`?branch=`, `?event=`), as on GitHub |
 | CI secrets of a whole organization | `POST /api/owners/acme/actions/secrets` `{ "name": "TOKEN", "value": "…", "secret": true }` |
 | An organization's or repo's token (a bot with a role) | `POST /api/owners/acme/tokens` or `POST /api/repos/acme/site/tokens` `{ "name": "deploy", "role": "write" }` |
 | Make a subgroup | `POST /api/orgs` `{ "name": "platform", "parent": "acme" }` |

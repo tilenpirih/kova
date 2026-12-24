@@ -32,7 +32,7 @@ export const OWNER_PATTERN = `(?!api(?:/|$))[^/]+(?:(?:/${notWord}[^/]+)+(?=/${n
 export const ownerParam = () => `:owner(${OWNER_PATTERN.replace(/\)/g, '\\)')})`
 
 // Server routes that take an owner and a repo; the rest of `/<owner>/<repo>/…` are pages, which the router reads.
-const SERVER_ROUTE = /^(?:raw|archive|uploads|commits\.atom|releases\.atom|releases\/download|wiki-files|info\/lfs)(?:\/|$)/
+const SERVER_ROUTE = /^(?:raw|archive|uploads|actions\/workflows|commits\.atom|releases\.atom|releases\/download|wiki-files|info\/lfs)(?:\/|$)/
 
 /**
  * A request path with a subgroup's name as one encoded segment (`/api/repos/acme%2Fplatform/api/issues`), so the

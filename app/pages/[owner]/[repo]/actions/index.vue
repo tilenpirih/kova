@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
-import { mdiPlay, mdiPlayCircleOutline, mdiRunFast } from '@mdi/js'
+import { mdiContentCopy, mdiPlay, mdiPlayCircleOutline, mdiRunFast } from '@mdi/js'
 
 // /owner/repo/actions: CI runs, newest first (server/utils/actions.ts), ?workflow=<file> for one workflow's; its
 // workflows beside them, those with workflow_dispatch runnable from here. Refreshes while something is unfinished.
@@ -25,6 +25,17 @@ const page = computed(() => Math.max(1, Number(route.query.page) || 1))
 const at = (q: Record<string, string | undefined>) => ({ path: route.path, query: { ...route.query, ...q } })
 const refName = (ref: string) => ref.replace(/^refs\/(?:heads|tags)\//, '').replace(/^refs\/pull\/(\d+)\/head$/, '#$1')
 const took = (r: Run) => r.startedAt && r.stoppedAt ? runDuration((Date.parse(r.stoppedAt) - Date.parse(r.startedAt)) / 1000) : ''
+
+// One workflow's badge, for a README: as it looks now, and the markdown for it.
+const chosen = computed(() => data.value?.workflows.find(w => w.path === route.query.workflow))
+const badge = computed(() => chosen.value && `/${owner}/${name}/actions/workflows/${encodeURIComponent(chosen.value.path.split('/').at(-1)!)}/badge.svg`)
+const { origin } = useRequestURL()
+const { copy } = useClipboard({ legacy: true })
+async function copyBadge() {
+  const { name: title, path } = chosen.value!
+  await copy(`[![${title.replace(/[[\]\\]/g, '\\$&')}](${origin}${badge.value})](${origin}/${owner}/${name}/actions?workflow=${encodeURIComponent(path)})`)
+  toast.success(t('Copied: paste it into a README'))
+}
 
 // Run workflow: a branch, and the workflow's inputs.
 const dispatching = ref<WorkflowFile>()
@@ -70,6 +81,10 @@ async function dispatch() {
         <v-alert v-if="!data.runners" type="info" variant="tonal" density="compact" class="flex-none">
           {{ t('No runner has registered with this site yet, so workflows don\'t start. A site admin adds one in Site administration → Runners.') }}
         </v-alert>
+        <div v-if="chosen && !chosen.error" class="flex items-center justify-end gap-1">
+          <img :src="badge" :alt="t('Badge')" height="20">
+          <v-btn :icon="mdiContentCopy" size="small" variant="text" :title="t('Copy the badge\'s markdown')" :aria-label="t('Copy the badge\'s markdown')" @click="copyBadge" />
+        </div>
         <v-empty-state
           v-if="!data.runs.length" :icon="data.workflows.length ? mdiRunFast : mdiPlayCircleOutline"
           :headline="data.workflows.length ? t('No runs yet') : t('No workflows')"
