@@ -4,9 +4,8 @@ const PER_PAGE = 50
 export default defineEventHandler(event => {
   requireAdmin(event)
   const query = getQuery(event)
-  const q = String(query.q ?? '').trim()
-  const where = `u.kind = 'user' AND ${NOT_BOT}${q ? ` AND (u.name || ' ' || u.full_name || ' ' || u.email) LIKE ? ESCAPE '\\'` : ''}`
-  const params = q ? [`%${q.replace(/[%_\\]/g, '\\$&')}%`] : []
+  const [found, params] = holdsWords(`u.name || ' ' || u.full_name || ' ' || u.email`, query.q)
+  const where = `u.kind = 'user' AND ${NOT_BOT} AND ${found}`
   const { count } = one<{ count: number }>(`SELECT count(*) AS count FROM users u WHERE ${where}`, ...params)!
   const page = whole(query.page, 1)
   const users = all<{ id: number, name: string, email: string, isAdmin: number, twoFactor: number, disabled: number, createdAt: string, repos: number }>(

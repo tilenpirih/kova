@@ -87,6 +87,8 @@ export interface AuditEntry {
   targetType: 'user' | 'repo' | 'org' | 'site' | 'runner' | null
   targetId: number | null
   targetName: string | null
+  /** Its page is there, to link to. */
+  targetThere: boolean
   details: Record<string, unknown>
   ip: string | null
   createdAt: string

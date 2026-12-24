@@ -232,8 +232,8 @@ export function listIssues(repoId: number, user: SessionUser | undefined, query:
     and('i.milestone_id = ?', Number(query.milestone) || 0)
   const q = String(query.q ?? '').trim()
   if (q) {
-    const text = `%${q.replace(/[%_\\]/g, '\\$&')}%`
-    and(`(i.title LIKE ? ESCAPE '\\' OR i.body LIKE ? ESCAPE '\\' OR i.number = ?)`, text, text, Number(/^#?(\d+)$/.exec(q)?.[1] ?? 0))
+    const [found, words] = holdsWords(`i.title || ' ' || i.body`, q)
+    and(`((${found}) OR i.number = ?)`, ...words, Number(/^#?(\d+)$/.exec(q)?.[1] ?? 0))
   }
   const counts = one<{ open: number, closed: number }>(
     `SELECT count(*) FILTER (WHERE i.closed_at IS NULL) AS open, count(*) FILTER (WHERE i.closed_at IS NOT NULL) AS closed

@@ -11,7 +11,7 @@ const query = z.object({
 
 /** Site administration → Audit log: everything, newest first, 50 a page. */
 export default defineEventHandler(async event => {
-  requireAdmin(event)
+  const user = requireAdmin(event)
   const q = await getValidatedQuery(event, query.parse)
   const where = ['1']
   const params: string[] = []
@@ -27,5 +27,5 @@ export default defineEventHandler(async event => {
     where.push(`target_name LIKE ? ESCAPE '\\'`)
     params.push(`%${q.target.replace(/[\\%_]/g, c => `\\${c}`)}%`)
   }
-  return auditPage(where.join(' AND '), params, whole(getQuery(event).page, 1))
+  return auditPage(user, where.join(' AND '), params, whole(getQuery(event).page, 1))
 })

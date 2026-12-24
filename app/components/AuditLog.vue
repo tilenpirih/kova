@@ -145,7 +145,7 @@ function detail(e: AuditEntry) {
 }
 /** What it was done to, unless it's the actor themselves (their sign-in, their own password). */
 const targetOf = (e: AuditEntry) => e.targetType === 'user' && e.targetName === e.actorName ? null : e.targetName
-const targetLink = (e: AuditEntry) => ['user', 'org'].includes(e.targetType!) || (e.targetType === 'repo' && e.action !== 'repo.deleted') ? `/${e.targetName}` : undefined
+const targetLink = (e: AuditEntry) => e.targetThere ? `/${e.targetName}` : undefined
 </script>
 
 <template>

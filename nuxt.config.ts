@@ -85,6 +85,8 @@ export default defineNuxtConfig({
   // The JSON API described as OpenAPI from the route files (their defineRouteMeta) at /api/openapi.json, in production
   // too (docs/api.md). No reference UI: Nitro's load unpinned scripts from a CDN onto this origin, where a session lives.
   nitro: {
+    // GitHub's address for your pull requests, which people type.
+    routeRules: { '/pulls': { redirect: '/issues?type=pulls' } },
     // The built JS and CSS also as .br and .gz, served to browsers that take them (1.7 MB of JS is ~0.5 MB brotli'd).
     // Pages and JSON are compressed as they go out (server/plugins/compress.ts).
     compressPublicAssets: { gzip: true, brotli: true },

@@ -35,6 +35,8 @@ export function openDb(file: string) {
   const db = new DatabaseSync(file)
   // WAL: readers don't wait for a writer. NORMAL is safe with WAL (a power cut can lose the last commit, not corrupt).
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000')
+  // Lower case for every alphabet, not only a to z as lower() and LIKE have it (server/utils/search.ts).
+  db.function('fold', { deterministic: true }, text => String(text ?? '').toLowerCase())
   migrate(db, file)
   return db
 }
@@ -60,8 +62,12 @@ function database() {
 function statement(sql: string) {
   const db = database()
   let prepared = state.statements!.get(sql)
-  if (!prepared)
+  if (!prepared) {
+    // A search's SQL depends on its words: many odd ones must not fill the memory.
+    if (state.statements!.size >= 1000)
+      state.statements!.clear()
     state.statements!.set(sql, prepared = db.prepare(sql))
+  }
   return prepared
 }
 

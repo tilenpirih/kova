@@ -637,6 +637,10 @@ Features:
       `ready_for_review` and `closed`
 - [x] CI badges at GitHub's address (`…/actions/workflows/ci.yml/badge.svg`), copied from the Actions page
 - [x] Commits signed with GPG verified too (openpgp.ts: node's crypto, no library), with the keys in Settings → Keys
+- [x] Searches (server/utils/search.ts): every word, in any order, and any case in every alphabet: SQLite's own knows a to
+      z only, so "čas" didn't find "Čas"
+- [x] What's typed before a page's scripts arrive (a slow connection) stays, and a form sent then is sent once they're there
+      (app/plugins/early.client.ts); it was lost
 - [x] Markdown: Mermaid diagrams (app/utils/diagrams.ts: drawn in the browser, loaded only for a page that has one, as
       pictures in both themes' colours), `:tada:` (suggested as it's typed) and footnotes
 
@@ -651,12 +655,16 @@ per person). What only the browser can open (dialogs in app.vue) is `<client-onl
 V8's young generation was tried from 8 to 128 MB (garbage is a fifth of a render): its own 16 MB is the fastest.
 
 Tests: `pnpm test:e2e` (e2e/) runs the built server with the real git and ssh and a stand-in runner: every endpoint
-asked as a stranger and as a reader, approvals, a fork's CI. It found lists breaking on `?page=1e99` (`whole`). CI runs it on one worker and on four.
+asked as a stranger and as a reader, approvals, a fork's CI. It found lists breaking on `?page=1e99` (`whole`). CI runs it on one
+worker and on four. Beside it, once: 10,000 requests with one odd value each, 109,000 odd addresses, and an hour of
+random clicks as four people on three screen sizes. They found names with a null byte, `?sort=constructor`, sixteen
+lines in the log for every page a bot asks for, and links to deleted repositories in the audit log.
 
 Known limits:
 
 - [ ] X.509 signatures only show as signed, not verified (`signatures.ts`)
 - [ ] A repository called `insights` inside a subgroup is hidden by the page of that name: every word in `REPO_WORDS` is
+      a repository's page, and a new page adds one
 
 ### Before release: every feature by hand (2026-12-03)
 

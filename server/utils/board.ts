@@ -73,7 +73,7 @@ export interface BoardFilter {
 
 export function boardFilter(query: Record<string, unknown>, user?: SessionUser): BoardFilter {
   return {
-    words: String(query.q ?? '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 10),
+    words: String(query.q ?? '').split(/\s+/).filter(Boolean).slice(0, 10),
     userId: query.mine === '1' && user ? user.id : undefined,
     see: seeConfidential(user),
   }
@@ -82,12 +82,14 @@ export function boardFilter(query: Record<string, unknown>, user?: SessionUser):
 function filterSql(f: BoardFilter): Sql {
   const where: string[] = [f.see.where]
   const params: SQLInputValue[] = [...f.see.params]
-  // ponytail: SQLite's lower() folds ASCII only; "Č" doesn't find "č". The ICU extension if that matters.
   for (const w of f.words) {
-    where.push(`(instr(lower(i.title), ?) OR instr('#' || i.number, ?) OR instr(lower(r.name), ?)
-      OR EXISTS (SELECT 1 FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id AND instr(lower(l.name), ?))
-      OR EXISTS (SELECT 1 FROM issue_assignees ia JOIN users u ON u.id = ia.user_id WHERE ia.issue_id = i.id AND instr(lower(u.name), ?)))`)
-    params.push(w, w, w, w, w)
+    const [card, inCard] = holds(`i.title || ' #' || i.number || ' ' || r.name`, w)
+    const [label, inLabel] = holds('l.name', w)
+    const [person, inPerson] = holds('u.name', w)
+    where.push(`(${card}
+      OR EXISTS (SELECT 1 FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id AND ${label})
+      OR EXISTS (SELECT 1 FROM issue_assignees ia JOIN users u ON u.id = ia.user_id WHERE ia.issue_id = i.id AND ${person}))`)
+    params.push(...inCard, ...inLabel, ...inPerson)
   }
   if (f.userId) {
     where.push('EXISTS (SELECT 1 FROM issue_assignees ia WHERE ia.issue_id = i.id AND ia.user_id = ?)')

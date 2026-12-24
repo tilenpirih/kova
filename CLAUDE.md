@@ -100,6 +100,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 - Database: `node:sqlite`, plain SQL through `one`/`all`/`run`/`insert`/`transaction` (server/utils/db.ts), `?`
   parameters only, snake_case columns aliased to camelCase. Schema changes are a new entry in `server/db/migrations.ts`,
   never an edit of a shipped one.
+- Searches in SQL: `holds`/`holdsWords` (server/utils/search.ts), never a bare `LIKE`: it ignores the case of a to z only
+  ("čas" ≠ "Čas") and reads `%` as a pattern. `named(TABLE, query.sort, …)` for a table looked up by a name from a URL.
 - API handlers: `readValidatedBody(event, zodSchema.parse)` (a refused field is worded by server/plugins/errors.ts); `requireUser`/`requireAdmin`; repos through
   `openRepo(event, 'read' | 'write' | 'admin')`, which hides private repos as 404s and follows a renamed repo's old
   address (`findRepoOrMoved`; plain `findRepo` only to ask whether a name is taken). Watch RAM: stream big output

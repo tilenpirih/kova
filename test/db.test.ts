@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { after, it } from 'node:test'
 import { MIGRATIONS } from '../server/db/migrations.ts'
 import { openDb } from '../server/utils/db.ts'
+import { holds, holdsWords } from '../server/utils/search.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'db-test-'))
 after(() => rmSync(work, { recursive: true, force: true }))
@@ -53,5 +54,23 @@ it('a bot goes with the repo or organization it was for; a person\'s account sta
   db.exec('DELETE FROM users WHERE id = 2')
   assert.deepEqual(names(), ['ann'])
   assert.equal(db.prepare('SELECT 1 FROM tokens').get(), undefined)
+  db.close()
+})
+
+it('searches: words in any order and any case, in every alphabet, and what LIKE reads as a pattern as itself', () => {
+  const db = openDb(join(work, 'search.db'))
+  db.exec(`CREATE TABLE notes (text TEXT); INSERT INTO notes VALUES ('Čas za Žabe'), ('ČAS'), ('casual'), ('100% done'), ('a_b'), ('ПРИВЕТ, Ärger')`)
+  const find = (query: string) => {
+    const [sql, params] = holdsWords('text', query)
+    return db.prepare(`SELECT text FROM notes WHERE ${sql}`).all(...params).map(n => n.text)
+  }
+  assert.deepEqual(find('čas'), ['Čas za Žabe', 'ČAS'])
+  assert.deepEqual(find('žABE za'), ['Čas za Žabe'])
+  assert.deepEqual(find('CAS'), ['casual'])
+  assert.deepEqual(find('привет ärg'), ['ПРИВЕТ, Ärger'])
+  assert.deepEqual([find('%'), find('_'), find('\\')], [['100% done'], ['a_b'], []])
+  assert.equal(find('  ').length, 6)
+  const [sql, params] = holds('text', 'ča', '')
+  assert.equal(db.prepare(`SELECT count(*) AS n FROM notes WHERE ${sql}`).get(...params)!.n, 2)
   db.close()
 })
