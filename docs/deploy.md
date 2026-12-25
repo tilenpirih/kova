@@ -144,7 +144,7 @@ Measured on 4 cores of a laptop (Core i9-13900H) with the git/git repository (83
 | File pages a second                | 41 (p99 452 ms)     | 80 (p99 333 ms)   |
 | Raw files a second                 | 560                 | 864               |
 | Fetches, pushes a second           | 227, 22             | 220, 28           |
-| RAM idle, after use, at the most   | 62, 86, 384 MB      | 212, 327, 821 MB  |
+| RAM idle, after use, at the most   | 52, 86, 384 MB      | 178, 327, 821 MB  |
 | People browsing at the same moment | ~400                | ~800              |
 | People, by GitLab's sizing         | ~8,500              | ~12,500           |
 
@@ -156,7 +156,7 @@ its own, then added up. Both are ceilings from one repository, warm caches and n
 repositories, big diffs and first visits cost more.
 
 Workers nearly double what pages can take; pushes and fetches barely move, because git already ran on every core. Each
-worker is a whole Kova with its own memory (~50 MB idle, up to ~200 MB under load), so give them RAM: 4 workers fit
+worker is a whole Kova with its own memory (~45 MB idle, up to ~200 MB under load), so give them RAM: 4 workers fit
 in 1 GB. Nothing else changes for people using the site. Without Docker: `KOVA_WORKERS=4 node .output/server/cluster.mjs`.
 
 ## Backups

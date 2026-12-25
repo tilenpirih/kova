@@ -275,9 +275,9 @@
       "image": "kova:bench",
       "imageMB": 235.7,
       "firstStartS": 0.9,
-      "version": "0.4.0",
+      "version": "0.5.0",
       "idleEmpty": {
-        "memMB": 62.1,
+        "memMB": 52.3,
         "cpuPct": 0.2
       },
       "pushS": 18.48,
@@ -722,9 +722,9 @@
       "image": "kova:bench",
       "imageMB": 235.7,
       "firstStartS": 1.13,
-      "version": "0.4.0",
+      "version": "0.5.0",
       "idleEmpty": {
-        "memMB": 212.4,
+        "memMB": 177.6,
         "cpuPct": 0.5
       },
       "pushS": 18.72,
