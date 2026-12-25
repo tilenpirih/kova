@@ -53,12 +53,14 @@ function editMusic() {
   const src = track('trailer')
   const out = `${WORK}music/trailer-edit.wav`
   // A few ms of fade at each join: no click, and the grid stays exact (a crossfade would shorten every join).
-  const parts = EDIT.map(([a, b], i) => {
+  // A cut may lift a part (its third number, in dB): the track's thin bars are 15 to 20 dB under its drops.
+  const parts = EDIT.map(([a, b, lift = 0], i) => {
     const s = srcBar(a) - 0.01
     const e = b === null ? null : s + (b + 1 - a) * BAR
-    return `[0:a]atrim=start=${s.toFixed(3)}${e ? `:end=${e.toFixed(3)}` : ''},asetpts=PTS-STARTPTS,afade=t=in:d=0.004${e ? `,afade=t=out:st=${(e - s - 0.006).toFixed(3)}:d=0.006` : ''}[p${i}]`
+    return `[0:a]atrim=start=${s.toFixed(3)}${e ? `:end=${e.toFixed(3)}` : ''},asetpts=PTS-STARTPTS,afade=t=in:d=0.004${e ? `,afade=t=out:st=${(e - s - 0.006).toFixed(3)}:d=0.006` : ''}${lift ? `,volume=${lift}dB` : ''}[p${i}]`
   })
-  const filter = `${parts.join(';')};${EDIT.map((_, i) => `[p${i}]`).join('')}concat=n=${EDIT.length}:v=0:a=1[m]`
+  // 4 dB of room for what's lifted, and the effects over it: loudness() sets the level at the end.
+  const filter = `${parts.join(';')};${EDIT.map((_, i) => `[p${i}]`).join('')}concat=n=${EDIT.length}:v=0:a=1,volume=-4dB[m]`
   run('ffmpeg', ['-v', 'error', '-y', '-i', src.file, '-filter_complex', filter, '-map', '[m]', '-ar', '48000', out])
   return { file: out, credit: src.credit }
 }
@@ -67,11 +69,13 @@ function editMusic() {
 
 // Only what was recorded: a cut needs one or two of these.
 const recorded = (file, none) => existsSync(OUT + file) ? JSON.parse(readFileSync(OUT + file, 'utf8')) : none
-const timeline = recorded('timeline.json', { clips: [], captions: [] })
+// journey and home are journey.mjs's clips alone: the tour has a "review" and a "board" too, of other things.
+const OWN = ['journey', 'home'].includes(CUT)
+const timeline = OWN ? { clips: [], captions: [] } : recorded('timeline.json', { clips: [], captions: [] })
 // devices.mjs's: the same page at three widths in one clip, and where each device's picture is in it. takes.mjs's: one
 // thing done in each, with where the cursor went. journey.mjs's: its own takes, stills and devices.
-const devices = recorded('devices/devices.json', { crop: {}, clips: [] })
-const takes = recorded(['journey', 'home'].includes(CUT) ? 'journey/takes.json' : 'takes/takes.json', { clips: [] })
+const devices = OWN ? { crop: {}, clips: [] } : recorded('devices/devices.json', { crop: {}, clips: [] })
+const takes = recorded(OWN ? 'journey/takes.json' : 'takes/takes.json', { clips: [] })
 timeline.clips.push(...devices.clips, ...takes.clips)
 let clipAt = 0
 for (const clip of timeline.clips) {

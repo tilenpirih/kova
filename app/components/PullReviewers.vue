@@ -23,7 +23,7 @@ const user = useUser()
 const busy = ref(false)
 const ask = (reviewers: string[]) => send(() => $fetch(`${api.value}/${props.number}`, { method: 'PATCH', body: { reviewers } }))
 async function dismiss(name: string) {
-  if (await confirmed({ title: t('Dismiss the review of {name}?', { name }), text: t('It stays in the conversation but doesn\'t count any more. They can review again.'), action: t('Dismiss') }))
+  if (await confirmed({ title: t('Dismiss {name}\'s review?', { name }), text: t('It stays in the conversation but doesn\'t count any more. They can review again.'), action: t('Dismiss') }))
     await send(() => $fetch(`${api.value}/${props.number}/dismiss`, { method: 'POST', body: { name } }))
 }
 async function send(request: () => Promise<unknown>) {
@@ -70,7 +70,7 @@ async function send(request: () => Promise<unknown>) {
       </template>
       <v-btn
         v-if="r.state !== 'waiting' && (pull.canDismiss || r.name === user?.name) && !['merged', 'closed'].includes(pull.state)" :icon="mdiClose" variant="text" size="x-small" :disabled="busy"
-        :aria-label="t('Dismiss the review of {name}', { name: r.name })" :title="t('Dismiss the review of {name}', { name: r.name })" @click="dismiss(r.name)"
+        :aria-label="t('Dismiss {name}\'s review', { name: r.name })" :title="t('Dismiss {name}\'s review', { name: r.name })" @click="dismiss(r.name)"
       />
     </div>
     <span v-if="!pull.reviewers.length" class="text-body-medium">{{ t('No one yet') }}</span>

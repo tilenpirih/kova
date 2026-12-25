@@ -292,7 +292,8 @@ function onPick(event: Event) {
           <v-icon v-else-if="item.icon" :icon="item.icon" size="18" class="shrink-0" />
           <user-avatar v-else :name="item.title" :size="20" :tooltip="false" />
           <span class="truncate">{{ item.title }}</span>
-          <span class="text-body-small truncate max-w-1/2 ml-auto opacity-75">{{ item.subtitle }}</span>
+          <!-- What it's picked by stays whole: a person's or team's name, an issue's number. -->
+          <span class="text-body-small truncate ml-auto opacity-75" :class="item.insert.startsWith('#') ? 'shrink-0' : 'shrink-99'">{{ item.subtitle }}</span>
         </div>
       </v-card>
     </div>

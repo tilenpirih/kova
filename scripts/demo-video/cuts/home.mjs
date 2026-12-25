@@ -17,8 +17,9 @@ import { MARK, parts } from './parts.mjs'
 import { CHROME, VIEW, WINDOW, windowCss, windowHtml } from './window.mjs'
 
 // Five bars of the thin opening, the bass in, the drop and its fill, its decay and the silence, most of the second
-// drop and its fill, the ending.
-export const EDIT = [[10, 14], [15, 22], [23, 29], [54, 54], [55, 55], [59, 62], [63, 67], [94, 94], [95, null]]
+// drop and its fill, the ending. The quiet ones louder (dB): a phone's speaker plays them, and the drop is a jump, not a
+// fright.
+export const EDIT = [[10, 14, 10], [15, 21, 7], [22, 22, 1], [23, 29], [54, 54], [55, 55, 3], [59, 61, 9], [62, 62, 1], [63, 67], [94, 94], [95, null]]
 export const HOLD = 5
 // The room is there from the first frame.
 export const OPEN = true

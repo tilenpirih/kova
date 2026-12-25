@@ -450,11 +450,12 @@ folder of its own, runs it on :3003 and records every chapter with Playwright
 (`scripts/demo-video/.work/out/kova-tour.mp4`, captions in a band under it); `env.sh pretty` composes the film with
 HyperFrames (`kova-tour-hf.mp4`, 1080p or `RES=4k`, and its chapters for a YouTube description): pages turned
 sideways, a narrator reading the captions (Kokoro, offline; `VOICE=` picks another) over a quiet bed of music, clicks
-and keys you hear. The trailer follows one bug from its issue to its release, cut to a track's beat: `env.sh build`,
-`node scripts/demo-video/journey.mjs` records it (with real CI) and `CUT=journey env.sh trailer` composes it; earlier
-cuts are in `cuts/`. `journey.mjs shots` takes this README's screenshots. The music is CC BY (Jamendo,
-incompetech.com): the credit lines are written beside each film. It needs ffmpeg, Chromium, uv (for the voice's
-Python), git-lfs and Docker (the tour's CI runs on act_runner); `data-demo/` and the dev servers stay untouched.
+and keys you hear. The trailer follows one bug from its issue to its release, cut to a track's beat, between a room at
+night and the same one in the morning (modelled in Blender, `room/`): `env.sh build`, then
+`node scripts/demo-video/journey.mjs` records it (with real CI) and `CUT=home env.sh trailer` composes it; earlier cuts
+are in `cuts/`. `journey.mjs shots` takes this README's screenshots. The music is CC BY (Jamendo, incompetech.com): the
+credit lines are written beside each film. It needs ffmpeg, Chromium, uv (for the voice's Python), git-lfs and Docker
+(the tour's CI runs on act_runner); `data-demo/` and the dev servers stay untouched.
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
 
