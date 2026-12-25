@@ -98,7 +98,8 @@ test('jobs that wait for a runner nobody has are in no one\'s way', async () => 
     ci: `on: workflow_dispatch\njobs:\n  go:\n    ${JOB}`,
   })
   const macs = await r.go('macs')
-  assert.equal((await r.run(macs)).jobs.length, 110)
+  const waiting = (await r.run(macs)).jobs
+  assert.deepEqual([waiting.length, waiting[0].runners], [110, 'none'])
   const ci = await r.go('ci')
   await runner.finish(await runner.take())
   await until(async () => (await r.run(ci)).status === 'success', 'the job after them done')

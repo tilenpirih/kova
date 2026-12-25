@@ -777,6 +777,7 @@ Signed in as an owner, a collaborator, a stranger and signed out, on a desktop a
 - [x] A CI log was read whole for each new line asked for, every two seconds by everyone looking: a build that prints
       a hundred megabytes took the server down. It goes out half a megabyte at a time, from where the last answer
       ended (server/utils/jobLog.ts), and 100 MB of one are kept (GitLab's limit)
+- [x] A job that waits says why: no runner has its labels, or those that do are offline
 - [x] A time report over more than 2,000 entries (a team's year) left out the oldest without a word, so its hours and
       amounts were too low. `/api/time` gives them 2,000 to a page and the report adds up once it has all of them
 - [x] Two page widths (`--page-max` 80rem, `--page-narrow` 48rem) instead of six: a repo's tabs all start their

@@ -61,6 +61,9 @@ export default defineEventHandler(async event => {
     pull: pull?.number ?? null,
     waitsFor: before?.number ?? null,
     artifacts: runArtifacts(wfRun.id).map(a => ({ id: a.id, name: a.name, size: a.size, expiresAt: a.expiresAt })),
-    jobs: jobs.map(({ payload: _p, outputs: _o, cancels: _x, ...j }) => ({ ...j, waitsFor: j.queued ? goingJob(j.concurrency!) : null, needs: JSON.parse(j.needs) as string[], runsOn: JSON.parse(j.runsOn) as string[], steps: JSON.parse(j.steps) })),
+    jobs: jobs.map(({ payload: _p, outputs: _o, cancels: _x, ...j }) => {
+      const runsOn = JSON.parse(j.runsOn) as string[]
+      return { ...j, waitsFor: j.queued ? goingJob(j.concurrency!) : null, needs: JSON.parse(j.needs) as string[], runsOn, runners: j.status === 'waiting' ? waitsForRunner(runsOn) : null, steps: JSON.parse(j.steps) }
+    }),
   }
 })

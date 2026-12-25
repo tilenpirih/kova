@@ -68,7 +68,7 @@ async function dispatch() {
           <v-list-item :to="at({ workflow: undefined, page: undefined })" :active="!route.query.workflow" :title="t('All workflows')" exact />
           <v-list-item
             v-for="w in data.workflows" :key="w.path" :to="at({ workflow: w.path, page: undefined })" :active="route.query.workflow === w.path"
-            :title="w.name" :subtitle="w.error ? t('Can\'t be read: {error}', { error: w.error }) : undefined"
+            :title="w.name" :subtitle="w.error ? t('Doesn\'t run: {error}', { error: w.error }) : undefined" class="[&_.v-list-item-subtitle]:line-clamp-none [&_.v-list-item-subtitle]:break-words"
           >
             <template v-if="w.dispatch && canWrite && data.runners" #append>
               <v-btn :icon="mdiPlay" size="x-small" variant="text" :aria-label="t('Run {name}', { name: w.name })" :title="t('Run workflow')" @click.prevent.stop="openDispatch(w)" />

@@ -446,16 +446,26 @@ function settle(runId: number) {
     runFinishedEvent(repo, wfRun)
 }
 
+/** What a runner's labels are called: `ubuntu-latest:docker://node:26` is ubuntu-latest. */
+const labelsOf = (json: string) => new Set((JSON.parse(json) as string[]).map(l => l.split(':')[0]!))
+/** Since when a runner has to have asked for work to be there: they do every few seconds. */
+const lately = () => new Date(Date.now() - 90_000).toISOString().replace(/\.\d+Z$/, 'Z')
+
+/** Why a job still waits: no runner has its labels, those that do are away, or they're busy. */
+export function waitsForRunner(runsOn: string[]): 'none' | 'offline' | 'busy' {
+  const able = all<{ labels: string, seenAt: string | null }>('SELECT labels, seen_at AS seenAt FROM action_runners').filter(r => runsOn.every(l => labelsOf(r.labels).has(l)))
+  return !able.length ? 'none' : able.some(r => r.seenAt && r.seenAt > lately()) ? 'busy' : 'offline'
+}
+
 /** A waiting job for this runner (its labels cover the job's runs-on), now running with a token of its own. */
 export function claimJob(runner: RunnerRow) {
-  const labelsOf = (json: string) => new Set((JSON.parse(json) as string[]).map(l => l.split(':')[0]!))
   const picked = transaction(() => {
     // Idle runners online (seen in the last minute and a half) ranked above this one: their head start.
     const ahead = all<{ labels: string }>(
       `SELECT labels FROM action_runners a WHERE a.priority > (SELECT priority FROM action_runners WHERE id = ?) AND a.seen_at > ?
          AND NOT EXISTS (SELECT 1 FROM action_jobs j WHERE j.runner_id = a.id AND j.status = 'running')`,
       runner.id,
-      new Date(Date.now() - 90_000).toISOString().replace(/\.\d+Z$/, 'Z'),
+      lately(),
     ).map(a => labelsOf(a.labels))
     // Only those its labels cover, or a hundred waiting for a label nobody has would keep all others from every runner.
     const mine = labelsOf(runner.labels)

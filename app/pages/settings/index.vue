@@ -133,6 +133,9 @@ async function deleteKey(id: number, name: string) {
 
 // Where this account is signed in.
 const { data: sessions, refresh: refreshSessions } = await useLiveFetch('/api/me/sessions')
+// The ones used last, or years of them would bury what's below.
+const FEW_SESSIONS = 4
+const allSessions = ref(false)
 async function signOut(id: number | 'others') {
   if (id === 'others' && !await confirmed({ title: t('Sign out everywhere else?'), text: t('Every other device and browser has to sign in again.'), action: t('Sign out') }))
     return
@@ -310,7 +313,7 @@ async function disableTotp() {
           </template>
           <v-list class="py-0">
             <v-list-item
-              v-for="s in sessions" :key="s.id" :prepend-icon="/Android|iPhone|iPad/.test(s.userAgent) ? mdiCellphone : mdiLaptop" :title="device(s.userAgent)" lines="three"
+              v-for="s in allSessions ? sessions : sessions?.slice(0, FEW_SESSIONS)" :key="s.id" :prepend-icon="/Android|iPhone|iPad/.test(s.userAgent) ? mdiCellphone : mdiLaptop" :title="device(s.userAgent)" lines="three"
               :subtitle="[s.ip || t('unknown address'), s.createdAt ? t('signed in {when}', { when: dates.datetime(s.createdAt) }) : t('signed in earlier'), t('active {when}', { when: s.lastSeenAt ? dates.ago(s.lastSeenAt) : '—' })].join(' · ')"
               class="hairline-b"
             >
@@ -320,6 +323,7 @@ async function disableTotp() {
               </template>
             </v-list-item>
           </v-list>
+          <v-btn v-if="!allSessions && (sessions?.length ?? 0) > FEW_SESSIONS" variant="text" block :text="t('Show all {count}', { count: sessions!.length })" @click="allSessions = true" />
         </v-card>
 
         <v-card variant="outlined" class="border-outline-variant" :title="t('Passkeys')" :subtitle="t('Sign in with your fingerprint, face or device PIN: no password, no code.')">
@@ -343,7 +347,7 @@ async function disableTotp() {
           </p>
         </v-card>
 
-        <v-card variant="outlined" class="border-outline-variant" :title="t('Two-factor sign-in')">
+        <v-card variant="outlined" class="border-outline-variant" :class="{ '-order-1': user?.setUpTwoFactor }" :title="t('Two-factor sign-in')">
           <div class="flex flex-col gap-3 px-4 pb-4">
             <v-alert v-if="user?.setUpTwoFactor" type="info" variant="tonal" :icon="mdiShieldLockOutline" :text="t('This site asks for two-factor sign-in: set it up here to go on.')" />
             <template v-if="totp?.enabled">
@@ -352,7 +356,7 @@ async function disableTotp() {
                 {{ t('This site asks for it: it stays on') }}.
               </p>
               <v-form v-else class="flex flex-wrap gap-2" @submit.prevent="disableTotp">
-                <v-password-input v-model="disablePassword" :label="t('Your password, to turn it off')" hide-details density="compact" class="min-w-56" />
+                <v-password-input v-model="disablePassword" :label="t('Your password')" hide-details density="compact" class="min-w-56" />
                 <v-btn type="submit" variant="outlined" color="error" :text="t('Turn off')" />
               </v-form>
             </template>

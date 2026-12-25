@@ -13,7 +13,7 @@ const canWrite = props.repo.access !== 'read' && !props.repo.archived
 const DONE = ['success', 'failure', 'cancelled', 'skipped']
 
 interface Step { name: string, result: string | null, startedAt: string | null, stoppedAt: string | null, logIndex: number, logLength: number }
-interface Job { id: number, key: string, name: string, needs: string[], runsOn: string[], status: string, runner: string | null, steps: Step[], logLines: number, startedAt: string | null, stoppedAt: string | null, concurrency: string | null, queued: number, waitsFor: number | null, replacedBy: number | null }
+interface Job { id: number, key: string, name: string, needs: string[], runsOn: string[], runners: 'none' | 'offline' | 'busy' | null, status: string, runner: string | null, steps: Step[], logLines: number, startedAt: string | null, stoppedAt: string | null, concurrency: string | null, queued: number, waitsFor: number | null, replacedBy: number | null }
 interface Artifact { id: number, name: string, size: number, expiresAt: string }
 interface Run { number: number, workflow: string, name: string, event: string, ref: string, sha: string, title: string, actor: string | null, status: string, createdAt: string, startedAt: string | null, stoppedAt: string | null, pull: number | null, held: number, untrusted: number, concurrency: string | null, queued: number, waitsFor: number | null, replacedBy: number | null, jobs: Job[], artifacts: Artifact[] }
 const { data: run, error, refresh } = await useLiveFetch<Run>(() => `${api}/runs/${route.params.number}`)
@@ -211,7 +211,7 @@ async function act(action: 'cancel' | 'rerun' | 'approve') {
             <v-card-title class="flex items-center gap-2">
               <run-status :status="job.queued ? 'queued' : job.status" />{{ job.name }}
             </v-card-title>
-            <v-card-subtitle>
+            <v-card-subtitle class="whitespace-normal">
               <template v-if="run.held">
                 {{ t('Waiting for approval to run') }}
               </template>
@@ -220,6 +220,13 @@ async function act(action: 'cancel' | 'rerun' | 'approve') {
               </template>
               <template v-else-if="job.status === 'blocked'">
                 {{ t('Waits for {jobs}', { jobs: job.needs.join(', ') }) }}
+              </template>
+              <!-- The usual first stumble: a label no runner has, and nothing would ever happen. -->
+              <template v-else-if="job.runners === 'none'">
+                {{ t('Waits for a runner with {labels}, and there is none', { labels: job.runsOn.join(', ') || t('any label') }) }}
+              </template>
+              <template v-else-if="job.runners === 'offline'">
+                {{ t('Waits for a runner with {labels}, and none is online', { labels: job.runsOn.join(', ') || t('any label') }) }}
               </template>
               <template v-else-if="job.status === 'waiting'">
                 {{ t('Waiting for a runner with {labels}', { labels: job.runsOn.join(', ') || t('any label') }) }}
