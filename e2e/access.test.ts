@@ -2,6 +2,7 @@ import type { Ask, Site } from './site.ts'
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { readdirSync } from 'node:fs'
+import { connect } from 'node:net'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
@@ -241,6 +242,26 @@ test('a body bigger than anyone needs is refused before it fills the memory, whe
   const bomb = new Uint8Array(gzipSync(Buffer.alloc(50 * 1024 * 1024)))
   assert.equal(await send('/api/actions/runner.v1.RunnerService/Register', { headers: proto, body: bomb }), 400)
   assert.equal(await send('/api/actions/runner.v1.RunnerService/FetchTask', { headers: proto, body: bomb }), 401)
+})
+
+test('a connection goes on after a body refused before its end', async () => {
+  const { hostname, port } = new URL(site.base)
+  const socket = connect(Number(port), hostname)
+  let got = ''
+  socket.on('data', data => got += data)
+  const head = (line: string, more = '') => `${line} HTTP/1.1\r\nHost: ${hostname}:${port}\r\n${more}\r\n`
+  try {
+    socket.write(head('POST /api/auth/login', 'Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n'))
+    for (let i = 0; i < 64; i++)
+      socket.write(`10000\r\n${'x'.repeat(65_536)}\r\n`)
+    socket.write('0\r\n\r\n')
+    await until(async () => got.includes('HTTP/1.1 413'), 'the refusal')
+    socket.write(head('GET /api/health'))
+    await until(async () => got.includes('"ok":true'), 'the next answer')
+  }
+  finally {
+    socket.destroy()
+  }
 })
 
 test('a connection waits longer for its next request than a proxy in front would keep it', async () => {

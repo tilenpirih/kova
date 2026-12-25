@@ -47,7 +47,7 @@ export async function limitBody(event: H3Event, max: number) {
  * wait for the next one.
  */
 export function patient(event: H3Event) {
-  const { req } = event.node
+  const { req, res } = event.node
   // None for a request the server makes to itself (event.$fetch).
   const socket = req.socket as typeof req.socket & { server?: Server } | undefined
   if (!socket?.server)
@@ -58,5 +58,8 @@ export function patient(event: H3Event) {
     return
   socket.setTimeout(STALLED_MS)
   // Read to its end only after the answer: Node has set how long the connection may idle by then.
-  req.once('end', () => event.node.res.writableFinished || socket.setTimeout(0))
+  req.once('end', () => res.writableFinished || socket.setTimeout(0))
+  // Answered with some of it unread (refused as too big): the rest is let go by, or the next request on this connection
+  // is never read. Node does it itself only for a body nothing was read of.
+  res.once('finish', () => req.readableEnded || req.unpipe().resume())
 }
