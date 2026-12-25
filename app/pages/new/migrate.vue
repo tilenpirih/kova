@@ -107,9 +107,7 @@ const warnings = (text: string) => text.trim().split('\n').filter(Boolean)
         <v-password-input v-model="source.token" :label="t('Access token')" autocomplete="new-password" :hint="t('Scopes')" persistent-hint>
           <template #message>
             <span>
-              <template v-if="SERVICES[source.service].scopes">
-                {{ t('With {scopes}.', { scopes: SERVICES[source.service].scopes }) }}
-              </template>
+              <template v-if="SERVICES[source.service].scopes">{{ t('Its scopes: {scopes}.', { scopes: SERVICES[source.service].scopes }) }}{{ ' ' }}</template>
               <a v-if="serverUrl" :href="SERVICES[source.service].tokenPage(serverUrl)" target="_blank" rel="noopener" class="text-primary">{{ t('Make one') }} <v-icon :icon="mdiOpenInNew" size="x-small" /></a>
               {{ t('It\'s kept in memory until the migrations finish, never saved.') }}
             </span>

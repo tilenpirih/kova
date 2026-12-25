@@ -283,7 +283,12 @@ devframes-onboard {
 .markdown-body :is(img, video)[width][height] {
   height: auto;
 }
-/* Math (app/utils/math.ts): an equation wider than its place scrolls there. */
+/* Math (app/utils/math.ts): whichever font made for it a system has, by name: `math` alone may be one whose brackets
+   don't grow. An equation wider than its place scrolls there. */
+.markdown-body math {
+  font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', 'Noto Sans Math', math;
+  font-size: 1.1em;
+}
 .markdown-body math[display='block'] {
   max-width: 100%;
   margin-block: 1em;

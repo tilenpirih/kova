@@ -49,7 +49,7 @@ const when = computed(() => {
         <template v-if="showRepo">{{ issue.owner }}/{{ issue.repo }}</template>#{{ issue.number }} {{ when }}
         <template v-if="issue.pull"> · <span class="font-code">{{ pullHead(issue.pull) }} → {{ issue.pull.base }}</span></template>
         <template v-if="issue.milestone"> · {{ issue.milestone.title }}</template>
-        <template v-if="issue.dueOn"> · <span :class="{ 'text-error': overdue(issue) }">{{ overdue(issue) ? t('Overdue since') : t('Due') }} {{ dates.formatDay(issue.dueOn) }}</span></template>
+        <template v-if="issue.dueOn"> · <span class="whitespace-nowrap" :class="{ 'text-error': overdue(issue) }">{{ overdue(issue) ? t('Overdue since') : t('Due') }} {{ dates.formatDay(issue.dueOn) }}</span></template>
         <template v-if="issue.review"> · <span :class="{ 'text-success': issue.review === 'approved', 'text-error': issue.review === 'changes_requested' }">{{ REVIEWS[issue.review] }}</span></template>
       </span>
     </span>
