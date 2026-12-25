@@ -45,8 +45,8 @@ export default defineEventHandler(async event => {
     run('INSERT INTO issue_subscriptions (user_id, issue_id, subscribed) SELECT user_id, ?, subscribed FROM issue_subscriptions WHERE issue_id = ?', copy.id, issue.id)
     run('UPDATE time_entries SET issue_id = ? WHERE issue_id = ?', copy.id, issue.id)
     // The repeat goes with it.
-    run('UPDATE issues SET repeat = (SELECT repeat FROM issues WHERE id = ?), repeat_at = (SELECT repeat_at FROM issues WHERE id = ?) WHERE id = ?', issue.id, issue.id, copy.id)
-    run('UPDATE issues SET closed_at = ?, updated_at = ?, repeat = NULL, repeat_at = NULL WHERE id = ?', now(), now(), issue.id)
+    run('UPDATE issues SET (repeat, repeat_at, repeat_from) = (SELECT repeat, repeat_at, repeat_from FROM issues WHERE id = ?) WHERE id = ?', issue.id, copy.id)
+    run('UPDATE issues SET closed_at = ?, updated_at = ?, repeat = NULL, repeat_at = NULL, repeat_from = NULL WHERE id = ?', now(), now(), issue.id)
     run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'moved_to\')', issue.id, user.id, `${target.owner}/${target.name}#${copy.number}`)
     return copy
   })

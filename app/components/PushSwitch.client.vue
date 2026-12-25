@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // Notifications pushed to this browser (public/sw.js shows them), on or off right away, per device. Hidden where the
 // browser can't do it.
-const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+const supported = pushSupported()
+const user = useUser()
 const on = ref(false)
 const busy = ref(false)
 onMounted(async () => {
-  if (supported)
-    on.value = !!await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()
+  on.value = await pushesHere(user.value!.id)
 })
 async function toggle(want: boolean | null) {
   busy.value = true
@@ -18,16 +18,11 @@ async function toggle(want: boolean | null) {
       await navigator.serviceWorker.register('/sw.js')
       const registration = await navigator.serviceWorker.ready
       const { publicKey } = await $fetch<{ publicKey: string }>('/api/push')
-      const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey })
-      await $fetch('/api/me/push', { method: 'POST', body: subscription.toJSON() })
+      await sendPushes(await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey }), user.value!.id)
       toast.success(t('This browser shows your notifications now'))
     }
     else {
-      const subscription = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()
-      if (subscription) {
-        await $fetch('/api/me/push', { method: 'DELETE', body: { endpoint: subscription.endpoint } })
-        await subscription.unsubscribe()
-      }
+      await stopPushes()
     }
     on.value = !!want
   }

@@ -13,8 +13,12 @@ export const WORKFLOW_DIRS = ['.forgejo/workflows', '.gitea/workflows', '.github
 type Filters = Record<string, string[] | string | null | undefined>
 export interface Workflow { name: string, on: Record<string, Filters | null>, raw: Record<string, any> }
 
-/** A workflow file, or why it isn't one. */
-export function parseWorkflow(text: string, file: string): Workflow | { error: string } {
+const list = (v: unknown) => v == null ? undefined : (Array.isArray(v) ? v : [v]).map(String)
+
+/** A workflow file, or why it isn't one (`null`: too big to read). */
+export function parseWorkflow(text: string | null, file: string): Workflow | { error: string } {
+  if (text === null)
+    return { error: 'Workflow files are too big: 1 MB in all, at most' }
   let raw: any
   try {
     raw = parse(text)
@@ -24,12 +28,46 @@ export function parseWorkflow(text: string, file: string): Workflow | { error: s
   }
   if (!raw || typeof raw !== 'object' || !raw.jobs || typeof raw.jobs !== 'object')
     return { error: 'No jobs' }
+  const error = tooMuch(raw.jobs, text.length)
+  if (error)
+    return { error }
   // YAML 1.1 read `on:` as true; the yaml package reads 1.2, where it's the key "on".
   const on = raw.on ?? raw.true
   const events: Workflow['on'] = typeof on === 'string'
     ? { [on]: null }
     : Array.isArray(on) ? Object.fromEntries(on.map(e => [String(e), null])) : on && typeof on === 'object' ? on : {}
   return { name: String(raw.name || file.split('/').pop()!.replace(/\.ya?ml$/, '')), on: events, raw }
+}
+
+/**
+ * Why a workflow's jobs couldn't run: more of them than a server can plan (a matrix of ten lists of ten is ten billion,
+ * so it's counted before it's multiplied out), or ones that wait for each other for good.
+ */
+function tooMuch(jobs: Record<string, any>, size: number) {
+  let total = 0
+  for (const [key, job] of Object.entries(jobs)) {
+    const matrix = job?.strategy?.matrix
+    const { include, exclude, ...axes } = matrix && typeof matrix === 'object' ? matrix as Record<string, unknown> : {}
+    const rules = [include, exclude].flatMap(r => Array.isArray(r) ? r : []).reduce((n, rule) => n + Object.keys(rule ?? {}).length + 1, 0)
+    const most = Object.values(axes).reduce<number>((n, values) => n * (Array.isArray(values) ? values.length || 1 : 1), 1)
+    const count = most * (1 + rules + Object.keys(axes).length ** 2) > 100_000 ? Infinity : matrixCombinations(matrix).length
+    if (count > 256)
+      return `${key}: a matrix makes 256 jobs at most`
+    total += count
+  }
+  // Each job is stored as a workflow of its own.
+  if (total > 1000 || total * size > 32 * 1024 * 1024)
+    return `Too many jobs: ${total}`
+  const waiting = new Set(Object.keys(jobs))
+  for (let before = Infinity; waiting.size < before;) {
+    before = waiting.size
+    for (const key of waiting) {
+      if (!list(jobs[key]?.needs)?.some(n => waiting.has(n)))
+        waiting.delete(key)
+    }
+  }
+  if (waiting.size)
+    return `Jobs that need each other: ${[...waiting].slice(0, 10).join(', ')}`
 }
 
 /**
@@ -88,8 +126,6 @@ function matchesList(patterns: string[], value: string) {
   }
   return hit
 }
-
-const list = (v: unknown) => v == null ? undefined : (Array.isArray(v) ? v : [v]).map(String)
 
 /** Whether an include/ignore pair lets `value` through (no filter: yes). */
 function passes(filters: Filters, key: string, value: string) {

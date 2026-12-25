@@ -13,6 +13,7 @@ function said(action: string, d: Record<string, unknown>) {
     case 'auth.email_changed': return t('Your email address was changed to {email}. Password links go there from now on.', { email: String(d.to) })
     case 'auth.two_factor_disabled': return t('Two-factor sign-in was turned off.')
     case 'auth.passkey_added': return t('A passkey was added: {name}', { name })
+    case 'auth.identity_added': return t('An account elsewhere signs you in now: {name}', { name })
     case 'auth.ssh_key_added': return t('An SSH key was added: {name}', { name })
     case 'auth.gpg_key_added': return t('A GPG key was added: {name}', { name })
     case 'auth.token_created': return t('An access token was made: {name}', { name })

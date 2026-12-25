@@ -4,7 +4,7 @@ export interface FeedEntry { id: string, title: string, url: string, updated: st
 
 // XML 1.0 has no place for control characters, escaped or not.
 // eslint-disable-next-line no-control-regex
-const xml = (text: string) => text.replace(/[\0-\x08\v\f\x0E-\x1F\uFFFE\uFFFF]/g, '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
+export const xml = (text: string) => text.replace(/[\0-\x08\v\f\x0E-\x1F\uFFFE\uFFFF]/g, '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
 
 /**
  * An Atom feed (RFC 4287), newest entry first. Addresses are given as paths on this site. A private repo's needs what

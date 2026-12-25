@@ -92,6 +92,20 @@ test('a job\'s own group holds only that job', async () => {
   await runner.finish(await runner.take())
 })
 
+test('jobs that wait for a runner nobody has are in no one\'s way', async () => {
+  const r = await repo('macs', {
+    macs: `on: workflow_dispatch\njobs:\n  go:\n    strategy:\n      matrix:\n        a: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]\n        b: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\n    ${JOB.replace('e2e', '[e2e, macos]')}`,
+    ci: `on: workflow_dispatch\njobs:\n  go:\n    ${JOB}`,
+  })
+  const macs = await r.go('macs')
+  assert.equal((await r.run(macs)).jobs.length, 110)
+  const ci = await r.go('ci')
+  await runner.finish(await runner.take())
+  await until(async () => (await r.run(ci)).status === 'success', 'the job after them done')
+  assert.ok(await runner.idle())
+  await r.act(macs, 'cancel')
+})
+
 test('releases, and pull requests ready or closed, start what asks for them', async () => {
   const r = await repo('events', {
     release: `on: {release: {types: [published]}}\nrun-name: ${x('github.event.action')} ${x('github.ref')}\njobs:\n  go:\n    ${JOB}`,

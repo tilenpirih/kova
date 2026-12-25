@@ -226,7 +226,7 @@ async function upload(files: File[]) {
       const form = new FormData()
       form.append('file', file)
       const { url, image = true } = await $fetch<{ url: string, image?: boolean }>(`/api/repos/${props.owner}/${props.repo}/${props.wiki ? 'wiki/files' : 'uploads'}`, { method: 'POST', body: form })
-      text.value = text.value.replace(mark, image ? `![${name}](${url})` : `[${file.name}](${url})`)
+      text.value = text.value.replace(mark, () => image ? `![${name}](${url})` : `[${file.name}](${url})`)
     }
     catch (e) {
       text.value = text.value.replace(`${mark}\n`, '')

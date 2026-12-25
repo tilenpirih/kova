@@ -113,9 +113,12 @@ export async function oauthProfile(p: Provider, code: string, verifier: string):
   const auth = { authorization: `Bearer ${token.access_token}` } // i18n: a header
   if (p.issuer) {
     const u = await getJson<{ sub: string, email?: string, email_verified?: boolean | string, name?: string, preferred_username?: string, nickname?: string }>(ends.userinfo, { headers: auth })
+    // What they're known by here. Without one, everyone would be the same someone.
+    if (!u.sub)
+      throw new Error(t('it didn\'t say who you are'))
     // Providers that don't say (Microsoft) vouch for it as the admin's own directory.
     const verified = u.email_verified !== false && u.email_verified !== 'false'
-    return { subject: u.sub, email: verified ? u.email ?? null : null, login: u.preferred_username || u.nickname || u.email?.split('@')[0] || '', name: u.name ?? '' }
+    return { subject: String(u.sub), email: verified ? u.email ?? null : null, login: u.preferred_username || u.nickname || u.email?.split('@')[0] || '', name: u.name ?? '' }
   }
   const u = await getJson<{ id: number, login: string, name: string | null }>(ends.userinfo, { headers: auth })
   const emails = await getJson<{ email: string, primary: boolean, verified: boolean }[]>('https://api.github.com/user/emails', { headers: auth })
@@ -123,9 +126,9 @@ export async function oauthProfile(p: Provider, code: string, verifier: string):
   return { subject: String(u.id), email: email?.email ?? null, login: u.login, name: u.name ?? '' }
 }
 
-/** A free username from what the provider calls them: as is, or with -2, -3 … */
+/** A free username from what the provider calls them: as is (an address: what's before its @), or with -2, -3 … */
 export function freeName(login: string) {
-  const base = login.normalize('NFKD').replace(/[^\w.-]/g, '-').replace(/^[.-]+|[.-]+$/g, '').slice(0, 34) || 'user'
+  const base = unaccented(login).replace(/(?!^)@.*$/s, '').replace(/[^\w.-]/g, '-').replace(/^[.-]+|[.-]+$/g, '').slice(0, 34) || 'user'
   for (let n = 1; n < 1000; n++) {
     const name = n === 1 ? base : `${base}-${n}`
     try {

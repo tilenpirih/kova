@@ -81,6 +81,9 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   mirror fetch) calls `refMoved`, which also closes "Fixes #12" issues.
 - Patterns people write (workflow filters, CODEOWNERS): pieces for `matcher` (server/utils/glob.ts), never a `RegExp`
   built from their text, which a few stars and a long name keep busy for minutes.
+- What changes how someone signs in (an address, a passkey, an account elsewhere): `requireConfirmed(event)` on the server,
+  `withPassword(() => $fetch(…))` in the page, which asks for the password when it was last given over an hour ago.
+- Webhooks: what they send in webhooks.ts, their settings (a repo's or an organization's) in hookSettings.ts.
 - Approvals: a rule that drops them asks `stillApproved` (pulls.ts) at the moment they count, so no path a change comes
   by has to remember to.
 - Runtime config on the server: `useRuntimeConfig()`, never `useRuntimeConfig(event)`, which deep-copies the whole

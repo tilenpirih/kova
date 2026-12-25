@@ -68,6 +68,23 @@ export function assertGroupName(parent: Pick<OwnerRow, 'name'>, name: string, id
 }
 
 /**
+ * After a group moved: teams of an organization it's no longer in don't come along to its repos, nor people it had from
+ * there to its own teams. (Migration 78 did it for those that moved before.)
+ */
+function leftBehind(orgId: number) {
+  run(
+    `DELETE FROM team_repos AS x WHERE repo_id IN (SELECT r.id FROM repos r JOIN org_tree g ON g.org_id = r.owner_id WHERE g.ancestor_id = ?)
+       AND NOT EXISTS (SELECT 1 FROM teams t JOIN org_tree a ON a.ancestor_id = t.org_id JOIN repos r ON r.owner_id = a.org_id WHERE t.id = x.team_id AND r.id = x.repo_id)`,
+    orgId,
+  )
+  run(
+    `DELETE FROM team_members AS x WHERE team_id IN (SELECT t.id FROM teams t JOIN org_tree g ON g.org_id = t.org_id WHERE g.ancestor_id = ?)
+       AND NOT EXISTS (SELECT 1 FROM teams t JOIN org_tree a ON a.org_id = t.org_id JOIN org_members m ON m.org_id = a.ancestor_id WHERE t.id = x.team_id AND m.user_id = x.user_id)`,
+    orgId,
+  )
+}
+
+/**
  * Renames an organization or moves it into another (`parent`), with every subgroup below it: their names and their
  * repos' folder (repos/<name>, which holds the subgroups' folders too). Their repos' old addresses redirect; the
  * organizations' own pages don't (GitHub's way). ponytail: add owner redirects if renamed groups' links matter.
@@ -87,7 +104,9 @@ export async function moveGroup(root: string, org: OwnerRow, parent: OwnerRow | 
   const moves = await stat(from).then(s => s.isDirectory(), () => false)
   if (moves) {
     await mkdir(dirname(target), { recursive: true })
-    await rename(from, target)
+    await rename(from, target).catch(error => {
+      throw folderTaken(error)
+    })
   }
   try {
     transaction(() => {
@@ -99,6 +118,7 @@ export async function moveGroup(root: string, org: OwnerRow, parent: OwnerRow | 
       )
       run('UPDATE users SET name = ? || substr(name, ?) WHERE id IN (SELECT org_id FROM org_tree WHERE ancestor_id = ?)', to, org.name.length + 1, org.id)
       run('UPDATE users SET parent_id = ? WHERE id = ?', parent?.id ?? null, org.id)
+      leftBehind(org.id)
     })
   }
   catch (error) {

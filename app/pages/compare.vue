@@ -96,9 +96,9 @@ function loadCell(l?: Load) {
   if (!l)
     return '–'
   if (l.crashed)
-    return `crashed (${Math.round(l.rps)}/s before)`
+    return t('crashed ({rate}/s before)', { rate: Math.round(l.rps) })
   // GitLab's own rate limit on raw files answers 429 to most of them.
-  return `${Math.round(l.rps)}/s, p99 ${ms(l.p99)}${l.errors ? `, ${l.errors.toLocaleString('en')} refused` : ''}`
+  return `${Math.round(l.rps)}/s, p99 ${ms(l.p99)}${l.errors ? `, ${t('{count} refused', { count: l.errors.toLocaleString(locale.value) })}` : ''}`
 }
 
 type Mark = 'yes' | 'partial' | 'planned' | 'no'
@@ -186,7 +186,7 @@ const SECTIONS: { title: string, rows: Row[] }[] = [
     title: t('Around it'),
     rows: [
       { feature: t('Releases with files'), ours: 'yes', gitea: 'yes', forgejo: 'yes', gitlab: 'yes', github: 'yes' },
-      { feature: t('Webhooks, notifications, email'), ours: ['yes', t('Slack and Discord formats too')], gitea: 'yes', forgejo: 'yes', gitlab: 'yes', github: 'yes' },
+      { feature: t('Webhooks, notifications, email'), ours: ['yes', t('Slack and Discord formats too; per repo or organization')], gitea: 'yes', forgejo: 'yes', gitlab: 'yes', github: 'yes' },
       { feature: t('Browser push notifications'), ours: 'yes', gitea: 'no', forgejo: 'no', gitlab: 'no', github: ['no', t('In its phone app')] },
       { feature: 'CI/CD', ours: ['yes', t('Gitea\'s and Forgejo\'s runner, same workflows, artifacts')], gitea: ['yes', t('Gitea Actions')], forgejo: ['yes', t('Forgejo Actions')], gitlab: 'yes', github: 'yes' },
       { feature: t('Move in with issues, pull requests, reviews'), ours: ['yes', t('From GitHub, GitLab, Gitea, Forgejo and Kova')], gitea: 'yes', forgejo: 'yes', gitlab: 'yes', github: ['partial', t('The code; more on Enterprise')] },

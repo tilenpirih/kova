@@ -1,9 +1,9 @@
 import { createReadStream } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 
 /**
- * A job's log from line ?from= on (the page asks for the new lines while it runs): each line's time and text. ?raw: all
- * of it as a text file.
+ * A job's log from line ?from= on, each line's time and text, half a megabyte at a time: the page asks for the next until
+ * none come, and for the new ones while it runs. ?at= is where the last answer ended, so no line is counted twice. ?raw:
+ * all of it as a text file.
  */
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event)
@@ -18,12 +18,8 @@ export default defineEventHandler(async event => {
     setHeaders(event, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${repo.name}-job-${job.id}.log"`, 'X-Content-Type-Options': 'nosniff' })
     return sendStreamed(event, createReadStream(jobLogFile(repo.id, job.id)))
   }
-  const from = whole(getQuery(event).from, 0, Number.MAX_SAFE_INTEGER)
-  // ponytail: reads the whole file for the lines after `from`; an offset index if logs get to many megabytes.
-  const text = from < job.logLines ? await readFile(jobLogFile(repo.id, job.id), 'utf8').catch(() => '') : ''
-  const lines = text.split('\n').slice(from, job.logLines).map(line => {
-    const tab = line.indexOf('\t')
-    return { time: line.slice(0, tab), text: line.slice(tab + 1) }
-  })
-  return { from, lines, total: job.logLines }
+  const query = getQuery(event)
+  const from = whole(query.from, 0, Number.MAX_SAFE_INTEGER)
+  const at = query.at === undefined ? undefined : whole(query.at, 0, Number.MAX_SAFE_INTEGER)
+  return { from, ...await readLog(jobLogFile(repo.id, job.id), from, at), total: job.logLines }
 })

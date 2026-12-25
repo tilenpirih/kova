@@ -15,6 +15,7 @@ it('markdown as a line of plain words', () => {
   ] as const)
     assert.equal(excerpt(markdown), text, markdown)
   assert.equal(excerpt('one two three', 7), 'one two…')
+  assert.equal(excerpt('one 🙂 two', 5), 'one…')
 })
 
 it('a lot of brackets takes no time', () => {

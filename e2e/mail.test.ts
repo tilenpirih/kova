@@ -85,10 +85,12 @@ test('a token that ends within a week is said once, a short-lived one never; an 
   db.close()
   const { number } = await ann('POST', `${R}/issues`, { title: 'The oven', dueOn: inDays(0).slice(0, 10) })
   // The first round is half a minute after the start.
-  const due = await mail.next('ann@example.com', 1000)
-  assert.match(due.text, /It's due soon\./)
-  assert.ok(due.subject.includes(`(#${number})`))
-  const told = [await mail.next('ann@example.com'), await mail.next('ann@example.com')].map(m => m.text).sort()
+  const three = [await mail.next('ann@example.com', 1000), await mail.next('ann@example.com'), await mail.next('ann@example.com')]
+  // They leave at the same moment, in no order.
+  const [due, ...rest] = three.sort((a, b) => Number(/It's due soon\./.test(b.text)) - Number(/It's due soon\./.test(a.text)))
+  assert.match(due!.text, /It's due soon\./)
+  assert.ok(due!.subject.includes(`(#${number})`))
+  const told = rest.map(m => m.text).sort()
   assert.match(told[0]!, /The access token “deploy” of ann\/shop stops working on 20\d\d-.*\nhttps:\/\/git\.example\.com\/ann\/shop\/settings\?tab=access/)
   assert.match(told[1]!, /Your access token “old” \(ann\) stops working on 20\d\d-.*\nhttps:\/\/git\.example\.com\/settings\?tab=tokens/)
   await settled()

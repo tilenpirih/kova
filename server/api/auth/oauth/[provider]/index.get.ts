@@ -9,6 +9,9 @@ export default defineEventHandler(async event => {
   const provider = oauthProvider(getRouterParam(event, 'provider') ?? '')
   const query = getQuery(event)
   const next = String(query.next ?? '')
+  const refused = query.link === '1' && unconfirmed(event)
+  if (refused)
+    return sendRedirect(event, `/settings?tab=security&error=${encodeURIComponent(refused.message)}`)
   const state = randomBytes(16).toString('base64url')
   const verifier = randomBytes(32).toString('base64url')
   let url: string

@@ -6,10 +6,10 @@ const smtpUrl = () => String(useRuntimeConfig().smtpUrl ?? '')
 /** Whether this server sends email (NUXT_SMTP_URL is set). */
 export const canMail = () => !!smtpUrl()
 
-/** Sends a plain-text email in the background: logged, never thrown, if it fails. Nothing without SMTP. */
-export function sendMail(to: string, subject: string, text: string, headers: Record<string, string> = {}) {
+/** Sends a plain-text email in the background: logged, never thrown, if it fails. Nothing without SMTP, or to someone a directory (LDAP) gave no address. */
+export function sendMail(to: string | null, subject: string, text: string, headers: Record<string, string> = {}) {
   const url = smtpUrl()
-  if (!url)
+  if (!url || !to)
     return
   // SMTP made with the first email, nodemailer loaded then: 30 ms at every start otherwise, email or not.
   transport ??= import('nodemailer').then(m => m.createTransport(url))

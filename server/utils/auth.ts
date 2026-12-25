@@ -62,16 +62,18 @@ export function sessionUser(event: H3Event) {
   return toUser(user)
 }
 
-/** A new session for `userId`; `method` (password, github, passkey, ldap …) marks it a sign-in in the audit log. */
+/** A new session for `userId`, its token's hash; `method` (password, github, ldap …) marks it a sign-in in the audit log. */
 export function startSession(event: H3Event, userId: number, method?: string) {
   const token = randomBytes(32).toString('base64url')
+  const tokenHash = hashToken(token)
   const expires = new Date(Date.now() + TTL_DAYS * 86_400_000)
   run('DELETE FROM sessions WHERE expires_at < ?', now())
   run(
-    'INSERT INTO sessions (token_hash, user_id, expires_at, created_at, last_seen_at, user_agent, ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    hashToken(token),
+    'INSERT INTO sessions (token_hash, user_id, expires_at, created_at, confirmed_at, last_seen_at, user_agent, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    tokenHash,
     userId,
     expires.toISOString(),
+    now(),
     now(),
     now(),
     (getHeader(event, 'user-agent') ?? '').slice(0, 300),
@@ -84,6 +86,7 @@ export function startSession(event: H3Event, userId: number, method?: string) {
     const name = one<{ name: string }>('SELECT name FROM users WHERE id = ?', userId)?.name ?? null
     audit(event, 'auth.login', { type: 'user', id: userId, name }, { method }, { id: userId, name })
   }
+  return tokenHash
 }
 
 /** A sign-in that failed, on the account it was for when there is one (its owner sees it in their security log). */

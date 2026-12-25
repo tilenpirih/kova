@@ -1243,4 +1243,74 @@ export const MIGRATIONS = [
   ALTER TABLE issues ADD COLUMN due_told TEXT;
   CREATE INDEX issues_due ON issues (due_on) WHERE due_on IS NOT NULL AND closed_at IS NULL;
   `,
+
+  // 74: when a repeat first came: one on the 31st goes back to it after a shorter month.
+  `
+  ALTER TABLE issues ADD COLUMN repeat_from TEXT;
+  UPDATE issues SET repeat_from = repeat_at;
+  `,
+
+  // 75: the session a browser asked for pushes in: they end with it, or whoever sits there next reads them. (null:
+  // from before this, until its person opens the site again.)
+  `
+  ALTER TABLE push_subscriptions ADD COLUMN session TEXT REFERENCES sessions (token_hash) ON DELETE CASCADE;
+  CREATE INDEX push_subscriptions_session ON push_subscriptions (session);
+  `,
+
+  // 76: when a session's person last gave their password (requireConfirmed).
+  `
+  ALTER TABLE sessions ADD COLUMN confirmed_at TEXT;
+  UPDATE sessions SET confirmed_at = created_at;
+  `,
+
+  // 77: webhooks of an organization too, for every repo in it (org_id instead of repo_id, which so may be empty now:
+  // SQLite has that only in a new table). The deliveries go first: dropping the hooks would take them along.
+  `
+  CREATE TABLE hooks (
+    id INTEGER PRIMARY KEY,
+    repo_id INTEGER REFERENCES repos ON DELETE CASCADE,
+    org_id INTEGER REFERENCES users ON DELETE CASCADE,
+    url TEXT NOT NULL,
+    secret TEXT NOT NULL DEFAULT '',
+    events TEXT NOT NULL,
+    format TEXT NOT NULL DEFAULT 'github' CHECK (format IN ('github', 'slack', 'discord')),
+    active INTEGER NOT NULL DEFAULT 1,
+    -- An admin chose its address: it may be on this network.
+    internal INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    CHECK ((repo_id IS NULL) != (org_id IS NULL))
+  );
+  INSERT INTO hooks (id, repo_id, url, secret, events, format, active, internal, created_at)
+    SELECT id, repo_id, url, secret, events, format, active, internal, created_at FROM webhooks;
+  CREATE TABLE deliveries (
+    id INTEGER PRIMARY KEY,
+    webhook_id INTEGER NOT NULL REFERENCES hooks ON DELETE CASCADE,
+    guid TEXT NOT NULL,
+    event TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    -- The answer's HTTP status; NULL: none (refused, timed out).
+    status INTEGER,
+    response TEXT NOT NULL DEFAULT '',
+    duration_ms INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  INSERT INTO deliveries (id, webhook_id, guid, event, payload, status, response, duration_ms, created_at)
+    SELECT id, webhook_id, guid, event, payload, status, response, duration_ms, created_at FROM webhook_deliveries;
+  DROP TABLE webhook_deliveries;
+  DROP TABLE webhooks;
+  ALTER TABLE hooks RENAME TO webhooks;
+  ALTER TABLE deliveries RENAME TO webhook_deliveries;
+  CREATE INDEX webhooks_repo ON webhooks (repo_id) WHERE repo_id IS NOT NULL;
+  CREATE INDEX webhooks_org ON webhooks (org_id) WHERE org_id IS NOT NULL;
+  CREATE INDEX webhook_deliveries_hook ON webhook_deliveries (webhook_id, id);
+  `,
+
+  // 78: a group that moved to another organization left the old one's teams their access to its repos, and people it had
+  // from there in its own teams (owners.ts leftBehind).
+  `
+  DELETE FROM team_repos AS x WHERE NOT EXISTS (SELECT 1 FROM teams t JOIN org_tree a ON a.ancestor_id = t.org_id
+    JOIN repos r ON r.owner_id = a.org_id WHERE t.id = x.team_id AND r.id = x.repo_id);
+  DELETE FROM team_members AS x WHERE NOT EXISTS (SELECT 1 FROM teams t JOIN org_tree a ON a.org_id = t.org_id
+    JOIN org_members m ON m.org_id = a.ancestor_id WHERE t.id = x.team_id AND m.user_id = x.user_id);
+  `,
 ]

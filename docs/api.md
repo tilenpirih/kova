@@ -97,7 +97,7 @@ migrates a repository (+ → Migrate repositories → Kova).
 
 - **git** over HTTPS (`https://git.example.com/acme/site.git`, the token as password) or SSH, with Git LFS on both.
   A wiki clones the same way: `acme/site.wiki.git`.
-- **Webhooks** (repository Settings → Webhooks) send GitHub's payloads and headers when something happens.
+- **Webhooks** (Settings → Webhooks of a repository, or of an organization for every one in it) send GitHub's payloads and headers when something happens.
 - **Atom feeds** of a repository's releases (`/acme/site/releases.atom`) and of a branch's commits
   (`/acme/site/commits.atom?ref=main`); a private one takes the token as a password.
 - **MCP** for AI assistants at `/api/mcp` (the README has the line to add it).

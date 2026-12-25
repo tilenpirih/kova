@@ -27,7 +27,8 @@ const site = useSite()
 const preview = computed(() => dates.local(undefined, profile.timezone ?? dates.timezone).format(`${profile.dateFormat} ${profile.timeFormat}`))
 async function saveProfile() {
   try {
-    await $fetch('/api/me', { method: 'PATCH', body: profile })
+    if (!await withPassword(() => $fetch('/api/me', { method: 'PATCH', body: profile })))
+      return
     user.value = { ...user.value!, ...profile }
     toast.success(t('Saved'))
   }
@@ -147,6 +148,15 @@ function device(agent: string) {
 
 // Accounts elsewhere that sign you in (GitHub, Google …); connecting one goes there and back (?error= if it failed).
 const { data: identities, refresh: refreshIdentities } = await useLiveFetch('/api/me/identities')
+async function connect(provider: string) {
+  try {
+    if (await withPassword(() => $fetch('/api/me/confirm')))
+      location.assign(`/api/auth/oauth/${provider}?link=1`)
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
 async function disconnect(provider: string, name: string) {
   if (!await confirmed({ title: t('Disconnect {name}?', { name }), text: t('It won\'t sign you in here any more.'), action: t('Disconnect') }))
     return
@@ -163,7 +173,9 @@ const addingPasskey = ref(false)
 async function addPasskey() {
   addingPasskey.value = true
   try {
-    const optionsJSON = await $fetch<PublicKeyCredentialCreationOptionsJSON>('/api/me/passkeys/options', { method: 'POST' })
+    const optionsJSON = await withPassword(() => $fetch<PublicKeyCredentialCreationOptionsJSON>('/api/me/passkeys/options', { method: 'POST' }))
+    if (!optionsJSON)
+      return
     const response = await startRegistration({ optionsJSON })
     await $fetch('/api/me/passkeys', { method: 'POST', body: { response, name: passkeyName.value } })
     passkeyName.value = ''
@@ -208,7 +220,8 @@ const code = ref('')
 const disablePassword = ref('')
 async function enableTotp() {
   try {
-    await $fetch('/api/me/totp', { method: 'POST', body: { code: code.value } })
+    if (!await withPassword(() => $fetch('/api/me/totp', { method: 'POST', body: { code: code.value } })))
+      return
     code.value = ''
     // The site waited for this: everything else opens now.
     if (user.value?.setUpTwoFactor)
@@ -379,7 +392,7 @@ async function disableTotp() {
             </v-list-item>
           </v-list>
           <div v-if="identities.providers.length" class="flex flex-wrap gap-2 p-4">
-            <v-btn v-for="p in identities.providers" :key="p.id" :href="`/api/auth/oauth/${p.id}?link=1`" variant="outlined" :text="t('Connect {name}', { name: p.name })" />
+            <v-btn v-for="p in identities.providers" :key="p.id" variant="outlined" :text="t('Connect {name}', { name: p.name })" @click="connect(p.id)" />
           </div>
         </v-card>
 

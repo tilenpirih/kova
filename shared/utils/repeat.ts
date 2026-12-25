@@ -1,8 +1,9 @@
 import type { Repeat } from '#shared/types/issues'
 
 /**
- * The next time a repeating issue comes back after `from` (an ISO instant), the first one later than `now`: missed
- * ones (the server was off) are skipped, not opened at once. A month keeps the day, or the month's last one.
+ * The next time an issue repeating since `from` (an ISO instant) comes back, the first one later than `now`: missed
+ * ones (the server was off) are skipped, not opened at once. A month keeps the day, or the month's last one; count
+ * from the first time, not the last, or the 31st becomes the 28th for good.
  */
 export function nextRepeat(from: string, every: Repeat, now: string) {
   const start = new Date(from)

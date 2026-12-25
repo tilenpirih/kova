@@ -26,7 +26,7 @@ export function botsOf(scope: BotScope) {
  */
 export function createBot(scope: BotScope, base: string, name: string, role: Access, createdBy: number, { publicKey, expiresAt }: { publicKey?: string, expiresAt?: string | null } = {}) {
   const key = publicKey ? freshKey(publicKey) : undefined
-  const slug = `${base}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30)
+  const slug = unaccented(`${base}-${name}`).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30).replace(/-$/, '')
   let login = `${slug}-bot`
   let token: string | undefined
   transaction(() => {

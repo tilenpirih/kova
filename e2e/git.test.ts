@@ -1,7 +1,7 @@
 import type { Ask, Site } from './site.ts'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { commit, git, startSite, tip, until } from './site.ts'
@@ -105,6 +105,19 @@ test('a push that says so closes the issue; a renamed repository keeps its old a
   await ann('POST', `${R}/transfer`, { owner: 'ann', name: 'renamed' })
   assert.match(await git(['ls-remote', http(token)]), /refs\/heads\/main/)
   assert.equal((await ann('GET', R)).name, 'renamed')
+})
+
+test('a repository that can\'t move whole stays where it is, its wiki too', async () => {
+  await ann('POST', `${R}/wiki`, { title: 'Home', content: 'Hello' })
+  // Folders no repository has: the wiki's place taken, then the repository's.
+  for (const taken of ['moved.wiki.git', 'gone.git']) {
+    mkdirSync(join(site.dir, 'data/repos/ann', taken, 'left'), { recursive: true })
+    await assert.rejects(ann('POST', `${R}/transfer`, { owner: 'ann', name: taken.split('.')[0] }), { status: 409 })
+    assert.match(await git(['ls-remote', http(token, 'ann/renamed')]), /refs\/heads\/main/)
+    assert.match((await ann('GET', '/api/repos/ann/renamed/wiki/Home')).markdown, /Hello/)
+  }
+  await ann('POST', `${R}/transfer`, { owner: 'ann', name: 'elsewhere' })
+  assert.match((await ann('GET', '/api/repos/ann/elsewhere/wiki/Home')).markdown, /Hello/)
 })
 
 test('a push to a repository that isn\'t there makes it, private, where one may; a clone then has its first branch', async () => {

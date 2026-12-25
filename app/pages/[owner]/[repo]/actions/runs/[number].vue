@@ -37,6 +37,8 @@ const took = (from: string | null, to: string | null) => from ? runDuration(Math
 const lines = shallowRef<{ time: string, text: string }[]>([])
 const page = useTemplateRef<HTMLElement>('page')
 let logOf = 0
+// Where in the log what comes next begins, as the last answer said.
+let logAt: number | undefined
 async function loadLog() {
   const j = job.value
   if (!j)
@@ -44,19 +46,22 @@ async function loadLog() {
   if (logOf !== j.id) {
     lines.value = []
     logOf = j.id
+    logAt = undefined
   }
-  if (lines.value.length >= j.logLines)
-    return
-  const got = await $fetch<{ from: number, lines: { time: string, text: string }[] }>(`${api}/jobs/${j.id}/log`, { query: { from: lines.value.length } }).catch(() => undefined)
-  if (!got || logOf !== j.id || got.from !== lines.value.length)
-    return
-  // Someone at the bottom of a running job's log stays there as it grows.
-  const el = page.value
-  const follow = !!el && el.scrollTop > 0 && el.scrollHeight - el.scrollTop - el.clientHeight < 60
-  lines.value = [...lines.value, ...got.lines]
-  if (follow) {
-    await nextTick()
-    el.scrollTop = el.scrollHeight
+  // A long one comes in pieces.
+  while (lines.value.length < j.logLines) {
+    const got = await $fetch<{ from: number, at: number, lines: { time: string, text: string }[] }>(`${api}/jobs/${j.id}/log`, { query: { from: lines.value.length, at: logAt } }).catch(() => undefined)
+    if (!got?.lines.length || logOf !== j.id || got.from !== lines.value.length)
+      return
+    // Someone at the bottom of a running job's log stays there as it grows.
+    const el = page.value
+    const follow = !!el && el.scrollTop > 0 && el.scrollHeight - el.scrollTop - el.clientHeight < 60
+    lines.value = [...lines.value, ...got.lines]
+    logAt = got.at
+    if (follow) {
+      await nextTick()
+      el.scrollTop = el.scrollHeight
+    }
   }
 }
 onMounted(() => watch(() => [job.value?.id, job.value?.logLines], loadLog, { immediate: true }))

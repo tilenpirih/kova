@@ -11,7 +11,7 @@ const STREAMED = /^\/(?:api\/actions\/|api\/actions_pipeline\/|twirp\/|api\/repo
 
 // Someone the site asks for two-factor sign-in: until it's set up they're no one to the rest of the API, but may read
 // their own settings, set it up and sign out. The pages send them there (app/middleware/two-factor.global.ts).
-const SETTING_UP = (event: H3Event) => /^\/api\/me\/totp(?:\?|$)|^\/api\/auth\/logout(?:\?|$)/.test(event.path) || (event.method === 'GET' && /^\/api\/me(?:[/?]|$)/.test(event.path))
+const SETTING_UP = (event: H3Event) => /^\/api\/me\/(?:totp|confirm)(?:\?|$)|^\/api\/auth\/logout(?:\?|$)/.test(event.path) || (event.method === 'GET' && /^\/api\/me(?:[/?]|$)/.test(event.path))
 
 /** Who is asking and the site's settings, for every handler and the server render. */
 export default defineEventHandler(async event => {

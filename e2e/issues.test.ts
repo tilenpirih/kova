@@ -1,5 +1,7 @@
 import type { Ask, Site } from './site.ts'
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 import { startSite, until } from './site.ts'
 
@@ -70,6 +72,21 @@ test('a deleted issue is gone with all of it, and its number with it', async () 
   await ben('POST', `${R}/contents`, { branch: 'main', newBranch: 'x', parent: (await ann('GET', `${R}/commits?ref=main`)).commits[0].sha, message: 'x', changes: [{ path: 'x', content: 'x' }] })
   const pull = (await ben('POST', `${R}/pulls`, { title: 'x', head: 'x', base: 'main' })).number
   await assert.rejects(ann('DELETE', `${R}/issues/${pull}`), { status: 400 })
+})
+
+test('a time report has every entry, a page at a time', async () => {
+  const n = await open(ben, 'A long year')
+  await ben('POST', `${R}/issues/${n}/time`, { action: 'add', seconds: 3600 })
+  const db = new DatabaseSync(join(site.dir, 'data/app.db'))
+  db.exec('PRAGMA busy_timeout = 5000')
+  // All at the same second: the order still has to be one order.
+  db.exec(`INSERT INTO time_entries (issue_id, user_id, started_at, seconds)
+    WITH RECURSIVE k(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM k WHERE n < 2500)
+    SELECT t.issue_id, t.user_id, '2026-01-05T08:00:00.000Z', 3600 FROM time_entries t, k WHERE t.issue_id = (SELECT max(issue_id) FROM time_entries)`)
+  db.close()
+  const pages = [await ben('GET', '/api/time'), await ben('GET', '/api/time?page=2'), await ben('GET', '/api/time?page=3')]
+  assert.deepEqual(pages.map(p => p.length), [2000, 501, 0])
+  assert.equal(new Set(pages.flat().map((e: { id: number }) => e.id)).size, 2501)
 })
 
 test('a mentioned team hears of it, when someone who may calls it', async () => {

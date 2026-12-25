@@ -32,9 +32,13 @@ export default defineEventHandler(async event => {
     const user = event.context.user
     if (!user)
       return fail(t('Sign in first'))
+    const refused = unconfirmed(event)
+    if (refused)
+      return fail(refused.message)
     if (linked && linked.userId !== user.id)
       return fail(t('That {provider} account is connected to someone else here', { provider: provider.name }))
-    run('INSERT OR IGNORE INTO user_identities (provider, subject, user_id, login) VALUES (?, ?, ?, ?)', provider.key, profile.subject, user.id, profile.login)
+    if (run('INSERT OR IGNORE INTO user_identities (provider, subject, user_id, login) VALUES (?, ?, ?, ?)', provider.key, profile.subject, user.id, profile.login).changes)
+      audit(event, 'auth.identity_added', userTarget(user), { name: `${provider.name} (${profile.login})` })
     return sendRedirect(event, '/settings?tab=security')
   }
 

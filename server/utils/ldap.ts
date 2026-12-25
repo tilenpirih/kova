@@ -35,7 +35,8 @@ export async function ldapCheck(login: string, password: string): Promise<LdapPe
       await client.bind(c.bindDn, c.bindPassword)
     const { searchEntries } = await client.search(c.base, {
       scope: 'sub',
-      filter: c.filter.replaceAll('{login}', Filter.escape(login)),
+      // By a function: "$'" in a login, as a string, would put the rest of the filter there.
+      filter: c.filter.replaceAll('{login}', () => Filter.escape(login)),
       attributes: [c.usernameAttribute, c.emailAttribute, c.nameAttribute],
       sizeLimit: 2,
     }).catch(e => {

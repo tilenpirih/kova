@@ -22,5 +22,6 @@ export function excerpt(markdown: string, length = 280) {
       .replace(/\*\*|__|~~|`/g, ''))
   }
   const text = words.join(' ').replace(/\s+/g, ' ').trim()
-  return text.length > length ? `${text.slice(0, length).trimEnd()}…` : text
+  // Not through the middle of an emoji.
+  return text.length > length ? `${text.slice(0, length).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : text
 }

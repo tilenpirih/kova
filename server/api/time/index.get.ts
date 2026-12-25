@@ -3,7 +3,8 @@ import type { SQLInputValue } from 'node:sqlite'
 /**
  * Tracked time across the repos where the user has write access (the teams they're on), for reports:
  * ?owner=<user or org> (an organization's subgroups too), ?repo=<owner/name>, ?user=<name>, ?from and ?to (UTC
- * instants, from inclusive, to exclusive).
+ * instants, from inclusive, to exclusive). The newest 2,000 of them, and ?page=2 the next: a page that isn't full is
+ * the last one.
  * Without write access anywhere, a user sees only their own time.
  */
 export default defineEventHandler(event => {
@@ -43,6 +44,5 @@ export default defineEventHandler(event => {
     where.push('t.started_at < ?')
     params.push(to)
   }
-  // ponytail: the newest 2000 entries; a report over more should be paged or summed in SQL.
-  return queryTime(where, params)
+  return queryTime(where, params, query.page)
 })

@@ -43,6 +43,21 @@ it('matrix: combinations, exclude, include extends or adds', () => {
   assert.deepEqual(matrixCombinations(undefined), [{}])
 })
 
+it('a workflow that is too much, or could never end, says so instead of running', () => {
+  const error = (jobs: string) => (parseWorkflow(`on: push\njobs: ${jobs}`, 'x.yml') as { error?: string }).error
+  const ten = '[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]'
+  const lists = (names: string) => `{ a: { strategy: { matrix: { ${[...names].map(n => `${n}: ${ten}`).join(', ')} } } } }`
+  assert.equal(error(lists('xy')), undefined)
+  // Ten billion of them, had they been counted by making them.
+  assert.match(error(lists('abcdefghij'))!, /^a: a matrix makes 256 jobs at most/)
+  assert.match(error(lists('xyz'))!, /256/)
+  assert.match(error(`{ a: { strategy: { matrix: { ${Array.from({ length: 5000 }, (_, i) => `k${i}: [1]`).join(', ')} } } } }`)!, /256/)
+  assert.match(error(`{ ${Array.from({ length: 1001 }, (_, i) => `j${i}: {}`).join(', ')} }`)!, /^Too many jobs: 1001/)
+  assert.equal(error('{ a: { needs: b }, b: { needs: [c, gone] }, c: {} }'), undefined)
+  assert.equal(error('{ a: { needs: b }, b: { needs: a }, c: {}, d: { needs: [a, c] } }'), 'Jobs that need each other: a, b, d')
+  assert.match((parseWorkflow(null, 'x.yml') as { error: string }).error, /too big/)
+})
+
 it('jobs: one per combination, each a workflow of its own; needs; after a failed need', () => {
   const jobs = planJobs(wf(`
 name: CI

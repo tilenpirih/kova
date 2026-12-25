@@ -23,13 +23,17 @@ export function rememberOrigin(o: string) {
 export const siteUrl = () => String(useRuntimeConfig().baseUrl || savedOrigin() || 'http://localhost:3000').replace(/\/$/, '')
 
 /**
- * Sends an event to the repo's active webhooks that want it, in the background: never waits, never throws. `chat`
+ * Sends an event to the active webhooks that want it, the repo's and its organizations', in the background: never waits, never throws. `chat`
  * false: not to Slack and Discord, where a whole channel reads along (a confidential issue) or it's only noise. A
  * payload that asks git is a function: most repos have no webhook to make it for.
  */
 export async function emitHook(repo: RepoRow, event: HookEvent, payload: object | (() => Promise<object>), senderId: number | null, { chat = true } = {}) {
-  const hooks = all<HookRow>('SELECT id, url, secret, events, format, internal FROM webhooks WHERE repo_id = ? AND active = 1', repo.id)
-    .filter(h => (chat || h.format === 'github') && (event === 'ping' || h.events.split(' ').includes(event)))
+  const hooks = all<HookRow>(
+    `SELECT id, url, secret, events, format, internal FROM webhooks
+     WHERE active = 1 AND (repo_id = ? OR org_id IN (SELECT ancestor_id FROM org_tree WHERE org_id = ?))`,
+    repo.id,
+    repo.ownerId,
+  ).filter(h => (chat || h.format === 'github') && (event === 'ping' || h.events.split(' ').includes(event)))
   if (!hooks.length)
     return
   try {
@@ -277,10 +281,4 @@ export function pushBody(repo: RepoRow, ref: { old: string, sha: string, ref: st
     head_commit: list.at(-1) ?? null,
     pusher: { name: pusher.login, email: '' },
   }
-}
-
-/** GitHub's ping: sent when a hook is added, and by its "Send a ping" button. */
-export function pingBody(hook: HookRow, repo: RepoRow) {
-  const payload = { zen: 'Keep it light.', hook_id: hook.id, hook: { id: hook.id, type: 'Repository', events: hook.events.split(' '), active: true, config: { url: hook.url, content_type: 'json' } }, repository: { id: repo.id, full_name: `${repo.owner}/${repo.name}` } }
-  return hook.format === 'github' ? JSON.stringify(payload) : chatBody(hook.format, 'ping', payload)
 }

@@ -3,8 +3,7 @@ import type { RepoRow } from './repo'
 import type { Trigger, Workflow } from './workflows'
 import { Buffer } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
-import { appendFile, mkdir } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { RESULT, RESULT_NAME } from './runnerProtocol'
 
 // CI: GitHub Actions workflows run by act_runner or Forgejo's runner (server/api/actions: their protocol). An event
@@ -82,15 +81,36 @@ export const runById = (id: number) => one<RunRow>(`SELECT ${RUN_COLUMNS} FROM a
 export const jobLogFile = (repoId: number, jobId: number) => join(useRuntimeConfig().dataDir, 'uploads', 'repos', String(repoId), 'actions', `${jobId}.log`)
 
 // The Actions page, "Run workflow" and every push read them; a commit's never change.
-const workflows = memo<{ path: string, text: string }[]>(64)
+const workflows = memo<{ path: string, workflow: ReturnType<typeof parseWorkflow> }[]>(64)
+const MAX_WORKFLOWS = 1024 * 1024
 
-/** The workflow files at a commit (a full SHA): the ones in the first of WORKFLOW_DIRS that has any (Gitea's rule). */
+/** The workflows at a commit (a full SHA): the ones in the first of WORKFLOW_DIRS that has any (Gitea's rule). */
 export function workflowFiles(dir: string, sha: string) {
   return workflows(`${dir}\0${sha}`, async () => {
     // Folders that aren't there are left out, no error: one git for all three.
-    const paths = (await git(dir, ['ls-tree', '-z', '--name-only', sha, '--', ...WORKFLOW_DIRS.map(folder => `${folder}/`)])).split('\0').filter(n => /\.ya?ml$/i.test(n))
-    const folder = WORKFLOW_DIRS.find(f => paths.some(p => p.startsWith(`${f}/`)))
-    return Promise.all(paths.filter(p => p.startsWith(`${folder}/`)).sort().map(async path => ({ path, text: await git(dir, ['cat-file', 'blob', `${sha}:${path}`]) })))
+    const entries = (await git(dir, ['ls-tree', '-z', '-l', sha, '--', ...WORKFLOW_DIRS.map(folder => `${folder}/`)])).split('\0').flatMap(line => {
+      const [meta = '', path = ''] = line.split('\t')
+      const [, type, id = '', size] = meta.split(/ +/)
+      return type === 'blob' && /\.ya?ml$/i.test(path) ? [{ path, id, size: Number(size) }] : []
+    })
+    const folder = WORKFLOW_DIRS.find(f => entries.some(e => e.path.startsWith(`${f}/`)))
+    let room = MAX_WORKFLOWS
+    const files = entries.filter(e => e.path.startsWith(`${folder}/`)).slice(0, 200).map(e => {
+      const read = e.size <= room
+      room -= read ? e.size : 0
+      return { ...e, read }
+    })
+    // "<sha> blob <size>", the file and a newline, for each.
+    const wanted = files.filter(f => f.read)
+    const out = wanted.length ? await gitRaw(dir, ['cat-file', '--batch'], { input: `${wanted.map(f => f.id).join('\n')}\n` }) : undefined
+    let at = 0
+    return files.map(({ path, size, read }) => {
+      if (!out || !read)
+        return { path, workflow: parseWorkflow(null, path) }
+      const start = out.indexOf('\n', at) + 1
+      at = start + size + 1
+      return { path, workflow: parseWorkflow(out.toString('utf8', start, start + size), path) }
+    })
   })
 }
 
@@ -105,10 +125,7 @@ export async function refreshSchedules(repoId: number, dir: string) {
   const branch = await defaultBranch(dir, refs)
   const sha = refs.find(r => r.kind === 'branch' && r.name === branch)?.commit
   const crons = sha
-    ? (await workflowFiles(dir, sha)).flatMap(file => {
-        const workflow = parseWorkflow(file.text, file.path)
-        return 'error' in workflow ? [] : schedules(workflow).map(cron => ({ workflow: file.path, cron }))
-      })
+    ? (await workflowFiles(dir, sha)).flatMap(({ path, workflow }) => 'error' in workflow ? [] : schedules(workflow).map(cron => ({ workflow: path, cron })))
     : []
   transaction(() => {
     run('DELETE FROM action_schedules WHERE repo_id = ?', repoId)
@@ -208,7 +225,7 @@ export async function startRuns(repo: RepoRow, dir: string, e: RunEvent) {
       continue
     // Each on its own: one the server can't make sense of doesn't stop the others.
     try {
-      const workflow = parseWorkflow(file.text, file.path)
+      const { workflow } = file
       if ('error' in workflow || !(e.again || runsOn(workflow, { event: e.event, ref: e.filterRef, action: e.action, paths: e.paths, at: e.at })))
         continue
       const id = createRun(repo, file.path, workflow, e)
@@ -440,12 +457,17 @@ export function claimJob(runner: RunnerRow) {
       runner.id,
       new Date(Date.now() - 90_000).toISOString().replace(/\.\d+Z$/, 'Z'),
     ).map(a => labelsOf(a.labels))
-    const job = pickJob(all<JobRow & { waitingSince: string | null }>(
-      `SELECT ${JOB_COLUMNS}, coalesce(updated_at, (SELECT created_at FROM action_runs r WHERE r.id = run_id)) AS waitingSince
-       FROM action_jobs WHERE status = 'waiting' ORDER BY id LIMIT 100`,
-    ), labelsOf(runner.labels), ahead)
-    if (!job)
+    // Only those its labels cover, or a hundred waiting for a label nobody has would keep all others from every runner.
+    const mine = labelsOf(runner.labels)
+    const next = pickJob(all<{ id: number, runsOn: string, waitingSince: string | null }>(
+      `SELECT id, runs_on AS runsOn, coalesce(updated_at, (SELECT created_at FROM action_runs r WHERE r.id = run_id)) AS waitingSince
+       FROM action_jobs WHERE status = 'waiting' AND NOT EXISTS (SELECT 1 FROM json_each(runs_on) WHERE value NOT IN (SELECT value FROM json_each(?)))
+       ORDER BY id LIMIT 100`,
+      JSON.stringify([...mine]),
+    ), mine, ahead)
+    if (!next)
       return
+    const job = one<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE id = ?`, next.id)!
     const token = randomBytes(20).toString('hex')
     run(`UPDATE action_jobs SET status = 'running', runner_id = ?, token_hash = ?, started_at = ?, updated_at = ? WHERE id = ?`, runner.id, hashToken(token), now(), now(), job.id)
     run(`UPDATE action_runs SET status = 'running', started_at = coalesce(started_at, ?) WHERE id = ?`, now(), job.runId)
@@ -522,6 +544,14 @@ interface StepIn { id?: number, result?: number, startedAt?: string, stoppedAt?:
  * cancelled, and the answer says so, which stops the runner.
  */
 export function updateJob(runner: RunnerRow, state: { id?: number, result?: number, startedAt?: string, stoppedAt?: string, steps: StepIn[], reportedSteps: StepIn[] }, outputs: Record<string, string>) {
+  const { answer, finished } = transaction(() => reportJob(runner, state, outputs)) ?? {}
+  if (finished)
+    settle(finished)
+  return answer
+}
+
+/** updateJob's part in the database, at once: someone may cancel the job at the same moment. */
+function reportJob(runner: RunnerRow, state: Parameters<typeof updateJob>[1], outputs: Record<string, string>) {
   const job = one<JobRow>(`SELECT ${JOB_COLUMNS} FROM action_jobs WHERE id = ? AND runner_id = ?`, state.id ?? 0, runner.id)
   if (!job)
     return
@@ -547,9 +577,10 @@ export function updateJob(runner: RunnerRow, state: { id?: number, result?: numb
     finished || job.status === 'cancelled' ? (state.stoppedAt ?? now()) : null,
     job.id,
   )
-  if (finished)
-    settle(job.runId)
-  return { state: { id: job.id, result: job.status === 'cancelled' ? RESULT.cancelled : (state.result ?? 0) }, sentOutputs: Object.keys(merged) }
+  return {
+    finished: finished ? job.runId : undefined,
+    answer: { state: { id: job.id, result: job.status === 'cancelled' ? RESULT.cancelled : (state.result ?? 0) }, sentOutputs: Object.keys(merged) },
+  }
 }
 
 /** Log lines from a runner, from line `index` on; lines it sends again are skipped. The count now kept. */
@@ -559,9 +590,7 @@ export async function appendLog(runner: RunnerRow, taskId: number, index: number
     return
   const fresh = index <= job.logLines ? rows.slice(job.logLines - index) : []
   if (fresh.length) {
-    const file = jobLogFile(runById(job.runId)!.repoId, job.id)
-    await mkdir(dirname(file), { recursive: true })
-    await appendFile(file, fresh.map(r => `${r.time ?? ''}\t${(r.content ?? '').replace(/\r?\n/g, ' ')}\n`).join(''))
+    await writeLog(jobLogFile(runById(job.runId)!.repoId, job.id), fresh)
     run('UPDATE action_jobs SET log_lines = log_lines + ?, updated_at = ? WHERE id = ?', fresh.length, now(), job.id)
   }
   return job.logLines + fresh.length

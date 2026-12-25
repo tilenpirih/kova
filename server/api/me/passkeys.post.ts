@@ -5,7 +5,7 @@ const body = z.object({ response: z.looseObject({ id: z.string(), type: z.litera
 
 /** Adds the passkey the device made (after options.post.ts). */
 export default defineEventHandler(async event => {
-  const user = requireUser(event)
+  const user = requireConfirmed(event)
   const input = await readValidatedBody(event, body.parse)
   const name = input.name || deviceName(getHeader(event, 'user-agent') ?? '')
   return { id: await addPasskey(event, user, input.response as unknown as RegistrationResponseJSON, name) }

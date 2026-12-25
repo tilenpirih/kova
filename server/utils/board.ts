@@ -12,14 +12,20 @@ export const BOARD_PAGE = 50
 type Sql = [string, SQLInputValue[]]
 export type BoardCard = Omit<IssueSummary, 'id'>
 
+/** The default columns for boards that have none: asked again with the other workers held off, or two made them twice. */
+function newBoards(repoIds: number[]) {
+  transaction(() => repoIds.filter(id => !one('SELECT 1 FROM board_columns WHERE repo_id = ?', id)).forEach(id =>
+    defaultColumns().forEach((name, i) => run('INSERT INTO board_columns (repo_id, name, position) VALUES (?, ?, ?)', id, name, i))))
+}
+
 /** A repo's board columns, left to right; a new board gets a default set, made by the first person who may change it. */
 export function boardColumns(repo: RepoRow, canWrite: boolean) {
-  let columns = all<BoardColumn>('SELECT id, name, position FROM board_columns WHERE repo_id = ? ORDER BY position', repo.id)
-  if (!columns.length && canWrite) {
-    transaction(() => defaultColumns().forEach((name, i) => run('INSERT INTO board_columns (repo_id, name, position) VALUES (?, ?, ?)', repo.id, name, i)))
-    columns = all<BoardColumn>('SELECT id, name, position FROM board_columns WHERE repo_id = ? ORDER BY position', repo.id)
-  }
-  return columns
+  const read = () => all<BoardColumn>('SELECT id, name, position FROM board_columns WHERE repo_id = ? ORDER BY position', repo.id)
+  const columns = read()
+  if (columns.length || !canWrite)
+    return columns
+  newBoards([repo.id])
+  return read()
 }
 
 /** Many repos' columns by repo id, in as few queries: an organization's board has every repo's (boardColumns). */
@@ -32,7 +38,7 @@ export function boardColumnsOf(repos: { id: number, canWrite: boolean }[]) {
   const missing = repos.filter(r => r.canWrite && !columns.has(r.id))
   if (!missing.length)
     return columns
-  transaction(() => missing.forEach(r => defaultColumns().forEach((name, i) => run('INSERT INTO board_columns (repo_id, name, position) VALUES (?, ?, ?)', r.id, name, i))))
+  newBoards(missing.map(r => r.id))
   return read()
 }
 

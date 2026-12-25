@@ -699,6 +699,26 @@ Features:
       browser as MathML by KaTeX (app/utils/math.ts), loaded only for a page that has some
 - [x] CSV and TSV files as tables (server/utils/csv.ts), Excel's `;` too; a link in a chat shows what it leads to
       (Open Graph, `usePreview`)
+- [x] Webhooks of an organization, for every repository in it and in its subgroups (migration 77,
+      server/utils/hookSettings.ts, e2e/webhooks.test.ts), and the site's search from a browser's address bar
+      (OpenSearch)
+- [x] Another way into an account (its email address, a passkey, an account elsewhere) and turning two-factor sign-in on
+      take the password again after an hour, and never work by an access token (`requireConfirmed`, `withPassword`,
+      e2e/signin.test.ts). Pushes to a browser end with the session they were asked for in: whoever sat there next read
+      them
+- [x] A review counts while its author may still review: whoever left approves nothing any more and holds nothing up. One
+      of someone who's away can be dismissed (maintainers, `POST …/pulls/12/dismiss`): it stays in the thread and counts no
+      more
+- [x] A subgroup moved to another organization takes its repositories away from the old one's teams, and its own teams lose
+      people who were only in the old one (migration 78; both kept their access). Whoever moves a repository to an
+      organization where they're no owner still runs it, as who makes one there. e2e/roles.test.ts changes organizations,
+      teams and collaborators at random and asks after each step whether everyone's role is what a second telling of the
+      rules says
+- [x] A push that a restart kept from its push mirrors goes there within the hour (server/plugins/mirrors.ts); a board opened by
+      two people at once gets its first columns once
+- [x] A username made from an account elsewhere, and a branch's name from an issue's title, lose their accents without a
+      dash in their place ("žagar" was "z-agar"; shared/utils/unaccented.ts), and an address there gives what's before its
+      @. Signing in with an account elsewhere is tested against a stand-in OpenID Connect provider (e2e/signin.test.ts)
 - [x] Markdown: Mermaid diagrams (app/utils/diagrams.ts: drawn in the browser, loaded only for a page that has one, as
       pictures in both themes' colours), `:tada:` (suggested as it's typed) and footnotes
 
@@ -749,6 +769,16 @@ Signed in as an owner, a collaborator, a stranger and signed out, on a desktop a
       one at a time, each from the text the last sent, so quick ticks on a slow connection lose none
 - [x] The issue list's label filter by name in the URL (`?label=bug`); the API takes `labels=bug,ui` as GitHub's
 - [x] A stopwatch stopped within a minute leaves no entry (it showed as 0m); those saved before are gone
+- [x] A hundred jobs waiting for a label no runner has (`macos-latest`, a build after each push) kept every later job of
+      the whole site from its runner: a runner looked at the hundred oldest only. Its labels are part of the query now
+- [x] Workflows no server could plan: a matrix of ten lists of ten (ten billion jobs) took the whole server down with one
+      push, jobs that need each other waited for good. Both say so on the Actions page now, as does a folder of more
+      than 1 MB; the files are read by one git and kept parsed (the Actions page parsed them all on each view)
+- [x] A CI log was read whole for each new line asked for, every two seconds by everyone looking: a build that prints
+      a hundred megabytes took the server down. It goes out half a megabyte at a time, from where the last answer
+      ended (server/utils/jobLog.ts), and 100 MB of one are kept (GitLab's limit)
+- [x] A time report over more than 2,000 entries (a team's year) left out the oldest without a word, so its hours and
+      amounts were too low. `/api/time` gives them 2,000 to a page and the report adds up once it has all of them
 - [x] Two page widths (`--page-max` 80rem, `--page-narrow` 48rem) instead of six: a repo's tabs all start their
       content at the same place, a form in a repo keeps its column there; a pull request's Files changed takes the
       whole width as a commit's diff does

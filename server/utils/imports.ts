@@ -90,7 +90,7 @@ async function drain() {
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
 // What another Kova's timeline says besides words, which this one shows the same way. An issue's move isn't: where it
 // went or came from isn't here.
-const EVENTS = new Set(['closed', 'reopened', 'merged', 'base', 'locked', 'unlocked', 'due'])
+const EVENTS = new Set(['closed', 'reopened', 'merged', 'base', 'locked', 'unlocked', 'due', 'dismissed'])
 const VERDICTS = new Set(['approved', 'changes_requested'])
 
 async function runImport(job: ImportRow) {

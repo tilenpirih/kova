@@ -3,7 +3,7 @@ import type { PullDetail } from '#shared/types/issues'
 import { mdiAlertCircle, mdiCheckCircle, mdiClockOutline, mdiClose, mdiCogOutline, mdiRefresh } from '@mdi/js'
 
 // A pull request's reviewers beside it: what each said, or that they were asked. Its author and people with write
-// access ask, ask again after changes, or take it back.
+// access ask, ask again after changes, or take it back. A review of someone who's away counts no more once it's dismissed.
 const props = defineProps<{ pull: PullDetail, author: string | null, owner: string, name: string, number: number, canEdit: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 
@@ -19,13 +19,19 @@ const LOOK = {
   changes_requested: { icon: mdiAlertCircle, color: 'error', text: t('Asked for changes') },
 }
 const asked = computed(() => props.pull.reviewers.filter(r => r.state === 'waiting').map(r => r.name))
+const user = useUser()
 const busy = ref(false)
-async function ask(reviewers: string[]) {
+const ask = (reviewers: string[]) => send(() => $fetch(`${api.value}/${props.number}`, { method: 'PATCH', body: { reviewers } }))
+async function dismiss(name: string) {
+  if (await confirmed({ title: t('Dismiss the review of {name}?', { name }), text: t('It stays in the conversation but doesn\'t count any more. They can review again.'), action: t('Dismiss') }))
+    await send(() => $fetch(`${api.value}/${props.number}/dismiss`, { method: 'POST', body: { name } }))
+}
+async function send(request: () => Promise<unknown>) {
   if (busy.value)
     return
   busy.value = true
   try {
-    await $fetch(`${api.value}/${props.number}`, { method: 'PATCH', body: { reviewers } })
+    await request()
     emit('changed')
   }
   catch (e) {
@@ -62,6 +68,10 @@ async function ask(reviewers: string[]) {
           @click="ask([...asked, r.name])"
         />
       </template>
+      <v-btn
+        v-if="r.state !== 'waiting' && (pull.canDismiss || r.name === user?.name) && !['merged', 'closed'].includes(pull.state)" :icon="mdiClose" variant="text" size="x-small" :disabled="busy"
+        :aria-label="t('Dismiss the review of {name}', { name: r.name })" :title="t('Dismiss the review of {name}', { name: r.name })" @click="dismiss(r.name)"
+      />
     </div>
     <span v-if="!pull.reviewers.length" class="text-body-medium">{{ t('No one yet') }}</span>
   </div>

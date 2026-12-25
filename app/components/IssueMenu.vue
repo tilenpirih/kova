@@ -68,10 +68,12 @@ async function saveBase() {
 
 // A branch named after it, from the default branch.
 const branching = ref(false)
-const slug = (title: string) => title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40).replace(/-$/, '')
+const slug = (title: string) => unaccented(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40).replace(/-$/, '')
 const branch = reactive({ name: '', from: '' })
 function startBranch() {
-  Object.assign(branch, { name: `${props.issue.number}-${slug(props.issue.title)}`, from: props.issue.defaultBranch })
+  // A title in another alphabet leaves nothing.
+  const words = slug(props.issue.title)
+  Object.assign(branch, { name: words ? `${props.issue.number}-${words}` : `issue-${props.issue.number}`, from: props.issue.defaultBranch })
   branching.value = true
 }
 async function makeBranch() {

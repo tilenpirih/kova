@@ -44,7 +44,8 @@ async function remove() {
   <div class="flex flex-col gap-4">
     <scoped-tokens :api="api" :subtitle="t('For a script or a CI elsewhere: a role in every repository here and in its subgroups, no one\'s account.')" />
     <repo-secrets :api="api" org />
-    <v-card variant="outlined" class="border-outline-variant" :title="t('Rename or move')" :subtitle="t('Its subgroups and repositories come along. URLs and clone URLs change with it; the old ones stop working.')">
+    <repo-webhooks :api="`${api}/actions`" org />
+    <v-card variant="outlined" class="border-outline-variant" :title="t('Rename or move')" :subtitle="t('Its subgroups and repositories come along. Its own old address stops working; the repositories\' lead on to the new ones.')">
       <v-form class="flex flex-wrap gap-2 px-4 pb-4" @submit.prevent="transfer">
         <v-select v-model="move.parent" :items="parents" :label="t('Inside')" density="compact" hide-details class="min-w-48 flex-1" />
         <v-text-field v-model="move.name" :label="t('Name')" density="compact" hide-details class="min-w-48 flex-1" />

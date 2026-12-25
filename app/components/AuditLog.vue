@@ -55,6 +55,7 @@ function label(e: AuditEntry) {
     case 'auth.ssh_key_removed': return t('Removed an SSH key')
     case 'auth.gpg_key_added': return t('Added a GPG key')
     case 'auth.gpg_key_removed': return t('Removed a GPG key')
+    case 'auth.identity_added': return t('Connected an account elsewhere')
     case 'auth.identity_removed': return t('Disconnected an account elsewhere')
     case 'user.created': return t('Account made')
     case 'user.admin_granted': return t('Made an admin')
@@ -76,8 +77,11 @@ function label(e: AuditEntry) {
     case 'repo.protection': return d.removed ? t('Unprotected a branch') : t('Protected a branch')
     case 'repo.branch_renamed': return t('Renamed a branch')
     case 'repo.default_branch': return t('Changed the default branch')
+    case 'org.webhook_added':
     case 'repo.webhook_added': return t('Added a webhook')
+    case 'org.webhook_changed':
     case 'repo.webhook_changed': return t('Changed a webhook')
+    case 'org.webhook_removed':
     case 'repo.webhook_removed': return t('Removed a webhook')
     case 'org.secret_set':
     case 'repo.secret_set': return t('Set a CI secret')
@@ -136,6 +140,9 @@ function detail(e: AuditEntry) {
     case 'repo.protection': return d.pattern
     case 'repo.issue_deleted': return `#${d.number} ${d.title}`
     case 'repo.branch_renamed': return `${d.from} → ${d.name}`
+    case 'org.webhook_added':
+    case 'org.webhook_changed':
+    case 'org.webhook_removed':
     case 'repo.webhook_added':
     case 'repo.webhook_changed':
     case 'repo.webhook_removed':

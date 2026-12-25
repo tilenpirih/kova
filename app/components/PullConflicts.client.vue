@@ -11,7 +11,7 @@ const emit = defineEmits<{ done: [] }>()
 
 interface Conflicts { head: string, base: string, headSha: string | null, baseSha: string | null, files: { path: string, contents: string }[], others: string[], canResolve: boolean }
 const api = `/api/repos/${props.owner}/${props.name}/pulls/${props.number}/conflicts`
-const { data, status } = useFetch<Conflicts>(api, { server: false })
+const { data, status, error } = useFetch<Conflicts>(api, { server: false })
 
 const theme = useTheme()
 // Each file's text as resolved so far.
@@ -42,12 +42,14 @@ function bind(file: { path: string, contents: string }) {
 watch(() => theme.current.value.dark, () => views.forEach(v => v.setOptions({ ...v.options, ...options() })))
 onBeforeUnmount(() => views.forEach(v => v.cleanUp()))
 
+const markSaved = useUnsaved(() => Object.keys(now).length > 0)
 const saving = ref(false)
 async function commit() {
   saving.value = true
   try {
     await $fetch(api, { method: 'POST', body: { headSha: data.value!.headSha, baseSha: data.value!.baseSha, files: data.value!.files.map(f => ({ path: f.path, contents: now[f.path] })) } })
     toast.success(t('Merged {base} into {head}', { base: data.value!.base, head: data.value!.head }))
+    markSaved()
     emit('done')
   }
   catch (e) {
@@ -60,6 +62,7 @@ async function commit() {
 <template>
   <div class="flex flex-col gap-3">
     <v-progress-linear v-if="status === 'pending'" indeterminate />
+    <v-alert v-else-if="error" type="error" variant="tonal" density="compact" class="mx-4 sm:mx-0" :text="errorMessage(error)" />
     <template v-else-if="data">
       <v-alert v-if="!data.files.length && !data.others.length" type="success" variant="tonal" :text="t('No conflicts any more.')" />
       <template v-else>

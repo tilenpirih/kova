@@ -77,7 +77,9 @@ export function changeIssue(repo: RepoRow, issue: Pick<IssueRow, 'id' | 'closedA
       set('milestone_id', input.milestone === null ? null : one<{ id: number }>('SELECT id FROM milestones WHERE id = ? AND repo_id = ?', input.milestone, repo.id)?.id ?? null)
     if (input.repeat !== undefined) {
       set('repeat', input.repeat?.every ?? null)
-      set('repeat_at', input.repeat ? new Date(input.repeat.at).toISOString().replace(/\.\d+Z$/, 'Z') : null)
+      const at = input.repeat ? new Date(input.repeat.at).toISOString().replace(/\.\d+Z$/, 'Z') : null
+      set('repeat_at', at)
+      set('repeat_from', at)
     }
     if (input.estimateMinutes !== undefined)
       set('estimate_minutes', input.estimateMinutes)

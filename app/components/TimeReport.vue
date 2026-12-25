@@ -2,6 +2,7 @@
 import type { LocationQueryRaw } from 'vue-router'
 import type { TimeEntry } from '#shared/types/issues'
 import { mdiDeleteOutline, mdiDownload, mdiPencilOutline, mdiPlus } from '@mdi/js'
+import { TIME_PAGE } from '#shared/types/issues'
 
 // Who worked how long on what: tracked time filtered by organization or repo, person and days, summed by person,
 // issue, repository or day, and exported as CSV for payroll or invoices. Your own entries can be corrected here.
@@ -71,7 +72,28 @@ const query = computed(() => ({
   user: filters.value.user ?? undefined,
 }))
 // Keyed, so the time page can refresh it after stopping the timer.
-const { data: entries, refresh } = await useLiveFetch<TimeEntry[]>('/api/time', { key: 'time-report', query, default: () => [] })
+const { data: newest, refresh } = await useLiveFetch<TimeEntry[]>('/api/time', { key: 'time-report', query, default: () => [] })
+// A big team's year is more than one answer holds: the sums wait for all of it, or they'd be too low and look right.
+const older = shallowRef<TimeEntry[]>([])
+const complete = ref(newest.value.length < TIME_PAGE)
+const entries = computed(() => older.value.length ? [...newest.value, ...older.value] : newest.value)
+async function loadOlder() {
+  const first = newest.value
+  older.value = []
+  complete.value = first.length < TIME_PAGE
+  const found: TimeEntry[] = []
+  for (let page = 2, full = !complete.value; full; page++) {
+    const next = await $fetch<TimeEntry[]>('/api/time', { query: { ...query.value, page } })
+    // Other days were picked meanwhile: theirs are on the way.
+    if (newest.value !== first)
+      return
+    found.push(...next)
+    full = next.length === TIME_PAGE
+  }
+  older.value = found
+  complete.value = true
+}
+onMounted(() => watch(newest, () => loadOlder().catch(toast.error), { immediate: true }))
 const { data: orgs } = await useFetch('/api/me/orgs', { immediate: !props.repo, default: () => [] })
 
 // Everyone seen so far: with one person picked, the others can still be.
@@ -99,6 +121,10 @@ const groups = computed(() => {
   }
   return [...map].sort((a, b) => group.value === 'day' ? b[0].localeCompare(a[0]) : b[1].seconds - a[1].seconds)
 })
+
+// A group's entries as it's opened, and more of them when asked.
+const shown = reactive<Record<string, number>>({})
+const showing = (key: string) => shown[key] ?? 100
 
 const adding = ref(false)
 const editing = ref<TimeEntry>()
@@ -160,12 +186,12 @@ function exportCsv() {
       <v-spacer class="hidden sm:block" />
       <div class="col-span-2 flex gap-2">
         <v-btn :prepend-icon="mdiPlus" color="primary" variant="tonal" :text="t('Add time')" class="flex-1 sm:flex-none" @click="adding = true" />
-        <v-btn :prepend-icon="mdiDownload" variant="outlined" :disabled="!entries.length" text="CSV" @click="exportCsv" />
+        <v-btn :prepend-icon="mdiDownload" variant="outlined" :disabled="!entries.length" :loading="!complete" text="CSV" @click="exportCsv" />
       </div>
     </div>
 
-    <v-card variant="outlined" class="border-outline-variant">
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 hairline-b">
+    <v-card variant="outlined" class="border-outline-variant" :loading="!complete">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 hairline-b" :class="{ 'opacity-50': !complete }">
         <span class="text-title-medium">{{ t('Total') }}</span>
         <span class="text-body-medium text-medium-emphasis">{{ hours(total) }} h</span>
         <v-spacer />
@@ -203,7 +229,7 @@ function exportCsv() {
             <div class="flex flex-col">
               <!-- A table; on phones the issue on a line of its own, then when, how long and the buttons. -->
               <div
-                v-for="e in g.entries" :key="e.id"
+                v-for="e in g.entries.slice(0, showing(key))" :key="e.id"
                 class="grid items-center gap-x-3 gap-y-1 sm:gap-3 py-[0.4rem] hairline-b grid-cols-[minmax(0,1fr)_auto_auto] sm:grid-cols-[9rem_6rem_minmax(0,1fr)_5rem_4.5rem]"
               >
                 <span class="text-medium-emphasis whitespace-nowrap">{{ dates.date(e.startedAt) }} {{ dates.time(e.startedAt) }}</span>
@@ -221,6 +247,7 @@ function exportCsv() {
                   </template>
                 </span>
               </div>
+              <v-btn v-if="g.entries.length > showing(key)" variant="text" class="self-center" :text="t('Show older')" @click="shown[key] = showing(key) + 200" />
             </div>
           </v-expansion-panel-text>
         </v-expansion-panel>

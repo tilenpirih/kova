@@ -2,9 +2,9 @@
 import type { Webhook, WebhookDelivery } from '#shared/types/git'
 import { mdiAlertCircle, mdiCheckCircle, mdiCircleOutline, mdiDeleteOutline, mdiHistory, mdiPencilOutline, mdiPlus, mdiReplay, mdiSend } from '@mdi/js'
 
-// A repo's webhooks in its settings: add, pause, ping, delete, and each one's deliveries (what went out, what came
-// back) with a button to send one again.
-const props = defineProps<{ api: string }>()
+// A repo's webhooks in its settings, or an organization's (`org`): add, pause, ping, delete, and each one's deliveries
+// (what went out, what came back) with a button to send one again.
+const props = defineProps<{ api: string, org?: boolean }>()
 
 const dates = useDates()
 const { data: hooks, refresh } = await useLiveFetch<Webhook[]>(`${props.api}/hooks`)
@@ -105,7 +105,7 @@ function pretty(json: string) {
 <template>
   <v-card
     variant="outlined" class="border-outline-variant" :title="t('Webhooks')"
-    :subtitle="t('A POST to a URL when something happens here, in GitHub\'s format: CI servers and chat bots understand it.')"
+    :subtitle="org ? t('A POST to a URL when something happens in any repository here or in its subgroups, in GitHub\'s format, or as a message in your chat.') : t('A POST to a URL when something happens here, in GitHub\'s format: CI servers and chat bots understand it.')"
   >
     <div v-if="hooks?.length">
       <template v-for="h in hooks" :key="h.id">

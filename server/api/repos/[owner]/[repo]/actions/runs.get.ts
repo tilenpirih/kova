@@ -66,7 +66,7 @@ export default defineEventHandler(async event => {
     more: runs.length > 50,
     branch: head,
     workflows: files.map(f => {
-      const w = parseWorkflow(f.text, f.path)
+      const w = f.workflow
       return 'error' in w
         ? { path: f.path, name: f.path.split('/').pop()!, error: w.error, dispatch: false, inputs: {} }
         : { path: f.path, name: w.name, error: null, dispatch: 'workflow_dispatch' in w.on, inputs: (w.on.workflow_dispatch as { inputs?: Record<string, { description?: string, default?: string }> } | null)?.inputs ?? {} }

@@ -3,6 +3,7 @@ import type { SQLInputValue } from 'node:sqlite'
 import type { Access } from '#shared/types/git'
 import type { IssueSummary, Label, Repeat, TimeEntry } from '#shared/types/issues'
 import type { SessionUser } from '#shared/types/site'
+import { TIME_PAGE } from '#shared/types/issues'
 
 export interface IssueRow {
   id: number
@@ -94,17 +95,17 @@ export function copyIssue(issueId: number, repoId: number) {
 
 /** Repeating issues that are due: a copy of each opens, carrying the repeat on to the next time. */
 export function openRepeats(at = now()) {
-  for (const due of all<{ id: number, repoId: number, repeat: Repeat, repeatAt: string, authorId: number | null }>(
+  for (const due of all<{ id: number, repoId: number, repeat: Repeat, repeatFrom: string, authorId: number | null }>(
     // An archived repo is read-only: its next one waits until it's back.
-    `SELECT i.id, i.repo_id AS repoId, i.repeat, i.repeat_at AS repeatAt, i.author_id AS authorId FROM issues i JOIN repos r ON r.id = i.repo_id
+    `SELECT i.id, i.repo_id AS repoId, i.repeat, i.repeat_from AS repeatFrom, i.author_id AS authorId FROM issues i JOIN repos r ON r.id = i.repo_id
      WHERE i.repeat_at <= ? AND r.archived_at IS NULL`,
     at,
   )) {
     const copy = transaction(() => {
       const copy = copyIssue(due.id, due.repoId)
       // Its day, if it had one, was the last one's.
-      run('UPDATE issues SET repeat = ?, repeat_at = ?, due_on = NULL WHERE id = ?', due.repeat, nextRepeat(due.repeatAt, due.repeat, at), copy.id)
-      run('UPDATE issues SET repeat = NULL, repeat_at = NULL WHERE id = ?', due.id)
+      run('UPDATE issues SET repeat = ?, repeat_from = ?, repeat_at = ?, due_on = NULL WHERE id = ?', due.repeat, due.repeatFrom, nextRepeat(due.repeatFrom, due.repeat, at), copy.id)
+      run('UPDATE issues SET repeat = NULL, repeat_at = NULL, repeat_from = NULL WHERE id = ?', due.id)
       return copy
     })
     const repo = repoById(due.repoId)
@@ -370,13 +371,15 @@ export function renderIssueText(source: string, repo: { owner: string, name: str
 
 export const TIME_COLUMNS = `t.id, u.name AS user, t.started_at AS startedAt, t.seconds, t.note`
 
-/** Time entries matching `where` (SQL on t, i, r, o, u), newest first, with their issue. */
-export function queryTime(where: string[], params: SQLInputValue[], limit = 2000): TimeEntry[] {
+/** Time entries matching `where` (SQL on t, i, r, o, u), newest first, with their issue; TIME_PAGE to a page. */
+export function queryTime(where: string[], params: SQLInputValue[], page: unknown = 1): TimeEntry[] {
   return all<Omit<TimeEntry, 'issue'> & { owner: string, repo: string, number: number, title: string }>(
     `SELECT ${TIME_COLUMNS}, o.name AS owner, r.name AS repo, i.number, i.title
      FROM time_entries t JOIN users u ON u.id = t.user_id JOIN issues i ON i.id = t.issue_id
      JOIN repos r ON r.id = i.repo_id JOIN users o ON o.id = r.owner_id
-     WHERE ${where.length ? where.join(' AND ') : '1'} ORDER BY t.started_at DESC LIMIT ${limit}`,
+     WHERE ${where.length ? where.join(' AND ') : '1'} ORDER BY t.started_at DESC, t.id DESC LIMIT ? OFFSET ?`,
     ...params,
+    TIME_PAGE,
+    (whole(page, 1) - 1) * TIME_PAGE,
   ).map(({ owner, repo, number, title, ...t }) => ({ ...t, issue: { owner, repo, number, title } }))
 }

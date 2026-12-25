@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Commit, Repo } from '#shared/types/git'
 import type { IssueComment, IssueDetail, Label, Milestone, Reaction } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiArrowLeft, mdiCalendarOutline, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentOffOutline, mdiCommentOutline, mdiCommentTextMultipleOutline, mdiFileDocumentMultipleOutline, mdiFileReplaceOutline, mdiHistory, mdiLinkVariant, mdiLockOutline, mdiPencilOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArrowLeft, mdiCalendarOutline, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentOffOutline, mdiCommentOutline, mdiCommentRemoveOutline, mdiCommentTextMultipleOutline, mdiFileDocumentMultipleOutline, mdiFileReplaceOutline, mdiHistory, mdiLinkVariant, mdiLockOutline, mdiPencilOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -257,7 +257,7 @@ function movedLink(ref: string, isPull = false) {
   return repoPath(path.slice(0, at), path.slice(at + 1), isPull ? 'pull' : 'issues', n)
 }
 const eventText = (kind: string) => ({ closed: t('closed this'), reopened: t('reopened this'), merged: t('merged this'), mentioned: t('mentioned this in'), locked: t('locked the conversation'), unlocked: t('unlocked the conversation') } as Record<string, string>)[kind] ?? kind
-const EVENT_ICONS: Record<string, string> = { merged: mdiSourceMerge, moved_to: mdiTruckDeliveryOutline, moved_from: mdiTruckDeliveryOutline, closed: mdiCheckCircleOutline, base: mdiSourceBranch, mentioned: mdiLinkVariant, due: mdiCalendarOutline, locked: mdiCommentOffOutline, unlocked: mdiCommentOutline }
+const EVENT_ICONS: Record<string, string> = { merged: mdiSourceMerge, moved_to: mdiTruckDeliveryOutline, moved_from: mdiTruckDeliveryOutline, closed: mdiCheckCircleOutline, base: mdiSourceBranch, mentioned: mdiLinkVariant, due: mdiCalendarOutline, locked: mdiCommentOffOutline, unlocked: mdiCommentOutline, dismissed: mdiCommentRemoveOutline }
 function fromIcon({ isPull, state }: NonNullable<IssueComment['from']>) {
   if (state === 'merged')
     return { icon: mdiSourceMerge, color: 'tertiary', text: t('Merged') }
@@ -411,20 +411,21 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           <template v-for="c in issue.thread" :key="c.id">
             <comment-card
               v-if="['comment', 'approved', 'changes_requested'].includes(c.kind)" :anchor="`comment-${c.id}`" :author="c.author" :created-at="c.createdAt" :source="c.source" :html="c.html"
-              :class="c.kind === 'approved' ? !c.stale && 'border-success' : c.kind === 'changes_requested' ? 'border-error' : undefined"
+              :class="!c.stale && { 'border-success': c.kind === 'approved', 'border-error': c.kind === 'changes_requested' }"
               :reactions="c.pending ? undefined : c.reactions" :ticking="c.mine" :can-edit="c.mine" :can-delete="c.canEdit" :edited="c.edited" :editing="editingComment === c.id"
               @tick="c.mine && tick($event, `${api}/comments/${c.id}`, c.source)" @react="(emoji, on) => react(c.id, emoji, on)" @quote="quote"
               @edit="editingComment = c.id; commentDraft = c.source" @remove="deleteComment(c.id)"
             >
               <template #verdict>
                 <span v-if="c.kind === 'approved'" class="flex items-center gap-1" :class="c.stale ? 'text-medium-emphasis' : 'text-success'"><v-icon :icon="mdiCheckCircle" size="16" />{{ t('approved these changes') }}</span>
-                <span v-else-if="c.kind === 'changes_requested'" class="flex items-center gap-1 text-error"><v-icon :icon="mdiCloseCircle" size="16" />{{ t('asked for changes') }}</span>
+                <span v-else-if="c.kind === 'changes_requested'" class="flex items-center gap-1" :class="c.stale ? 'text-medium-emphasis' : 'text-error'"><v-icon :icon="mdiCloseCircle" size="16" />{{ t('asked for changes') }}</span>
               </template>
               <template #about>
                 <span v-if="outdated(c)" class="text-medium-emphasis font-code truncate min-w-0">{{ c.path }}:{{ lines(c) }}</span>
                 <nuxt-link v-else-if="c.path" :to="{ path: route.path, query: { tab: 'files' } }" class="text-primary font-code truncate min-w-0">{{ c.path }}:{{ lines(c) }}</nuxt-link>
                 <v-chip v-if="outdated(c)" size="x-small" variant="outlined" :text="t('Outdated')" :title="t('The lines it was on have changed since')" />
-                <v-chip v-if="c.stale" size="x-small" variant="outlined" :text="t('Before the last changes')" :title="t('It changed since: this approval doesn\'t count any more')" />
+                <v-chip v-if="c.dismissed" size="x-small" variant="outlined" :text="t('Dismissed')" :title="t('This review doesn\'t count any more')" />
+                <v-chip v-else-if="c.stale" size="x-small" variant="outlined" :text="t('Before the last changes')" :title="t('It changed since: this approval doesn\'t count any more')" />
                 <v-chip v-if="c.resolvedBy" size="x-small" variant="tonal" color="success" :text="t('Resolved by {name}', { name: c.resolvedBy })" />
                 <v-btn
                   v-if="threadStarts.has(c.id) && canResolve" variant="text" size="x-small" :text="c.resolvedBy ? t('Unresolve') : t('Resolve')"
@@ -451,6 +452,11 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
                 </template>
                 <template #to>
                   <span class="branch-chip">{{ c.source.split(' ')[1] }}</span>
+                </template>
+              </i18n-t>
+              <i18n-t v-else-if="c.kind === 'dismissed'" keypath="dismissed the review of {name}" tag="span">
+                <template #name>
+                  <b>{{ c.source }}</b>
                 </template>
               </i18n-t>
               <template v-else-if="c.kind === 'due'">

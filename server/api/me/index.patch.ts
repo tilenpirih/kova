@@ -28,6 +28,8 @@ const body = z.object({
 export default defineEventHandler(async event => {
   const user = requireUser(event)
   const input = await readValidatedBody(event, body.parse)
+  if (input.email && input.email !== user.email)
+    requireConfirmed(event)
   if (input.email && one('SELECT 1 FROM users WHERE email = ? AND id != ?', input.email, user.id))
     throw createError({ statusCode: 409, message: t('Another account has this email') })
   const columns = { fullName: 'full_name', email: 'email', timezone: 'timezone', dateFormat: 'date_format', timeFormat: 'time_format', emailNotifications: 'email_notifications', theme: 'theme', locale: 'locale' } as const

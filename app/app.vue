@@ -11,7 +11,11 @@ const user = useUser()
 const logo = computed(() => `/site/logo?v=${site.value.version}`)
 useHead({
   titleTemplate: title => title ? `${title} · ${site.value.name}` : site.value.name,
-  link: [{ rel: 'icon', href: logo }, { rel: 'manifest', href: () => `/site/manifest.webmanifest?v=${site.value.version}` }],
+  link: [
+    { rel: 'icon', href: logo },
+    { rel: 'manifest', href: () => `/site/manifest.webmanifest?v=${site.value.version}` },
+    { rel: 'search', type: 'application/opensearchdescription+xml', title: () => site.value.name, href: '/site/opensearch.xml' },
+  ],
   meta: [{ name: 'theme-color', content: () => brandColor(site.value) }],
 })
 // Who has a profile picture (UserAvatar), once per page load; refreshed when you change yours.

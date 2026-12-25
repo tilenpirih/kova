@@ -18,7 +18,7 @@ import { Buffer } from 'node:buffer'
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { cpus, tmpdir, totalmem } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { chromium } from 'playwright-core'
 
@@ -26,7 +26,8 @@ const HERE = new URL('.', import.meta.url).pathname
 const OUT = join(HERE, 'results.json')
 const results = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : { forges: {} }
 const SHOTS = join(HERE, '.work/shots')
-const REPO = process.env.REPO
+// Whole: the pushes' own repository borrows its objects by this path.
+const REPO = process.env.REPO && resolve(process.env.REPO)
 const ONLY_PAGES = process.env.ONLY === 'pages'
 const PASS = 'Bench-pass-2026-x'
 // A commit with a middling diff (7 files, +73 −18) and a file with a long history for blame.
@@ -205,6 +206,7 @@ async function latency(url, n = 10) {
 async function loadEach(once, secs = 15, concurrency = 16) {
   const times = []
   let errors = 0
+  let last
   const end = performance.now() + secs * 1000
   await Promise.all(Array.from({ length: concurrency }, async () => {
     while (performance.now() < end) {
@@ -213,11 +215,15 @@ async function loadEach(once, secs = 15, concurrency = 16) {
         await once()
         times.push(performance.now() - t)
       }
-      catch {
+      catch (error) {
         errors++
+        last = error
       }
     }
   }))
+  // Not one worked: that's the measurement that failed, not a speed.
+  if (!times.length)
+    throw last
   return { rps: round(times.length / secs, 1), p50: round(median(times), 1), p99: round(pct(times, 0.99), 1), errors }
 }
 
@@ -350,6 +356,10 @@ async function measure(key, browser) {
     log(key, 'idle, no repositories')
     await settle(cg, f.slow ? 600 : 60)
     r.idleEmpty = await idle(cg)
+  }
+  // GitLab restarts its parts for a while after it first answers, a push in the middle of it included.
+  else if (f.slow) {
+    await settle(cg, 600)
   }
 
   log(key, 'push')

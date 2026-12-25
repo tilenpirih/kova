@@ -86,6 +86,13 @@ export function creatableOwner(user: Pick<SessionUser, 'id' | 'isAdmin'>, name: 
   return owner
 }
 
+/** A folder that couldn't go where one is that no repo here has (left by hand, or put there to be adopted): said so. */
+export function folderTaken(error: unknown) {
+  return ['ENOTEMPTY', 'EEXIST'].includes((error as NodeJS.ErrnoException).code ?? '')
+    ? createError({ statusCode: 409, message: t('There is a folder of that name on the server already') })
+    : error
+}
+
 /**
  * A new repo: `make` fills a folder (an import may take minutes) beside where it goes, then the folder and its row go in
  * together. Of two at once by the same name, the later one gets a 409 and only its own folder goes. Its id and folder.
@@ -107,10 +114,7 @@ export async function makeRepo(user: Pick<SessionUser, 'id' | 'isAdmin'>, owner:
   }
   catch (error) {
     await rm(temp, { recursive: true, force: true })
-    // A folder no repo here has: left by hand, or a repo put there to be adopted.
-    if (['ENOTEMPTY', 'EEXIST'].includes((error as NodeJS.ErrnoException).code ?? ''))
-      throw createError({ statusCode: 409, message: t('There is a folder of that name on the server already') })
-    throw error
+    throw folderTaken(error)
   }
 }
 
@@ -139,10 +143,14 @@ export async function makeByPush(event: H3Event | undefined, user: SessionUser |
 function addRepo(user: Pick<SessionUser, 'id' | 'isAdmin'>, owner: { id: number, kind: 'user' | 'org' }, name: string, description: string, isPrivate: boolean) {
   const id = insert('INSERT INTO repos (owner_id, name, description, private) VALUES (?, ?, ?, ?)', owner.id, name, description, isPrivate ? 1 : 0)
   run('INSERT INTO watches (user_id, repo_id) VALUES (?, ?)', user.id, id)
-  // In an organization whose members don't all write (its base role), the one who made it still runs it, as on GitHub.
-  if (owner.kind === 'org' && !user.isAdmin && orgRole(owner.id, user.id) !== 'owner')
-    run('INSERT INTO collaborators (repo_id, user_id, role) VALUES (?, ?, \'admin\')', id, user.id)
+  keepAdmin(user, owner, id)
   return id
+}
+
+/** In an organization whose members don't all write (its base role), who made or brought a repo still runs it, as on GitHub. */
+export function keepAdmin(user: Pick<SessionUser, 'id' | 'isAdmin'>, owner: { id: number, kind: 'user' | 'org' }, repoId: number) {
+  if (owner.kind === 'org' && !user.isAdmin && orgRole(owner.id, user.id) !== 'owner')
+    run('INSERT INTO collaborators (repo_id, user_id, role) VALUES (?, ?, \'admin\') ON CONFLICT DO UPDATE SET role = excluded.role', repoId, user.id)
 }
 
 /** A user's role in an organization, if they're in it or in one it's a subgroup of: the best of those. */

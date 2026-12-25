@@ -16,7 +16,13 @@ export function vapid() {
 
 /** Sends one notification to each of the user's browsers; never throws, never waits for the answer. */
 export function pushTo(userId: number, message: { title: string, body: string, url: string }) {
-  const subs = all<{ id: number, endpoint: string, p256dh: string, auth: string }>('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?', userId)
+  // Those of a session that ended went with it (ON DELETE CASCADE); one that ran out goes at the next sign-in.
+  const subs = all<{ id: number, endpoint: string, p256dh: string, auth: string }>(
+    `SELECT id, endpoint, p256dh, auth FROM push_subscriptions p WHERE user_id = ?
+     AND (session IS NULL OR EXISTS (SELECT 1 FROM sessions WHERE token_hash = p.session AND expires_at > ?))`,
+    userId,
+    now(),
+  )
   if (!subs.length)
     return
   const payload = JSON.stringify(message)

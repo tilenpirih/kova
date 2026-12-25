@@ -32,11 +32,10 @@ export default defineEventHandler(async event => {
     run('INSERT INTO labels (repo_id, name, color, description, remove_on_close) VALUES (?, ?, ?, ?, ?) ON CONFLICT (repo_id, name) DO NOTHING', repo.id, l.name, l.color, l.description, Number(!!l.removeOnClose))
   if ('defaults' in input)
     transaction(() => defaults().forEach(save))
-  else if (one('SELECT 1 FROM labels WHERE repo_id = ? AND name = ? AND id IS NOT ?', repo.id, input.name, input.id ?? null))
+  // One made at the same moment is found by the insert itself.
+  else if (one('SELECT 1 FROM labels WHERE repo_id = ? AND name = ? AND id IS NOT ?', repo.id, input.name, input.id ?? null) || (!input.id && !save(input).changes))
     throw createError({ statusCode: 409, message: t('There is a label "{name}" already', { name: input.name }) })
   else if (input.id)
     run('UPDATE labels SET name = ?, color = ?, description = ?, remove_on_close = ? WHERE id = ? AND repo_id = ?', input.name, input.color, input.description, Number(input.removeOnClose), input.id, repo.id)
-  else
-    save(input)
   return { ok: true }
 })

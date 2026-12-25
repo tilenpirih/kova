@@ -2,6 +2,8 @@ import type { Ask, Site } from './site.ts'
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 import { gzipSync } from 'node:zlib'
 import { commit, git, Refused, startSite, tip, until } from './site.ts'
@@ -106,6 +108,8 @@ test('someone who may only read changes nothing of the repository\'s', async () 
     'PATCH pulls/[number]',
     'POST pulls/[number]/review',
     'DELETE pulls/[number]/review',
+    // Their own.
+    'POST pulls/[number]/dismiss',
     'POST pulls/[number]/threads',
     'POST pulls/[number]/viewed',
     'PUT star',
@@ -282,6 +286,9 @@ test('the same thing asked for twice at the same moment is there once, and nobod
   assert.deepEqual(await sixAtOnce('/api/repos/ann/open/tokens', { name: 'ci', role: 'read' }), [200, 200, 200, 200, 200, 200])
   const issues = await Promise.all(Array.from({ length: 6 }, () => ann('POST', '/api/repos/ann/open/issues', { title: 'Same' })))
   assert.equal(new Set(issues.map(i => i.number)).size, 6)
+  // A board gets its columns when it's first looked at.
+  const boards = await Promise.all(Array.from({ length: 6 }, () => ann('GET', '/api/repos/ann/once/board')))
+  assert.deepEqual(boards.map(b => b.columns.length), [5, 5, 5, 5, 5, 5])
 })
 
 test('a confidential issue is there for its author, whoever is assigned and the repository\'s own people', async () => {
@@ -294,4 +301,58 @@ test('a confidential issue is there for its author, whoever is assigned and the 
     assert.ok(!JSON.stringify(await who('GET', '/api/repos/ann/open/issues')).includes('A hole'))
     assert.ok(!JSON.stringify(await who('GET', '/api/repos/ann/open/issues/suggest?q=hole')).includes('A hole'))
   }
+})
+
+test('a browser\'s pushes end with the session they were asked for in; a new password keeps this one\'s', async () => {
+  const dan = await site.person('dan')
+  const db = new DatabaseSync(join(site.dir, 'data/app.db'), { readOnly: true })
+  const left = () => db.prepare(`SELECT p.endpoint FROM push_subscriptions p JOIN users u ON u.id = p.user_id WHERE u.name = 'dan' ORDER BY 1`).all().map(r => r.endpoint)
+  const keys = { p256dh: 'p'.repeat(87), auth: 'a'.repeat(22) }
+  // An address on the internet as written: nothing is sent there, he's told of nothing.
+  const at = (name: string) => `https://1.1.1.1/${name}`
+  const again = async () => {
+    const r = await fetch(`${site.base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login: 'dan', password: 'e2e-password' }) })
+    const cookie = r.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
+    return (method: string, path: string, body?: object) => fetch(site.base + path, { method, headers: { cookie, 'origin': site.base, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(r => assert.ok(r.ok, `${path} ${r.status}`))
+  }
+  const laptop = await again()
+  const phone = await again()
+  const work = await again()
+  await laptop('POST', '/api/me/push', { endpoint: at('laptop'), keys })
+  await phone('POST', '/api/me/push', { endpoint: at('phone'), keys })
+  await work('POST', '/api/me/push', { endpoint: at('work'), keys })
+  assert.deepEqual(left(), [at('laptop'), at('phone'), at('work')])
+  await phone('POST', '/api/auth/logout')
+  assert.deepEqual(left(), [at('laptop'), at('work')])
+  await laptop('PUT', '/api/me/password', { current: 'e2e-password', password: 'another-password' })
+  assert.deepEqual(left(), [at('laptop')])
+  // The next one at that browser takes its pushes over.
+  await ben('POST', '/api/me/push', { endpoint: at('laptop'), keys })
+  assert.deepEqual(left(), [])
+  await assert.rejects(dan('GET', '/api/me/sessions'), { status: 401 })
+  db.close()
+})
+
+test('how an account signs in changes only for someone who gave its password within the hour, never by a token', async () => {
+  const eve = await site.person('eve')
+  const token = site.byToken((await eve('POST', '/api/me/tokens', { name: 'all of it' })).token)
+  const email = (address: string) => ['PATCH', '/api/me', { email: `${address}@example.com` }] as const
+  await eve(...email('eve2'))
+  await assert.rejects(token(...email('thief')), { status: 403 })
+  await assert.rejects(token('POST', '/api/me/passkeys/options'), { status: 403 })
+  await assert.rejects(token('GET', '/api/me/totp'), { status: 403 })
+  await assert.rejects(token('POST', '/api/me/totp', { code: '123456' }), { status: 403 })
+  // The rest of it, a token may.
+  await token('PATCH', '/api/me', { fullName: 'Eve', email: 'eve2@example.com' })
+
+  const db = new DatabaseSync(join(site.dir, 'data/app.db'))
+  db.exec(`PRAGMA busy_timeout = 5000; UPDATE sessions SET confirmed_at = '2026-01-01T00:00:00Z' WHERE user_id = (SELECT id FROM users WHERE name = 'eve')`)
+  db.close()
+  for (const [method, path, body] of [email('eve3'), ['POST', '/api/me/passkeys/options'], ['POST', '/api/me/totp', { code: '123456' }], ['GET', '/api/me/confirm']] as const)
+    await assert.rejects(eve(method, path, body), { status: 403 }, path)
+  await assert.rejects(eve('POST', '/api/me/confirm', { password: 'a guess at it' }), { status: 400 })
+  await assert.rejects(eve(...email('eve3')), { status: 403 })
+  await eve('POST', '/api/me/confirm', { password: 'e2e-password' })
+  await eve(...email('eve3'))
+  await eve('POST', '/api/me/passkeys/options')
 })

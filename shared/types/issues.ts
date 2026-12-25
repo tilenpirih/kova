@@ -169,6 +169,8 @@ export interface PullDetail extends PullSummary {
   /** The viewer may set that: it only waits for approvals, checks and the like. */
   canAutoMerge: boolean
   canReview: boolean
+  /** The viewer may have someone's review count no more (their own they always may). */
+  canDismiss: boolean
   canDeleteBranch: boolean
   /** How the repository merges, the one it prefers first; and that its branch goes with that. */
   mergeMethods: MergeMethod[]
@@ -204,7 +206,7 @@ export interface IssueComment {
   html: string
   /**
    * 'comment'; a review: 'approved', 'changes_requested'; or an event: 'closed' (body: the pull request that fixed it),
-   * 'reopened', 'merged' (body: how), 'base' (a pull request's base branch changed; body: "from to"), 'due' (body:
+   * 'reopened', 'merged' (body: how), 'dismissed' (a review; body: whose), 'base' (a pull request's base branch changed; body: "from to"), 'due' (body:
    * the day it's due, or nothing), 'mentioned' (in
    * another issue or pull request, `from`).
    */
@@ -220,8 +222,9 @@ export interface IssueComment {
   commitSha: string | null
   /** A line comment's thread was marked resolved, by them. */
   resolvedBy?: string | null
-  /** An approval of what it was before the last changes: it doesn't count any more. */
+  /** An approval of what it was before the last changes, or a review that was `dismissed`: it doesn't count any more. */
   stale?: boolean
+  dismissed?: boolean
   /** A line comment waiting in its author's review, which only they see. */
   pending?: boolean
   /** Changed since it was written; written by the viewer, who may edit it. */
@@ -231,6 +234,9 @@ export interface IssueComment {
   /** Where it was mentioned. */
   from?: Omit<LinkedIssue, 'id'>
 }
+
+/** As many as `GET /api/time` answers at a time. */
+export const TIME_PAGE = 2000
 
 export interface TimeEntry {
   id: number

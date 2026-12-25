@@ -92,7 +92,8 @@ export function templatesAt(dir: string, sha: string) {
   return templates(`${dir}\0${sha}`, async () => {
     const list = async (...paths: string[]) => (await git(dir, ['ls-tree', '-z', '--name-only', sha, ...paths.length ? ['--', ...paths] : []])).split('\0').filter(n => /\.(?:md|ya?ml)$/i.test(n))
     const paths = [...await list(...FOLDERS.flatMap(f => [`${f}/`, `${f}/ISSUE_TEMPLATE/`])), ...await list()]
-    const read = async (path: string) => git(dir, ['cat-file', 'blob', `${sha}:${path}`])
+    // One that's no form anyone fills in (megabytes) is as if it was empty.
+    const read = async (path: string) => git(dir, ['cat-file', 'blob', `${sha}:${path}`], { maxBuffer: 256 * 1024 }).catch(() => '')
     const find = (name: string) => [...FOLDERS.map(f => `${f}/`), ''].flatMap(f => paths.filter(p => p.toLowerCase() === `${f}${name}`))[0]
     const isConfig = (path: string) => /\/config\.ya?ml$/i.test(path)
     const folder = FOLDERS.find(f => paths.some(p => p.startsWith(`${f}/ISSUE_TEMPLATE/`)))

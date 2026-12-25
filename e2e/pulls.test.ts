@@ -49,6 +49,38 @@ test('no approval, no merge; not one\'s own either', async () => {
   assert.ok((await look(n)).pull.mergedAt)
 })
 
+test('a review counts while its author may review here, and until it\'s dismissed', async () => {
+  await ann('POST', `${R}/collaborators`, { name: 'cat', role: 'write' })
+  await commit(ben, REPO, 'reviewed', file('reviewed.txt'), 'main')
+  const n = await open('reviewed')
+  const changes = () => cat('POST', `${R}/pulls/${n}/review`, { state: 'changes_requested', body: 'Not like this' })
+  const dismiss = (name: string, who = ann) => who('POST', `${R}/pulls/${n}/dismiss`, { name })
+  await changes()
+  await approve(n)
+  assert.match((await approvals(n)).blocked!, /cat asked for changes/)
+  // Its author can't, though ben writes here; cat could take it back.
+  await assert.rejects(dismiss('cat', ben), { status: 403 })
+  await dismiss('CAT')
+  await assert.rejects(dismiss('cat'), { status: 404 })
+  assert.deepEqual(await approvals(n), { by: ['ann'], blocked: null })
+  const { thread } = await look(n)
+  assert.ok(thread.some((c: { kind: string, dismissed: boolean }) => c.kind === 'changes_requested' && c.dismissed))
+  assert.deepEqual(thread.filter((c: { kind: string }) => c.kind === 'dismissed').map((c: { author: string, source: string }) => [c.author, c.source]), [['ann', 'cat']])
+
+  // Gone from the repository: what cat wants doesn't hold it up, what cat approved doesn't let it in.
+  await changes()
+  assert.match((await approvals(n)).blocked!, /cat asked for changes/)
+  await ann('DELETE', `${R}/collaborators/cat`)
+  assert.equal((await approvals(n)).blocked, null)
+  await dismiss('ann')
+  await ann('POST', `${R}/collaborators`, { name: 'cat', role: 'write' })
+  await approve(n, cat)
+  assert.deepEqual(await approvals(n), { by: ['cat'], blocked: null })
+  await ann('DELETE', `${R}/collaborators/cat`)
+  assert.deepEqual((await approvals(n)).by, [])
+  await assert.rejects(merge(n), { status: 409 })
+})
+
 test('a commit after the approval drops it', async () => {
   await commit(ben, REPO, 'pushed', file('b.txt'), 'main')
   const n = await open('pushed')
@@ -275,7 +307,9 @@ test('a commit goes onto another branch or is taken out again, and says where it
   const fix = await tip(ann, 'ann/picks', 'fix')
   const at = async (sha: string) => {
     const p = await cat('GET', `${S}/commit/${sha}/places`)
-    return [p.branches, p.tags, p.pull?.number ?? null]
+    // The default branch, then the oldest: here all of one second or two.
+    const [main, ...others] = p.branches
+    return [[main, ...others.sort()], p.tags, p.pull?.number ?? null]
   }
   // Its own pull request, whether it's the merge or one of the commits; what was there before has none.
   assert.deepEqual(await at(fix), [['main', 'fix'], [], number])

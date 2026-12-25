@@ -26,32 +26,31 @@ export default defineEventHandler(async event => {
 
   const target = repoDir(useRuntimeConfig().dataDir, owner.name, input.name)!
   // The wiki, if it has one, moves along.
-  const wiki = { from: wikiDir(repo), to: wikiDir({ owner: owner.name, name: input.name }) }
-  const hasWiki = await isRepo(wiki.from)
-  if (target !== dir) {
-    await mkdir(dirname(target), { recursive: true })
-    await rename(dir, target)
-    if (hasWiki)
-      await rename(wiki.from, wiki.to)
-  }
+  const wiki = wikiDir(repo)
+  const folders = target === dir ? [] : [[dir, target], ...await isRepo(wiki) ? [[wiki, wikiDir({ owner: owner.name, name: input.name })]] : []] as [from: string, to: string][]
+  const moved: typeof folders = []
   try {
+    if (folders.length)
+      await mkdir(dirname(target), { recursive: true })
+    for (const [from, to] of folders) {
+      await rename(from, to)
+      moved.push([from, to])
+    }
     transaction(() => {
       run('UPDATE repos SET owner_id = ?, name = ? WHERE id = ?', owner.id, input.name, repo.id)
       addRedirect(repo.id, repo, { owner: owner.name, name: input.name })
       // The old organization's teams don't follow it, unless it stays below theirs (into a subgroup of it).
-      if (owner.id !== repo.ownerId)
+      if (owner.id !== repo.ownerId) {
         run('DELETE FROM team_repos WHERE repo_id = ? AND team_id NOT IN (SELECT t.id FROM teams t JOIN org_tree g ON g.ancestor_id = t.org_id WHERE g.org_id = ?)', repo.id, owner.id)
+        keepAdmin(user, owner, repo.id)
+      }
     })
   }
   catch (error) {
-    if (target !== dir) {
-      await rename(target, dir)
-      if (hasWiki)
-        await rename(wiki.to, wiki.from)
-    }
-    throw error
+    for (const [from, to] of moved)
+      await rename(to, from)
+    throw folderTaken(error)
   }
-  const moved = owner.id !== repo.ownerId
-  audit(event, moved ? 'repo.transferred' : 'repo.renamed', { type: 'repo', id: repo.id, name: `${owner.name}/${input.name}` }, { from: `${repo.owner}/${repo.name}` })
+  audit(event, owner.id !== repo.ownerId ? 'repo.transferred' : 'repo.renamed', { type: 'repo', id: repo.id, name: `${owner.name}/${input.name}` }, { from: `${repo.owner}/${repo.name}` })
   return { owner: owner.name, name: input.name }
 })

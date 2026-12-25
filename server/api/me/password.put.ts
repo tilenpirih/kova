@@ -10,9 +10,14 @@ export default defineEventHandler(async event => {
   const hasPassword = !!one('SELECT 1 FROM users WHERE id = ? AND password_hash IS NOT NULL', user.id)
   if (hasPassword && !await checkPassword(user.name, current ?? ''))
     throw createError({ statusCode: 400, message: t('Your current password is wrong') })
+  // The first one is a new way in, with nothing to show it's them but where they're signed in.
+  if (!hasPassword)
+    requireConfirmed(event)
   run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(password), user.id)
-  run('DELETE FROM sessions WHERE user_id = ?', user.id)
   audit(event, hasPassword ? 'auth.password_changed' : 'auth.password_set', userTarget(user))
-  startSession(event, user.id)
+  const session = startSession(event, user.id)
+  // This browser's pushes go on.
+  run('UPDATE push_subscriptions SET session = ? WHERE session = (SELECT token_hash FROM sessions WHERE rowid = ?)', session, event.context.sessionId ?? 0)
+  run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', user.id, session)
   return { ok: true }
 })

@@ -417,17 +417,25 @@ export function stillApproved(approval: string, now: string) {
 }
 
 /**
- * Each reviewer's last word: approved or changes requested. Its author's own reviews don't count, nor an approval of
- * what it was before: marked so (stale) or, where a rule asks for that (`now`: its approvalOf), of something else.
+ * Each reviewer's last word: approved or changes requested. Its author's own reviews don't count, nor one that was
+ * dismissed, nor an approval of what it was before: marked so (both stale) or, where a rule asks for that (`now`: its
+ * approvalOf), of something else. On an open one, nor what someone said who couldn't review it now: whoever left the
+ * organization approves nothing any more, and keeps nothing from going in.
  */
-async function reviews(issueId: number, authorId: number | null, now?: () => Promise<string>) {
-  let rows = all<{ name: string, kind: string, patch: string | null }>(
-    `SELECT u.name, c.kind, c.patch FROM comments c JOIN users u ON u.id = c.author_id
+async function reviews(repo: RepoRow, issueId: number, authorId: number | null, { open, now }: { open: boolean, now?: () => Promise<string> }) {
+  let rows = all<{ id: number, name: string, kind: string, patch: string | null }>(
+    `SELECT u.id, u.name, c.kind, c.patch FROM comments c JOIN users u ON u.id = c.author_id
      WHERE c.issue_id = ? AND c.author_id IS NOT ? AND c.stale = 0 AND c.id = (
        SELECT max(id) FROM comments c2 WHERE c2.issue_id = c.issue_id AND c2.author_id = c.author_id AND c2.kind IN ('approved', 'changes_requested'))`,
     issueId,
     authorId,
   )
+  if (open) {
+    rows = rows.filter(r => {
+      const reviewer = userById(r.id)
+      return reviewer && hasAccess(accessTo(repo, reviewer), 'write')
+    })
+  }
   if (now && rows.some(r => r.kind === 'approved' && r.patch)) {
     const it = await now()
     rows = rows.filter(r => r.kind !== 'approved' || !r.patch || stillApproved(r.patch, it))
@@ -441,7 +449,8 @@ export function reviewStates(issueIds: number[]) {
   if (!issueIds.length)
     return states
   const list = issueIds.map(() => '?').join(', ')
-  // Each reviewer's last word, as in reviews().
+  // Each reviewer's last word, as in reviews(). ponytail: but for who may still review; ask per person if a list's word
+  // on it ever matters.
   const rows = all<{ id: number, kind: string }>(
     `SELECT id, kind FROM (
        SELECT c.issue_id AS id, c.kind, c.stale, row_number() OVER (PARTITION BY c.issue_id, c.author_id ORDER BY c.id DESC) AS nth
@@ -527,7 +536,10 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
     state = conflicts.length ? 'conflicts' : 'clean'
   }
 
-  const { approvals, changesRequested } = await reviews(issue.id, issue.authorId, !merged && headSha && rule?.dropApprovals ? () => approvalOf(dir, pull.base, baseSha, headSha) : undefined)
+  const { approvals, changesRequested } = await reviews(repo, issue.id, issue.authorId, {
+    open: !merged && !issue.closedAt,
+    now: !merged && headSha && rule?.dropApprovals ? () => approvalOf(dir, pull.base, baseSha, headSha) : undefined,
+  })
   const asked = askedReviewers(issue.id)
   const requiredApprovals = rule?.requiredApprovals ?? 0
   const checks = headSha ? commitChecks(repo.id, headSha) : []
@@ -609,6 +621,7 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
     blocked: blocks(),
     autoMerge: pull.autoMerge && !merged ? { method: pull.autoMerge, by: pull.autoMergeBy ? userById(pull.autoMergeBy)?.name ?? null : null } : null,
     canAutoMerge: waits && !!user && !repo.mirrorUrl && hasAccess(access, mergeLevel),
+    canDismiss: hasAccess(access, 'maintain') && !merged && !issue.closedAt,
     canReview: !!user && user.id !== issue.authorId && hasAccess(access, 'write') && !merged && !issue.closedAt,
     canDeleteBranch: mayGo && (merged || !!issue.closedAt) && !!headNow && hasAccess(access, 'write'),
     mergeMethods: mergeMethods(repo),
