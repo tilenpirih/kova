@@ -73,21 +73,20 @@ export async function ldapCheck(login: string, password: string): Promise<LdapPe
  * directory is the admin's own, so its addresses are trusted, as GitLab does), else a new one.
  */
 export function ldapAccount(event: H3Event, person: LdapPerson) {
-  const linked = one<{ userId: number }>('SELECT user_id AS userId FROM user_identities WHERE provider = ? AND subject = ?', LDAP, person.subject)
-  if (linked)
-    return linked.userId
-  const same = person.email ? one<{ id: number }>(`SELECT id FROM users WHERE kind = 'user' AND email = ?`, person.email) : undefined
-  if (same) {
-    run('INSERT INTO user_identities (provider, subject, user_id, login) VALUES (?, ?, ?, ?)', LDAP, person.subject, same.id, person.login)
-    return same.id
-  }
-  const id = transaction(() => {
+  const { id, name } = transaction(() => {
+    const linked = one<{ id: number }>('SELECT user_id AS id FROM user_identities WHERE provider = ? AND subject = ?', LDAP, person.subject)
+    if (linked)
+      return { id: linked.id, name: null }
+    const same = person.email ? one<{ id: number }>(`SELECT id FROM users WHERE kind = 'user' AND email = ?`, person.email) : undefined
+    const name = same ? null : freeName(person.login)
     const first = !one(`SELECT 1 FROM users WHERE kind = 'user' LIMIT 1`)
-    const id = insert('INSERT INTO users (name, full_name, email, is_admin) VALUES (?, ?, ?, ?)', freeName(person.login), person.name.slice(0, 100), person.email, first ? 1 : 0)
+    const id = same?.id ?? insert('INSERT INTO users (name, full_name, email, is_admin) VALUES (?, ?, ?, ?)', name, person.name.slice(0, 100), person.email, first ? 1 : 0)
     run('INSERT INTO user_identities (provider, subject, user_id, login) VALUES (?, ?, ?, ?)', LDAP, person.subject, id, person.login)
-    return id
+    return { id, name }
   })
-  audit(event, 'user.created', { type: 'user', id, name: one<{ name: string }>('SELECT name FROM users WHERE id = ?', id)!.name }, { via: LDAP })
+  // One it made just now.
+  if (name)
+    audit(event, 'user.created', { type: 'user', id, name }, { via: LDAP })
   return id
 }
 

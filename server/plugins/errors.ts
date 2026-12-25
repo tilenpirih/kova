@@ -1,5 +1,8 @@
 import type { ZodError } from 'zod'
 
+// SQLite's codes for a row that is there already: by a UNIQUE column, or by the key.
+const UNIQUE = new Set([2067, 1555])
+
 /**
  * What a failed request says, and what of it is logged. A request zod refuses says what's wrong in words ("title: Too
  * small …"), not in zod's issues as JSON. A page that isn't there (or isn't theirs) is an answer, not a fault: Nitro logs
@@ -13,6 +16,10 @@ export default defineNitroPlugin(nitro => {
     const issues = [error, error.cause, refused.data].map(e => (e as ZodError | undefined)?.issues).find(Array.isArray)
     if (issues?.length)
       error.message = issues.slice(0, 3).map(i => i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message).join('; ')
+    // Two asked for the same new thing at the same moment: the check before saw neither, the database refuses one.
+    const refusal = [error, error.cause].find(e => UNIQUE.has((e as { errcode?: number } | undefined)?.errcode ?? 0))
+    if (refusal)
+      Object.assign(error, { statusCode: 409, message: t('That exists already'), unhandled: false })
     if (refused.fatal && (refused.statusCode ?? 500) < 500)
       refused.fatal = false
   })

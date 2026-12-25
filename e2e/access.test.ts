@@ -190,7 +190,8 @@ test('the same thing asked for twice at the same moment is there once, and nobod
     ['/api/repos/ann/open/labels', { name: 'once', color: '#112233' }],
     ['/api/repos/ann/open/issues/1/branch', { name: 'once', from: 'main' }],
     ['/api/repos', { owner: 'ann', name: 'once', private: false, readme: true }],
-    ['/api/orgs', { name: 'once' }],
+    // A check before the insert loses this race now and then only: often enough to see it.
+    ...Array.from({ length: 10 }, (_, i) => ['/api/orgs', { name: `once${i}` }] as const),
     ['/api/owners/team/teams', team],
   ] as const)
     assert.deepEqual((await sixAtOnce(path, body)).sort(), [200, 409, 409, 409, 409, 409], path)

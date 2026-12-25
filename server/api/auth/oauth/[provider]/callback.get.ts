@@ -57,13 +57,13 @@ export default defineEventHandler(async event => {
       return fail(t('Your {provider} account has no verified email address', { provider: provider.name }))
     if (one('SELECT 1 FROM users WHERE email = ?', email))
       return fail(t('An account with your email address exists. Sign in with its password, then connect {provider} in Settings → Security.', { provider: provider.name }))
-    const first = !one(`SELECT 1 FROM users WHERE kind = 'user' LIMIT 1`)
-    if (!first && !invite && event.context.site.registration !== 'open')
+    const isFirst = () => !one(`SELECT 1 FROM users WHERE kind = 'user' LIMIT 1`)
+    if (!isFirst() && !invite && event.context.site.registration !== 'open')
       return fail(t('Registration is closed. Ask an admin for an invite or an account, then connect {provider} to it in Settings → Security.', { provider: provider.name }))
     userId = transaction(() => {
       if (invite)
         markLinkUsed(invite.id)
-      const id = insert('INSERT INTO users (name, full_name, email, is_admin) VALUES (?, ?, ?, ?)', freeName(profile.login || email.split('@')[0]!), profile.name.slice(0, 100), email, first || invite?.isAdmin ? 1 : 0)
+      const id = insert('INSERT INTO users (name, full_name, email, is_admin) VALUES (?, ?, ?, ?)', freeName(profile.login || email.split('@')[0]!), profile.name.slice(0, 100), email, isFirst() || invite?.isAdmin ? 1 : 0)
       run('INSERT INTO user_identities (provider, subject, user_id, login) VALUES (?, ?, ?, ?)', provider.key, profile.subject, id, profile.login)
       return id
     })

@@ -20,12 +20,12 @@ export default defineEventHandler(async event => {
   const link = openLink(getRouterParam(event, 'token') ?? '', kind)
   if (kind === 'invite') {
     const input = await readValidatedBody(event, invite.parse)
-    assertFreeName(input.name)
-    if (one('SELECT 1 FROM users WHERE email = ?', link.email))
-      throw createError({ statusCode: 409, message: t('An account with this email exists') })
     const hash = await hashPassword(input.password)
     const id = transaction(() => {
       markLinkUsed(link.id)
+      assertFreeName(input.name)
+      if (one('SELECT 1 FROM users WHERE email = ?', link.email))
+        throw createError({ statusCode: 409, message: t('An account with this email exists') })
       return insert('INSERT INTO users (name, full_name, email, password_hash, is_admin) VALUES (?, ?, ?, ?, ?)', input.name, input.fullName, link.email, hash, Number(link.isAdmin))
     })
     audit(event, 'user.created', userTarget({ id, name: input.name }), { via: 'invite', admin: !!link.isAdmin }, { id, name: input.name })

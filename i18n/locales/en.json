@@ -1469,6 +1469,7 @@
   "That can't be a file's name": "That can't be a file's name",
   "That code is wrong or expired: try the next one": "That code is wrong or expired: try the next one",
   "That comment suggests no change to a line": "That comment suggests no change to a line",
+  "That exists already": "That exists already",
   "That invite has expired or was already used. Ask for a new one.": "That invite has expired or was already used. Ask for a new one.",
   "That isn't a GPG public key: paste everything gpg --armor --export prints.": "That isn't a GPG public key: paste everything gpg --armor --export prints.",
   "That isn't a public key: paste the line from a .pub file (ssh-ed25519 AAAA…)": "That isn't a public key: paste the line from a .pub file (ssh-ed25519 AAAA…)",

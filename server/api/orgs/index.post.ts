@@ -15,12 +15,12 @@ export default defineEventHandler(async event => {
   const parent = input.parent ? findOwner(input.parent) : undefined
   if (input.parent && (parent?.kind !== 'org' || (!user.isAdmin && orgRole(parent.id, user.id) !== 'owner')))
     throw createError({ statusCode: 403, message: t('Only the owners of {parent} make subgroups in it', { parent: input.parent }) })
-  if (parent)
-    assertGroupName(parent, input.name)
-  else
-    assertFreeName(input.name)
   const name = parent ? `${parent.name}/${input.name}` : input.name
   const id = transaction(() => {
+    if (parent)
+      assertGroupName(parent, input.name)
+    else
+      assertFreeName(input.name)
     const id = insert(`INSERT INTO users (kind, name, full_name, description, parent_id) VALUES ('org', ?, ?, ?, ?)`, name, input.fullName, input.description, parent?.id ?? null)
     if (!parent)
       run(`INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, 'owner')`, id, user.id)

@@ -46,4 +46,8 @@ export function openLink(token: string, kind: 'invite' | 'reset'): UserLink {
   return { ...row, isAdmin: !!row.isAdmin }
 }
 
-export const markLinkUsed = (id: number) => run('UPDATE user_links SET used_at = ? WHERE id = ?', now(), id)
+/** A link works once: of two who use it at the same moment, one is refused. */
+export function markLinkUsed(id: number) {
+  if (!run('UPDATE user_links SET used_at = ? WHERE id = ? AND used_at IS NULL', now(), id).changes)
+    throw createError({ statusCode: 404, message: t('This link has expired or was already used. Ask for a new one.') })
+}

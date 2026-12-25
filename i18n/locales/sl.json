@@ -1469,6 +1469,7 @@
   "That can't be a file's name": "To ne more biti ime datoteke",
   "That code is wrong or expired: try the next one": "Ta koda je napačna ali potekla: poskusite z naslednjo",
   "That comment suggests no change to a line": "Ta komentar ne predlaga spremembe vrstice",
+  "That exists already": "To že obstaja",
   "That invite has expired or was already used. Ask for a new one.": "To povabilo je poteklo ali je že bilo uporabljeno. Prosite za novo.",
   "That isn't a GPG public key: paste everything gpg --armor --export prints.": "To ni javni ključ GPG: prilepite vse, kar izpiše gpg --armor --export.",
   "That isn't a public key: paste the line from a .pub file (ssh-ed25519 AAAA…)": "To ni javni ključ: prilepite vrstico iz datoteke .pub (ssh-ed25519 AAAA …)",
