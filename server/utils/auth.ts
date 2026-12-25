@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
-import type { SessionUser, Site } from '#shared/types/site'
+import type { SessionUser, Site, TokenScope } from '#shared/types/site'
 import { Buffer } from 'node:buffer'
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 
 declare module 'h3' {
   interface H3EventContext {
@@ -24,8 +24,8 @@ const TTL_DAYS = 30
 // When a session was last used is written at most this often, not on every request.
 const TOUCH_AFTER_MS = 5 * 60_000
 
-export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
-export const USER_COLUMNS = `u.id, u.name, u.full_name AS fullName, u.email, u.is_admin AS isAdmin, u.timezone, u.date_format AS dateFormat,
+export const USER_COLUMNS = `
+  u.id, u.name, u.full_name AS fullName, u.email, u.is_admin AS isAdmin, u.timezone, u.date_format AS dateFormat,
   u.time_format AS timeFormat, u.email_notifications AS emailNotifications, u.theme, u.locale`
 type UserRow = Omit<SessionUser, 'isAdmin' | 'emailNotifications'> & { isAdmin: number, emailNotifications: number }
 const toUser = ({ isAdmin, emailNotifications, ...row }: UserRow): SessionUser => ({ ...row, isAdmin: !!isAdmin, emailNotifications: !!emailNotifications })
@@ -131,6 +131,46 @@ export async function checkCredentials(event: H3Event, login: string, password: 
   return { ...signInAccount(row), method: LDAP }
 }
 
+const ACCOUNT = /^\/api\/(?:auth|me)(?:\/|$)/
+const TIMER = /^\/api\/me\/timer\/*$/
+const TOKENS = /\/tokens\/*$/
+
+/**
+ * Whose token this is, if `login` (Basic auth's) is theirs too; undefined for none, null for one that has expired. One
+ * that may not do everything is held to it here, before any endpoint: what changes something says so by its method.
+ * git and Git LFS don't (a fetch is a POST): they ask accessTo, which knows `readOnly`. An assistant's calls (MCP) each
+ * come through here on their own.
+ */
+function tokenUser(event: H3Event, token: string, login?: string) {
+  const row = one<UserRow & { tokenId: number, scope: TokenScope, expiresAt: string | null }>(
+    `SELECT ${USER_COLUMNS}, t.id AS tokenId, t.scope, t.expires_at AS expiresAt FROM tokens t JOIN users u ON u.id = t.user_id
+     WHERE t.token_hash = ? AND u.disabled_at IS NULL ${login === undefined ? '' : 'AND (u.name = ? OR u.email = ?)'}`,
+    hashToken(token),
+    ...login === undefined ? [] : [login, login],
+  )
+  if (!row)
+    return
+  const { tokenId, scope, expiresAt, ...user } = row
+  const path = event.path.split('?')[0]!
+  const api = path.startsWith('/api/')
+  if (expiresAt && expiresAt <= now()) {
+    // A public repo still clones with it, and git asks for another where it needs one.
+    if (api)
+      throw createError({ statusCode: 401, message: t('This access token has expired') })
+    return null
+  }
+  run('UPDATE tokens SET last_used_at = ? WHERE id = ?', now(), tokenId)
+  if (scope === 'all')
+    return toUser(user)
+  if (!['GET', 'HEAD'].includes(event.method) && path !== '/api/mcp' && (api || !path.includes('.git/'))) {
+    if (scope === 'read')
+      throw createError({ statusCode: 403, message: t('This access token can only read') })
+    if ((ACCOUNT.test(path) && !TIMER.test(path)) || TOKENS.test(path))
+      throw createError({ statusCode: 403, message: t('This access token can\'t change your account or make other tokens') })
+  }
+  return { ...toUser(user), isAdmin: false, readOnly: scope === 'read' }
+}
+
 /**
  * Basic auth, for git over HTTP and API clients: a personal access token, or the password of an account without
  * two-factor sign-in (those have to use a token). Or a token alone, as Bearer.
@@ -152,30 +192,18 @@ export async function basicAuthUser(event: H3Event) {
     return
   }
   if (bare) {
-    const row = one<UserRow & { tokenId: number }>(`SELECT ${USER_COLUMNS}, t.id AS tokenId FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND u.disabled_at IS NULL`, hashToken(bare))
-    if (!row) {
+    const user = tokenUser(event, bare)
+    if (user === undefined)
       rateLimit(event, `basic:${clientIp(event)}`, 60, 5)
-      return
-    }
-    const { tokenId, ...user } = row
-    run('UPDATE tokens SET last_used_at = ? WHERE id = ?', now(), tokenId)
-    return toUser(user)
+    return user ?? undefined
   }
   if (!basic)
     return
   const login = decoded.slice(0, decoded.indexOf(':'))
   const secret = decoded.slice(login.length + 1)
-  const token = one<UserRow & { tokenId: number }>(
-    `SELECT ${USER_COLUMNS}, t.id AS tokenId FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND (u.name = ? OR u.email = ?) AND u.disabled_at IS NULL`,
-    hashToken(secret),
-    login,
-    login,
-  )
-  if (token) {
-    const { tokenId, ...user } = token
-    run('UPDATE tokens SET last_used_at = ? WHERE id = ?', now(), tokenId)
-    return toUser(user)
-  }
+  const byToken = tokenUser(event, secret, login)
+  if (byToken !== undefined)
+    return byToken ?? undefined
   rateLimit(event, `basic:${clientIp(event)}`, 60, 5)
   const checked = await checkCredentials(event, login, secret).catch((e: Error) => {
     console.error(`LDAP: ${e.message}`)

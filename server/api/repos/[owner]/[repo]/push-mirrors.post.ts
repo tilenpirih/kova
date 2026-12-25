@@ -15,6 +15,5 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: 400, message: t('Only servers on the internet') })
   const id = insert('INSERT INTO push_mirrors (repo_id, url, username, password, internal) VALUES (?, ?, ?, ?, ?)', repo.id, input.url, input.username, input.password, Number(isAdmin))
   audit(event, 'repo.push_mirror_added', repoTarget(repo), { url: input.url })
-  await pushMirrors(repo, id)
-  return { id }
+  return { id, done: await pushMirrorNow(repo, id) }
 })

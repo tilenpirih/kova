@@ -65,6 +65,8 @@ if (import.meta.client ? !narrow.value : !/Mobi/.test(useRequestHeader('user-age
   useViewer('RepoTree', true)
 
 const blob = computed(() => view.value?.blob)
+/** How a browser shows this file, if not as text and it's here. */
+const media = computed(() => blob.value && blob.value.content === null && !blob.value.awaited ? mediaKind(view.value!.path) : undefined)
 const { copy } = useClipboard({ legacy: true })
 const items = computed<CodeViewItem<undefined>[]>(() => blob.value?.content == null
   ? []
@@ -320,9 +322,17 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
           </p>
         </div>
         <lazy-code-view v-else-if="items.length" :key="blob.sha" tabindex="0" class="flex-1 min-h-0 focus-visible:[outline-offset:-2px]" :items="items" :selected-lines="lines" @select="onLines" />
-        <div v-else-if="isPicture(view!.path) && !blob.awaited" class="flex-1 overflow-auto p-6 flex justify-center items-start">
+        <div v-else-if="media === 'image'" class="flex-1 overflow-auto p-6 flex justify-center items-start">
           <img :src="link('raw', view!.path)" :alt="view!.path" class="picture max-w-full">
         </div>
+        <div v-else-if="media === 'video' || media === 'audio'" class="flex-1 min-h-0 p-6 flex justify-center items-start">
+          <video v-if="media === 'video'" :src="link('raw', view!.path)" controls playsinline preload="metadata" class="max-w-full max-h-full rounded-lg" />
+          <audio v-else :src="link('raw', view!.path)" controls preload="metadata" class="w-full max-w-160" />
+        </div>
+        <!-- What's inside shows where the browser has no viewer of its own (phones). -->
+        <object v-else-if="media === 'pdf'" :data="link('raw', view!.path)" type="application/pdf" class="flex-1 min-h-0 w-full" :aria-label="view!.path">
+          <v-empty-state :icon="mdiFileOutline" :headline="t('This browser shows no PDFs in a page')" :text="t('{size}. Download it, or open it raw.', { size: formatBytes(blob.size) })" />
+        </object>
         <v-empty-state
           v-else-if="blob.awaited" class="flex-1 !min-h-0" :icon="mdiCloudDownloadOutline" :headline="t('Not on this server yet')"
           :text="t('Git LFS keeps this file ({size}). An import may still be bringing it; else push it with git lfs push --all.', { size: formatBytes(blob.size) })"
@@ -409,22 +419,21 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
     </section>
     <template v-if="canEdit && view">
       <commit-dialog
-        v-if="blob" v-model="deleting" :repo="repo" :branch="view.ref" :parent="view.commit" :title="t('Delete this file')"
-        :default-message="t('Delete {name}', { name: view.path.split('/').at(-1) })" :changes="() => [{ path: view!.path, content: null }]"
+        v-if="blob" v-model="deleting" :repo="repo" :branch="view.ref" :title="t('Delete this file')"
+        :edits="{ parent: view.commit, defaultMessage: t('Delete {name}', { name: view.path.split('/').at(-1) }), changes: () => [{ path: view!.path, content: null }] }"
         @done="(to, isNew) => committed(to, isNew, view!.path.split('/').slice(0, -1).join('/'))"
       />
       <commit-dialog
-        v-model="uploading" :repo="repo" :branch="view.ref" :parent="view.commit" :title="t('Upload files')"
-        :default-message="uploads.length === 1 ? t('Add {name}', { name: uploads[0]!.name }) : t('Add files')" :changes="uploadChanges"
+        v-model="uploading" :repo="repo" :branch="view.ref" :title="t('Upload files')"
+        :edits="{ parent: view.commit, defaultMessage: uploads.length === 1 ? t('Add {name}', { name: uploads[0]!.name }) : t('Add files'), changes: uploadChanges }"
         @done="(to, isNew) => committed(to, isNew, uploadInto)"
       >
         <v-file-input v-model="uploads" multiple chips :label="t('Into {folder}', { folder: uploadInto || t('the top folder') })" prepend-icon="" :prepend-inner-icon="mdiUpload" :hint="t('Up to 25 MB at a time')" persistent-hint />
       </commit-dialog>
       <commit-dialog
-        v-if="treeChange" v-model="changing" :repo="repo" :branch="view.ref" :parent="view.commit"
+        v-if="treeChange" v-model="changing" :repo="repo" :branch="view.ref"
         :title="treeChange.action === 'move' ? t('Move into {folder}', { folder: treeChange.to || t('the top folder') }) : treeChange.action === 'delete' ? (treeChange.dir ? t('Delete this folder') : t('Delete this file')) : (treeChange.dir ? t('Rename or move this folder') : t('Rename or move this file'))"
-        :default-message="treeChange.action === 'move' ? t('Move {what} to {folder}', { what: movedText(treeChange), folder: treeChange.to || t('the top folder') }) : treeChange.action === 'delete' ? t('Delete {path}', { path: treeChange.path }) : t('Move {path} to {to}', { path: treeChange.path, to: treeChange.to })"
-        :changes="treeChanges" @done="treeChanged"
+        :edits="{ parent: view.commit, defaultMessage: treeChange.action === 'move' ? t('Move {what} to {folder}', { what: movedText(treeChange), folder: treeChange.to || t('the top folder') }) : treeChange.action === 'delete' ? t('Delete {path}', { path: treeChange.path }) : t('Move {path} to {to}', { path: treeChange.path, to: treeChange.to }), changes: treeChanges }" @done="treeChanged"
       >
         <v-text-field
           v-if="treeChange.action === 'rename'" v-model="treeChange.to" :label="t('New path')" class="font-code" autofocus

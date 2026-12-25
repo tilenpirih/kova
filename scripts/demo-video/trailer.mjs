@@ -6,6 +6,8 @@
 //   blue-side  blue, but past the drop each feature's name big beside a smaller window
 //   journey    one bug from its issue to its release, then what else there is, what it takes to run, and every screen;
 //              from journey.mjs's own clips, with its own, longer edit of the track
+//   home       the same clips in windows, between a room at night and the same one in the morning (room/), where the
+//              server on the shelf becomes the mark
 //   node scripts/demo-video/trailer.mjs                   → .work/out/kova-trailer-blue.mp4 (1080p, RES=4k for 4K; 60 fps; CUT=blue-side)
 //   node scripts/demo-video/trailer.mjs snapshot --at 17  → any other hyperframes command, on the same project
 //   node scripts/demo-video/trailer.mjs check             → contrast, layout and reading time, as each line is fully in
@@ -69,7 +71,7 @@ const timeline = recorded('timeline.json', { clips: [], captions: [] })
 // devices.mjs's: the same page at three widths in one clip, and where each device's picture is in it. takes.mjs's: one
 // thing done in each, with where the cursor went. journey.mjs's: its own takes, stills and devices.
 const devices = recorded('devices/devices.json', { crop: {}, clips: [] })
-const takes = recorded(CUT === 'journey' ? 'journey/takes.json' : 'takes/takes.json', { clips: [] })
+const takes = recorded(['journey', 'home'].includes(CUT) ? 'journey/takes.json' : 'takes/takes.json', { clips: [] })
 timeline.clips.push(...devices.clips, ...takes.clips)
 let clipAt = 0
 for (const clip of timeline.clips) {

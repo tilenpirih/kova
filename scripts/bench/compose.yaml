@@ -5,7 +5,7 @@ name: kova-bench
 # Each on 4 cores, a small server's: GitLab starts a Puma worker per core it sees (24 on a 24-thread machine, 7 GB) and Go
 # sizes itself the same way. The browser and the load run on the other cores.
 x-server: &server
-  cpuset: 0-3
+  cpuset: ${BENCH_CORES:-0-3}
 
 services:
   kova:
@@ -35,7 +35,7 @@ services:
 
   gitea:
     <<: *server
-    image: gitea/gitea:28.4.0
+    image: gitea/gitea:28.5.0
     container_name: bench-gitea
     ports: ['127.0.0.1:3101:3000']
     environment:
@@ -46,7 +46,7 @@ services:
 
   forgejo:
     <<: *server
-    image: codeberg.org/forgejo/forgejo:17.0.2
+    image: codeberg.org/forgejo/forgejo:17.0.5
     container_name: bench-forgejo
     ports: ['127.0.0.1:3102:3000']
     environment:
@@ -58,7 +58,7 @@ services:
   # Omnibus as installed (docs.gitlab.com/install/docker).
   gitlab:
     <<: *server
-    image: gitlab/gitlab-ce:19.6.2-ce.0
+    image: gitlab/gitlab-ce:19.7.0-ce.0
     container_name: bench-gitlab
     hostname: localhost
     shm_size: 256m
@@ -72,7 +72,7 @@ services:
   # The same, tuned down as docs.gitlab.com/omnibus/settings/memory_constrained_envs says.
   gitlab-lite:
     <<: *server
-    image: gitlab/gitlab-ce:19.6.2-ce.0
+    image: gitlab/gitlab-ce:19.7.0-ce.0
     container_name: bench-gitlab-lite
     hostname: localhost
     shm_size: 256m

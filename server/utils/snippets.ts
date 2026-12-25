@@ -8,7 +8,8 @@ import { z } from 'zod'
 
 export interface SnippetRow { id: number, ownerId: number, owner: string, ownerKind: 'user' | 'org', authorId: number | null, author: string | null, title: string, description: string, private: number, files: string, createdAt: string, updatedAt: string }
 
-export const SNIPPET_COLUMNS = `s.id, s.owner_id AS ownerId, o.name AS owner, o.kind AS ownerKind, s.author_id AS authorId, a.name AS author,
+export const SNIPPET_COLUMNS = `
+  s.id, s.owner_id AS ownerId, o.name AS owner, o.kind AS ownerKind, s.author_id AS authorId, a.name AS author,
   s.title, s.description, s.private, s.files, s.created_at AS createdAt, s.updated_at AS updatedAt`
 export const SNIPPET_JOINS = 'FROM snippets s JOIN users o ON o.id = s.owner_id LEFT JOIN users a ON a.id = s.author_id'
 

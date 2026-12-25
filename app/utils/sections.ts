@@ -29,9 +29,9 @@ export function repoSections({ access, mirror }: { access: string, mirror?: unkn
   if (!admin && access !== 'maintain')
     return []
   return [
-    ...(admin || mirror ? [{ value: 'general', title: t('General'), icon: mdiCogOutline, about: t('Description, topics, who sees it, rename, transfer, archive, delete') }] : []),
+    ...(admin || mirror ? [{ value: 'general', title: t('General'), icon: mdiCogOutline, about: t('Description, topics, who sees it, export, rename, transfer, archive, delete') }] : []),
     ...(admin ? [{ value: 'access', title: t('Access'), icon: mdiAccountMultipleOutline, about: t('Collaborators, deploy keys, access tokens') }] : []),
-    { value: 'branches', title: t('Branches and tags'), icon: mdiSourceBranch, about: t('The default branch, protected branches and tags') },
+    { value: 'branches', title: t('Branches and tags'), icon: mdiSourceBranch, about: t('The default branch, how pull requests merge, protected branches and tags') },
     { value: 'webhooks', title: t('Webhooks'), icon: mdiWebhook, about: t('Tell another server or a chat what happens here') },
     { value: 'mirrors', title: t('Push mirrors'), icon: mdiSync, about: t('A copy elsewhere, kept up to date') },
     { value: 'ci', title: t('CI'), icon: mdiPlayCircleOutline, about: t('Secrets and variables') },

@@ -92,6 +92,11 @@ const onRefChange = (ref: string) => navigateTo(repoPath(owner, name, 'commits',
           </div>
         </v-card>
       </section>
+      <i18n-t v-if="data?.renamed" tag="p" keypath="Renamed here: before, it was {path}." class="text-body-medium text-medium-emphasis">
+        <template #path>
+          <nuxt-link :to="repoPath(owner, name, 'commits', data.renamed.sha, data.renamed.path)" class="font-code text-primary no-underline hover:underline break-all">{{ data.renamed.path }}</nuxt-link>
+        </template>
+      </i18n-t>
       <v-empty-state
         v-if="data && !data.commits.length" :icon="mdiMagnify" :headline="q || author ? t('No commits match') : t('No commits here')"
         :text="q ? t('The words are looked for in the messages, in any case.') : undefined"

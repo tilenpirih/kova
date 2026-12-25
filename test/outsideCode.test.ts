@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
+import { mentionsIn, teamsIn } from '../shared/utils/mentions.ts'
 import { linkMentions, outsideCode } from '../shared/utils/outsideCode.ts'
 
 it('outsideCode: prose changed, fences and inline code kept', () => {
@@ -16,4 +17,10 @@ it('linkMentions: names to their profiles there, not emails, code or a sentence\
   assert.equal(link('to your liking @junegunn . Ask @vheon.'), 'to your liking [@junegunn](https://github.com/junegunn) . Ask [@vheon](https://github.com/vheon).')
   assert.equal(link('@a-b first, me@example.com, (@c), `@click`'), '[@a-b](https://github.com/a-b) first, me@example.com, ([@c](https://github.com/c)), `@click`')
   assert.equal(link('```\n@decorator\n```'), '```\n@decorator\n```')
+})
+
+it('mentions: people and teams, each only as what they are', () => {
+  const text = 'Ask @ann, @acme/back-end and @acme/platform/api. Not me@acme/x.com, @types/, a/@b/c or [@old/team](x).'
+  assert.deepEqual(mentionsIn(text), ['ann'])
+  assert.deepEqual(teamsIn(text), ['acme/back-end', 'acme/platform/api'])
 })

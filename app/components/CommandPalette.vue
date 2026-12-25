@@ -63,11 +63,12 @@ function group(title: string, items: Item[], max = 8) {
 }
 
 const items = computed(() => {
+  const typed = search.value.trim()
   const h = here.value?.key === `${owner.value}/${name.value}` ? here.value : undefined
   const at = (...parts: string[]) => repoPath(owner.value, name.value, ...parts)
   const repoItems: Item[] = h
     ? ([
-        ...(search.value.trim().length >= 2 ? [{ title: t('Search the code for “{text}”', { text: search.value.trim() }), prependIcon: mdiFileSearchOutline, to: { path: at('search'), query: { q: search.value.trim() } } }] : []),
+        ...(typed.length >= 2 ? [{ title: t('Search the code for “{text}”', { text: typed }), prependIcon: mdiFileSearchOutline, to: { path: at('search'), query: { q: typed } } }] : []),
         { title: t('Code'), prependIcon: mdiCodeTags, to: at() },
         { title: t('Issues'), prependIcon: mdiAlertCircleOutline, to: at('issues') },
         { title: t('New issue'), prependIcon: mdiPlus, to: at('issues', 'new') },
@@ -112,6 +113,7 @@ const items = computed(() => {
     ...group(t('Go to'), [
       { title: t('Home'), prependIcon: mdiHomeOutline, to: '/' },
       { title: t('Explore'), prependIcon: mdiCompassOutline, to: '/explore' },
+      ...(user.value && typed.length >= 2 ? [{ title: t('Search all code for “{text}”', { text: typed }), prependIcon: mdiFileSearchOutline, to: { path: '/explore', query: { tab: 'code', q: typed } } }] : []),
       ...(user.value
         ? [
             { title: t('Notifications'), prependIcon: mdiBellOutline, to: '/notifications' },
@@ -121,7 +123,7 @@ const items = computed(() => {
             { title: t('Time tracking'), prependIcon: mdiTimerOutline, to: '/time' },
             { title: t('New repository'), prependIcon: mdiPlus, to: '/new' },
             { title: t('Import repository'), prependIcon: mdiDownloadOutline, to: '/new?import' },
-            { title: t('Migrate from GitHub, GitLab or Gitea'), prependIcon: mdiTransferRight, to: '/new/migrate' },
+            { title: t('Migrate from GitHub, GitLab, Gitea or Kova'), prependIcon: mdiTransferRight, to: '/new/migrate' },
             { title: t('New organization'), prependIcon: mdiAccountGroupOutline, to: '/orgs/new' },
             { title: t('New snippet'), prependIcon: mdiCodeBraces, to: '/snippets/new' },
             { title: t('Your snippets'), prependIcon: mdiCodeBraces, to: '/snippets' },

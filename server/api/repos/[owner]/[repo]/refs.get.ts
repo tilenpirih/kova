@@ -17,6 +17,10 @@ export default defineEventHandler(async (event): Promise<RefDetail[]> => {
     'SELECT p.head, i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE i.repo_id = ? AND p.head_owner IS NULL AND i.closed_at IS NULL',
     repo.id,
   ).map(p => [p.head, p.number]))
+  const merged = new Map(all<{ head: string, sha: string, number: number }>(
+    'SELECT p.head, p.head_sha AS sha, i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE i.repo_id = ? AND p.head_owner IS NULL AND p.merged_at IS NOT NULL',
+    repo.id,
+  ).map(p => [`${p.head} ${p.sha}`, p.number]))
   const refs = await listRefs(dir)
   const key = createHash('sha256').update([dir, await defaultBranch(dir, refs), ...refs.map(r => `${r.full} ${r.commit}`)].join('\n')).digest('hex')
   const out = await lists(key, () => git(dir, ['for-each-ref', '--sort=-creatordate', `--format=${FIELDS.map(f => `%(${f})`).join('%1f')}%1e`, 'refs/heads', 'refs/tags']))
@@ -31,6 +35,7 @@ export default defineEventHandler(async (event): Promise<RefDetail[]> => {
       ahead,
       behind,
       pull: kind === 'branch' ? pulls.get(ref.slice(11)) ?? null : null,
+      merged: kind === 'branch' ? merged.get(`${ref.slice(11)} ${sha}`) ?? null : null,
     }
   })
 })

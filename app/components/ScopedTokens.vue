@@ -7,18 +7,18 @@ import { mdiCheckboxMarkedCircleOutline, mdiContentCopy, mdiDeleteOutline, mdiKe
 const props = defineProps<{ api: string, subtitle: string }>()
 const ROLES = repoRoles()
 
-interface Bot { id: number, login: string, name: string, role: Access, createdAt: string, lastUsedAt: string | null, createdBy: string | null, fingerprint: string | null }
+interface Bot { id: number, login: string, name: string, role: Access, createdAt: string, lastUsedAt: string | null, expiresAt: string | null, createdBy: string | null, fingerprint: string | null }
 const open = ref(false)
 const { data: bots, refresh, execute } = useLiveFetch<Bot[]>(`${props.api}/tokens`, { immediate: false, default: () => [] })
 watch(open, o => o && execute())
 const dates = useDates()
 
 const kind = ref<'token' | 'key'>('token')
-const form = reactive({ name: '', role: 'read' as Access, publicKey: '' })
+const form = reactive({ name: '', role: 'read' as Access, publicKey: '', days: 365 })
 const made = ref<{ login: string, token: string }>()
 async function create() {
   try {
-    const { login, token } = await $fetch<{ login: string, token?: string }>(`${props.api}/tokens`, { method: 'POST', body: { ...form, publicKey: kind.value === 'key' ? form.publicKey : undefined } })
+    const { login, token } = await $fetch<{ login: string, token?: string }>(`${props.api}/tokens`, { method: 'POST', body: { name: form.name, role: form.role, ...kind.value === 'key' ? { publicKey: form.publicKey } : { expiresAt: expiresIn(form.days) } } })
     made.value = token ? { login, token } : undefined
     if (!token)
       toast.success(t('Added: git over SSH works with that key'))
@@ -38,7 +38,7 @@ async function revoke(bot: Bot) {
 const { copy, copied } = useClipboard({ copiedDuring: 1500 })
 function botLine(b: Bot) {
   const made = b.createdBy ? t('made {when} by {name}', { when: dates.ago(b.createdAt), name: b.createdBy }) : t('made {when}', { when: dates.ago(b.createdAt) })
-  return [b.login, b.fingerprint, made, b.lastUsedAt ? t('used {when}', { when: dates.ago(b.lastUsedAt) }) : t('never used')].filter(Boolean).join(' · ')
+  return [b.login, b.fingerprint, tokenEnd(b.expiresAt, dates.date), made, b.lastUsedAt ? t('used {when}', { when: dates.ago(b.lastUsedAt) }) : t('never used')].filter(Boolean).join(' · ')
 }
 </script>
 
@@ -87,6 +87,7 @@ function botLine(b: Bot) {
         />
         <v-text-field v-model="form.name" :label="t('What it\'s for')" :placeholder="t('deploy, nightly backup')" density="compact" hide-details class="min-w-48 flex-1" />
         <v-select v-model="form.role" :items="ROLES" :label="t('Role')" density="compact" hide-details class="w-40" />
+        <v-select v-if="kind === 'token'" v-model="form.days" :items="tokenLives()" :label="t('Works for')" density="compact" hide-details class="w-36" />
         <v-btn type="submit" color="primary" :disabled="!form.name.trim() || (kind === 'key' && !form.publicKey.trim())" :text="kind === 'key' ? t('Add key') : t('Make token')" />
       </v-form>
     </div>

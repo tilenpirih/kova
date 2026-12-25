@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import type { Access } from '#shared/types/git'
-import type { ProtectionRule, PullDetail, TagRule } from '#shared/types/issues'
+import type { MergeMethod, ProtectionRule, PullDetail, TagRule } from '#shared/types/issues'
 import type { SessionUser } from '#shared/types/site'
 import type { Hunk } from './hunks'
 import type { RepoRow } from './repo'
@@ -106,7 +106,7 @@ function pullLinks(dataDir: string, repo: RepoRow, user?: SessionUser): Record<s
   )
   if (into.archivedAt || (fork && !base))
     return {}
-  return { FORGE_WEB: `${siteUrl()}/${into.owner}/${into.name}`, FORGE_PULLS: open.map(p => `${p.number}:${p.head}`).join(' '), ...(fork && { FORGE_BASE: base!, FORGE_OWNER: `${repo.owner}:` }) }
+  return { FORGE_WEB: `${siteUrl()}/${into.owner}/${into.name}`, FORGE_PULLS: open.map(p => `${p.number}:${p.head}`).join(' '), ...(!repo.pushedAt && !fork && { FORGE_NEW: `${repo.owner}/${repo.name}${repo.private ? ' (private)' : ''}` }), ...(fork && { FORGE_BASE: base!, FORGE_OWNER: `${repo.owner}:` }) }
 }
 
 // "Fixes #12", "closes #3", "resolved #9" …
@@ -330,7 +330,7 @@ export interface PullRow {
   /** The fork's owner/name now; null while it's no fork's, or the fork is gone. */
   headRepo: string | null
   /** Set to merge once it may (autoMerge.ts): how, by whom, and the head it was set on. */
-  autoMerge: 'merge' | 'squash' | 'rebase' | null
+  autoMerge: MergeMethod | null
   autoMergeBy: number | null
   autoMergeSha: string | null
 }
@@ -360,6 +360,30 @@ export async function refSha(dir: string, ref: string) {
 /** The commit an open pull request's branch is at; a fork's, as it was last brought here. */
 export function headCommit(dir: string, pull: Pick<PullRow, 'issueId' | 'head' | 'headOwner'>) {
   return refSha(dir, pull.headOwner ? `refs/pull/${one<{ number: number }>('SELECT number FROM issues WHERE id = ?', pull.issueId)!.number}/head` : `refs/heads/${pull.head}`)
+}
+
+/** The merged pull request a commit came in with, for who may see it: as its merge, or as one of its commits. */
+export async function pullOfCommit(dir: string, repoId: number, sha: string, user?: SessionUser) {
+  const see = seeConfidential(user)
+  const merged = (more: string, ...params: (string | number)[]) => one<{ number: number, title: string, headSha: string, mergeBase: string }>(
+    `SELECT i.number, i.title, p.head_sha AS headSha, p.merge_base AS mergeBase FROM pull_requests p JOIN issues i ON i.id = p.issue_id
+     WHERE i.repo_id = ? AND p.merged_at IS NOT NULL AND ${more} AND ${see.where}`,
+    repoId,
+    ...params,
+    ...see.params,
+  )
+  const itself = merged('? IN (p.merge_sha, p.head_sha)', sha)
+  if (itself)
+    return { number: itself.number, title: itself.title }
+  // Every one opened after it has it too, as part of its base: one of its own isn't there yet. The oldest are asked.
+  const having = await git(dir, ['for-each-ref', `--contains=${sha}`, '--format=%(refname)', 'refs/pull'], { timeout: 10_000 })
+  const numbers = having.split('\n').flatMap(ref => /^refs\/pull\/(\d+)\/head$/.exec(ref)?.[1] ?? []).map(Number).toSorted((a, b) => a - b)
+  for (const number of numbers.slice(0, 20)) {
+    const pull = merged('i.number = ?', number)
+    if (pull && !await git(dir, ['merge-base', '--is-ancestor', sha, pull.mergeBase]).then(() => true, () => false))
+      return { number, title: pull.title }
+  }
+  return null
 }
 
 /** Commits on b that aren't on a, and the other way round. */
@@ -547,7 +571,8 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
   // Checks no rule asks for count too, once someone wants it merged after them.
   const waits = state === 'clean' && !pull.draft && (!!waitsFor() || checks.some(c => c.state === 'pending'))
   const headRule = ruleFor(rules, pull.head)
-  const defaultBranchName = await defaultBranch(dir, await listRefs(dir))
+  // ponytail: a fork's branch is its owner's to delete, in the fork.
+  const mayGo = !fromFork && pull.head !== await defaultBranch(dir, await listRefs(dir)) && (!headRule || headRule.allowDeletion)
   return {
     head: pull.head,
     headOwner: pull.headOwner,
@@ -585,9 +610,30 @@ export async function pullDetail({ dir, repo, access, issue, pull, user }: PullC
     autoMerge: pull.autoMerge && !merged ? { method: pull.autoMerge, by: pull.autoMergeBy ? userById(pull.autoMergeBy)?.name ?? null : null } : null,
     canAutoMerge: waits && !!user && !repo.mirrorUrl && hasAccess(access, mergeLevel),
     canReview: !!user && user.id !== issue.authorId && hasAccess(access, 'write') && !merged && !issue.closedAt,
-    // ponytail: a fork's branch is its owner's to delete, in the fork.
-    canDeleteBranch: !fromFork && (merged || !!issue.closedAt) && !!headNow && hasAccess(access, 'write') && pull.head !== defaultBranchName && (!headRule || headRule.allowDeletion),
+    canDeleteBranch: mayGo && (merged || !!issue.closedAt) && !!headNow && hasAccess(access, 'write'),
+    mergeMethods: mergeMethods(repo),
+    reviewedSha: merged || !mergeBase ? null : await reviewedHead(dir, issue.id, user?.id, headSha),
+    deletesBranch: mayGo && !merged && !!repo.deleteMerged && !usedElsewhere(repo.id, issue.id, pull.head),
   }
+}
+
+/**
+ * The head someone last reviewed a pull request at, if it isn't the one it has now. Null as well once git has cleaned it
+ * up (weeks after a force-push replaced it). ponytail: a ref of its own would keep it.
+ */
+async function reviewedHead(dir: string, issueId: number, userId: number | undefined, headSha: string | null) {
+  const seen = userId ? one<{ sha: string }>('SELECT sha FROM reviewed_heads WHERE issue_id = ? AND user_id = ?', issueId, userId)?.sha : undefined
+  return seen && seen !== headSha ? refSha(dir, seen) : null
+}
+
+/**
+ * Where a diff of only what changed since someone's last review starts: what they saw, brought onto the base the pull
+ * request has now, so what the base alone brought isn't in it, nor what a rebase moved. Where that conflicts, what they
+ * saw as it was.
+ */
+export async function sinceReview(dir: string, { reviewedSha, mergeBase }: PullDetail) {
+  // Without a shared history (the branch was replaced by an unrelated one) git merges nothing.
+  return reviewedSha && ((await mergeTree(dir, mergeBase!, reviewedSha).catch(() => null))?.tree ?? reviewedSha)
 }
 
 /** Refuses a verdict on a pull request that got new commits since the page (`seen`: the head it showed). */
@@ -596,13 +642,56 @@ export function stillAt({ headSha }: PullDetail, seen?: string) {
     throw createError({ statusCode: 409, message: t('New commits came in the meantime: look at them first') })
 }
 
+export const MERGE_METHODS = ['merge', 'squash', 'rebase'] as const
+
+/** How a repo merges its pull requests, the way it prefers first. */
+export function mergeMethods(repo: Pick<RepoRow, 'mergeMethods'>) {
+  return repo.mergeMethods.split(' ') as MergeMethod[]
+}
+
+/** Another open pull request comes from this branch, or goes into it. */
+function usedElsewhere(repoId: number, issueId: number, branch: string) {
+  return !!one(
+    `SELECT 1 FROM pull_requests p JOIN issues i ON i.id = p.issue_id
+   WHERE i.repo_id = ? AND i.id != ? AND i.closed_at IS NULL AND (p.base = ? OR (p.head = ? AND p.head_owner IS NULL))`,
+    repoId,
+    issueId,
+    branch,
+    branch,
+  )
+}
+
+/**
+ * What the commit of a merge says unless someone writes it themselves: the pull request it was, or squashed its title,
+ * its commits' and everyone else who wrote them. '' when rebased: its commits keep their own.
+ */
+export async function mergeMessage({ dir, issue, pull }: Pick<PullContext, 'dir' | 'issue' | 'pull'>, method: MergeMethod, mergeBase: string, head: string) {
+  if (method === 'rebase')
+    return ''
+  if (method === 'merge')
+    return `Merge pull request #${issue.number} from ${headLabel(pull)}\n\n${issue.title}\n` // i18n: a commit message, worded as git words it
+  const author = pullAuthor(issue.authorId)
+  const format = '%s%x1f%aN <%aE>%x1f%(trailers:key=Co-authored-by,valueonly,unfold,separator=%x1f)'
+  const commits = (await git(dir, ['log', '--reverse', '--no-merges', `--format=${format}`, `${mergeBase}..${head}`])).split('\n').filter(Boolean).map(l => l.split('\x1F'))
+  const email = (person: string) => /<([^<>]+)>\s*$/.exec(person)?.[1]!.toLowerCase()
+  const others = new Map(commits.flatMap(([, ...people]) => people).map(p => [email(p), p.trim()] as const).filter(([mail]) => mail && mail !== author?.email.toLowerCase()))
+  return `${issue.title} (#${issue.number})\n\n${commits.map(([subject]) => `* ${subject}\n`).join('')}${others.size ? `\n${[...others.values()].map(p => `Co-authored-by: ${p}\n`).join('')}` : ''}` // i18n: a commit message, worded as git words it
+}
+
+/** Whoever opened a pull request, as git names an author. */
+function pullAuthor(id: number | null) {
+  return id ? one<{ name: string, email: string }>(`SELECT coalesce(nullif(full_name, ''), name) AS name, email FROM users WHERE id = ?`, id) : undefined
+}
+
 /**
  * Merges a pull request into its base: a merge commit, one squashed commit, or its commits rebased on top. Checked
  * again first (someone may have pushed); the base moves only if it's still where it was. Closes the issues it says it
- * fixes.
+ * fixes. `seen`: the head it was looked at; `message`: the commit's, instead of mergeMessage's.
  */
-export async function mergePull(context: PullContext & { user: SessionUser }, method: 'merge' | 'squash' | 'rebase', seen?: string) {
+export async function mergePull(context: PullContext & { user: SessionUser }, method: MergeMethod, { seen, message }: { seen?: string, message?: string } = {}) {
   const { dir, repo, issue, pull, user } = context
+  if (!mergeMethods(repo).includes(method))
+    throw createError({ statusCode: 409, message: t('Pull requests don\'t merge that way here: {methods}', { methods: mergeMethods(repo).join(', ') }) })
   const detail = await pullDetail(context)
   stillAt(detail, seen)
   if (detail.blocked)
@@ -623,14 +712,10 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
   }
   else {
     const { tree } = await mergeTree(dir, base, head)
-    if (method === 'squash') {
-      const subjects = await git(dir, ['log', '--reverse', '--format=* %s', `${mergeBase}..${head}`])
-      const author = issue.authorId ? one<{ name: string, email: string }>(`SELECT coalesce(nullif(full_name, ''), name) AS name, email FROM users WHERE id = ?`, issue.authorId) : undefined
-      sha = await commitTree(dir, tree!, [base], `${issue.title} (#${issue.number})\n\n${subjects}`, author ?? me, me)
-    }
-    else {
-      sha = await commitTree(dir, tree!, [base, head], `Merge pull request #${issue.number} from ${headLabel(pull)}\n\n${issue.title}\n`, me)
-    }
+    const words = message?.trim() || await mergeMessage(context, method, mergeBase, head)
+    sha = method === 'squash'
+      ? await commitTree(dir, tree!, [base], words, pullAuthor(issue.authorId) ?? me, me)
+      : await commitTree(dir, tree!, [base, head], words, me)
   }
   // "Fixes #12" counts once it's on the default branch (GitHub's rule), as for a push.
   const onDefault = pull.base === await defaultBranch(dir, await listRefs(dir))
@@ -651,6 +736,12 @@ export async function mergePull(context: PullContext & { user: SessionUser }, me
   })
   issueEvent(repo, issue.id, 'closed', user.id)
   await refMoved(dir, repo, user.id, { old: base, sha, ref: `refs/heads/${pull.base}` }).catch(() => {})
+  // Its commits stay (refs/pull/<n>/head). One that got more since the merge started stays as it is.
+  if (detail.deletesBranch) {
+    await deleteRef(dir, `refs/heads/${pull.head}`, head)
+      .then(() => refMoved(dir, repo, user.id, { old: head, sha: '0'.repeat(head.length), ref: `refs/heads/${pull.head}` }))
+      .catch(() => {})
+  }
   return { sha }
 }
 
@@ -691,7 +782,7 @@ export async function updatePull(context: PullContext & { user: SessionUser }, m
 /** A new pull request (its branches checked already) with refs/pull/<n>/head, and the event. Its number. */
 export async function createPull(dir: string, repo: RepoRow, authorId: number, pr: { title: string, body: string, head: { name: string, commit: string, fork?: RepoRow | null }, base: string, draft?: boolean }) {
   const { number, id } = transaction(() => {
-    const next = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM issues WHERE repo_id = ?', repo.id)!.n
+    const next = nextNumber(repo.id)
     const id = insert('INSERT INTO issues (repo_id, number, title, body, author_id) VALUES (?, ?, ?, ?, ?)', repo.id, next, pr.title, pr.body, authorId)
     run('INSERT INTO pull_requests (issue_id, head, base, draft, head_repo_id, head_owner) VALUES (?, ?, ?, ?, ?, ?)', id, pr.head.name, pr.base, pr.draft ? 1 : 0, pr.head.fork?.id ?? null, pr.head.fork?.owner ?? null)
     return { number: next, id }
@@ -719,6 +810,16 @@ export async function openBranch(dir: string, name: string) {
   if (!ref)
     throw createError({ statusCode: 404, message: t('No branch {name}', { name }) })
   return ref
+}
+
+/** Where a commit made in the browser goes: the branch it's for, or a new one from it; refused where it may not. */
+export async function openTarget(dir: string, repo: RepoRow, access: Access, branch: string, newBranch?: string) {
+  if (newBranch && ((await listRefs(dir)).some(r => r.kind === 'branch' && r.name === newBranch) || !await isRefName(`refs/heads/${newBranch}`)))
+    throw createError({ statusCode: 400, message: t('{newBranch} exists or can\'t be a branch\'s name', { newBranch }) })
+  const target = newBranch || branch
+  if (!canPushTo(repo.id, access, target))
+    throw createError({ statusCode: 403, message: t('{target} is protected: commit to a new branch and open a pull request', { target }) })
+  return target
 }
 
 // ponytail: past this a diff says it's too big; per-file patches on demand if huge pull requests matter.

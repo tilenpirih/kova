@@ -93,6 +93,7 @@ defineRouteMeta({
             'oldest',
             'updated',
             'comments',
+            'due',
           ],
         },
       },
@@ -108,8 +109,16 @@ defineRouteMeta({
   },
 })
 
-/** Issues, a page (?page=) at a time, newest first unless ?sort= says otherwise. The filters: listIssues. */
+// Whatever narrows or turns the list: what's pinned isn't what was asked for then.
+const ASKED = ['label', 'labels', 'milestone', 'assignee', 'author', 'q', 'sort', 'page']
+
+/**
+ * Issues, a page (?page=) at a time, newest first unless ?sort= says otherwise. The filters: listIssues. The open ones
+ * as they come have the pinned ones beside them (`pinned`).
+ */
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event)
-  return listIssues(repo.id, event.context.user, getQuery(event), ONLY_ISSUES)
+  const query = getQuery(event)
+  const plain = (query.state ?? 'open') === 'open' && !ASKED.some(key => query[key])
+  return { ...listIssues(repo.id, event.context.user, query, ONLY_ISSUES), pinned: plain ? pinnedIssues(repo.id, event.context.user) : [] }
 })

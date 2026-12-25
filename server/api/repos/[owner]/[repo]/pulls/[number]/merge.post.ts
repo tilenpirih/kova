@@ -41,11 +41,16 @@ defineRouteMeta({
             properties: {
               method: {
                 type: 'string',
+                description: 'Without it, the way the repository prefers',
                 enum: [
                   'merge',
                   'squash',
                   'rebase',
                 ],
+              },
+              message: {
+                type: 'string',
+                description: 'What the commit says, instead of what GET …/merge-message has (a rebase keeps its commits\' own)',
               },
               sha: {
                 type: 'string',
@@ -60,12 +65,12 @@ defineRouteMeta({
   },
 })
 
-const body = z.object({ method: z.enum(['merge', 'squash', 'rebase']).default('merge'), sha: z.string().optional() })
+const body = z.object({ method: z.enum(MERGE_METHODS).optional(), sha: z.string().optional(), message: z.string().max(65_536).optional() })
 
 /** Merges the pull request, if the viewer may and it's ready (pulls.ts mergePull checks). */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
   const { context } = await openPull(event)
-  const { method, sha } = await readValidatedBody(event, body.parse)
-  return mergePull({ ...context, user }, method, sha)
+  const { method = mergeMethods(context.repo)[0]!, sha, message } = await readValidatedBody(event, body.parse)
+  return mergePull({ ...context, user }, method, { seen: sha, message })
 })

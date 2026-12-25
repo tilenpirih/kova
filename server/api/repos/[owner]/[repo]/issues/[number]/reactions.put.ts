@@ -32,7 +32,8 @@ const body = z.object({ emoji: z.enum(REACTIONS), on: z.boolean(), comment: z.nu
 
 export default defineEventHandler(async event => {
   const user = requireUser(event)
-  const { issue } = await openIssue(event)
+  const { issue, access } = await openIssue(event)
+  assertUnlocked(issue, access)
   const { emoji, on, comment } = await readValidatedBody(event, body.parse)
   // Not on someone's review comment before they send it: only they see it.
   if (comment !== undefined && !one(`SELECT 1 FROM comments WHERE id = ? AND issue_id = ? AND pending = 0 AND kind IN ('comment', 'approved', 'changes_requested')`, comment, issue.id))

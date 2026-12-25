@@ -3,19 +3,19 @@ import type { SessionUser } from '#shared/types/site'
 import type { ForgeUser, IssueKey, RemoteAsset, RemotePull, Source } from './forges'
 import { randomBytes } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { mkdir, rename, rm } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
 
-// Migrations: repos from GitHub, GitLab or Gitea (Forgejo) with what they had there, each to a repo here, in the
+// Migrations: repos from GitHub, GitLab, Gitea (Forgejo) or another Kova with what they had there, each to a repo here, in the
 // background one after another. Nothing in them goes through events.ts: history coming over isn't news, so no feed,
 // notifications or webhooks; nor through refMoved (a clone, as New repository → Import).
 
 /** Where from: the server and a token there, as the migration endpoints take them. */
 export const importSource = z.object({
-  service: z.enum(['github', 'gitlab', 'gitea']),
+  service: z.enum(['github', 'gitlab', 'gitea', 'kova']),
   url: z.url({ protocol: /^https?$/ }).transform(u => u.replace(/\/+$/, '')),
   token: z.string().trim().min(1).max(1000),
 })
@@ -88,6 +88,10 @@ async function drain() {
 }
 
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
+// What another Kova's timeline says besides words, which this one shows the same way. An issue's move isn't: where it
+// went or came from isn't here.
+const EVENTS = new Set(['closed', 'reopened', 'merged', 'base', 'locked', 'unlocked', 'due'])
+const VERDICTS = new Set(['approved', 'changes_requested'])
 
 async function runImport(job: ImportRow) {
   const source = sources.get(job.id)
@@ -148,7 +152,15 @@ async function runImport(job: ImportRow) {
       people.set(p.id, p.id === login.id ? me.id : one<{ id: number }>('SELECT user_id AS id FROM user_identities WHERE provider = ? AND subject = ?', provider, p.id)?.id ?? null)
     return people.get(p.id)!
   }
-  const mentions = (body: string) => linkMentions(body, source.url)
+  // Pictures in another Kova's text are on its own disk: brought over below, under the names they have.
+  const pictures = new Map<string, string>()
+  const bring = (body: string) => source.service !== 'kova'
+    ? body
+    : body.replace(PICTURE, (_, path: string, file: string) => {
+        pictures.set(file, path)
+        return `/${target.name}/${job.name}/uploads/${file}`
+      })
+  const mentions = (body: string) => linkMentions(bring(body), source.url)
   const by = (p: ForgeUser | null, body: string) => p && !local(p) ? `*Originally by [${p.login}](${p.url}) on ${new URL(source.url).host}*\n\n${mentions(body)}` : mentions(body)
 
   if (options.wiki && info.wiki) {
@@ -170,15 +182,19 @@ async function runImport(job: ImportRow) {
   if (options.issues) {
     step(t('Labels and milestones'))
     for (const l of await forge.labels(job.source))
-      run('INSERT INTO labels (repo_id, name, color, description) VALUES (?, ?, ?, ?) ON CONFLICT (repo_id, name) DO NOTHING', repoId, l.name.slice(0, 50), l.color, l.description.slice(0, 200))
+      run('INSERT INTO labels (repo_id, name, color, description, remove_on_close) VALUES (?, ?, ?, ?, ?) ON CONFLICT (repo_id, name) DO NOTHING', repoId, l.name.slice(0, 50), l.color, l.description.slice(0, 200), Number(!!l.removeOnClose))
     const labelIds = new Map(all<{ id: number, name: string }>('SELECT id, name FROM labels WHERE repo_id = ?', repoId).map(l => [l.name.toLowerCase(), l.id]))
     const milestoneIds = new Map<string, number>()
     for (const m of await forge.milestones(job.source))
       milestoneIds.set(m.title, insert('INSERT INTO milestones (repo_id, title, description, due_on, closed_at) VALUES (?, ?, ?, ?, ?)', repoId, m.title, m.description, m.dueOn, m.closedAt))
+    const columnIds = new Map<string, number>()
+    for (const [position, c] of (await forge.columns?.(job.source) ?? []).entries())
+      columnIds.set(c.name, insert('INSERT INTO board_columns (repo_id, name, position) VALUES (?, ?, ?)', repoId, c.name, position))
 
     const heads = new Map((await git(dir, ['for-each-ref', '--format=%(refname:lstrip=2) %(objectname)', 'refs/import/'])).trim().split('\n').filter(Boolean).map(l => l.split(' ') as [string, string]))
     const keys: IssueKey[] = []
     let pulls = 0
+    let pins = 0
     for await (const page of forge.issues(job.source)) {
       // git first (a spawn each), then the page's rows in one transaction.
       const merges = new Map<number, string | null>()
@@ -196,17 +212,22 @@ async function runImport(job: ImportRow) {
       transaction(() => {
         for (const i of page) {
           const id = insert(
-            `INSERT INTO issues (repo_id, number, title, body, author_id, milestone_id, position, confidential, closed_at, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO issues (repo_id, number, title, body, author_id, milestone_id, column_id, position, estimate_minutes, due_on, confidential, pinned_at, locked_at, closed_at, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             repoId,
             i.number,
             i.title.slice(0, 250) || t('Untitled'),
             by(i.author, i.body),
             local(i.author),
             i.milestone ? milestoneIds.get(i.milestone) ?? null : null,
+            i.column ? columnIds.get(i.column) ?? null : null,
             // Newest at the top of the board, as new ones go.
-            -Date.parse(i.createdAt) / 1000,
+            i.position ?? -Date.parse(i.createdAt) / 1000,
+            i.estimateMinutes ?? null,
+            i.pull ? null : i.dueOn ?? null,
             Number(i.confidential),
+            i.pinned && !i.pull && pins++ < MAX_PINS ? i.updatedAt : null,
+            i.locked ? i.updatedAt : null,
             i.closedAt,
             i.createdAt,
             i.updatedAt,
@@ -244,7 +265,9 @@ async function runImport(job: ImportRow) {
     if (pulls)
       done.push(t('{count} pull request | {count} pull requests', { count: pulls }))
 
-    const issueIds = new Map(all<{ id: number, number: number }>('SELECT id, number FROM issues WHERE repo_id = ?', repoId).map(r => [r.number, r.id]))
+    const issueRows = all<{ id: number, number: number, open: number }>('SELECT id, number, closed_at IS NULL AS open FROM issues WHERE repo_id = ?', repoId)
+    const issueIds = new Map(issueRows.map(r => [r.number, r.id]))
+    const open = new Set(issueRows.filter(r => r.open).map(r => r.id))
     let comments = 0
     const orphans = new Set<number>()
     for await (const page of forge.comments(job.source, keys)) {
@@ -256,20 +279,30 @@ async function runImport(job: ImportRow) {
             continue
           }
           const line = c.line
+          const event = c.kind !== undefined && EVENTS.has(c.kind)
+          if (c.kind && c.kind !== 'comment' && !event && !VERDICTS.has(c.kind))
+            continue
+          const commitSha = line?.commitSha && SHA.test(line.commitSha) ? line.commitSha : null
           run(
-            `INSERT INTO comments (issue_id, author_id, body, created_at, updated_at, path, line, side, commit_sha, start_line) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO comments (issue_id, author_id, kind, stale, body, created_at, updated_at, path, line, side, commit_sha, start_line) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             issueId,
             local(c.author),
-            by(c.author, c.body),
+            c.kind ?? 'comment',
+            // An approval given there is history: nothing still open merges here by it.
+            Number(c.kind === 'approved' && open.has(issueId)),
+            // An event's text is data (the branches of a new base), not anyone's words.
+            event ? c.body : by(c.author, c.body),
             c.createdAt,
             c.updatedAt,
             line?.path ?? null,
             line?.line ?? null,
             line?.side ?? null,
-            line?.commitSha && SHA.test(line.commitSha) ? line.commitSha : null,
+            commitSha,
             line?.startLine && line.startLine < line.line ? line.startLine : null,
           )
-          comments++
+          if (line && c.resolved)
+            run('INSERT INTO resolved_threads (issue_id, path, side, line, commit_sha) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', issueId, line.path, line.side, line.line, commitSha ?? '')
+          comments += event ? 0 : 1
         }
       })
       step(t('Comments: {count}', { count: comments }))
@@ -279,6 +312,22 @@ async function runImport(job: ImportRow) {
     // GitHub hides some issues from its lists (a spam-flagged author's) but not their comments.
     if (orphans.size)
       warn(t('Comments on {issues}: the source didn\'t list that issue | Comments on {issues}: the source didn\'t list those issues', { issues: [...orphans].map(n => `#${n}`).join(', '), count: orphans.size }))
+
+    // Time is someone's: what people without an account here tracked has no place to go.
+    const lost = new Map<string, number>()
+    for await (const page of forge.time?.(job.source) ?? []) {
+      transaction(() => {
+        for (const e of page) {
+          const [issueId, userId] = [issueIds.get(e.number), local(e.user)]
+          if (issueId && userId)
+            run('INSERT INTO time_entries (issue_id, user_id, started_at, seconds, note) VALUES (?, ?, ?, ?, ?)', issueId, userId, e.startedAt, e.seconds, e.note)
+          else if (e.user)
+            lost.set(e.user.login, (lost.get(e.user.login) ?? 0) + e.seconds)
+        }
+      })
+    }
+    for (const [name, seconds] of lost)
+      warn(t('{hours} h tracked by {name}, who has no account here', { hours: (seconds / 3600).toFixed(1), name }))
   }
 
   if (options.releases) {
@@ -312,6 +361,14 @@ async function runImport(job: ImportRow) {
     if (releases)
       done.push(t('{count} release | {count} releases', { count: releases }))
   }
+  if (pictures.size) {
+    step(t('Pictures'))
+    let missing = 0
+    for (const [file, path] of pictures)
+      await savePicture(source, repoId, file, path).catch(() => missing++)
+    if (missing)
+      warn(t('{count} picture couldn\'t be fetched | {count} pictures couldn\'t be fetched', { count: missing }))
+  }
   // Last: they may be many times everything else's size.
   step(t('Git LFS files'))
   await copyLfs(dir, info.cloneUrl, { ...remote, timeout: 3600_000 }).then(gone => gone && warn(lfsGone(gone)), (e: Error) => warn(e.message))
@@ -332,12 +389,8 @@ async function mergeBase(dir: string, head: string, pull: RemotePull) {
   return null
 }
 
-/** A release's file from there, streamed to disk as an upload is (assets.put.ts). */
-async function saveAsset(source: Source, repoId: number, releaseId: number, asset: RemoteAsset) {
-  if (!ASSET_NAME.test(asset.name))
-    throw new Error(t('Not a name a file can have here'))
-  if (asset.size > MAX_ASSET_BYTES)
-    throw new Error(t('A file can be 2 GB at most'))
+/** A file from there to a new one of ours, `max` bytes at most: its size and where it is, for the caller to move. */
+async function download(source: Source, repoId: number, asset: RemoteAsset, max: number, tooBig: string) {
   const res = await downloadAsset(source, asset)
   const temp = join(uploadsDir(repoId), 'releases', `0.${randomBytes(8).toString('hex')}`)
   await mkdir(dirname(temp), { recursive: true })
@@ -345,16 +398,47 @@ async function saveAsset(source: Source, repoId: number, releaseId: number, asse
   const limit = new Transform({
     transform(chunk: Uint8Array, _, next) {
       size += chunk.length
-      next(size > MAX_ASSET_BYTES ? new Error(t('A file can be 2 GB at most')) : null, chunk)
+      next(size > max ? new Error(tooBig) : null, chunk)
     },
   })
   try {
     await pipeline(Readable.fromWeb(res.body as ReadableStream), limit, createWriteStream(temp))
+  }
+  catch (error) {
+    await rm(temp, { force: true })
+    throw error
+  }
+  return { temp, size }
+}
+
+/** A release's file from there, streamed to disk as an upload is (assets.put.ts). */
+async function saveAsset(source: Source, repoId: number, releaseId: number, asset: RemoteAsset) {
+  if (!ASSET_NAME.test(asset.name))
+    throw new Error(t('Not a name a file can have here'))
+  const tooBig = t('A file can be 2 GB at most')
+  if (asset.size > MAX_ASSET_BYTES)
+    throw new Error(tooBig)
+  const { temp, size } = await download(source, repoId, asset, MAX_ASSET_BYTES, tooBig)
+  try {
     const id = insert('INSERT INTO release_assets (release_id, name, size) VALUES (?, ?, ?)', releaseId, asset.name, size)
     await rename(temp, assetPath(repoId, id))
   }
   catch (error) {
     await rm(temp, { force: true })
     throw error
+  }
+}
+
+/** A picture or video another Kova's text shows, at `path` there, as uploads.post.ts keeps one. */
+async function savePicture(source: Source, repoId: number, name: string, path: string) {
+  const type = UPLOAD_TYPES[name.slice(name.lastIndexOf('.') + 1)]
+  if (!type)
+    throw new Error(t('A PNG, JPEG, GIF or WebP picture or an MP4, MOV or WebM video, please'))
+  const { temp } = await download(source, repoId, { name, size: 0, url: `${source.url}/${path}`, accept: `${type.split('/')[0]}/*` }, uploadMax(type) * 1024 ** 2, uploadTooBig(type))
+  try {
+    await writeFile(join(uploadsDir(repoId), name), stripMetadata(await readFile(temp), type))
+  }
+  finally {
+    await rm(temp, { force: true })
   }
 }

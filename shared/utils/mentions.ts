@@ -7,6 +7,10 @@ export const MENTION = /(?<![\w@/.[-])@([\w-](?:[\w.-]*[\w-])?)(?![\w/@]|[.-]\w)
 /** The names @mentioned in prose, each once. */
 export const mentionsIn = (prose: string) => [...new Set([...prose.matchAll(MENTION)].map(m => m[1]!))]
 
+/** @acme/backend in prose, a team of an organization (a subgroup's: @acme/platform/api). A package's name reads the same: whether there is such a team is the caller's to ask. */
+const TEAM = /(?<![\w@/.[-])@((?:[\w-](?:[\w.-]*[\w-])?\/)+[\w-](?:[\w.-]*[\w-])?)(?![\w/@]|[.-]\w)/g
+export const teamsIn = (prose: string) => [...new Set([...prose.matchAll(TEAM)].map(m => m[1]!))]
+
 /** acme/site#12, or #12 in the repo it's written in; not part of a word, a path or an address. */
 export const ISSUE_REFERENCE = /(?<![\w@/.#&-])((?:[\w-][\w.-]*\/)+[\w-][\w.-]*)?#(\d+)\b/g
 

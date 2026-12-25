@@ -8,3 +8,6 @@ export const fullDate = (iso: string) => useDates().datetime(iso)
 
 /** "November 29, 2026". */
 export const authorDay = (iso: string) => useDates().long(iso)
+
+/** An open issue past the day it was to be done by, where the reader is. */
+export const overdue = (issue: { state: string, dueOn: string | null }) => issue.state === 'open' && !!issue.dueOn && issue.dueOn < useDates().day()

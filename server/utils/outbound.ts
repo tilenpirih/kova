@@ -57,9 +57,10 @@ function publicLookup(host: string, options: LookupOptions, done: (error: NodeJS
 }
 
 export interface Outbound {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PUT'
   headers?: Record<string, string>
-  body?: string | Uint8Array
+  /** A stream says its `content-length` in the headers. */
+  body?: string | Uint8Array | Readable
   /** For the whole answer, its body too. */
   signal: AbortSignal
   /** An admin chose the address: it may be on this network. */
@@ -68,15 +69,18 @@ export interface Outbound {
 
 /** `fetch`, never following a redirect, that only reaches the internet unless `internal`. */
 export async function outbound(address: string | URL, { internal, ...init }: Outbound): Promise<Response> {
-  if (internal)
+  const { method, headers, body, signal } = init
+  const streamed = body instanceof Readable
+  // `fetch` sends a stream in chunks whatever its length.
+  if (internal && !streamed)
     return fetch(address, { ...init, redirect: 'manual' } as RequestInit)
   const url = new URL(address)
   // A literal address is connected to without a lookup.
-  if (isIP(url.hostname.replace(/^\[|\]$/g, '')) && !await isPublicHost(url.hostname))
+  if (!internal && isIP(url.hostname.replace(/^\[|\]$/g, '')) && !await isPublicHost(url.hostname))
     throw new Error(`${url.hostname} isn't on the internet`) // i18n: as node words its own
   return new Promise((resolve, reject) => {
-    const { method, headers, body, signal } = init
-    const req = (url.protocol === 'https:' ? https : http)(url, { method, signal, lookup: publicLookup as never, headers: { ...headers, ...(body !== undefined && { 'content-length': String(new Blob([body as string]).size) }) } }, res => {
+    const length = body !== undefined && !streamed && { 'content-length': String(new Blob([body as string]).size) }
+    const req = (url.protocol === 'https:' ? https : http)(url, { method, signal, lookup: internal ? undefined : publicLookup as never, headers: { ...headers, ...length } }, res => {
       const status = res.statusCode ?? 502
       const answer = new Headers()
       for (let i = 0; i < res.rawHeaders.length; i += 2)
@@ -87,6 +91,9 @@ export async function outbound(address: string | URL, { internal, ...init }: Out
       resolve(new Response(empty ? null : Readable.toWeb(res) as ReadableStream, { status, headers: answer }))
     })
     req.on('error', reject)
-    req.end(body)
+    if (streamed)
+      body.on('error', error => req.destroy(error)).pipe(req)
+    else
+      req.end(body)
   })
 }

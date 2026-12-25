@@ -1168,4 +1168,79 @@ export const MIGRATIONS = [
   ALTER TABLE action_jobs ADD COLUMN replaced_by INTEGER;
   CREATE INDEX action_jobs_group ON action_jobs (concurrency) WHERE concurrency IS NOT NULL AND stopped_at IS NULL;
   `,
+
+  // 66: whether a push mirror was sent all the repo's Git LFS files once: then only new commits are looked through.
+  `
+  ALTER TABLE push_mirrors ADD COLUMN lfs INTEGER NOT NULL DEFAULT 0;
+  `,
+
+  // 67: migrations from another Kova too: `service` made again without its list, which importSource (imports.ts) has.
+  `
+  CREATE TABLE imports_new (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    owner_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    service TEXT NOT NULL,
+    url TEXT NOT NULL,
+    source TEXT NOT NULL,
+    options TEXT NOT NULL DEFAULT '{}',
+    repo_id INTEGER REFERENCES repos ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'done', 'failed')),
+    step TEXT NOT NULL DEFAULT '',
+    warnings TEXT NOT NULL DEFAULT '',
+    error TEXT,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    finished_at TEXT
+  );
+  INSERT INTO imports_new SELECT id, user_id, owner_id, name, service, url, source, options, repo_id, status, step, warnings, error, created_at, finished_at FROM imports;
+  DROP TABLE imports;
+  ALTER TABLE imports_new RENAME TO imports;
+  CREATE INDEX imports_user ON imports (user_id);
+  `,
+
+  // 68: an issue kept on top of the list, a conversation only those who can write go on with, and the highest number of
+  // an issue that was deleted, so that no other gets it.
+  `
+  ALTER TABLE issues ADD COLUMN pinned_at TEXT;
+  ALTER TABLE issues ADD COLUMN locked_at TEXT;
+  CREATE INDEX issues_pinned ON issues (repo_id) WHERE pinned_at IS NOT NULL;
+  ALTER TABLE repos ADD COLUMN last_number INTEGER NOT NULL DEFAULT 0;
+  `,
+
+  // 69: access tokens that may do less than whoever made them (TokenScope), and until when. Those here do everything,
+  // for good, as before.
+  `
+  ALTER TABLE tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'all' CHECK (scope IN ('all', 'write', 'read'));
+  ALTER TABLE tokens ADD COLUMN expires_at TEXT;
+  `,
+
+  // 70: how a repo merges its pull requests (the methods it allows, the first one offered first), and whether their
+  // branches go once they're in.
+  `
+  ALTER TABLE repos ADD COLUMN merge_methods TEXT NOT NULL DEFAULT 'merge squash rebase';
+  ALTER TABLE repos ADD COLUMN delete_merged INTEGER NOT NULL DEFAULT 0;
+  `,
+
+  // 71: the head each person last reviewed a pull request at, to show them only what changed since.
+  `
+  CREATE TABLE reviewed_heads (
+    issue_id INTEGER NOT NULL REFERENCES issues ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    sha TEXT NOT NULL,
+    PRIMARY KEY (issue_id, user_id)
+  ) WITHOUT ROWID;
+  `,
+
+  // 72: that its owner was told an access token ends soon (warnOfTokens).
+  `
+  ALTER TABLE tokens ADD COLUMN warned_at TEXT;
+  `,
+
+  // 73: the day an issue is to be done by ('2026-12-31'), and the one its people were told is coming (remindDue).
+  `
+  ALTER TABLE issues ADD COLUMN due_on TEXT;
+  ALTER TABLE issues ADD COLUMN due_told TEXT;
+  CREATE INDEX issues_due ON issues (due_on) WHERE due_on IS NOT NULL AND closed_at IS NULL;
+  `,
 ]

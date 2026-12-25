@@ -225,7 +225,7 @@ Gotchas found on the way (also in CLAUDE.md):
       server/utils/forges.ts for their APIs, imports.ts for the job, migration 39): a token lists the repos it sees, the
       chosen ones come over in the background one at a time, the token only in memory (a restart fails what it cut
       off). With them: issues and pull requests at their numbers (GitLab's merge requests after its last issue), heads
-      in refs/pull/<n>/head (a fork's branch named owner:branch), comments and line comments (GitHub, GitLab), labels,
+      in refs/pull/<n>/head (a fork's branch named owner:branch), comments, reviews and line comments, labels,
       milestones, releases with their files (GitLab's as links), wiki (on main), topics, visibility. The token's owner
       is the importer, others match through their sign-in identity, anyone else's name goes on top of what they wrote.
       Nothing goes through events.ts; @names link to the people there. Tried against Forgejo 11 and GitHub
@@ -373,8 +373,8 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
       until a runner exists. Logs in uploads/repos/<id>/actions. A job whose runner goes quiet for ten minutes fails.
       Tried with act_runner 0.6.1 (host labels): matrix, needs, skips, secrets, token clone, cancel, re-run, dispatch,
       PRs
-- Not yet in CI: artifacts (actions/upload-artifact needs the runtime API), organization-level secrets and runners,
-  a notification when your run fails
+- Not in CI then, all done since: artifacts (artifacts.ts), organizations' secrets, a notification when your run fails.
+  Runners stay site-wide
 
 ### Phase 9: Extras, as needed
 
@@ -382,7 +382,7 @@ time tracking work on it unchanged. Reviews are comments of kind `approved` / `c
   `uploads/repos/<id>/releases/<asset id>`, downloads at `/releases/download/<tag>/<name>`, counted); Git LFS; ~~pull mirrors~~ (done: an import can stay a mirror, fetched every hour by server/plugins/mirrors.ts or
   "Fetch now", with prune; pushes, edits and merges refused; moves go through refMoved; public sources only, as
   credentials aren't kept) and ~~push mirrors~~ (done: repo settings → Push mirrors, a URL with a username and token
-  kept in app.db; branches and tags with prune, not refs/pull/* nor LFS; `refMoved` queues a push 5 s later, so
+  kept in app.db; branches and tags with prune, not refs/pull/*; `refMoved` queues a push 5 s later, so
   every way a branch moves reaches it; a failed one again hourly from server/plugins/mirrors.ts)
 - [x] Git LFS (server/utils/lfs.ts, server/routes/[owner]/[repo]/info/lfs): the batch API with basic transfers,
   objects in `<repo>.git/lfs/objects` (git-lfs's own layout: rename, transfer, delete and backups take them along),
@@ -598,12 +598,16 @@ Features the others have and Kova doesn't (from the table):
 ### Phase 12: Everything once more (2026-12-24)
 
 All of server/, shared/ and app/ read, every page driven on a desktop and a phone, in both schemes and both languages.
-Migrations 50–65. What came of it (the commits say more):
+Migrations 50–73. What came of it (the commits say more):
 
 Bugs, some seventy of them. The ones that lost something or let someone in:
 
 - [x] `?next=/\evil.com` after signing in led off the site (`localPath`, tested); a name that changes its address after
       the check could reach the server's own network (`outbound`: checked as each connection is made)
+- [x] A stranger's request could fill the memory: a login of gigabytes, or a few KB of gzip to the runners' endpoint
+      (`limitBody`: 1 MB, signed in 40)
+- [x] A push over HTTP, a Git LFS file or a release's that took longer than five minutes was cut off: Node's
+      `requestTimeout` (`patient`: as long as something comes)
 - [x] A last owner could be demoted; a merged pull request reopened; two repositories created under one name at once
       lost the first one's folder; a deleted organization's bots stayed as people with a working token
 - [x] Notifications and their count kept showing an issue's title after access to it was gone
@@ -648,7 +652,51 @@ Features:
 - [x] Git LFS and the browser: a file written on a path `.gitattributes` gives to LFS is kept as an object, its pointer
       committed (`lfsClean`); a fork's pull request brings its LFS objects along, or a merge had pointers to nothing
 - [x] Imports, migrations and pull mirrors bring the Git LFS files (`lfsFetch.ts`: the batch API, basic transfers,
-      through `outbound`), after the code; one that isn't here yet says so on its page. A push mirror still sends none
+      through `outbound`), after the code; one that isn't here yet says so on its page. Push mirrors send them on ahead
+      of each push (`sendCopyLfs`: only what's new to the other side, once all of them went)
+- [x] A repository's way out: `GET …/export` (Settings → General; server/utils/exports.ts, docs/api.md "An export"), a
+      line of JSON for each label, milestone, issue, comment, time entry and release, a page of rows at a time. Its
+      shapes are forges.ts's, so a migration from another Kova (migration 67) reads it: pictures, estimates, the board's
+      columns, reviews and resolved threads come along; an approval from there is history, it merges nothing here
+- [x] Issues in the open (migration 68, all in the "⋯" menu): pinned on top of the list (three), a conversation locked
+      to those who can write (`assertUnlocked`: comments, reviews, reactions, edits), an issue deleted by an admin (spam,
+      a pasted secret), its number never given again (`nextNumber`)
+- [x] `@acme/backend` mentions a team (`followers`, events.ts), if whoever writes it can write there or is in the
+      organization; the editor offers teams after an @
+- [x] Migrations bring reviews: who approved, what they said with it, Gitea's line comments, GitLab's resolved threads
+- [x] Code search over every repository one can see, or an organization's (Explore → Code, ⌘K, MCP): `GET
+      /api/explore/code` runs `git grep` on some at a time for two seconds and says where to go on from; `path:server/`
+      and `path:*.ts` in any code search (`codeQuery`) say which files
+- [x] Access tokens that do less than their owner (migration 69, `tokenUser` in auth.ts): everything, repositories only
+      (no account, no other tokens, no administration), or reading only; and until a day. Held to it before any endpoint,
+      by the request's method, and in `accessTo` for git and Git LFS; e2e/access.test.ts asks every endpoint with them
+      An email a week before one ends (migration 72, accountMail.ts)
+- [x] A security change to an account (its password, email address, two-factor sign-in, a new passkey, key or token) is
+      said to its person by email, an address changed to the old one (`tellOfChange`, from `audit`)
+- [x] Merging (migration 70, Settings → Branches and tags): which ways a repository allows, the preferred one first; the
+      branch deleted once it's in (not a protected one, nor one another pull request needs); the commit's message changed
+      before it's made (`mergeMessage`); a squash credits everyone who wrote its commits (`Co-authored-by`). Merged
+      branches deleted all at once on the Branches page
+- [x] A pull request's changes since your last review of it (migration 71, `sinceReview` in pulls.ts): what you saw is
+      merged with today's base first (`mergeTree`, in memory), so what only came from the base isn't in it
+- [x] A file's history goes on under its old name past a rename (`renamedFrom`); blame steps back to before a change
+- [x] A commit's page: the branches and tags it's in and the pull request it came with (`places.get.ts`,
+      `pullOfCommit`; asked after the page, 20 ms in git/git with the commit graph a gc writes), and cherry-picked onto
+      another branch or reverted, straight there or on a new branch for a pull request (`transplant` in git.ts)
+- [x] A push to a repository that isn't there makes it, private, where its person may (`makeByPush`), over HTTP and SSH;
+      an empty repository's first branch is its default one, whatever it's called (post-receive: HEAD said `main`, and a
+      clone checked nothing out)
+- [x] Due dates on issues (migration 73, `dueOn`): in the "⋯" menu, on rows and cards, red once past, a sort; the people
+      on it hear of it the day before (`remindDue`); from Gitea, Forgejo, GitLab and Kova in a migration
+- [x] How many of an issue's tasks (`- [x]`) are done, on its row and card (`countTasks`)
+- [x] Videos, sounds and PDFs shown on their file's page (shared/utils/media.ts). Release files, Git LFS objects, CI
+      artifacts and raw files in ranges (`sendRanged`, `sendFile`): a download that broke off goes on, a video can be
+      skipped through, and a picture a browser has isn't sent again
+- [x] Videos in issues, comments and wikis: pasted, dropped or picked (MP4, MOV, WebM, 25 MB), without where a phone took
+      them (`blankMp4`, metadata.ts); `![](demo.mp4)` in any Markdown is a player, as on GitLab
+- [x] Jupyter notebooks as pages (server/utils/notebook.ts): text, highlighted code, what it printed or drew, sanitized
+- [x] Math in Markdown, `$x^2$`, `$$ … $$` and ```` ```math ````: kept from the Markdown on the server, drawn in the
+      browser as MathML by KaTeX (app/utils/math.ts), loaded only for a page that has some
 - [x] CSV and TSV files as tables (server/utils/csv.ts), Excel's `;` too; a link in a chat shows what it leads to
       (Open Graph, `usePreview`)
 - [x] Markdown: Mermaid diagrams (app/utils/diagrams.ts: drawn in the browser, loaded only for a page that has one, as

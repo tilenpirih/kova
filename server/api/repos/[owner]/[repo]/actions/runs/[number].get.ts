@@ -37,14 +37,14 @@ defineRouteMeta({
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event)
   const wfRun = one<RunRow & { actor: string | null }>(
-    `SELECT ${RUN_COLUMNS.replace(/(^|, )(\w+)/g, '$1r.$2')}, u.name AS actor FROM action_runs r LEFT JOIN users u ON u.id = r.actor_id WHERE r.repo_id = ? AND r.number = ?`,
+    `SELECT ${RUN_COLUMNS.replace(/(^\s*|,\s+)(\w+)/g, '$1r.$2')}, u.name AS actor FROM action_runs r LEFT JOIN users u ON u.id = r.actor_id WHERE r.repo_id = ? AND r.number = ?`,
     repo.id,
     Number(getRouterParam(event, 'number')),
   )
   if (!wfRun)
     throw createError({ statusCode: 404, message: t('No such run') })
   const jobs = all<JobRow & { runner: string | null }>(
-    `SELECT ${JOB_COLUMNS.replace(/(^|, )(\w+)/g, '$1j.$2')}, a.name AS runner FROM action_jobs j LEFT JOIN action_runners a ON a.id = j.runner_id WHERE j.run_id = ? ORDER BY j.id`,
+    `SELECT ${JOB_COLUMNS.replace(/(^\s*|,\s+)(\w+)/g, '$1j.$2')}, a.name AS runner FROM action_jobs j LEFT JOIN action_runners a ON a.id = j.runner_id WHERE j.run_id = ? ORDER BY j.id`,
     wfRun.id,
   )
   const pull = wfRun.issueId ? one<{ number: number }>('SELECT number FROM issues WHERE id = ?', wfRun.issueId) : undefined

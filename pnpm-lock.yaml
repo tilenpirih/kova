@@ -205,6 +205,9 @@ importers:
       dayjs-nuxt:
         specifier: ^2.1.11
         version: 2.1.11(magicast@0.5.5)
+      katex:
+        specifier: ^0.18.10
+        version: 0.18.10
       ldapts:
         specifier: ^9.3.6
         version: 9.3.6

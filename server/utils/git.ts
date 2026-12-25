@@ -157,9 +157,15 @@ export async function fetchMirror(dir: string, url: string, remote: Remote = {})
   })
 }
 
+/** What a remote's branches and tags are at (remoteEnv's rules); none when it doesn't say. */
+export async function remoteTips(url: string, remote: Remote = {}) {
+  const { stdout } = await run('git', ['ls-remote', '--heads', '--tags', '--quiet', '--', url], { env: await remoteEnv(url, remote), timeout: 60_000, maxBuffer: 64 * 1024 * 1024 }).catch(() => ({ stdout: '' }))
+  return [...new Set(String(stdout).split('\n').filter(Boolean).map(line => line.slice(0, line.indexOf('\t'))))]
+}
+
 /**
  * A push mirror gets this repo's branches and tags as they are here, deleted ones too (remoteEnv's rules). Not
- * refs/pull/* (GitHub refuses them), nor Git LFS objects. ponytail: LFS too (git lfs push --all) if a mirror needs them.
+ * refs/pull/* (GitHub refuses them). Git LFS files go before it: sendCopyLfs.
  */
 export async function pushToMirror(dir: string, url: string, remote: Remote = {}) {
   await run('git', ['--git-dir', dir, 'push', '--prune', '--quiet', '--', url, '+refs/heads/*:refs/heads/*', '+refs/tags/*:refs/tags/*'], { env: await remoteEnv(url, remote), timeout: remote.timeout ?? 600_000 }).catch(error => {
@@ -419,6 +425,23 @@ export async function log(dir: string, commit: string, { path = '', skip = 0, co
   return FULL_SHA.test(commit) && (!range || FULL_SHA.test(range)) ? logsKept([dir, commit, path, skip, count, range, message, author].join('\0'), read) : read()
 }
 
+const renamesKept = memo<{ sha: string, path: string } | undefined>(256)
+
+/**
+ * What a file was called before the commit (a full SHA) that gave it this path, and the commit before that one, where
+ * its history goes on: a log of a path ends where it was renamed. Undefined if it began there.
+ */
+export function renamedFrom(dir: string, commit: string, path: string) {
+  return renamesKept([dir, commit, path].join('\0'), async () => {
+    // R<how alike> NUL <old path> NUL <new path> NUL
+    const renames = (await git(dir, ['diff-tree', '-r', '-M', '-z', '--no-commit-id', '--name-status', '--diff-filter=R', '--end-of-options', commit], { timeout: 10_000 }).catch(() => '')).split('\0')
+    const at = renames.findIndex((name, i) => i % 3 === 2 && name === path)
+    if (at < 0)
+      return
+    return { sha: (await git(dir, ['rev-parse', '--verify', `${commit}^`])).trim(), path: renames[at - 1]! }
+  })
+}
+
 const lastKept = memo<Record<string, Commit>>(64)
 
 /**
@@ -493,27 +516,45 @@ function walkChanges(dir: string, args: string[], prefix: string, left: Set<stri
 
 export interface GrepFile { path: string, matches: { line: number, text: string }[] }
 
+/** A `path:` word of a search (codeQuery) for git: any case; with a star the whole path, else a part of it. */
+function pathspec(path: string) {
+  const plain = path.replace(/[?[\\]/g, '\\$&').replace(/\*{2,}/g, '*')
+  return `:(icase)${plain.includes('*') ? plain : `*${plain}*`}`
+}
+
+export interface GrepOptions {
+  /** Only in files whose path fits one of these. */
+  paths?: string[]
+  perFile?: number
+  maxBuffer?: number
+  timeout?: number
+}
+
 /**
  * Lines containing `query` (as typed, any case) at `commit`, at most `perFile` a file, text files only. Stops at
- * `maxBuffer` of output and says it was cut short. ponytail: git grep reads every blob each time; an index (zoekt) if
- * big repos get slow.
+ * `maxBuffer` of output or after `timeout` and says it was cut short. ponytail: git grep reads every blob each time; an
+ * index (zoekt) if big repos get slow.
  */
-export async function grep(dir: string, commit: string, query: string, { perFile = 5, maxBuffer = 1024 * 1024 } = {}) {
+export async function grep(dir: string, commit: string, query: string, { paths = [], perFile = 5, maxBuffer = 1024 * 1024, timeout = 15_000 }: GrepOptions = {}) {
   let out: string
   let truncated = false
-  if (query.includes('\0'))
+  if ([query, ...paths].some(s => s.includes('\0')))
     return { files: [] as GrepFile[], truncated }
   try {
-    out = await git(dir, ['grep', '-n', '-I', '-z', '-i', '-F', `--max-count=${perFile}`, '-e', query, '--end-of-options', commit], { maxBuffer })
+    out = await git(dir, ['grep', '-n', '-I', '-z', '-i', '-F', `--max-count=${perFile}`, '-e', query, '--end-of-options', commit, ...(paths.length ? ['--', ...paths.map(pathspec)] : [])], {
+      maxBuffer,
+      timeout,
+      env: { GIT_LITERAL_PATHSPECS: '0' },
+    })
   }
   catch (error) {
-    const { code, stdout } = error as { code?: number | string, stdout?: Buffer }
+    const { code, stdout, killed } = error as { code?: number | string, stdout?: Buffer, killed?: boolean }
     if (code === 1)
       return { files: [] as GrepFile[], truncated }
-    if (code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
+    if (code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' && !killed)
       throw error
     // The last line may be cut in half.
-    out = String(stdout).slice(0, String(stdout).lastIndexOf('\n'))
+    out = String(stdout).slice(0, String(stdout).lastIndexOf('\n') + 1)
     truncated = true
   }
   const files: GrepFile[] = []
@@ -570,7 +611,12 @@ export function parseBlame(out: string): Blame {
     email: (f['author-mail'] ?? '').replace(/^<|>$/g, ''),
     date: isoAt(Number(f['author-time']), f['author-tz'] ?? '+0000'),
   }]))
-  return { commits, hunks }
+  // "previous <sha> <path>"; a path git has to quote (a quote or a newline in it) is left out.
+  const before = Object.fromEntries(Object.entries(fields).flatMap(([sha, { previous = '' }]) => {
+    const [, at, path] = /^([0-9a-f]{40,64}) ([^"].*)$/.exec(previous) ?? []
+    return at ? [[sha, { sha: at, path: path! }]] : []
+  }))
+  return { commits, hunks, before }
 }
 
 const IGNORED = '.git-blame-ignore-revs'
@@ -581,7 +627,7 @@ const IGNORED = '.git-blame-ignore-revs'
  */
 export async function blame(dir: string, commit: string, path: string): Promise<Blame> {
   // No --end-of-options: blame then takes the path after -- for a revision. The commit is a full SHA, never an option.
-  const ask = async (...args: string[]) => parseBlame(await git(dir, ['blame', '--porcelain', ...args, commit, '--', path], { maxBuffer: 64 * 1024 * 1024 }))
+  const ask = async (...args: string[]) => parseBlame(await git(dir, ['-c', 'core.quotePath=false', 'blame', '--porcelain', ...args, commit, '--', path], { maxBuffer: 64 * 1024 * 1024 }))
   const list = await treeEntry(dir, commit, IGNORED)
   if (list?.type !== 'blob' || list.size > 1024 * 1024)
     return ask()
@@ -615,13 +661,15 @@ export function parseLfsCommand(command: string) {
   return match ? { owner: match[2]!, name: match[3]!, upload: match[4] === 'upload' } : undefined
 }
 
-export interface Person { name: string, email: string }
+/** `date`: when an author wrote it, for a commit that takes over someone's; now without. */
+export interface Person { name: string, email: string, date?: string }
 function who(author: Person, committer = author) {
   // git commits for no one whose name is only what it takes off a name's ends (".", "<>"): their address then.
   const name = (person: Person) => /[^\p{Cc}\s.,:;<>"\\']/u.test(person.name) ? person.name.replaceAll('\0', '') : person.email
   return {
     GIT_AUTHOR_NAME: name(author),
     GIT_AUTHOR_EMAIL: author.email,
+    ...(author.date && { GIT_AUTHOR_DATE: author.date }),
     GIT_COMMITTER_NAME: name(committer),
     GIT_COMMITTER_EMAIL: committer.email,
   }
@@ -768,6 +816,29 @@ export async function rebaseOnto(dir: string, baseBranch: string, mergeBase: str
   }
 }
 
+/**
+ * One commit's change on top of `onto` once more ('pick', git cherry-pick) or taken out of it again ('revert'), without
+ * a worktree: the new commit's SHA; moves no branch. A merge's change is what it brought into its first parent. A pick
+ * stays its author's. null: something there touches the same lines; undefined: nothing would change (it's in already).
+ */
+export async function transplant(dir: string, how: 'pick' | 'revert', commit: { sha: string, parent: string }, onto: string, me: Person) {
+  const [from, to] = how === 'pick' ? [commit.parent, commit.sha] : [commit.sha, commit.parent]
+  const tree = await git(dir, ['merge-tree', '--write-tree', '--no-messages', '--name-only', '--merge-base', from, onto, to]).then(out => out.trim(), (error: { code?: number }) => {
+    if (error.code !== 1)
+      throw error
+    return null
+  })
+  if (tree === null)
+    return null
+  if (tree === (await git(dir, ['rev-parse', `${onto}^{tree}`])).trim())
+    return undefined
+  const [name = '', email = '', date = '', message = ''] = (await git(dir, ['show', '-s', '--format=%an%x1f%ae%x1f%aI%x1f%B', commit.sha])).split('\x1F')
+  // As git words them.
+  return how === 'pick'
+    ? commitTree(dir, tree, [onto], `${message.trim()}\n\n(cherry picked from commit ${commit.sha})\n`, { name, email, date }, me)
+    : commitTree(dir, tree, [onto], `Revert "${message.trim().split('\n')[0]}"\n\nThis reverts commit ${commit.sha}.\n`, me)
+}
+
 /** Branch protection patterns: a name, or `*` for any run of characters (release/*, *-stable). */
 export function matchesPattern(pattern: string, branch: string) {
   const [first = '', ...rest] = pattern.split('*')
@@ -854,16 +925,29 @@ if (refused.length) {
 /**
  * The post-receive hook, plain sh: it says what a push changed in FORGE_PUSHED, for afterPush, and answers the push with
  * the link to each branch's pull request, or to open one (FORGE_WEB, the repo they go into; FORGE_PULLS, its open ones as
- * "12:branch"). In a fork FORGE_BASE and FORGE_OWNER name the upstream's branch and the fork's owner.
+ * "12:branch"). In a fork FORGE_BASE and FORGE_OWNER name the upstream's branch and the fork's owner. FORGE_NEW: the
+ * repo's name, if this is the first push to it; its first branch becomes the default one.
  */
 export function postReceiveHook() {
   return `#!/bin/sh
 # Written by the app on start (server/utils/git.ts postReceiveHook), any edit is overwritten.
+cat >> "$FORGE_PUSHED"
 read -r head < HEAD
 head=\${head#ref: refs/heads/}
+# An empty repository's first branch is its default one, whatever it's called: HEAD says main until there is one, and a
+# clone would have nothing to check out.
+if [ ! -e "refs/heads/$head" ] && ! git rev-parse --verify --quiet HEAD > /dev/null; then
+  for name in main master "$(sed -n 's|^[^ ]* [^ ]*[1-9a-f][^ ]* refs/heads/||p' "$FORGE_PUSHED" | head -n 1)"; do
+    if [ -n "$name" ] && git rev-parse --verify --quiet "refs/heads/$name" > /dev/null; then
+      git symbolic-ref HEAD "refs/heads/$name"
+      head=$name
+      break
+    fi
+  done
+fi
+[ -z "$FORGE_NEW" ] || printf '\\n%s is here now:\\n  %s\\n\\n' "$FORGE_NEW" "$FORGE_WEB"
 said=0
 while read -r old sha ref; do
-  echo "$old $sha $ref" >> "$FORGE_PUSHED"
   branch=\${ref#refs/heads/}
   # Not the default branch, a tag, a deleted one, or a name that would need escaping in an address; three at most.
   case "$ref" in "refs/heads/$head" | *[!A-Za-z0-9._/-]*) continue ;; refs/heads/*) ;; *) continue ;; esac
@@ -879,6 +963,6 @@ while read -r old sha ref; do
   else
     printf '\\nOpen a pull request for %s:\\n  %s/compare/%s...%s%s\\n\\n' "$branch" "$FORGE_WEB" "\${FORGE_BASE:-$head}" "$FORGE_OWNER" "$branch"
   fi
-done
+done < "$FORGE_PUSHED"
 `
 }

@@ -17,7 +17,7 @@ const filter = computed(() => ({ state: one('state') ?? 'open', labels: one('lab
 // Another filter starts again at the first page.
 const setFilter = (change: Record<string, string | undefined>) => router.replace({ query: { ...route.query, page: undefined, ...change } })
 
-interface List { counts: { open: number, closed: number }, pages: number, issues?: IssueSummary[], pulls?: IssueSummary[] }
+interface List { counts: { open: number, closed: number }, pages: number, issues?: IssueSummary[], pulls?: IssueSummary[], pinned?: IssueSummary[] }
 const [{ data, refresh }, { data: labels, refresh: refreshLabels }, { data: milestones }] = await Promise.all([
   useFetch<List>(`${api}/${props.kind}`, { query: filter }),
   useFetch<(Label & { issues: number, removeOnClose: boolean })[]>(`${api}/labels`, { default: () => [] }),
@@ -50,6 +50,7 @@ const SORTS = [
   { value: 'oldest', title: t('Oldest') },
   { value: 'updated', title: t('Recently updated') },
   { value: 'comments', title: t('Most comments') },
+  ...(props.kind === 'issues' ? [{ value: 'due', title: t('Due first') }] : []),
 ]
 const labelDialog = ref(false)
 async function labelsChanged() {
@@ -76,6 +77,12 @@ const empty = computed(() => {
         <v-btn v-if="repo.access !== 'read'" :prepend-icon="mdiTagOutline" variant="outlined" class="icon-on-phone" :text="t('Labels')" :aria-label="t('Labels')" @click="labelDialog = true" />
         <slot name="actions" />
       </div>
+    </div>
+
+    <div v-if="data?.pinned?.length && !picking" class="grid gap-3 md:grid-flow-col md:auto-cols-fr" :aria-label="t('Pinned')" role="group" @click="followLink">
+      <v-card v-for="i in data.pinned" :key="i.number" variant="outlined" class="border-outline-variant">
+        <issue-row :issue="i" pinned />
+      </v-card>
     </div>
 
     <v-card variant="outlined" class="border-outline-variant">

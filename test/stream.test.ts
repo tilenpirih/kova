@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { connect } from 'node:net'
 import { Readable } from 'node:stream'
 import { it } from 'node:test'
-import { sendStreamed } from '../server/utils/stream.ts'
+import { partOf, rangeOf, sendRanged, sendStreamed } from '../server/utils/stream.ts'
 
 // h3's, which Nitro imports by itself.
 Object.assign(globalThis, { createError: (input: object) => Object.assign(new Error('refused'), input) })
@@ -66,4 +66,37 @@ it('a client that leaves takes the stream with it', async () => {
   await new Promise(resolve => stream.once('close', resolve))
   server.close()
   assert.equal(stream.destroyed, true)
+})
+
+it('a range: the part asked for, the last bytes, what lies past the end, and none', () => {
+  assert.deepEqual(rangeOf('bytes=0-99', 1000), { start: 0, end: 99 })
+  assert.deepEqual(rangeOf('bytes=900-', 1000), { start: 900, end: 999 })
+  assert.deepEqual(rangeOf('bytes=900-5000', 1000), { start: 900, end: 999 })
+  assert.deepEqual(rangeOf('bytes=-100', 1000), { start: 900, end: 999 })
+  assert.deepEqual(rangeOf('bytes=-5000', 1000), { start: 0, end: 999 })
+  assert.equal(rangeOf('bytes=1000-', 1000), null)
+  assert.equal(rangeOf('bytes=-0', 1000), null)
+  for (const header of [undefined, '', 'bytes=', 'bytes=-', 'bytes=0-1,5-6', 'lines=1-2'])
+    assert.equal(rangeOf(header, 1000), undefined)
+  assert.equal(rangeOf('bytes=0-', 0), undefined)
+})
+
+it('sends a part of a file or all of it, and nothing to who has it', async () => {
+  const text = 'abcdefghij'.repeat(100)
+  // In uneven pieces, as git gives them.
+  const pieces = () => Readable.from([text.slice(0, 7), text.slice(7, 512), text.slice(512)].map(s => new TextEncoder().encode(s)))
+  const { server, port } = await serve((req, res) => {
+    sendRanged({ node: { req, res } } as never, text.length, 'v1', range => range ? Readable.from(partOf(pieces() as never, range)) : pieces())
+  })
+  const ask = async (headers: Record<string, string>) => {
+    const r = await fetch(`http://127.0.0.1:${port}/`, { headers })
+    return { status: r.status, body: await r.text(), range: r.headers.get('content-range') }
+  }
+  assert.deepEqual(await ask({}), { status: 200, body: text, range: null })
+  assert.deepEqual(await ask({ range: 'bytes=5-9' }), { status: 206, body: 'fghij', range: 'bytes 5-9/1000' })
+  assert.deepEqual(await ask({ range: 'bytes=500-' }), { status: 206, body: text.slice(500), range: 'bytes 500-999/1000' })
+  assert.deepEqual(await ask({ 'range': 'bytes=500-', 'if-range': '"v0"' }), { status: 200, body: text, range: null })
+  assert.deepEqual(await ask({ range: 'bytes=1000-' }), { status: 416, body: '', range: 'bytes */1000' })
+  assert.equal((await ask({ 'if-none-match': 'W/"v1"' })).status, 304)
+  server.close()
 })

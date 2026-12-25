@@ -4,6 +4,7 @@ import MarkdownIt from 'markdown-it'
 import { full as emoji } from 'markdown-it-emoji'
 import footnotes from 'markdown-it-footnote'
 import sanitizeHtml from 'sanitize-html'
+import { mediaKind } from '../../shared/utils/media.ts'
 import { ISSUE_REFERENCE, MENTION } from '../../shared/utils/mentions.ts'
 
 // No Nitro auto-imports in this file: test/markdown.test.ts runs it with plain node.
@@ -17,6 +18,41 @@ md.use(emoji, { shortcuts: {} })
 md.use(footnotes)
 // Without its <hr>: the section has a line of its own (layers.css).
 md.renderer.rules.footnote_block_open = () => '<section class="footnotes">\n<ol>\n'
+// Math as GitHub writes it: $x^2$ or $`x^2`$ in a line, $$ … $$ or ```math on its own. Kept from the rest of the
+// Markdown (its _ and * are TeX's) as code the browser draws (app/utils/math.ts). Prices and shell variables stay text:
+// no space inside the dollars, no letter or digit around them.
+const MATH = /(\$\$?)(?![\s$])((?:\\.|[^\\$]){1,2000})(?<![\s\\])\1(?![\w$])/sy
+md.inline.ruler.after('escape', 'math', (state, silent) => {
+  if (state.src[state.pos] !== '$' || /[\w$]/.test(state.src[state.pos - 1] ?? ''))
+    return false
+  MATH.lastIndex = state.pos
+  const [all = '', dollars, tex = ''] = MATH.exec(state.src) ?? []
+  if (!all)
+    return false
+  if (!silent)
+    Object.assign(state.push('math', 'code', 0), { content: tex.replace(/^`(.*)`$/s, '$1'), markup: dollars })
+  state.pos += all.length
+  return true
+})
+md.renderer.rules.math = (tokens, i) => `<code class="language-math${tokens[i]!.markup === '$$' ? ' math-display' : ''}">${md.utils.escapeHtml(tokens[i]!.content)}</code>`
+md.block.ruler.before('fence', 'math', (state, first, end, silent) => {
+  const line = (n: number) => state.src.slice(state.bMarks[n]! + state.tShift[n]!, state.eMarks[n]).trimEnd()
+  const start = line(first)
+  // "$$x$$ and more" is a line of text.
+  if (!start.startsWith('$$') || state.sCount[first]! - state.blkIndent >= 4 || (start.length > 4 && start.slice(2, -2).includes('$$')))
+    return false
+  let last = first
+  while (last === first ? start.length < 4 || !start.endsWith('$$') : !line(last).endsWith('$$')) {
+    if (++last >= end)
+      return false
+  }
+  if (!silent) {
+    const tex = Array.from({ length: last - first + 1 }, (_, i) => line(first + i)).join('\n').slice(2, -2).trim()
+    Object.assign(state.push('fence', 'code', 0), { info: 'math', content: tex, map: [first, last + 1], markup: '$$' })
+    state.line = last + 1
+  }
+  return true
+}, { alt: ['paragraph', 'blockquote', 'list'] })
 // A task's line in the source on its <li>, from markdown-it's own map (which tells a list from code or a quote), so the
 // issue page can tick it by changing that line (toggleTask, shared/utils/tasks.ts).
 md.renderer.rules.list_item_open = (tokens, i, options, _env, self) => {
@@ -132,6 +168,15 @@ md.core.ruler.after('inline', 'alerts', state => {
   }
 })
 
+/** A picture, or the player for one that's a video or a sound by its name: `![The bug](crash.mp4)`, as on GitLab. */
+function picture(attribs: Record<string, string>, src: string, lazy: boolean) {
+  const kind = mediaKind(src.replace(/[?#].*$/, ''))
+  if (kind !== 'video' && kind !== 'audio')
+    return { tagName: 'img', attribs: { ...attribs, src, ...(lazy && { loading: 'lazy' }) } }
+  const { alt, title, width, height } = attribs
+  return { tagName: kind, attribs: { src, controls: '', preload: 'metadata', ...(kind === 'video' && { playsinline: '' }), ...(alt && { 'aria-label': alt }), ...(title && { title }), ...(width && { width }), ...(height && { height }) } }
+}
+
 const ABSOLUTE = /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i
 
 /**
@@ -161,28 +206,38 @@ export function renderMarkdown(source: string, { repo, ref, dir, rootIsRepo = tr
   // A link to a place on this page: ids carry the prefix, so it does too.
   const href = (url: string) => /^#./.test(url) && !url.startsWith(`#${ID}`) ? `#${ID}${url.slice(1).toLowerCase()}` : inRepo('blob', url)
   const html = sanitizeHtml(md.render(source, { refs: references, anchors, docId: anchors || !source.includes('[^') ? undefined : createHash('sha1').update(source).digest('hex').slice(0, 8) } satisfies Env), {
-    allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'del', 'details', 'summary', 'picture', 'source'],
+    allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'del', 'details', 'summary', 'picture', 'source', 'video', 'audio'],
     allowedAttributes: {
       'a': ['href', 'name', 'title'],
       'img': ['src', 'alt', 'title', 'width', 'height', 'align', 'loading'],
-      'source': ['srcset', 'media', 'type'],
+      'source': ['srcset', 'src', 'media', 'type'],
+      'video': ['src', 'controls', 'preload', 'playsinline', 'poster', 'title', 'width', 'height', 'aria-label'],
+      'audio': ['src', 'controls', 'preload', 'title', 'aria-label'],
       'code': ['class'],
       'li': ['data-line'],
       '*': ['align', 'id'],
     },
+    allowedSchemesAppliedToAttributes: [...sanitizeHtml.defaults.allowedSchemesAppliedToAttributes, 'poster'],
     allowedClasses: { blockquote: ['alert', 'alert-*'], p: ['alert-title'], section: ['footnotes'] },
     transformTags: {
       'a': (tag, attribs) => ({ tagName: tag, attribs: attribs.href ? { ...attribs, href: href(attribs.href) } : attribs }),
       // A README's pictures wait until they're near: a demo GIF of megabytes held up the page's scripts. Not in comments,
       // where a link leads to one of them and a picture above it would move it.
-      'img': (tag, { loading: _, ...attribs }) => ({ tagName: tag, attribs: { ...attribs, ...(attribs.src && { src: inRepo('raw', attribs.src) }), ...(anchors && { loading: 'lazy' }) } }),
+      'img': (tag, { loading: _, ...attribs }) => attribs.src ? picture(attribs, inRepo('raw', attribs.src), anchors) : { tagName: tag, attribs },
+      // Written as HTML: with controls, whatever it says, and never on its own.
+      ...Object.fromEntries(['video', 'audio'].map(kind => [kind, (tag: string, { src, poster, ...attribs }: Record<string, string>) => ({
+        tagName: tag,
+        attribs: { ...attribs, ...(src && { src: inRepo('raw', src) }), ...(poster && { poster: inRepo('raw', poster) }), controls: '', preload: 'metadata' },
+      })])),
       // <picture>'s light/dark variants: each candidate's URL ("a.png 2x, b.png 3x"), as GitHub does.
-      'source': (tag, attribs) => ({ tagName: tag, attribs: attribs.srcset
-        ? { ...attribs, srcset: attribs.srcset.split(',').map(c => {
-            const [url = '', ...descriptor] = c.trim().split(/\s+/)
-            return [inRepo('raw', url), ...descriptor].join(' ')
-          }).join(', ') }
-        : attribs }),
+      'source': (tag, { src, ...attribs }) => ({ tagName: tag, attribs: src
+        ? { ...attribs, src: inRepo('raw', src) }
+        : attribs.srcset
+          ? { ...attribs, srcset: attribs.srcset.split(',').map(c => {
+              const [url = '', ...descriptor] = c.trim().split(/\s+/)
+              return [inRepo('raw', url), ...descriptor].join(' ')
+            }).join(', ') }
+          : attribs }),
       '*': (tag, { id, name, ...attribs }) => ({ tagName: tag, attribs: { ...attribs, ...(id ?? name) && { id: `${ID}${(id ?? name)!.toLowerCase()}` } } }),
     },
   })

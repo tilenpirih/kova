@@ -25,6 +25,7 @@ export default defineEventHandler(async event => {
 
   if (!match[2]) {
     if (event.method === 'POST') {
+      await limitBody(event, MAX_STRANGER_BODY)
       const body = await readBody<{ Name?: string, RetentionDays?: number }>(event)
       const name = String(body?.Name ?? '')
       if (!validArtifactName(name))
@@ -58,8 +59,6 @@ export default defineEventHandler(async event => {
   const inner = itemPath.startsWith(`${artifact.name}/`) ? itemPath.slice(artifact.name.length + 1) : ''
 
   if (event.method === 'PUT' && !match[3]) {
-    if (artifact.done && artifact.jobId === job.id)
-      throw createError({ statusCode: 409, statusMessage: 'This upload is finished' })
     const gzip = getHeader(event, 'content-encoding') === 'gzip'
     const file = within(join(dir, gzip ? `gzip-${job.id}` : 'files'), inner)
     const range = /^bytes (\d+)--?\d+\/\d+$/.exec(getHeader(event, 'content-range') ?? '')

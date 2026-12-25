@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-const body = z.object({ state: z.enum(['comment', 'approved', 'changes_requested']), body: z.string().max(65_536).default(''), sha: z.string().optional() })
+const body = z.object({ state: z.enum(['comment', 'approved', 'changes_requested']), body: z.string().max(65_536).default(''), sha: z.string().regex(/^[0-9a-f]{40,64}$/).optional() })
 
 /**
  * A review: approve, ask for changes (not on your own pull request), or just comment; it sends the line comments
@@ -8,8 +8,11 @@ const body = z.object({ state: z.enum(['comment', 'approved', 'changes_requested
  */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
-  const { issue, context, repo, dir } = await openPull(event)
+  const { issue, pull, context, access, repo, dir } = await openPull(event)
+  assertUnlocked(issue, access)
   const input = await readValidatedBody(event, body.parse)
+  // What they saw: their page's head, which commits may have come after.
+  const seen = (input.sha && await refSha(dir, input.sha)) ?? await headCommit(dir, pull)
   let patch: string | null = null
   if (input.state !== 'comment') {
     const detail = await pullDetail(context)
@@ -28,6 +31,8 @@ export default defineEventHandler(async event => {
     // Sent now: dated now, so they read in order with the review.
     run('UPDATE comments SET pending = 0, created_at = ? WHERE issue_id = ? AND author_id = ? AND pending = 1', now(), issue.id, user.id)
     run('UPDATE issues SET updated_at = ? WHERE id = ?', now(), issue.id)
+    if (seen)
+      run('INSERT INTO reviewed_heads (issue_id, user_id, sha) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET sha = excluded.sha', issue.id, user.id, seen)
     // What they were asked for.
     run('DELETE FROM review_requests WHERE issue_id = ? AND user_id = ?', issue.id, user.id)
     if (input.state === 'comment' && !input.body.trim())

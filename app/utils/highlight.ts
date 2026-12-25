@@ -9,7 +9,7 @@ export async function highlightCode(root: HTMLElement) {
   // Gone from the server's build, and with it @pierre/diffs and every Shiki grammar (14 MB) from its node_modules.
   if (import.meta.server)
     return
-  const blocks = [...root.querySelectorAll<HTMLElement>('pre > code[class*="language-"]:not([data-highlighted], .language-mermaid)')]
+  const blocks = [...root.querySelectorAll<HTMLElement>('pre > code[class*="language-"]:not([data-highlighted], .language-mermaid, .language-math)')]
   if (!blocks.length)
     return
   const { getSharedHighlighter } = await import('@pierre/diffs')

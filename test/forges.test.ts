@@ -84,6 +84,39 @@ it('reads GitHub comments, line comments where they were written', async () => {
   assert.equal(comments[2]!.body, '`b.ts`\n\nWhole file')
 })
 
+it('reads reviews: who approved, what they said with it, and Gitea\'s line comments in them', async () => {
+  const gt = 'https://git.example.com/api/v1/repos/me/app'
+  const at = '2024-01-01T00:00:00Z'
+  serve({
+    [`${gh}/issues/comments?per_page=100&sort=created&direction=asc`]: [[]],
+    [`${gh}/pulls/comments?per_page=100&sort=created&direction=asc`]: [[]],
+    [`${gh}/pulls/3/reviews?per_page=100`]: [[
+      { id: 1, user: user('bob', 7), body: '', state: 'APPROVED', submitted_at: at },
+      { id: 2, user: user('bob', 7), body: '', state: 'COMMENTED', submitted_at: at },
+      { id: 3, user: user('bob', 7), body: 'See above', state: 'COMMENTED', submitted_at: at },
+      { id: 4, user: user('bob', 7), body: 'Mine', state: 'PENDING', submitted_at: null },
+    ]],
+    [`${gt}/issues/comments?limit=50`]: [[]],
+    [`${gt}/pulls/3/reviews?limit=50`]: [[
+      { id: 1, user: user('bob', 7), body: 'No', state: 'REQUEST_CHANGES', submitted_at: at, comments_count: 3 },
+      { id: 2, user: user('bob', 7), body: '', state: 'REQUEST_REVIEW', submitted_at: at, comments_count: 0 },
+    ]],
+    [`${gt}/pulls/3/reviews/1/comments`]: [[
+      { user: user('bob', 7), body: 'Here', path: 'a.ts', position: 9, original_position: 0, commit_id: 'c0ffee', created_at: at, updated_at: at, resolver: user('me', 1) },
+      { user: user('bob', 7), body: 'And here', path: 'a.ts', position: 0, original_position: 4, commit_id: 'c0ffee', created_at: at, updated_at: at, resolver: null },
+    ]],
+  })
+  const keys = [{ number: 1, ref: 1, pull: false }, { number: 3, ref: 3, pull: true }]
+  const github = await all(openForge({ service: 'github', url: 'https://github.com', token: 't0ken', internal: true }).comments('me/app', keys))
+  assert.deepEqual(github.map(c => [c.number, c.kind, c.body, c.author!.login]), [[3, 'approved', '', 'bob'], [3, undefined, 'See above', 'bob']])
+  const gitea = await all(openForge({ service: 'gitea', url: 'https://git.example.com', token: 't0ken', internal: true }).comments('me/app', keys))
+  assert.deepEqual(gitea.map(c => [c.kind, c.body, c.line, c.resolved]), [
+    ['changes_requested', 'No', undefined, undefined],
+    [undefined, 'Here', { path: 'a.ts', line: 9, startLine: null, side: 'additions', commitSha: 'c0ffee' }, true],
+    [undefined, 'And here', { path: 'a.ts', line: 4, startLine: null, side: 'deletions', commitSha: 'c0ffee' }, false],
+  ])
+})
+
 it('numbers GitLab merge requests after its issues and leaves out system notes', async () => {
   const p = 'https://gitlab.example.com/api/v4/projects/group%2Fsub%2Fapp'
   const glUser = { username: 'ann', id: 5, web_url: 'https://gitlab.example.com/ann' }
@@ -97,7 +130,8 @@ it('numbers GitLab merge requests after its issues and leaves out system notes',
     ]],
     [`${p}/merge_requests/1/notes?per_page=100&sort=asc&order_by=created_at`]: [[
       { body: 'added 1 commit', author: glUser, created_at: '2024-01-03T00:00:00Z', updated_at: '2024-01-03T00:00:00Z', system: true },
-      { body: 'Nit', author: glUser, created_at: '2024-01-03T00:00:00Z', updated_at: '2024-01-03T00:00:00Z', system: false, position: { new_path: 'a.ts', old_path: 'a.ts', new_line: null, old_line: 3, head_sha: 'h' } },
+      { body: 'approved this merge request', author: glUser, created_at: '2024-01-03T00:00:00Z', updated_at: '2024-01-03T00:00:00Z', system: true },
+      { body: 'Nit', author: glUser, created_at: '2024-01-03T00:00:00Z', updated_at: '2024-01-03T00:00:00Z', system: false, resolved: true, position: { new_path: 'a.ts', old_path: 'a.ts', new_line: null, old_line: 3, head_sha: 'h' } },
     ]],
   })
   const forge = openForge({ service: 'gitlab', url: 'https://gitlab.example.com', token: 't0ken', internal: true })
@@ -111,8 +145,8 @@ it('numbers GitLab merge requests after its issues and leaves out system notes',
   assert.equal(issues[2]!.pull!.mergeSha, 'sq')
   assert.equal(issues[2]!.pull!.mergedBy!.login, 'ann')
   const comments = await all(forge.comments('group/sub/app', [{ number: 5, ref: 1, pull: true }]))
-  assert.equal(comments.length, 1)
-  assert.deepEqual(comments[0]!.line, { path: 'a.ts', line: 3, startLine: null, side: 'deletions', commitSha: 'h' })
+  assert.deepEqual(comments.map(c => [c.kind, c.body, c.resolved]), [['approved', '', undefined], [undefined, 'Nit', true]])
+  assert.deepEqual(comments[1]!.line, { path: 'a.ts', line: 3, startLine: null, side: 'deletions', commitSha: 'h' })
 })
 
 it('waits out a rate limit and says what a refusal was', async () => {
@@ -133,4 +167,47 @@ it('normalises times and colours', () => {
   assert.equal(labelColor('D73A4A'), '#d73a4a')
   assert.equal(labelColor('#0e8a16'), '#0e8a16')
   assert.equal(labelColor('red'), '#cfd3d7')
+})
+
+it('reads another Kova from its export, whatever a chunk cuts through', async () => {
+  const kova = 'https://git.example.com'
+  const ana = { id: '7', login: 'ana' }
+  const line = (o: object) => `${JSON.stringify(o)}\n`
+  const parts: Record<string, string> = {
+    label: line({ type: 'repository', format: 1 }) + line({ type: 'label', name: 'čas', color: 'red', description: '', removeOnClose: true }),
+    issue: line({ type: 'repository', format: 1 })
+      + line({ type: 'issue', number: 1, title: 'Čaka žaga', body: '', author: ana, createdAt: '2026-01-01T00:00:00Z', updatedAt: 'nonsense', closedAt: null, labels: ['čas'], milestone: null, assignees: [ana], confidential: true, estimateMinutes: 30, column: 'Doing', position: 2, pull: null })
+      + line({ type: 'issue', number: 2, title: 'Fix', body: '', author: null, createdAt: '2026-01-02T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: '2026-01-03T00:00:00Z', labels: [], milestone: null, assignees: [], confidential: false, pull: { head: 'fix', base: 'main', baseSha: null, mergeSha: 'abc', mergedAt: '2026-01-03T00:00:00Z', mergedBy: ana, draft: false } }),
+    release: line({ type: 'release', tag: 'v1/a', title: 'One', body: '', draft: false, prerelease: false, createdAt: '2026-01-01T00:00:00Z', author: ana, assets: [{ name: 'a b#.zip', size: 3 }] }),
+  }
+  globalThis.fetch = (async (input: string | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname === '/api/me')
+      return Response.json({ id: 7, name: 'ana' })
+    if (url.pathname === '/api/repos') {
+      const page = Number(url.searchParams.get('page'))
+      return Response.json(Array.from({ length: page === 1 ? 200 : 1 }, (_, i) => ({ owner: 'acme/web', name: `r${page}-${i}`, description: '', private: true, topics: ['vue'] })))
+    }
+    assert.equal(url.pathname, '/api/repos/acme/web/shop/export')
+    // Three bytes at a time: a letter of two is in two of them now and then.
+    const bytes = new TextEncoder().encode(parts[url.searchParams.get('only')!] ?? '')
+    return new Response(new ReadableStream({
+      start(out) {
+        for (let i = 0; i < bytes.length; i += 3)
+          out.enqueue(bytes.slice(i, i + 3))
+        out.close()
+      },
+    }))
+  }) as typeof fetch
+  const forge = openForge({ service: 'kova', url: kova, token: 't0ken', internal: true })
+  const person = { ...ana, url: `${kova}/ana` }
+  assert.deepEqual(await forge.me(), person)
+  const repos = await forge.repos()
+  assert.equal(repos.length, 201)
+  assert.equal(repos[0]!.cloneUrl, `${kova}/acme/web/r1-0.git`)
+  assert.deepEqual(await forge.labels('acme/web/shop'), [{ name: 'čas', color: '#cfd3d7', description: '', removeOnClose: true }])
+  const issues = await all(forge.issues('acme/web/shop'))
+  assert.deepEqual(issues.map(i => [i.number, i.ref, i.title, i.updatedAt]), [[1, 1, 'Čaka žaga', '2026-01-01T00:00:00Z'], [2, 2, 'Fix', '2026-01-02T00:00:00Z']])
+  assert.deepEqual([issues[0]!.author, issues[0]!.assignees, issues[0]!.column, issues[1]!.pull!.mergedBy], [person, [person], 'Doing', person])
+  assert.deepEqual((await forge.releases('acme/web/shop'))[0]!.assets, [{ name: 'a b#.zip', size: 3, url: `${kova}/acme/web/shop/releases/download/v1/a/a%20b%23.zip`, accept: '*/*' }])
 })

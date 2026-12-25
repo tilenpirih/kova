@@ -5,6 +5,8 @@ export interface SessionUser {
   fullName: string
   email: string
   isAdmin: boolean
+  /** Here by an access token that only reads: everything they see, nothing they change. */
+  readOnly?: boolean
   /** Their own theme (shared/themes.ts); null: the site's. */
   theme: string | null
   /** Display preferences; null: the browser's time zone, the default formats. */
@@ -93,3 +95,6 @@ export interface AuditEntry {
   ip: string | null
   createdAt: string
 }
+
+/** What an access token may do: everything its owner can; that but for their account and the site; read. */
+export type TokenScope = 'all' | 'write' | 'read'

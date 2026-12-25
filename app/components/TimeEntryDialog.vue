@@ -19,6 +19,9 @@ const picked = ref<{ owner: string, repo: string, number: number, title: string,
 const search = ref('')
 const { data: found } = useFetch('/api/issues', { query: { q: refDebounced(search, 250) }, server: false, immediate: false, default: () => [] })
 const error = ref('')
+// The times as the form opened with them: an entry whose times nobody touched keeps them to the second, and one of
+// 30 seconds (from and to the same minute) or of 30 hours stays that long.
+const opened = reactive({ day: '', from: '', to: '' })
 
 watch(open, isOpen => {
   if (!isOpen)
@@ -30,10 +33,14 @@ watch(open, isOpen => {
   Object.assign(form, e
     ? { day: dates.day(e.startedAt), from: dates.local(e.startedAt).format('HH:mm'), to: e.seconds ? dates.local(e.startedAt).add(e.seconds, 'second').format('HH:mm') : '', duration: '', note: e.note }
     : { day: dates.day(), from: '', to: '', duration: '', note: '' })
+  Object.assign(opened, { day: form.day, from: form.from, to: form.to })
 })
+const sameLength = computed(() => !!props.entry?.seconds && form.from === opened.from && form.to === opened.to)
 
 /** Seconds worked: from–to (past midnight if `to` is earlier), else the duration typed. */
 const seconds = computed(() => {
+  if (sameLength.value)
+    return props.entry!.seconds!
   if (form.from && form.to) {
     const [fh, fm] = form.from.split(':').map(Number)
     const [th, tm] = form.to.split(':').map(Number)
@@ -43,16 +50,19 @@ const seconds = computed(() => {
   return parseDuration(form.duration)
 })
 const target = computed(() => props.issue ?? picked.value ?? (props.entry?.issue && { ...props.entry.issue }))
-const valid = computed(() => !!form.day && !!seconds.value && seconds.value >= 60 && seconds.value <= 86_400 && !!target.value)
+const valid = computed(() => !!form.day && !!target.value && (sameLength.value || (!!seconds.value && seconds.value >= 60 && seconds.value <= 86_400)))
 
 async function save() {
   // Started at the "from" time, else 09:00 that day.
   const startedAt = dates.toUtc(form.day, form.from || '09:00')
   try {
-    if (props.entry)
-      await $fetch(`/api/time/${props.entry.id}`, { method: 'PATCH', body: { startedAt, seconds: seconds.value, note: form.note } })
-    else
+    if (props.entry) {
+      const moved = form.day !== opened.day || form.from !== opened.from
+      await $fetch(`/api/time/${props.entry.id}`, { method: 'PATCH', body: { startedAt: moved ? startedAt : undefined, seconds: sameLength.value ? undefined : seconds.value, note: form.note } })
+    }
+    else {
       await $fetch(`/api/repos/${target.value!.owner}/${target.value!.repo}/issues/${target.value!.number}/time`, { method: 'POST', body: { action: 'add', startedAt, seconds: seconds.value, note: form.note } })
+    }
     open.value = false
     emit('saved')
   }

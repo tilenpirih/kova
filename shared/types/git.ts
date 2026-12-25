@@ -1,3 +1,5 @@
+import type { MergeMethod } from './issues'
+
 export interface RepoSummary {
   owner: string
   name: string
@@ -35,6 +37,9 @@ export interface Repo {
   archived: boolean
   /** New repos can start from its files ("Use this template"). */
   template: boolean
+  /** How pull requests merge here, the preferred way first, and whether their branches go then. */
+  mergeMethods: MergeMethod[]
+  deleteMerged: boolean
   /** A pull mirror: where its branches come from, when they last did, what went wrong last. */
   mirror: { url: string, syncedAt: string | null, error: string | null } | null
   /** The repo it's a fork of, if the viewer can see it. */
@@ -84,6 +89,16 @@ export interface CommitDetail extends Commit {
   signature: SignatureState | null
 }
 
+/** Where a commit is: branches (the default one first) and tags (the first release first), some names and how many. */
+export interface CommitPlaces {
+  branches: string[]
+  branchCount: number
+  tags: string[]
+  tagCount: number
+  /** The merged pull request it came in with. */
+  pull: { number: number, title: string } | null
+}
+
 /** A commit's signature: with a key of the account the committer's address belongs to (verified), or not. */
 export interface SignatureState {
   verified: boolean
@@ -105,12 +120,16 @@ export interface RefDetail {
   behind: number
   /** An open pull request from this branch. */
   pull: number | null
+  /** The merged pull request that brought in all it has: it can go. */
+  merged: number | null
 }
 
 /** Who last changed each line: runs of lines from one commit, in order. */
 export interface Blame {
   commits: Record<string, Commit>
   hunks: { sha: string, lines: string[] }[]
+  /** Where the file was before each of them, by its SHA: the commit before it, and the path there. None where it began. */
+  before: Record<string, { sha: string, path: string }>
   /** Without the commits .git-blame-ignore-revs lists. */
   ignoring?: boolean
 }
@@ -120,6 +139,15 @@ export interface CodeSearch {
   ref: string
   files: { path: string, matches: { line: number, text: string }[] }[]
   truncated: boolean
+}
+
+/** One text looked for in many repositories, those with it: some at a time, `next` where to go on from. */
+export interface CodeSearchAll {
+  repos: (CodeSearch & { owner: string, name: string, private: boolean })[]
+  /** Repositories looked through so far, and all there are to look through. */
+  searched: number
+  total: number
+  next?: number
 }
 
 /** A webhook, as its repo's settings list it. */

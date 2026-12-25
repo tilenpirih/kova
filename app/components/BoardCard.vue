@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { IssueSummary } from '#shared/types/issues'
-import { mdiArrowDown, mdiArrowRight, mdiArrowUp, mdiDotsVertical, mdiMinusCircleOutline, mdiTimerOutline } from '@mdi/js'
+import { mdiArrowDown, mdiArrowRight, mdiArrowUp, mdiCalendarOutline, mdiCheckboxMarkedOutline, mdiDotsVertical, mdiMinusCircleOutline, mdiTimerOutline } from '@mdi/js'
 
 // A kanban card: the issue's title (its link covers the card), labels, number, tracked time and people; a menu moves
 // it (phones, keyboards). Dragging is the board's (useDragSort): data-drag and the pointer handler fall through to the
@@ -8,6 +8,7 @@ import { mdiArrowDown, mdiArrowRight, mdiArrowUp, mdiDotsVertical, mdiMinusCircl
 withDefaults(defineProps<{ issue: IssueSummary, canWrite: boolean, targets: { key: string, name: string }[], showRepo?: boolean, sortable?: boolean }>(), { sortable: true })
 
 const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
+const dates = useDates()
 </script>
 
 <template>
@@ -42,6 +43,8 @@ const emit = defineEmits<{ up: [], down: [], to: [key: string] }>()
       <div class="flex items-center gap-2 text-body-small text-medium-emphasis pr-2">
         <span>#{{ issue.number }}</span>
         <v-icon v-if="issue.blocked" :icon="mdiMinusCircleOutline" size="14" color="error" :aria-label="t('Blocked by another issue')" :title="t('Blocked by another issue')" />
+        <span v-if="issue.dueOn" class="flex items-center gap-1 whitespace-nowrap" :class="{ 'text-error': overdue(issue) }" :title="overdue(issue) ? t('Overdue') : t('Due')"><v-icon :icon="mdiCalendarOutline" size="14" />{{ dates.formatDay(issue.dueOn) }}</span>
+        <span v-if="issue.tasks" class="flex items-center gap-1" :title="t('{done} of {total} tasks done', issue.tasks)"><v-icon :icon="mdiCheckboxMarkedOutline" size="14" />{{ issue.tasks.done }}/{{ issue.tasks.total }}</span>
         <span
           v-if="issue.spentSeconds || issue.estimateMinutes" class="flex items-center gap-1"
           :class="{ 'text-error': issue.estimateMinutes && issue.spentSeconds > issue.estimateMinutes * 60 }"

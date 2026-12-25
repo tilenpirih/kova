@@ -5,7 +5,8 @@ const body = z.object({ body: z.string().trim().min(1).max(65_536) })
 /** A comment's text, changed by its author (reviews' text too). */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
-  const { repo, issue } = await openIssue(event)
+  const { repo, access, issue } = await openIssue(event)
+  assertUnlocked(issue, access)
   const id = Number(getRouterParam(event, 'id'))
   const comment = one<{ authorId: number | null }>(
     `SELECT author_id AS authorId FROM comments WHERE id = ? AND issue_id = ? AND kind IN ('comment', 'approved', 'changes_requested')`,

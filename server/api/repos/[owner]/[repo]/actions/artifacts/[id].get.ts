@@ -1,5 +1,3 @@
-import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 
 /** An artifact of one of the repo's runs, as a zip: v4's as uploaded, v3's folder zipped on the way. */
@@ -16,11 +14,8 @@ export default defineEventHandler(async event => {
   const dir = artifactDir(repo.id, artifact.id)
   setHeader(event, 'Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`${artifact.name}.zip`)}`)
   setHeader(event, 'Content-Type', 'application/zip')
-  if (artifact.version === 4) {
-    const zip = `${dir}/artifact.zip`
-    setHeader(event, 'Content-Length', (await stat(zip)).size)
-    return sendStreamed(event, createReadStream(zip))
-  }
+  if (artifact.version === 4)
+    return sendFile(event, `${dir}/artifact.zip`, String(artifact.id))
   const files = `${dir}/files`
   const { length, chunks } = await zipFiles(files, await filesUnder(files), new Date(artifact.createdAt))
   setHeader(event, 'Content-Length', length)

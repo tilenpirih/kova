@@ -1,11 +1,11 @@
 // Other forges' APIs, for migrations (server/utils/imports.ts): GitHub (and GitHub Enterprise), GitLab, Gitea and
-// Forgejo (Gitea's API). Each one's repos, labels, milestones, issues and pull requests with their comments, and
-// releases, in one shape. No Nitro auto-imports here: test/forges.test.ts runs it with plain node.
+// Forgejo (Gitea's API), and another Kova. Each one's repos, labels, milestones, issues and pull requests with their
+// comments, and releases, in one shape. No Nitro auto-imports here: test/forges.test.ts runs it with plain node.
 
 import { outbound } from './outbound.ts'
 
-export type Service = 'github' | 'gitlab' | 'gitea'
-export const SERVICES: Record<Service, string> = { github: 'GitHub', gitlab: 'GitLab', gitea: 'Gitea' }
+export type Service = 'github' | 'gitlab' | 'gitea' | 'kova'
+export const SERVICES: Record<Service, string> = { github: 'GitHub', gitlab: 'GitLab', gitea: 'Gitea', kova: 'Kova' }
 
 /**
  * Where from: the server's address (https://github.com, https://gitlab.example.com) and a token there. `internal`: an
@@ -15,8 +15,11 @@ export interface Source { service: Service, url: string, token: string, internal
 
 export interface ForgeUser { login: string, id: string, url: string }
 export interface RemoteRepo { fullName: string, name: string, description: string, private: boolean, cloneUrl: string, wiki: boolean, topics: string[] }
-export interface RemoteLabel { name: string, color: string, description: string }
+// What only a Kova has is optional in these: exports.ts writes the same shapes.
+export interface RemoteLabel { name: string, color: string, description: string, removeOnClose?: boolean }
 export interface RemoteMilestone { title: string, description: string, dueOn: string | null, closedAt: string | null }
+/** A board's column. */
+export interface RemoteColumn { name: string }
 export interface RemotePull {
   head: string
   base: string
@@ -43,6 +46,15 @@ export interface RemoteIssue {
   assignees: ForgeUser[]
   confidential: boolean
   pull: RemotePull | null
+  estimateMinutes?: number | null
+  /** 'YYYY-MM-DD'. */
+  dueOn?: string | null
+  /** On top of the list; only those who can write comment on it. */
+  pinned?: boolean
+  locked?: boolean
+  /** Its column on the board, by name, and its place in it. */
+  column?: string | null
+  position?: number
 }
 export type IssueKey = Pick<RemoteIssue, 'number' | 'ref'> & { pull: boolean }
 export interface RemoteComment {
@@ -54,7 +66,13 @@ export interface RemoteComment {
   updatedAt: string
   /** On a line of a pull request's diff: the head commit it was written on. */
   line?: { path: string, line: number, startLine: number | null, side: 'additions' | 'deletions', commitSha: string | null }
+  /** The conversation on that line is settled. */
+  resolved?: boolean
+  /** What happened, where it's more than words: 'closed', 'approved' … */
+  kind?: string
 }
+/** Time someone tracked on an issue. */
+export interface RemoteTime { number: number, user: ForgeUser | null, startedAt: string, seconds: number, note: string }
 export interface RemoteAsset { name: string, size: number, url: string, accept: string }
 export interface RemoteRelease { tag: string, title: string, body: string, draft: boolean, prerelease: boolean, createdAt: string, author: ForgeUser | null, assets: RemoteAsset[] }
 
@@ -71,18 +89,23 @@ export interface Forge {
   /** Their comments, a page at a time. `issues`: what issues() gave (GitLab asks each one for its own). */
   comments: (fullName: string, issues: IssueKey[]) => AsyncGenerator<RemoteComment[]>
   releases: (fullName: string) => Promise<RemoteRelease[]>
+  /** The board's columns and tracked time, where a forge has them. */
+  columns?: (fullName: string) => Promise<RemoteColumn[]>
+  time?: (fullName: string) => AsyncGenerator<RemoteTime[]>
 }
 
-export const openForge = (source: Source): Forge => source.service === 'gitlab' ? gitlab(source) : githubLike(source)
+export const openForge = (source: Source): Forge => source.service === 'gitlab' ? gitlab(source) : source.service === 'kova' ? kova(source) : githubLike(source)
 
 const web = (source: Source) => source.url.replace(/\/+$/, '')
 
-/** The API's root: GitHub's own host, GitHub Enterprise's /api/v3, GitLab's /api/v4, Gitea's /api/v1. */
+/** The API's root: GitHub's own host, GitHub Enterprise's /api/v3, GitLab's /api/v4, Gitea's /api/v1, Kova's /api. */
 export function apiBase(source: Source) {
   if (source.service === 'gitlab')
     return `${web(source)}/api/v4`
   if (source.service === 'gitea')
     return `${web(source)}/api/v1`
+  if (source.service === 'kova')
+    return `${web(source)}/api`
   return new URL(source.url).hostname === 'github.com' ? 'https://api.github.com' : `${web(source)}/api/v3`
 }
 
@@ -92,13 +115,16 @@ export function forgeTime(value?: string | null) {
   return value && !Number.isNaN(date.getTime()) ? date.toISOString().replace(/\.\d+Z$/, 'Z') : null
 }
 
+/** A calendar day, from a date or a time (Gitea's are the day's last second there); null for none. */
+const forgeDay = (value?: string | null) => /^\d{4}-\d{2}-\d{2}/.exec(value ?? '')?.[0] ?? null
+
 /** A label's colour as #rrggbb (GitHub and Gitea leave out the #); grey for anything else. */
 export function labelColor(value?: string | null) {
   const hex = `#${(value ?? '').replace(/^#/, '')}`.toLowerCase()
   return /^#[0-9a-f]{6}$/.test(hex) ? hex : '#cfd3d7'
 }
 
-// All three take a personal access token as a bearer token.
+// All of them take a personal access token as a bearer token.
 const headers = (source: Source, accept: string) => ({ 'authorization': `Bearer ${source.token}`, accept, 'user-agent': 'Kova' }) // i18n: a header
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -115,9 +141,9 @@ function rateLimitWait(res: Response) {
 }
 
 /** The answer, or the server's complaint thrown. Waits out a rate limit (an hour at most); never follows a redirect. */
-async function request(source: Source, url: string) {
+async function request(source: Source, url: string, timeout = 60_000) {
   for (let attempt = 0; ; attempt++) {
-    const res = await outbound(url, { headers: headers(source, 'application/json'), signal: AbortSignal.timeout(60_000), internal: source.internal }).catch((error: Error & { cause?: { code?: string } }) => {
+    const res = await outbound(url, { headers: headers(source, 'application/json'), signal: AbortSignal.timeout(timeout), internal: source.internal }).catch((error: Error & { cause?: { code?: string } }) => {
       throw new Error(t('Couldn\'t reach {host}: {error}', { host: new URL(url).host, error: error.cause?.code ?? error.message }))
     })
     if (res.ok)
@@ -142,7 +168,7 @@ async function request(source: Source, url: string) {
 const get = async <T>(source: Source, url: string) => (await request(source, url)).json() as Promise<T>
 
 /**
- * A list a page at a time, following the Link header's next (all three send one). Never to another host (the token
+ * A list a page at a time, following the Link header's next (GitHub, GitLab and Gitea send one). Never to another host (the token
  * would go along): a server that knows itself by another address (Gitea's ROOT_URL) says so instead of a short list.
  */
 async function* pages<T>(source: Source, url: string): AsyncGenerator<T[]> {
@@ -206,10 +232,21 @@ interface GhIssue {
   milestone?: { title: string } | null
   assignees?: GhUser[] | null
   pull_request?: unknown
+  locked?: boolean
+  /** Gitea's: locked, and its place among the pinned ones (0: not pinned). */
+  is_locked?: boolean
+  pin_order?: number
+  /** Gitea's too. */
+  due_date?: string | null
 }
 interface GhPull { number: number, head: { ref: string, label?: string, repo?: { full_name: string } | null }, base: { ref: string, sha?: string, repo?: { full_name: string } | null }, merge_base?: string, merged_at: string | null, merge_commit_sha?: string | null, merged_by?: GhUser | null, draft?: boolean }
 interface GhComment { issue_url?: string, pull_request_url?: string, user: GhUser | null, body: string | null, created_at: string, updated_at: string }
 interface GhReviewComment extends GhComment { path: string, line?: number | null, original_line?: number | null, start_line?: number | null, original_start_line?: number | null, side?: string, commit_id?: string, original_commit_id?: string }
+interface GhReview { id: number, user: GhUser | null, body: string | null, state: string, submitted_at: string | null, comments_count?: number }
+/** Gitea's line comments: `position` is the line in the new file, `original_position` in the old one, 0 the other. */
+interface GtLineComment { user: GhUser | null, resolver?: GhUser | null, body: string, path: string, position: number, original_position: number, commit_id?: string, created_at: string, updated_at: string }
+// GitHub's word, then Gitea's.
+const VERDICTS: Record<string, string> = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes_requested', REQUEST_CHANGES: 'changes_requested' }
 interface GhRelease { tag_name: string, name: string | null, body: string | null, draft: boolean, prerelease: boolean, created_at: string, published_at: string | null, author: GhUser | null, assets?: { name: string, size: number, url: string, browser_download_url: string }[] }
 
 /** GitHub, and Gitea (Forgejo), whose API mostly follows GitHub's. */
@@ -265,6 +302,9 @@ function githubLike(source: Source): Forge {
         milestone: i.milestone?.title ?? null,
         assignees: (i.assignees ?? []).map(person).filter(p => !!p),
         confidential: false,
+        locked: !!(i.locked ?? i.is_locked),
+        pinned: !!i.pin_order,
+        dueOn: forgeDay(i.due_date),
         pull: i.pull_request ? pulls.get(i.number) ?? null : null,
       })
       const seen = new Set<number>()
@@ -280,23 +320,49 @@ function githubLike(source: Source): Forge {
       }
     },
 
-    async* comments(repo) {
+    async* comments(repo, issues) {
       const base = (c: GhComment) => ({ author: person(c.user), body: c.body ?? '', createdAt: forgeTime(c.created_at)!, updatedAt: forgeTime(c.updated_at) ?? forgeTime(c.created_at)! })
       for await (const page of pages<GhComment>(source, `${api}/repos/${repo}/issues/comments?${per}${oldestFirst}`))
         yield page.map(c => ({ ...base(c), number: numberIn(c.pull_request_url || c.issue_url) }))
-      // ponytail: Gitea keeps review comments per review (pulls/{n}/reviews/{id}/comments); fetch those if they're missed.
-      if (gitea)
-        return
-      for await (const page of pages<GhReviewComment>(source, `${api}/repos/${repo}/pulls/comments?${per}${oldestFirst}`)) {
-        yield page.map(c => {
-          // Where it was written (the original commit and line), so it shows as outdated where the code moved on.
-          const line = c.original_line ?? c.line
-          const comment = { ...base(c), number: numberIn(c.pull_request_url) }
-          if (!line)
-            return { ...comment, body: `\`${c.path}\`\n\n${comment.body}` }
-          const startLine = c.original_start_line ?? c.start_line ?? null
-          return { ...comment, line: { path: c.path, line, startLine, side: c.side === 'LEFT' ? 'deletions' : 'additions', commitSha: c.original_commit_id ?? c.commit_id ?? null } }
-        })
+      if (!gitea) {
+        for await (const page of pages<GhReviewComment>(source, `${api}/repos/${repo}/pulls/comments?${per}${oldestFirst}`)) {
+          yield page.map(c => {
+            // Where it was written (the original commit and line), so it shows as outdated where the code moved on.
+            const line = c.original_line ?? c.line
+            const comment = { ...base(c), number: numberIn(c.pull_request_url) }
+            if (!line)
+              return { ...comment, body: `\`${c.path}\`\n\n${comment.body}` }
+            const startLine = c.original_start_line ?? c.start_line ?? null
+            return { ...comment, line: { path: c.path, line, startLine, side: c.side === 'LEFT' ? 'deletions' : 'additions', commitSha: c.original_commit_id ?? c.commit_id ?? null } }
+          })
+        }
+      }
+      // Reviews, who approved and what they said with it, are each pull request's own list; so are Gitea's line comments,
+      // a review at a time.
+      for (const { ref: number } of issues.filter(i => i.pull)) {
+        const reviews = `${api}/repos/${repo}/pulls/${number}/reviews`
+        for await (const page of pages<GhReview>(source, `${reviews}?${per}`)) {
+          for (const r of page) {
+            const [kind, createdAt] = [VERDICTS[r.state], forgeTime(r.submitted_at)]
+            // One not sent yet, or only asked for, has no time or no words.
+            if (r.state === 'PENDING' || r.state === 'REQUEST_REVIEW' || !createdAt)
+              continue
+            if (kind || r.body)
+              yield [{ number, kind, author: person(r.user), body: r.body ?? '', createdAt, updatedAt: createdAt }]
+            if (!r.comments_count)
+              continue
+            const said = await get<GtLineComment[]>(source, `${reviews}/${r.id}/comments`)
+            yield said.map(c => {
+              const old = !c.position
+              const line = c.position || c.original_position
+              return {
+                ...base(c),
+                number,
+                ...line ? { line: { path: c.path, line, startLine: null, side: old ? 'deletions' : 'additions', commitSha: c.commit_id ?? null }, resolved: !!c.resolver } : {},
+              }
+            })
+          }
+        }
       }
     },
 
@@ -331,9 +397,11 @@ interface GlIssue {
   milestone?: { title: string } | null
   assignees?: GlUser[] | null
   confidential?: boolean
+  discussion_locked?: boolean | null
+  due_date?: string | null
 }
 interface GlMerge extends GlIssue { source_branch: string, target_branch: string, source_project_id: number, target_project_id: number, merge_commit_sha?: string | null, squash_commit_sha?: string | null, merge_user?: GlUser | null, merged_by?: GlUser | null, draft?: boolean, work_in_progress?: boolean }
-interface GlNote { body: string, author: GlUser | null, created_at: string, updated_at: string, system: boolean, position?: { new_path: string, old_path: string, new_line: number | null, old_line: number | null, head_sha?: string } | null }
+interface GlNote { body: string, author: GlUser | null, created_at: string, updated_at: string, system: boolean, resolved?: boolean, position?: { new_path: string, old_path: string, new_line: number | null, old_line: number | null, head_sha?: string } | null }
 interface GlRelease { tag_name: string, name: string | null, description: string | null, created_at: string, released_at: string | null, upcoming_release?: boolean, author: GlUser | null, assets?: { links?: { name: string, url: string }[] } }
 
 function gitlab(source: Source): Forge {
@@ -362,6 +430,8 @@ function gitlab(source: Source): Forge {
     milestone: i.milestone?.title ?? null,
     assignees: (i.assignees ?? []).map(person).filter(p => !!p),
     confidential: !!i.confidential,
+    locked: !!i.discussion_locked,
+    dueOn: forgeDay(i.due_date),
     pull,
   })
 
@@ -399,14 +469,16 @@ function gitlab(source: Source): Forge {
     async* comments(repo, issues) {
       for (const i of issues) {
         for await (const page of pages<GlNote>(source, `${project(repo)}/${i.pull ? 'merge_requests' : 'issues'}/${i.ref}/notes?per_page=100&sort=asc&order_by=created_at`)) {
-          // System notes ("changed the description", "added 1 commit") are GitLab's timeline, not anyone's words.
-          yield page.filter(n => !n.system).map(n => {
+          // System notes ("changed the description", "added 1 commit") are GitLab's timeline, not anyone's words; but for
+          // approvals, which are nowhere else.
+          const approval = (n: GlNote) => n.system && n.body === 'approved this merge request'
+          yield page.filter(n => !n.system || approval(n)).map(n => {
             const p = n.position
-            const comment = { number: i.number, author: person(n.author), body: n.body, createdAt: forgeTime(n.created_at)!, updatedAt: forgeTime(n.updated_at) ?? forgeTime(n.created_at)! }
+            const comment = { number: i.number, ...approval(n) && { kind: 'approved' }, author: person(n.author), body: approval(n) ? '' : n.body, createdAt: forgeTime(n.created_at)!, updatedAt: forgeTime(n.updated_at) ?? forgeTime(n.created_at)! }
             if (!p || !(p.new_line || p.old_line))
               return comment
             const added = !!p.new_line
-            return { ...comment, line: { path: added ? p.new_path : p.old_path, line: (added ? p.new_line : p.old_line)!, startLine: null, side: added ? 'additions' : 'deletions', commitSha: p.head_sha ?? null } }
+            return { ...comment, line: { path: added ? p.new_path : p.old_path, line: (added ? p.new_line : p.old_line)!, startLine: null, side: added ? 'additions' : 'deletions', commitSha: p.head_sha ?? null }, resolved: !!n.resolved }
           })
         }
       }
@@ -426,5 +498,91 @@ function gitlab(source: Source): Forge {
         assets: [],
       }
     }),
+  }
+}
+
+interface KovaRepo { owner: string, name: string, description: string, private: boolean, topics: string[] }
+type KovaUser = Omit<ForgeUser, 'url'>
+
+/** Another Kova: its tracker is one export (exports.ts), each kind of line asked for when its turn comes. */
+function kova(source: Source): Forge {
+  const api = apiBase(source)
+  const person = (u?: KovaUser | null): ForgeUser | null => u ? { login: u.login, id: String(u.id), url: `${web(source)}/${u.login}` } : null
+  const toRepo = (r: KovaRepo): RemoteRepo => ({
+    fullName: `${r.owner}/${r.name}`,
+    name: r.name,
+    description: r.description,
+    private: r.private,
+    cloneUrl: `${web(source)}/${r.owner}/${r.name}.git`,
+    wiki: true,
+    topics: topics(r.topics),
+  })
+
+  /** The export's lines of one kind, as they come. */
+  async function* lines<T>(repo: string, only: string): AsyncGenerator<T[]> {
+    const res = await request(source, `${api}/repos/${repo}/export?only=${only}`, 3600_000)
+    const decoder = new TextDecoder()
+    let rest = ''
+    for await (const chunk of res.body! as unknown as AsyncIterable<Uint8Array>) {
+      const whole = (rest + decoder.decode(chunk, { stream: true })).split('\n')
+      rest = whole.pop()!
+      const page = whole.map(line => JSON.parse(line) as T & { type: string }).filter(line => line.type === only)
+      if (page.length)
+        yield page
+    }
+  }
+  const times = (x: { createdAt: string, updatedAt: string }) => ({ createdAt: forgeTime(x.createdAt)!, updatedAt: forgeTime(x.updatedAt) ?? forgeTime(x.createdAt)! })
+
+  return {
+    pullRefs: 'refs/pull/*/head',
+    me: async () => {
+      const { id, name } = await get<{ id: number, name: string }>(source, `${api}/me`)
+      return { id: String(id), login: name, url: `${web(source)}/${name}` }
+    },
+    repos: async () => {
+      const found: KovaRepo[] = []
+      for (let page = 1, more = true; more; page++) {
+        const list = await get<KovaRepo[]>(source, `${api}/repos?mine&sort=name&page=${page}`)
+        found.push(...list)
+        more = list.length === 200
+      }
+      return found.map(toRepo)
+    },
+    repo: async repo => toRepo(await get<KovaRepo>(source, `${api}/repos/${repo}`)),
+    labels: async repo => (await collect(lines<RemoteLabel>(repo, 'label'))).map(l => ({ name: l.name, color: labelColor(l.color), description: l.description, removeOnClose: !!l.removeOnClose })),
+    milestones: async repo => (await collect(lines<RemoteMilestone>(repo, 'milestone'))).map(m => ({ ...m, closedAt: forgeTime(m.closedAt) })),
+    columns: repo => collect(lines<RemoteColumn>(repo, 'column')),
+
+    async* issues(repo) {
+      for await (const page of lines<RemoteIssue>(repo, 'issue')) {
+        yield page.map(i => ({
+          ...i,
+          ...times(i),
+          ref: i.number,
+          author: person(i.author),
+          assignees: i.assignees.map(person).filter(p => !!p),
+          closedAt: forgeTime(i.closedAt),
+          dueOn: forgeDay(i.dueOn),
+          pull: i.pull && { ...i.pull, mergedAt: forgeTime(i.pull.mergedAt), mergedBy: person(i.pull.mergedBy) },
+        }))
+      }
+    },
+
+    async* comments(repo) {
+      for await (const page of lines<RemoteComment>(repo, 'comment'))
+        yield page.map(c => ({ ...c, ...times(c), author: person(c.author) }))
+    },
+
+    async* time(repo) {
+      for await (const page of lines<RemoteTime>(repo, 'time'))
+        yield page.map(e => ({ ...e, startedAt: forgeTime(e.startedAt)!, user: person(e.user) }))
+    },
+
+    releases: async repo => (await collect(lines<RemoteRelease>(repo, 'release'))).map(r => ({
+      ...r,
+      createdAt: forgeTime(r.createdAt)!,
+      author: person(r.author),
+      assets: r.assets.map(a => ({ name: a.name, size: a.size, url: `${web(source)}/${repo}/releases/download/${`${r.tag}/${a.name}`.split('/').map(encodeURIComponent).join('/')}`, accept: '*/*' })),
+    })),
   }
 }

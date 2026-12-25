@@ -30,6 +30,6 @@ export default defineEventHandler(async event => {
     .catch((error: FetchError) => {
       throw new Error(error.data?.message || error.data?.statusMessage || error.message)
     })
-  const reply = await mcpReply(await readBody(event), call)
+  const reply = await mcpReply(await readBody(event), call, { readOnly: event.context.user.readOnly })
   return reply ?? sendNoContent(event, 202)
 })

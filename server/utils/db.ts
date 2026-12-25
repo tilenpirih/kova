@@ -94,4 +94,4 @@ export function transaction<T>(fn: () => T): T {
   }
 }
 
-export const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z')
+export const now = (date = new Date()) => date.toISOString().replace(/\.\d+Z$/, 'Z')

@@ -50,7 +50,7 @@ export default defineEventHandler(async event => {
   const query = getQuery(event)
   const workflow = query.workflow ? String(query.workflow) : null
   const runs = all<RunRow & { actor: string | null }>(
-    `SELECT ${RUN_COLUMNS.replace(/(^|, )(\w+)/g, '$1r.$2')}, u.name AS actor FROM action_runs r LEFT JOIN users u ON u.id = r.actor_id
+    `SELECT ${RUN_COLUMNS.replace(/(^\s*|,\s+)(\w+)/g, '$1r.$2')}, u.name AS actor FROM action_runs r LEFT JOIN users u ON u.id = r.actor_id
      WHERE r.repo_id = ? AND (? IS NULL OR r.workflow = ?) ORDER BY r.id DESC LIMIT 51 OFFSET ?`,
     repo.id,
     workflow,

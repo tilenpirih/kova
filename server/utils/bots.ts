@@ -1,5 +1,4 @@
 import type { Access } from '#shared/types/git'
-import { randomBytes } from 'node:crypto'
 
 // Access tokens and deploy keys of an organization or a repo (migration 36): each one a bot, an account with that token
 // (HTTP) or SSH key alone, and a role there through repo_access. Made and revoked by the organization's owners or the
@@ -12,8 +11,8 @@ const where = (scope: BotScope) => 'orgId' in scope ? ['b.org_id = ?', scope.org
 /** A scope's tokens: who (the bot's name and its token's), its role, when made and last used, by whom. */
 export function botsOf(scope: BotScope) {
   const [sql, id] = where(scope)
-  return all<{ id: number, login: string, name: string, role: Access, createdAt: string, lastUsedAt: string | null, createdBy: string | null, fingerprint: string | null }>(
-    `SELECT u.id, u.name AS login, u.full_name AS name, b.role, u.created_at AS createdAt, coalesce(max(t.last_used_at), max(k.last_used_at)) AS lastUsedAt, c.name AS createdBy,
+  return all<{ id: number, login: string, name: string, role: Access, createdAt: string, lastUsedAt: string | null, expiresAt: string | null, createdBy: string | null, fingerprint: string | null }>(
+    `SELECT u.id, u.name AS login, u.full_name AS name, b.role, u.created_at AS createdAt, coalesce(max(t.last_used_at), max(k.last_used_at)) AS lastUsedAt, max(t.expires_at) AS expiresAt, c.name AS createdBy,
        k.fingerprint
      FROM bots b JOIN users u ON u.id = b.user_id LEFT JOIN tokens t ON t.user_id = u.id LEFT JOIN ssh_keys k ON k.user_id = u.id LEFT JOIN users c ON c.id = b.created_by
      WHERE ${sql} AND u.disabled_at IS NULL GROUP BY u.id ORDER BY u.created_at DESC`,
@@ -25,11 +24,11 @@ export function botsOf(scope: BotScope) {
  * A new token: its bot (named after where it's for and what, `acme-site-deploy`) and the token, shown once. With a
  * public key (a deploy key) that is what it signs in with, over SSH, and there's no token.
  */
-export function createBot(scope: BotScope, base: string, name: string, role: Access, createdBy: number, publicKey?: string) {
+export function createBot(scope: BotScope, base: string, name: string, role: Access, createdBy: number, { publicKey, expiresAt }: { publicKey?: string, expiresAt?: string | null } = {}) {
   const key = publicKey ? freshKey(publicKey) : undefined
   const slug = `${base}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30)
   let login = `${slug}-bot`
-  const token = key ? undefined : `gt_${randomBytes(24).toString('base64url')}`
+  let token: string | undefined
   transaction(() => {
     for (let i = 2; one('SELECT 1 FROM users WHERE name = ?', login); i++)
       login = `${slug}-bot-${i}`
@@ -38,7 +37,7 @@ export function createBot(scope: BotScope, base: string, name: string, role: Acc
     if (key)
       run('INSERT INTO ssh_keys (user_id, name, public_key, fingerprint) VALUES (?, ?, ?, ?)', id, name, key.publicKey, key.fingerprint)
     else
-      run('INSERT INTO tokens (user_id, name, token_hash) VALUES (?, ?, ?)', id, name, hashToken(token!))
+      token = addToken(id, name, 'all', expiresAt)
   })
   return { login, token, fingerprint: key?.fingerprint }
 }

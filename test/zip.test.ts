@@ -73,3 +73,40 @@ it('zips a folder: every file, its CRC, its length known ahead', async () => {
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it('past what a plain zip can count: zip64, which unzip reads', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'kova-zip-'))
+  try {
+    for (const [name, size] of [['a.bin', 50], ['b.bin', 5000], ['c.bin', 10], ['d.bin', 9000]] as const)
+      writeFileSync(join(root, name), Buffer.alloc(size, name))
+    const file = join(root, 'out.zip')
+    const list = (path: string) => execFileSync('unzip', ['-lqq', path], { encoding: 'utf8' })
+    // As if four gigabytes were 1000 bytes: big files, big places, and both.
+    const { length, chunks } = await zipFiles(root, ['a.bin', 'b.bin', 'c.bin', 'd.bin'], new Date(), 1000)
+    const parts: Buffer[] = []
+    for await (const chunk of chunks)
+      parts.push(chunk)
+    const zip = Buffer.concat(parts)
+    assert.equal(zip.length, length)
+    writeFileSync(file, zip)
+    try {
+      assert.match(execFileSync('unzip', ['-t', file], { encoding: 'utf8' }), /No errors detected/)
+      assert.match(list(file), /5000.*b\.bin[\s\S]*9000.*d\.bin/)
+    }
+    catch (error) {
+      if ((error as { code?: string }).code !== 'ENOENT')
+        throw error
+      t.skip('no unzip here')
+    }
+    // More files than it counts.
+    const many = await zipFiles(root, Array.from({ length: 1200 }).fill('c.bin'), new Date(), 1000)
+    const all: Buffer[] = []
+    for await (const chunk of many.chunks)
+      all.push(chunk)
+    assert.equal(Buffer.concat(all).length, many.length)
+    assert.equal(all.at(-2)!.readBigUInt64LE(24), 1200n)
+  }
+  finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

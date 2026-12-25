@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { RefDetail, Repo } from '#shared/types/git'
-import { mdiDeleteOutline, mdiDownload, mdiMagnify, mdiPencilOutline, mdiSourceBranch, mdiTagOutline } from '@mdi/js'
+import { mdiDeleteOutline, mdiDeleteSweepOutline, mdiDownload, mdiMagnify, mdiPencilOutline, mdiSourceBranch, mdiTagOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -27,6 +27,28 @@ async function remove(branch: string) {
   }
 }
 
+const isDefault = (r: RefDetail) => r.kind === 'branch' && r.name === props.repo.defaultBranch
+
+// Those a pull request brought in, all at once: a repository that doesn't delete them as they merge collects them.
+const merged = computed(() => (refs.value ?? []).filter(r => r.merged && !r.pull && !isDefault(r)))
+const sweeping = ref(false)
+async function sweep() {
+  const names = merged.value.map(r => r.name)
+  if (!await confirmed({ title: t('Delete {count} merged branch? | Delete {count} merged branches?', names.length), text: t('Pull requests brought in all they have: {names}. Protected ones stay.', { names: names.slice(0, 10).join(', ') + (names.length > 10 ? ' …' : '') }), action: t('Delete') }))
+    return
+  sweeping.value = true
+  let gone = 0
+  let error: unknown
+  for (const branch of names)
+    await $fetch(`/api/repos/${owner}/${name}/branches/${encodeURIComponent(branch)}`, { method: 'DELETE' }).then(() => gone++, e => error = e)
+  if (gone)
+    toast.success(t('{count} branch deleted | {count} branches deleted', gone))
+  if (error)
+    toast.error(error)
+  sweeping.value = false
+  await Promise.all([refresh(), refreshNuxtData()])
+}
+
 // One menu for every row, opened at the button pressed: a repo may have a thousand branches.
 const menu = ref<{ ref: RefDetail, at: Element }>()
 const menuOpen = ref(false)
@@ -34,7 +56,6 @@ function openMenu(e: Event, r: RefDetail) {
   menu.value = { ref: r, at: e.currentTarget as Element }
   menuOpen.value = true
 }
-const isDefault = (r: RefDetail) => r.kind === 'branch' && r.name === props.repo.defaultBranch
 const renaming = ref<{ name: string, to: string, busy: boolean }>()
 const renameCommands = computed(() => {
   const [from, to] = [renaming.value?.name, renaming.value?.to || '…']
@@ -76,6 +97,10 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
           v-model="search" :prepend-inner-icon="mdiMagnify" data-search :placeholder="kind === 'tag' ? t('Find a tag') : t('Find a branch')" density="compact" hide-details clearable
           class="w-full sm:w-auto sm:min-w-56 sm:max-w-80"
         />
+        <v-btn
+          v-if="kind === 'branch' && canWrite && merged.length > 1" :prepend-icon="mdiDeleteSweepOutline" variant="outlined" :loading="sweeping" class="sm:ml-auto"
+          :text="t('Delete {count} merged | Delete {count} merged', merged.length)" @click="sweep"
+        />
       </div>
       <v-card variant="outlined" class="border-outline-variant">
         <!-- Plain rows (CLAUDE.md): links side by side, one menu for all. -->
@@ -88,6 +113,9 @@ const archive = (ref: string, format: 'zip' | 'tar.gz') => `${repoPath(owner, na
                 <span v-else-if="r.kind === 'branch'" class="text-body-small text-medium-emphasis" :title="t('Compared with {defaultBranch}', { defaultBranch: repo.defaultBranch })">
                   {{ t('{behind} behind · {ahead} ahead', { behind: r.behind, ahead: r.ahead }) }}
                 </span>
+                <a v-if="r.merged" :href="repoPath(owner, name, 'pull', String(r.merged))" class="flex items-center gap-1 text-body-small text-tertiary no-underline hover:underline">
+                  <span class="i-mdiSourceMerge size-4" />{{ t('Merged in #{number}', { number: r.merged }) }}
+                </a>
               </div>
               <div class="flex items-center gap-2 text-body-small text-medium-emphasis min-w-0 mt-1">
                 <user-avatar :name="r.commit.author" :size="18" />

@@ -4,7 +4,8 @@ const MAX_BYTES = 10 * 1024 * 1024
 
 /**
  * A file for the wiki's pages (multipart field `file`), any kind up to 10 MB: committed into the wiki itself, under
- * uploads/, so it clones and backs up with it. Its URL (wiki-files) and whether it's a picture.
+ * uploads/, so it clones and backs up with it. Its URL (wiki-files) and whether a page shows it
+ * (a picture, a video, a sound).
  */
 export default defineEventHandler(async event => {
   const { repo } = await openRepo(event, 'write')
@@ -23,5 +24,5 @@ export default defineEventHandler(async event => {
   const path = `uploads/${randomBytes(4).toString('hex')}-${clean}`
   // A picture without what the camera wrote (server/utils/metadata.ts); any other file as it came.
   await saveWiki(event, dir, await wikiHead(dir), [{ path, content: stripMetadata(file.data, file.type ?? '') }], `Upload ${clean}`) // i18n: a commit message, in the repository's words, not the reader's
-  return { url: `/${repo.owner}/${repo.name}/wiki-files/${path}`, image: !!file.type?.startsWith('image/') }
+  return { url: `/${repo.owner}/${repo.name}/wiki-files/${path}`, image: /^(?:image|video|audio)\//.test(file.type ?? '') }
 })

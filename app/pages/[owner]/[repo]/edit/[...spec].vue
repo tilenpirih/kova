@@ -80,7 +80,7 @@ const back = () => navigateTo(repoPath(owner, name, creating ? 'tree' : 'blob', 
         <!-- eslint-disable-next-line vue/no-v-html -- sanitized on the server (server/utils/markdown.ts) -->
         <article v-else v-highlight class="markdown-body px-6 py-4 max-w-[60rem]" v-html="preview" />
       </div>
-      <commit-dialog v-model="dialog" :repo="repo" :branch="branch" :parent="view!.commit" :default-message="defaultMessage" :changes="changes" @done="done" />
+      <commit-dialog v-model="dialog" :repo="repo" :branch="branch" :edits="{ parent: view!.commit, defaultMessage, changes }" @done="done" />
     </template>
   </div>
 </template>

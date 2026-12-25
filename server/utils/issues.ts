@@ -13,13 +13,14 @@ export interface IssueRow {
   authorId: number | null
   closedAt: string | null
   confidential: number
+  lockedAt: string | null
 }
 
 /** The issue named by the route's :number in the route's repo, with the user's access; 404 if either isn't there. */
 export async function openIssue(event: H3Event, need: Access = 'read') {
   const opened = await openRepo(event, need)
   const issue = one<IssueRow>(
-    `SELECT id, repo_id AS repoId, number, title, body, author_id AS authorId, closed_at AS closedAt, confidential FROM issues WHERE repo_id = ? AND number = ?`,
+    `SELECT id, repo_id AS repoId, number, title, body, author_id AS authorId, closed_at AS closedAt, confidential, locked_at AS lockedAt FROM issues WHERE repo_id = ? AND number = ?`,
     opened.repo.id,
     Number(getRouterParam(event, 'number')),
   )
@@ -27,6 +28,17 @@ export async function openIssue(event: H3Event, need: Access = 'read') {
   if (!issue || (issue.confidential && !canSeeConfidential(event.context.user, issue.id)))
     throw createError({ statusCode: 404, message: t('No such issue') })
   return { ...opened, issue }
+}
+
+/** Throws where the conversation is locked, unless they can write. */
+export function assertUnlocked(issue: Pick<IssueRow, 'lockedAt'>, access: Access) {
+  if (issue.lockedAt && !hasAccess(access, 'write'))
+    throw createError({ statusCode: 403, message: t('This conversation is locked: only people with write access go on with it') })
+}
+
+/** The number a repo's next issue or pull request gets, in the transaction that makes it. */
+export function nextNumber(repoId: number) {
+  return one<{ n: number }>('SELECT max(coalesce((SELECT max(number) FROM issues WHERE repo_id = r.id), 0), r.last_number) + 1 AS n FROM repos r WHERE r.id = ?', repoId)!.n
 }
 
 /**
@@ -62,10 +74,10 @@ export function canSeeConfidential(user: SessionUser | undefined, issueId: numbe
  */
 export function copyIssue(issueId: number, repoId: number) {
   return transaction(() => {
-    const number = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM issues WHERE repo_id = ?', repoId)!.n
+    const number = nextNumber(repoId)
     const id = insert(
-      `INSERT INTO issues (repo_id, number, title, body, author_id, confidential, estimate_minutes, position, milestone_id)
-       SELECT ?, ?, i.title, i.body, i.author_id, i.confidential, i.estimate_minutes, ?,
+      `INSERT INTO issues (repo_id, number, title, body, author_id, confidential, estimate_minutes, due_on, position, milestone_id)
+       SELECT ?, ?, i.title, i.body, i.author_id, i.confidential, i.estimate_minutes, i.due_on, ?,
          (SELECT n.id FROM milestones n JOIN milestones m ON m.title = n.title WHERE m.id = i.milestone_id AND n.repo_id = ? AND n.closed_at IS NULL)
        FROM issues i WHERE i.id = ?`,
       repoId,
@@ -90,13 +102,33 @@ export function openRepeats(at = now()) {
   )) {
     const copy = transaction(() => {
       const copy = copyIssue(due.id, due.repoId)
-      run('UPDATE issues SET repeat = ?, repeat_at = ? WHERE id = ?', due.repeat, nextRepeat(due.repeatAt, due.repeat, at), copy.id)
+      // Its day, if it had one, was the last one's.
+      run('UPDATE issues SET repeat = ?, repeat_at = ?, due_on = NULL WHERE id = ?', due.repeat, nextRepeat(due.repeatAt, due.repeat, at), copy.id)
       run('UPDATE issues SET repeat = NULL, repeat_at = NULL WHERE id = ?', due.id)
       return copy
     })
     const repo = repoById(due.repoId)
     if (repo)
       issueEvent(repo, copy.id, 'opened', due.authorId)
+  }
+}
+
+/**
+ * Tells the people on an issue (whoever opened it, if no one is) that it's due the next day: once for each day it's
+ * due, from 7:00 UTC, and at once for one that got its date later than that.
+ */
+export function remindDue(at = Date.now()) {
+  const day = (hours: number) => new Date(at + hours * 3_600_000).toISOString().slice(0, 10)
+  for (const { id, repoId, dueOn } of all<{ id: number, repoId: number, dueOn: string }>(
+    `SELECT i.id, i.repo_id AS repoId, i.due_on AS dueOn FROM issues i JOIN repos r ON r.id = i.repo_id
+     WHERE i.due_on BETWEEN ? AND ? AND i.closed_at IS NULL AND i.due_told IS NOT i.due_on AND r.archived_at IS NULL`,
+    day(0),
+    day(17),
+  )) {
+    run('UPDATE issues SET due_told = due_on WHERE id = ?', id)
+    const repo = repoById(repoId)
+    if (repo)
+      dueEvent(repo, id, dueOn)
   }
 }
 
@@ -107,7 +139,7 @@ export function requireWrite(access: Access) {
 }
 
 const ISSUE_COLUMNS = `i.id, ro.name AS owner, r.name AS repo, i.number, i.title, i.closed_at AS closedAt, i.created_at AS createdAt, i.updated_at AS updatedAt, i.confidential, ${BLOCKED} AS blocked,
-  i.position, i.column_id AS columnId, i.estimate_minutes AS estimateMinutes, a.name AS author,
+  i.position, i.column_id AS columnId, i.estimate_minutes AS estimateMinutes, i.due_on AS dueOn, a.name AS author,
   m.id AS milestoneId, m.title AS milestoneTitle,
   p.head AS pullHead, p.base AS pullBase, p.draft AS pullDraft, p.merged_at AS pullMergedAt, p.head_owner AS pullHeadOwner,
   (SELECT count(*) FROM comments c WHERE c.issue_id = i.id AND c.kind = 'comment' AND c.pending = 0) AS comments,
@@ -121,7 +153,7 @@ function countJoins(where: string[]) {
   return `FROM issues i ${uses('r') || uses('ro') ? 'JOIN repos r ON r.id = i.repo_id JOIN users ro ON ro.id = r.owner_id ' : ''}${uses('a') ? 'LEFT JOIN users a ON a.id = i.author_id ' : ''}${uses('m') ? 'LEFT JOIN milestones m ON m.id = i.milestone_id ' : ''}LEFT JOIN pull_requests p ON p.issue_id = i.id`
 }
 
-type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone' | 'assignees' | 'pull' | 'confidential' | 'blocked'> & {
+type IssueListRow = Omit<IssueSummary, 'state' | 'labels' | 'milestone' | 'assignees' | 'tasks' | 'pull' | 'confidential' | 'blocked'> & {
   id: number
   confidential: number
   blocked: number
@@ -166,6 +198,7 @@ export function queryIssues(repoId: number | null, where: string[] = [], params:
   )
   const labels = labelsOf(rows.map(r => r.id))
   const assignees = assigneesOf(rows.map(r => r.id))
+  const tasks = tasksOf(rows.map(r => r.id))
   return rows.map(({ milestoneId, milestoneTitle, pullHead, pullBase, pullDraft, pullMergedAt, pullHeadOwner, ...r }) => ({
     ...r,
     confidential: !!r.confidential,
@@ -175,6 +208,7 @@ export function queryIssues(repoId: number | null, where: string[] = [], params:
     pull: pullHead ? { head: pullHead, headOwner: pullHeadOwner, headRepo: null, base: pullBase!, draft: !!pullDraft, mergedAt: pullMergedAt } : null,
     labels: labels.get(r.id) ?? [],
     assignees: assignees.get(r.id) ?? [],
+    tasks: tasks.get(r.id) ?? null,
     milestone: milestoneId ? { id: milestoneId, title: milestoneTitle! } : null,
   }))
 }
@@ -196,7 +230,7 @@ export function pageOffset(page: unknown) {
   return (whole(page, 1) - 1) * PAGE_SIZE
 }
 
-const ORDERS: Record<string, string> = { newest: 'i.number DESC', oldest: 'i.number', updated: 'i.updated_at DESC', comments: 'comments DESC, i.number DESC' }
+const ORDERS: Record<string, string> = { newest: 'i.number DESC', oldest: 'i.number', updated: 'i.updated_at DESC', comments: 'comments DESC, i.number DESC', due: 'i.due_on IS NULL, i.due_on, i.number DESC' }
 
 /**
  * A repo's issues, or its pull requests, as its list asks for them (the query of the page's URL): ?state (open, closed,
@@ -249,6 +283,15 @@ export function listIssues(repoId: number, user: SessionUser | undefined, query:
   return { counts, pages: Math.ceil(total / PAGE_SIZE), issues }
 }
 
+/** How many issues a repo keeps on top of its list. */
+export const MAX_PINS = 3
+
+/** The issues pinned to the top of a repo's list, as far as the user can see them. */
+export function pinnedIssues(repoId: number, user: SessionUser | undefined) {
+  const see = seeConfidential(user)
+  return queryIssues(repoId, ['i.pinned_at IS NOT NULL', see.where], see.params, MAX_PINS, { order: 'i.pinned_at' })
+}
+
 /** Issue id → its labels. */
 export function labelsOf(issueIds: number[]) {
   const map = new Map<number, Label[]>()
@@ -278,6 +321,17 @@ export function assigneesOf(issueIds: number[]) {
   for (const { issueId, name } of rows)
     map.set(issueId, [...(map.get(issueId) ?? []), name])
   return map
+}
+
+/** Issue id → how many of the tasks in its text are done; only those with any. */
+function tasksOf(issueIds: number[]) {
+  const rows = issueIds.length
+    ? all<{ id: number, body: string }>(
+        `SELECT id, body FROM issues WHERE id IN (${issueIds.map(() => '?').join(',')}) AND (instr(body, '[ ]') OR instr(body, '[x]') OR instr(body, '[X]'))`,
+        ...issueIds,
+      )
+    : []
+  return new Map(rows.map(r => [r.id, countTasks(r.body)]))
 }
 
 /** Replaces the people on an issue with these (user names; a 400 for one that doesn't exist). */

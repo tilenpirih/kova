@@ -76,23 +76,23 @@ export function runArtifacts(runId: number, version?: number) {
 }
 
 /**
- * The artifact `name` for `job` to upload into: a new one, or (v3) the one of that name, which jobs of a run fill
- * together, as on GitHub. v4 refuses a name taken by a finished one (upload-artifact deletes it first to overwrite);
+ * The artifact `name` for `job` to upload into: a new one, or (v3) the one of that name, which steps and jobs of a run
+ * fill together, as on GitHub. v4 refuses a name taken by a finished one (upload-artifact deletes it first to overwrite);
  * an unfinished one of the same job, a retried upload, starts over. Undefined when the name is taken.
  */
 export async function openArtifact(job: ArtifactJob, name: string, version: 3 | 4, days?: number) {
   const expires = new Date(Date.now() + Math.min(Math.max(Math.round(days || MAX_DAYS), 1), MAX_DAYS) * 86_400_000).toISOString().replace(/\.\d+Z$/, 'Z')
-  const found = artifactByName(job.runId, name)
-  if (found) {
-    if (found.version !== version || (version === 4 && (found.done || found.jobId !== job.id)))
-      return
-    if (version === 4)
-      await rm(artifactDir(job.repoId, found.id), { recursive: true, force: true })
-    run('UPDATE action_artifacts SET expires_at = max(expires_at, ?) WHERE id = ?', expires, found.id)
-    return artifactById(job.runId, found.id)!
-  }
-  const id = insert('INSERT INTO action_artifacts (run_id, job_id, name, version, expires_at) VALUES (?, ?, ?, ?, ?)', job.runId, job.id, name, version, expires)
-  return artifactById(job.runId, id)!
+  // One statement, not a look and then an insert: two jobs of a matrix open the same one at the same moment.
+  const made = run('INSERT INTO action_artifacts (run_id, job_id, name, version, expires_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', job.runId, job.id, name, version, expires).changes
+  const artifact = artifactByName(job.runId, name)!
+  if (made)
+    return artifact
+  if (artifact.version !== version || (version === 4 && (artifact.done || artifact.jobId !== job.id)))
+    return
+  if (version === 4)
+    await rm(artifactDir(job.repoId, artifact.id), { recursive: true, force: true })
+  run('UPDATE action_artifacts SET expires_at = max(expires_at, ?) WHERE id = ?', expires, artifact.id)
+  return artifact
 }
 
 /** `path` (with `/`) inside `root`; undefined for one that would leave it or isn't a plain relative path. */
@@ -135,8 +135,10 @@ export async function finishV3(artifact: ArtifactRow, job: ArtifactJob) {
   run('UPDATE action_artifacts SET done = 1, size = ? WHERE id = ?', size, artifact.id)
 }
 
-/** v4: the blocks the upload sent, joined in the order its block list gives, become artifact.zip. */
+/** A block's file: its id (base64, as Azure sends it) in hex, which any file system takes. */
 export const blockFile = (id: string) => Buffer.from(id, 'base64').toString('hex').slice(0, 200) || 'empty'
+
+/** v4: the blocks the upload sent, joined in the order its block list gives, become artifact.zip. */
 export async function joinBlocks(dir: string, ids: string[]) {
   const out = createWriteStream(join(dir, 'artifact.zip'))
   try {
@@ -150,8 +152,6 @@ export async function joinBlocks(dir: string, ids: string[]) {
   }
   await rm(join(dir, 'blocks'), { recursive: true, force: true })
 }
-
-/** A block's file: its id (base64, as Azure sends it) in hex, which any file system takes. */
 
 /** Removes an artifact, files and all. */
 export async function deleteArtifact(repoId: number, id: number) {

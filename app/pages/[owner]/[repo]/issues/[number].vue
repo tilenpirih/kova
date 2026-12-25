@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Commit, Repo } from '#shared/types/git'
 import type { IssueComment, IssueDetail, Label, Milestone, Reaction } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentTextMultipleOutline, mdiFileDocumentMultipleOutline, mdiFileReplaceOutline, mdiHistory, mdiLinkVariant, mdiLockOutline, mdiPencilOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArrowLeft, mdiCalendarOutline, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentOffOutline, mdiCommentOutline, mdiCommentTextMultipleOutline, mdiFileDocumentMultipleOutline, mdiFileReplaceOutline, mdiHistory, mdiLinkVariant, mdiLockOutline, mdiPencilOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -188,7 +188,7 @@ async function submitReview() {
 /** The waiting comments go out as a plain review, with what's typed in the comment box. */
 function sendPending() {
   return act('review', async () => {
-    await $fetch(`${pullApi.value}/review`, { method: 'POST', body: { state: 'comment', body: comment.value } })
+    await $fetch(`${pullApi.value}/review`, { method: 'POST', body: { state: 'comment', body: comment.value, sha: pull.value?.headSha ?? undefined } })
     comment.value = ''
   })
 }
@@ -204,6 +204,8 @@ async function commentOnLine(at: { path: string, line: number, startLine?: numbe
   return act('line', () => $fetch(`${api.value}/comments`, { method: 'POST', body: at }))
 }
 const blocking = ref(false)
+// Its due date's field, once there is one or someone sets it ("⋯").
+const settingDue = ref(false)
 const canResolve = computed(() => !!issue.value && (issue.value.canWrite || (!!user.value && issue.value.author === user.value.name)))
 // In the conversation a thread is resolved at its first comment: an outdated one is nowhere else.
 const threadOf = (c: { path: string | null, line: number | null, side: string | null, commitSha: string | null }) => `${c.path}\0${c.side}\0${c.line}\0${c.commitSha}`
@@ -222,6 +224,13 @@ async function applySuggestion(comment: number | number[]) {
   if (await act('apply', () => $fetch(`${pullApi.value}/suggestion`, { method: 'POST', body: { comment } })))
     toast.success(t('Applied: a commit on the branch'))
 }
+// The Files tab shows all changes, or only those that came after your last review.
+const sinceReview = computed({
+  get: () => !!pull.value?.reviewedSha && route.query.since === 'review',
+  set: on => router.replace({ path: route.path, query: { ...route.query, since: on ? 'review' : undefined } }),
+})
+// There, the old side is what you reviewed, not the base that comments on deleted lines are about.
+const shownThreads = computed(() => sinceReview.value ? lineComments.value.filter(c => c.side === 'additions') : lineComments.value)
 // Files you marked viewed, at the version you saw.
 const { data: viewed, refresh: refreshViewed } = useLiveFetch<Record<string, string>>(() => `${pullApi.value}/viewed`, { server: false, immediate: !!issue.value?.pull && !!user.value, default: () => ({}) })
 async function markViewed(path: string, blob: string | null) {
@@ -247,8 +256,8 @@ function movedLink(ref: string, isPull = false) {
   const at = path.lastIndexOf('/')
   return repoPath(path.slice(0, at), path.slice(at + 1), isPull ? 'pull' : 'issues', n)
 }
-const eventText = (kind: string) => ({ closed: t('closed this'), reopened: t('reopened this'), merged: t('merged this'), mentioned: t('mentioned this in') } as Record<string, string>)[kind] ?? kind
-const EVENT_ICONS: Record<string, string> = { merged: mdiSourceMerge, moved_to: mdiTruckDeliveryOutline, moved_from: mdiTruckDeliveryOutline, closed: mdiCheckCircleOutline, base: mdiSourceBranch, mentioned: mdiLinkVariant }
+const eventText = (kind: string) => ({ closed: t('closed this'), reopened: t('reopened this'), merged: t('merged this'), mentioned: t('mentioned this in'), locked: t('locked the conversation'), unlocked: t('unlocked the conversation') } as Record<string, string>)[kind] ?? kind
+const EVENT_ICONS: Record<string, string> = { merged: mdiSourceMerge, moved_to: mdiTruckDeliveryOutline, moved_from: mdiTruckDeliveryOutline, closed: mdiCheckCircleOutline, base: mdiSourceBranch, mentioned: mdiLinkVariant, due: mdiCalendarOutline, locked: mdiCommentOffOutline, unlocked: mdiCommentOutline }
 function fromIcon({ isPull, state }: NonNullable<IssueComment['from']>) {
   if (state === 'merged')
     return { icon: mdiSourceMerge, color: 'tertiary', text: t('Merged') }
@@ -270,7 +279,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             {{ issue.title }} <span class="text-medium-emphasis font-400">#{{ issue.number }}</span>
           </h1>
           <v-btn v-if="issue.canEdit" :prepend-icon="mdiPencilOutline" variant="outlined" size="small" class="icon-on-phone mt-0.5" :aria-label="t('Edit')" :text="t('Edit')" @click="edit" />
-          <issue-menu :issue="issue" :owner="owner" :name="name" @changed="refresh" @block="blocking = true" />
+          <issue-menu :issue="issue" :owner="owner" :name="name" @changed="refresh" @block="blocking = true" @due="settingDue = true" />
         </div>
         <div class="flex flex-wrap items-center gap-2 text-body-medium">
           <v-chip :prepend-icon="stateChip.icon" :color="stateChip.color" variant="flat" :text="stateChip.text" />
@@ -278,6 +287,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             v-if="issue.confidential" :prepend-icon="mdiLockOutline" color="warning" variant="tonal" :text="t('Confidential')"
             :title="t('Only its author, the people on it and those who can write see it')"
           />
+          <v-chip v-if="issue.locked" :prepend-icon="mdiCommentOffOutline" variant="tonal" :text="t('Locked')" :title="t('Only people with write access can comment')" />
           <span v-if="pull" class="text-medium-emphasis flex flex-wrap items-center gap-1">
 
             <i18n-t v-if="pull.mergedAt" tag="span" keypath="{name} merged {count} commit into {base} | {name} merged {count} commits into {base}" :plural="pull.ahead">
@@ -339,7 +349,11 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
         </v-list>
       </v-card>
       <div v-else-if="pull && pullTab === 'files'" class="flex flex-col gap-2 -mx-4 sm:-mx-6 lg:-mx-8">
-        <div class="flex items-center justify-end gap-2 px-4">
+        <div class="flex flex-wrap items-center justify-end gap-2 px-4">
+          <v-btn-toggle v-if="pull.reviewedSha" v-model="sinceReview" mandatory density="compact" variant="outlined" divided class="me-auto" :aria-label="t('Changes shown')">
+            <v-btn :value="false" size="small" :text="t('All changes')" />
+            <v-btn :value="true" size="small" :text="t('Since your review')" />
+          </v-btn-toggle>
           <v-btn
             v-if="suggestions.length > 1" size="small" variant="tonal" color="primary" :prepend-icon="mdiFileReplaceOutline" :loading="busy === 'apply'" :disabled="!!busy"
             :title="t('One commit on the branch with all of them')"
@@ -372,9 +386,9 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           </v-menu>
         </div>
         <lazy-commit-diff
-          class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch?head=${pull.headSha}`" :diff-style="diffStyle"
-          :picture="(side, path) => pictureUrl(owner, name, side === 'after' ? pull!.headSha : pull!.mergeBase, path)"
-          :threads="lineComments" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" :can-resolve="canResolve"
+          class="hairline-b min-h-[60dvh]" :src="`/api/repos/${owner}/${name}/pulls/${number}/patch?head=${pull.headSha}${sinceReview ? '&since=review' : ''}`" :diff-style="diffStyle"
+          :picture="(side, path) => pictureUrl(owner, name, side === 'after' ? pull!.headSha : sinceReview ? pull!.reviewedSha : pull!.mergeBase, path)"
+          :threads="shownThreads" :new-only="sinceReview" :can-comment="!!user && !pull.mergedAt && issue.state === 'open'" :head-sha="pull.headSha" :can-resolve="canResolve"
           :can-apply="canApply" :picked="suggestions.length > 1 ? picked : undefined" :viewed="user ? viewed : undefined" review :reviewing="pending.length > 0"
           :on-comment="commentOnLine" @remove="deleteComment" @resolve="resolveThread" @apply="applySuggestion" @pick="pick" @viewed="markViewed"
         />
@@ -439,6 +453,9 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
                   <span class="branch-chip">{{ c.source.split(' ')[1] }}</span>
                 </template>
               </i18n-t>
+              <template v-else-if="c.kind === 'due'">
+                {{ c.source ? t('set the due date to {date}', { date: dates.formatDay(c.source) }) : t('took the due date off') }}
+              </template>
               <template v-else>
                 {{ eventText(c.kind) }}
               </template>
@@ -461,7 +478,8 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
 
           <pull-merge-box v-if="pull" :pull="pull" :owner="owner" :name="name" :number="issue.number" :can-edit="issue.canEdit" :can-write="issue.canWrite" @changed="refresh" />
 
-          <div v-if="user" class="flex flex-col gap-2">
+          <v-alert v-if="user && issue.locked && !issue.canWrite" type="info" variant="tonal" density="compact" :icon="mdiCommentOffOutline" :text="t('The conversation is locked: only people with write access can comment.')" />
+          <div v-else-if="user" class="flex flex-col gap-2">
             <v-alert v-if="pending.length" type="warning" variant="tonal" density="compact">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="flex-1 min-w-48">{{ t('{count} line comment waits in your review: only you see it until you send your review. | {count} line comments wait in your review: only you see them until you send your review.', pending.length) }}</span>
@@ -549,6 +567,14 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
               <v-icon :icon="mdiRepeat" size="16" />
               <span :title="dates.datetime(issue.repeat.at)">{{ t('{every}, next on {date}', { every: ({ daily: t('Every day'), weekly: t('Every week'), monthly: t('Every month') })[issue.repeat.every], date: dates.date(issue.repeat.at) }) }}</span>
             </span>
+          </div>
+          <div v-if="issue.dueOn || settingDue" class="flex flex-col gap-1">
+            <span class="text-label-large" :class="overdue(issue) ? 'text-error' : 'text-medium-emphasis'">{{ overdue(issue) ? t('Overdue') : t('Due date') }}</span>
+            <date-field
+              v-if="issue.canWrite" :model-value="issue.dueOn" :aria-label="t('Due date')" density="compact" hide-details clearable
+              @update:model-value="day => (day ?? null) !== issue!.dueOn && patch({ dueOn: day ?? null }, { dueOn: day ?? null })"
+            />
+            <span v-else class="text-body-medium">{{ dates.formatDay(issue.dueOn) }}</span>
           </div>
           <div v-if="issue.canWrite || issue.milestone" class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">{{ t('Milestone') }}</span>

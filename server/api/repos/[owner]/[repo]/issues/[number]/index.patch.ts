@@ -74,6 +74,14 @@ defineRouteMeta({
                   'null',
                 ],
               },
+              dueOn: {
+                type: [
+                  'string',
+                  'null',
+                ],
+                format: 'date',
+                description: 'The day an issue is to be done by',
+              },
               columnId: {
                 type: [
                   'integer',
@@ -82,6 +90,14 @@ defineRouteMeta({
               },
               position: {
                 type: 'number',
+              },
+              pinned: {
+                type: 'boolean',
+                description: 'On top of the repository\'s list, three at most',
+              },
+              locked: {
+                type: 'boolean',
+                description: 'Only people with write access comment',
               },
             },
             required: [],
@@ -105,6 +121,7 @@ export default defineEventHandler(async event => {
   const metadata = ISSUE_METADATA.some(k => k in input)
   if ((!writer && !author) || (!writer && metadata))
     throw createError({ statusCode: 403, message: t('You need write access to this repository') })
+  assertUnlocked(issue, access)
 
   changeIssue(repo, issue, input, user.id)
   // Commits that came to a pull request while it was closed.

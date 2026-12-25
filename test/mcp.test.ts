@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
-import { mcpReply } from '../server/utils/mcp.ts'
+import { MCP_TOOLS, mcpReply } from '../server/utils/mcp.ts'
 
 it('mcp: negotiates a version, lists tools, maps calls to the API and reports errors to the model', async () => {
   const calls: unknown[] = []
@@ -16,6 +16,11 @@ it('mcp: negotiates a version, lists tools, maps calls to the API and reports er
   const { tools } = (await mcpReply({ id: 2, method: 'tools/list' }, call))!.result as { tools: { name: string, inputSchema: any }[] }
   const create = tools.find(t => t.name === 'create_issue')!
   assert.deepEqual(create.inputSchema.required, ['owner', 'repo', 'title'])
+  // Every tool that sends something but a GET says so, and a token that only reads isn't offered it.
+  for (const t of Object.values(MCP_TOOLS))
+    assert.equal(/method: '/.test(String(t.request)), t.changes, t.description)
+  const { tools: reading } = (await mcpReply({ id: 2, method: 'tools/list' }, call, { readOnly: true }))!.result as { tools: { name: string }[] }
+  assert.ok(reading.some(t => t.name === 'get_issue') && !reading.some(t => t.name === 'create_issue'))
 
   await mcpReply({ id: 3, method: 'tools/call', params: { name: 'create_issue', arguments: { owner: 'a b', repo: 'x', title: 'Hi', labels: [1] } } }, call)
   assert.deepEqual(calls.at(-1), { path: '/api/repos/a%20b/x/issues', method: 'POST', body: { title: 'Hi', labels: [1] } })

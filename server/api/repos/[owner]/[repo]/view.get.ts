@@ -7,13 +7,14 @@ const MAX_BLOB = 1024 * 1024
 const README = /^readme(?:\.(?:md|markdown|mdown|txt|rst))?$/i
 const MARKDOWN = /\.(?:md|markdown|mdown)$/i
 const TABLE = /\.[ct]sv$/i
+const NOTEBOOK = /\.ipynb$/i
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 // A folder at a commit never changes: its entries, README and last commit kept, by the ref it was asked by too (the
 // README's links use it). ~5–300 KB each, a big folder or README the most.
 const folders = memo<RepoView>(48)
-// A markdown file as a page, by the same.
-const documents = memo<string>(24)
+// A markdown file or a notebook as a page, by the same.
+const documents = memo<string | undefined>(24)
 
 /** A path at `?spec=<ref>/<path>` (or `?ref=` and `?path=`): a directory's entries and README, or a file's contents. */
 export default defineEventHandler(async (event): Promise<RepoView> => {
@@ -34,11 +35,12 @@ export default defineEventHandler(async (event): Promise<RepoView> => {
       return { ref: at.ref, commit, path, last, type: 'blob', blob: { sha: entry.sha, size: awaited.size, binary: false, content: null, awaited: true } }
     if (lfs)
       content = lfs.size <= MAX_BLOB ? await readFile(lfs.file) : null
-    // Git's own test: a NUL byte in the first 8000.
-    const binary = content?.subarray(0, 8000).includes(0) ?? false
+    // Git's own test, a NUL byte in the first 8000, which a PDF may pass as text.
+    const binary = !!content && (['video', 'audio', 'pdf'].includes(mediaKind(path)!) || content.subarray(0, 8000).includes(0))
     const text = content && !binary ? content.toString() : null
-    const html = text && MARKDOWN.test(path)
-      ? await documents([dir, commit, path, at.ref].join('\0'), async () => renderMarkdown(text, { repo: `${owner}/${name}`, ref: at.ref, dir: path.split('/').slice(0, -1).join('/'), anchors: true }))
+    const place = { repo: `${owner}/${name}`, ref: at.ref, dir: path.split('/').slice(0, -1).join('/') }
+    const html = text && (MARKDOWN.test(path) || NOTEBOOK.test(path))
+      ? await documents([dir, commit, path, at.ref].join('\0'), async () => MARKDOWN.test(path) ? renderMarkdown(text, { ...place, anchors: true }) : renderNotebook(text, place))
       : undefined
     const table = text && TABLE.test(path) ? csvTable(text, escapeHtml) : undefined
     return { ref: at.ref, commit, path, last, type: 'blob', blob: { sha: entry.sha, size: lfs?.size ?? entry.size, binary, content: text, foreign: (text !== null && !isUtf8(content!)) || undefined, html, ...table } }

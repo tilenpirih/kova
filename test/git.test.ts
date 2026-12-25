@@ -6,8 +6,9 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, it } from 'node:test'
-import { blame, cloneBare, cloneLocal, commitFiles, commitTally, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, postReceiveHook, preReceiveHook, rebaseOnto, renameBranch, repoDir, repoSize, resolveSpec, startFrom, treeEntry, updateRef } from '../server/utils/git.ts'
+import { blame, cloneBare, cloneLocal, commitFiles, commitTally, commitTree, defaultBranch, deleteRef, fetchLocal, git, grep, housekeep, isRefName, lastCommits, listRefs, log, matchesPattern, memo, mergeTree, parseBlame, parseLfsCommand, parseSshCommand, postReceiveHook, preReceiveHook, rebaseOnto, renameBranch, renamedFrom, repoDir, repoSize, resolveSpec, startFrom, transplant, treeEntry, updateRef } from '../server/utils/git.ts'
 import { isInternalAddress, isPublicHost } from '../server/utils/outbound.ts'
+import { codeQuery } from '../shared/utils/codeQuery.ts'
 import './t.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'git-test-'))
@@ -60,7 +61,8 @@ it('blame: lines grouped by the commit that last changed them, dates in the auth
   writeFileSync(join(work, 'b.txt'), 'one\n\tTWO\nthree\n')
   sh('commit', '-qam', 'louder')
   const second = sh('rev-parse', 'HEAD')
-  const { commits, hunks } = parseBlame(await git(dir, ['blame', '--porcelain', second, '--', 'b.txt']))
+  const { commits, hunks, before } = parseBlame(await git(dir, ['blame', '--porcelain', second, '--', 'b.txt']))
+  assert.deepEqual(before, { [second]: { sha: first, path: 'b.txt' } })
   assert.deepEqual(hunks, [{ sha: first, lines: ['one'] }, { sha: second, lines: ['\tTWO'] }, { sha: first, lines: ['three'] }])
   assert.deepEqual(commits[first], { sha: first, subject: 'three lines', author: 'Ann', email: 'ann@x', date: '2026-01-02T03:04:05+01:30' })
 
@@ -215,6 +217,17 @@ it('the post-receive hook: what changed, and a link to each branch\'s pull reque
   assert.deepEqual(push({}, ':refs/heads/new', `${main}:refs/tags/v1`, `${main}:refs/heads/a#b`), { said: [], moved: [`${main} ${zero} refs/heads/new`, `${zero} ${main} refs/tags/v1`, `${zero} ${main} refs/heads/a#b`] })
   assert.equal(push({}, ...[1, 2, 3, 4, 5].map(n => `${main}:refs/heads/many${n}`)).said.length, 6, 'three at most')
   assert.deepEqual(push({ FORGE_WEB: '' }, `${main}:refs/heads/quiet`).said, [])
+  assert.equal(execFileSync('git', ['-C', bare, 'symbolic-ref', 'HEAD'], { encoding: 'utf8' }).trim(), 'refs/heads/main')
+
+  // The first branch of an empty repository is its default one: a clone has something to check out.
+  for (const [branches, first] of [[['trunk'], 'trunk'], [['a', 'master'], 'master'], [['z', 'b'], 'z'], [['main', 'master'], 'main']] as const) {
+    rmSync(bare, { recursive: true })
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare])
+    const { said } = push({ FORGE_NEW: 'acme/app (private)' }, ...branches.map(b => `${main}:refs/heads/${b}`))
+    assert.deepEqual(said.slice(0, 2), ['acme/app (private) is here now:', 'https://kova.test/acme/app'])
+    assert.equal(said.filter(l => l.startsWith('Open a')).length, branches.length - 1, 'nothing to open for the default one')
+    assert.equal(execFileSync('git', ['-C', bare, 'symbolic-ref', 'HEAD'], { encoding: 'utf8' }).trim(), `refs/heads/${first}`)
+  }
 })
 
 it('grep: lines with the text as typed, any case, grouped by file; none is an empty list', async () => {
@@ -226,6 +239,52 @@ it('grep: lines with the text as typed, any case, grouped by file; none is an em
   assert.deepEqual((await grep(dir, commit, '-e alpha')).files.map(f => f.path), ['g:1.txt'])
   assert.deepEqual((await grep(dir, commit, 'a.p')).files, [])
   assert.equal((await grep(dir, commit, 'a', { maxBuffer: 20 })).truncated, true)
+})
+
+it('a renamed file\'s history goes on under its old name', async () => {
+  const text = Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n')
+  writeFileSync(join(work, 'old name.txt'), text)
+  sh('add', '-A')
+  sh('commit', '-qm', 'born')
+  const born = sh('rev-parse', 'HEAD')
+  mkdirSync(join(work, 'ž'))
+  sh('mv', 'old name.txt', 'ž/new.txt')
+  writeFileSync(join(work, 'ž/new.txt'), `${text}\nand one more`)
+  sh('commit', '-qam', 'moved')
+  const moved = sh('rev-parse', 'HEAD')
+  assert.deepEqual((await log(dir, moved, { path: 'ž/new.txt' })).map(c => c.sha), [moved])
+  assert.deepEqual(await renamedFrom(dir, moved, 'ž/new.txt'), { sha: born, path: 'old name.txt' })
+  assert.equal(await renamedFrom(dir, born, 'old name.txt'), undefined)
+  // Blame crosses the rename by itself, and says where the lines were.
+  const { hunks, before } = await blame(dir, moved, 'ž/new.txt')
+  assert.deepEqual(hunks.map(h => h.sha), [born, moved])
+  assert.deepEqual(before[moved], { sha: born, path: 'old name.txt' })
+  sh('rm', '-rq', 'ž')
+  sh('commit', '-qm', 'gone again')
+})
+
+it('a code search looks only where its path: words say', async () => {
+  assert.deepEqual(codeQuery('  use path:server/ fetch PATH:*.ts '), { text: 'use fetch', paths: ['server/', '*.ts'] })
+  assert.deepEqual(codeQuery('path:server/'), { text: 'path:server/', paths: [] })
+  assert.deepEqual(codeQuery('path: string'), { text: 'path: string', paths: [] })
+  mkdirSync(join(work, 'Where', 'deep'), { recursive: true })
+  for (const path of ['Where/a.ts', 'Where/deep/b.vue', 'Where/[c].ts', 'where.md'])
+    writeFileSync(join(work, path), 'needle here\n')
+  sh('add', '-A')
+  sh('commit', '-qm', 'where')
+  const commit = sh('rev-parse', 'HEAD')
+  const found = async (...paths: string[]) => (await grep(dir, commit, 'needle', { paths })).files.map(f => f.path).sort()
+  assert.deepEqual(await found(), ['Where/[c].ts', 'Where/a.ts', 'Where/deep/b.vue', 'where.md'])
+  assert.deepEqual(await found('where/'), ['Where/[c].ts', 'Where/a.ts', 'Where/deep/b.vue'])
+  assert.deepEqual(await found('*.ts'), ['Where/[c].ts', 'Where/a.ts'])
+  assert.deepEqual(await found('where/*.vue', '*.md'), ['Where/deep/b.vue', 'where.md'])
+  // What git would read as a pattern or as its own magic is a name.
+  assert.deepEqual(await found('[c]'), ['Where/[c].ts'])
+  assert.deepEqual(await found(':(top)'), [])
+  assert.deepEqual(await found('?.ts'), [])
+  assert.deepEqual(await found('a\0b'), [])
+  sh('rm', '-rq', 'Where', 'where.md')
+  sh('commit', '-qm', 'nowhere')
 })
 
 it('searches ignore the case of every alphabet, whatever the server\'s own language', async () => {
@@ -533,4 +592,39 @@ it('forks: a local clone of branches and tags with no remote, a fork\'s branch f
   rmSync(upstream, { recursive: true, force: true })
   assert.equal((await git(fork, ['fsck', '--no-progress', '--no-dangling'])).trim(), '')
   rmSync(root, { recursive: true, force: true })
+})
+
+it('transplant: a commit once more on another branch, its author\'s; a merge as what it brought; and taken out again', async () => {
+  const me = { name: 'Me', email: 'me@x' }
+  sh('checkout', '-q', '-b', 'pick-from', head)
+  writeFileSync(join(work, 'picked.txt'), 'one\n')
+  sh('add', 'picked.txt')
+  execFileSync('git', ['-C', work, '-c', 'user.name=Ann', '-c', 'user.email=ann@x', 'commit', '-qm', 'Pick me\n\nIt says why.'], { env: { ...process.env, GIT_AUTHOR_DATE: '2026-01-02T03:04:05+0130' } })
+  const sha = sh('rev-parse', 'HEAD')
+  sh('checkout', '-q', '-b', 'pick-onto', head)
+  writeFileSync(join(work, 'other.txt'), 'other\n')
+  sh('add', 'other.txt')
+  sh('commit', '-qm', 'other')
+  const onto = sh('rev-parse', 'HEAD')
+
+  const picked = await transplant(dir, 'pick', { sha, parent: head }, onto, me)
+  assert.equal(sh('show', '-s', '--format=%an %aI|%cn|%P|%B', picked!), `Ann 2026-01-02T03:04:05+01:30|Me|${onto}|Pick me\n\nIt says why.\n\n(cherry picked from commit ${sha})`)
+  assert.equal(sh('show', `${picked}:picked.txt`), 'one')
+  assert.equal(sh('show', `${picked}:other.txt`), 'other')
+  // There already; and in a merge, brought into its first parent.
+  assert.equal(await transplant(dir, 'pick', { sha, parent: head }, picked!, me), undefined)
+  sh('merge', '-q', '--no-ff', '-m', 'merged', 'pick-from')
+  const merged = sh('rev-parse', 'HEAD')
+  const again = await transplant(dir, 'pick', { sha: merged, parent: onto }, head, me)
+  assert.equal(sh('diff', '--name-only', head, again!), 'picked.txt')
+
+  const undone = await transplant(dir, 'revert', { sha: merged, parent: onto }, merged, me)
+  assert.equal(sh('show', '-s', '--format=%an|%B', undone!), `Me|Revert "merged"\n\nThis reverts commit ${merged}.`)
+  assert.equal(sh('diff', '--name-only', onto, undone!), '')
+  assert.equal(await transplant(dir, 'revert', { sha, parent: head }, onto, me), undefined)
+  // The same file with other words in it.
+  writeFileSync(join(work, 'picked.txt'), 'two\n')
+  sh('commit', '-qam', 'changed since')
+  assert.equal(await transplant(dir, 'revert', { sha, parent: head }, sh('rev-parse', 'HEAD'), me), null)
+  sh('checkout', '-q', 'main')
 })

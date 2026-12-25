@@ -34,9 +34,13 @@ export interface IssueSummary {
   labels: Label[]
   milestone: { id: number, title: string } | null
   comments: number
+  /** The tasks in its text (`- [ ]`), where it has any. */
+  tasks: { done: number, total: number } | null
   /** Time tracked on it, all of it, in seconds. */
   spentSeconds: number
   estimateMinutes: number | null
+  /** The day it's to be done by, 'YYYY-MM-DD'. */
+  dueOn: string | null
   columnId: number | null
   position: number
   createdAt: string
@@ -124,6 +128,9 @@ export interface TagRule {
 }
 
 /** Where a pull request stands, and what the viewer may do with it. */
+/** A merge commit, one commit with all the changes, or its commits on top of the base. */
+export type MergeMethod = 'merge' | 'squash' | 'rebase'
+
 export interface PullDetail extends PullSummary {
   /** Its commits now, or when it was merged. null: the branch is gone. */
   headSha: string | null
@@ -158,11 +165,16 @@ export interface PullDetail extends PullSummary {
   /** Why the viewer can't merge it now; null: they can. */
   blocked: string | null
   /** Set to merge by itself once its checks and approvals are in: how, and whose decision it was. */
-  autoMerge: { method: 'merge' | 'squash' | 'rebase', by: string | null } | null
+  autoMerge: { method: MergeMethod, by: string | null } | null
   /** The viewer may set that: it only waits for approvals, checks and the like. */
   canAutoMerge: boolean
   canReview: boolean
   canDeleteBranch: boolean
+  /** How the repository merges, the one it prefers first; and that its branch goes with that. */
+  mergeMethods: MergeMethod[]
+  deletesBranch: boolean
+  /** The head the viewer last reviewed, when commits came since: they can look at only those (patch's ?since=review). */
+  reviewedSha: string | null
 }
 
 /** Another issue or pull request, as an issue's page names it. */
@@ -192,7 +204,8 @@ export interface IssueComment {
   html: string
   /**
    * 'comment'; a review: 'approved', 'changes_requested'; or an event: 'closed' (body: the pull request that fixed it),
-   * 'reopened', 'merged' (body: how), 'base' (a pull request's base branch changed; body: "from to"), 'mentioned' (in
+   * 'reopened', 'merged' (body: how), 'base' (a pull request's base branch changed; body: "from to"), 'due' (body:
+   * the day it's due, or nothing), 'mentioned' (in
    * another issue or pull request, `from`).
    */
   kind: string
@@ -242,8 +255,14 @@ export interface IssueDetail extends IssueSummary {
   canWrite: boolean
   /** May edit the title and text: the author too. */
   canEdit: boolean
+  /** An issue, to the repo's admins. */
+  canDelete: boolean
   /** The signed-in user hears of what happens on it. */
   subscribed: boolean
+  /** On top of the repo's list. */
+  pinned: boolean
+  /** Only people with write access comment, react and edit. */
+  locked: boolean
   /** It comes back: a copy opens at `at`, then again every day, week or month. */
   repeat: { every: Repeat, at: string } | null
   /** The issues it waits for, and those that wait for it, as far as the viewer can see them. */

@@ -91,6 +91,7 @@ function label(e: AuditEntry) {
     case 'org.token_created': return t('Made an access token')
     case 'repo.token_revoked':
     case 'org.token_revoked': return t('Revoked an access token')
+    case 'repo.issue_deleted': return t('Deleted an issue')
     case 'repo.push_mirror_added': return t('Added a push mirror')
     case 'repo.push_mirror_removed': return t('Removed a push mirror')
     case 'org.created': return t('Made an organization')
@@ -122,7 +123,7 @@ function detail(e: AuditEntry) {
     case 'auth.email_changed': return `${d.from} → ${d.to}`
     case 'user.invited':
     case 'user.invite_revoked': return d.email
-    case 'repo.created': return d.import ?? ''
+    case 'repo.created': return d.import ?? (d.push ? t('by pushing to it') : '')
     case 'repo.renamed':
     case 'repo.transferred':
     case 'org.renamed': return t('was {from}', { from: d.from })
@@ -133,6 +134,7 @@ function detail(e: AuditEntry) {
     case 'org.team_changed':
     case 'org.team_deleted': return d.team
     case 'repo.protection': return d.pattern
+    case 'repo.issue_deleted': return `#${d.number} ${d.title}`
     case 'repo.branch_renamed': return `${d.from} → ${d.name}`
     case 'repo.webhook_added':
     case 'repo.webhook_changed':

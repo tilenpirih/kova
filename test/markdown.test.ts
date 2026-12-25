@@ -75,3 +75,25 @@ it('footnotes: at the end, there and back, each comment\'s its own', () => {
 it('a Mermaid diagram stays code here, for the browser to draw', () => {
   assert.equal(comment('```mermaid\ngraph TD; A-->B\n```'), '<pre><code class="language-mermaid">graph TD; A--&gt;B\n</code></pre>')
 })
+
+it('a video or a sound where a picture is written plays, with controls and never by itself', () => {
+  assert.equal(comment('![The bug](/acme/site/uploads/abc.mp4)'), '<p><video src="/acme/site/uploads/abc.mp4" controls preload="metadata" playsinline aria-label="The bug"></video></p>')
+  assert.equal(readme('![](demo.webm?raw=1)'), '<p><video src="/acme/site/raw/main/docs/demo.webm" controls preload="metadata" playsinline></video></p>')
+  assert.match(readme('![Ring](a/ring.mp3)'), /^<p><audio src="\/acme\/site\/raw\/main\/docs\/a\/ring\.mp3" controls/)
+  assert.equal(readme('<video src="a.mp4" autoplay loop onplay="x()" poster="javascript:x()"></video>'), '<p><video src="/acme/site/raw/main/docs/a.mp4" controls preload="metadata"></video></p>')
+  assert.match(readme('<video width="320"><source src="a.mp4" type="video/mp4"></video>'), /<video width="320" controls preload="metadata"><source type="video\/mp4" src="\/acme\/site\/raw\/main\/docs\/a\.mp4">/)
+  assert.match(readme('![Shot](a.png)'), /<img src="\/acme\/site\/raw\/main\/docs\/a\.png" alt="Shot" loading="lazy"/)
+})
+
+it('math is kept from the rest of the text; prices, variables and code are not math', () => {
+  const math = (tex: string) => `<code class="language-math">${tex}</code>`
+  assert.equal(comment('So $a_1 * b_2 * c$ and $`x`$.'), `<p>So ${math('a_1 * b_2 * c')} and ${math('x')}.</p>`)
+  assert.equal(comment('$a < b$'), `<p>${math('a &lt; b')}</p>`)
+  assert.equal(comment('$$x$$ in a line'), '<p><code class="language-math math-display">x</code> in a line</p>')
+  for (const block of ['$$\\frac{1}{2}$$', '$$\n\\frac{1}{2}\n$$', '```math\n\\frac{1}{2}\n```'])
+    assert.match(comment(block), /^<pre><code class="language-math">\\frac\{1\}\{2\}\n?<\/code><\/pre>$/)
+  assert.equal(comment('> $$\n> a\n> $$'), '<blockquote>\n<pre><code class="language-math">a</code></pre>\n</blockquote>')
+  for (const text of ['It costs $5, or $10', 'from $5 to $10', '$HOME/$USER', 'US$5 and a$b$c', '$ x $', '\\$x$', '$$', '$$\nnever closed'])
+    assert.doesNotMatch(comment(text), /math/, text)
+  assert.equal(comment('`$x$`'), '<p><code>$x$</code></p>')
+})

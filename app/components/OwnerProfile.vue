@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, mdiClose, mdiCodeBraces, mdiCogOutline, mdiFolderOutline, mdiLockOutline, mdiMagnify, mdiPinOutline, mdiPlus, mdiPulse, mdiSourceRepository, mdiStarOutline, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, mdiClose, mdiCodeBraces, mdiCogOutline, mdiFileSearchOutline, mdiFolderOutline, mdiLockOutline, mdiMagnify, mdiPinOutline, mdiPlus, mdiPulse, mdiSourceRepository, mdiStarOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // A user's or organization's page: their repos; an organization's subgroups and members, which its owners manage
 // here. A subgroup (acme/platform) is an organization too: /acme/platform shows it (app/pages/[owner]/[repo].vue).
 const props = defineProps<{ name: string }>()
 
 const route = useRoute()
+const user = useUser()
 const api = computed(() => `/api/owners/${encodeURIComponent(props.name)}`)
 const { data: owner, error, refresh } = await useLiveFetch(() => `/api/owners/${encodeURIComponent(props.name)}`)
 if (error.value)
@@ -143,8 +144,9 @@ async function removeMember(user: string) {
         </v-card>
       </div>
       <!-- Only where there's something to pin. -->
-      <div v-if="owner.canPin && (owner.pins.length || found?.count || owner.subgroups.length)" class="flex justify-end -my-2">
-        <v-btn :prepend-icon="mdiPinOutline" variant="text" size="small" :text="owner.pins.length ? t('Change pins') : t('Pin repositories')" @click="choosePins" />
+      <div v-if="user && (found?.count || owner.subgroups.length)" class="flex justify-end flex-wrap -my-2">
+        <v-btn :to="{ path: '/explore', query: { tab: 'code', owner: owner.name } }" :prepend-icon="mdiFileSearchOutline" variant="text" size="small" :text="t('Search the code')" />
+        <v-btn v-if="owner.canPin" :prepend-icon="mdiPinOutline" variant="text" size="small" :text="owner.pins.length ? t('Change pins') : t('Pin repositories')" @click="choosePins" />
       </div>
       <v-dialog v-model="pinning" max-width="560">
         <v-card :title="t('Pinned repositories')" :subtitle="t('Up to six, on top of this page, in this order.')">

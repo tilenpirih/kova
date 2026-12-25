@@ -1,6 +1,4 @@
 import type { H3Event } from 'h3'
-import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
 import { z } from 'zod'
 
 // Git LFS's HTTP API at <repo>.git/info/lfs (what git-lfs derives from the clone URL): the batch call, then each
@@ -24,9 +22,10 @@ export default defineEventHandler(async event => {
   const repo = findRepoOrMoved(getRouterParam(event, 'owner', { decode: true }) ?? '', (getRouterParam(event, 'repo') ?? '').replace(/\.git$/, ''))
   const path = getRouterParam(event, 'path') ?? ''
   const header = getHeader(event, 'authorization')
-  const tokenUser = repo && lfsTokenUserId(header, repo.id)
-  const user = tokenUser ? userById(tokenUser) : event.context.user
-  const access = repo && accessTo(repo, user)
+  const transfer = repo && readLfsToken(header, repo.id)
+  const user = transfer ? userById(transfer.userId) : event.context.user
+  // One given for a download (to an access token that only reads, say) uploads nothing.
+  const access = repo && accessTo(repo, user && transfer && !transfer.upload ? { ...user, readOnly: true } : user)
   const need = (write: boolean) => {
     if (hasAccess(access, write ? 'write' : 'read'))
       return
@@ -37,6 +36,7 @@ export default defineEventHandler(async event => {
   const dir = repo && repoDir(useRuntimeConfig().dataDir, repo.owner, repo.name)
 
   if (path === 'objects/batch' && event.method === 'POST') {
+    await limitBody(event, MAX_STRANGER_BODY)
     const { operation, objects } = await readValidatedBody(event, batchBody.parse)
     const upload = operation === 'upload'
     need(upload)
@@ -44,7 +44,7 @@ export default defineEventHandler(async event => {
       fail(event, 403, `A mirror of ${repo!.mirrorUrl}: push there`)
     // The address the client used (it got here, so it works for it); a token for the transfers that follow.
     const base = `${getRequestURL(event, { xForwardedHost: true, xForwardedProto: true }).origin}/${repo!.owner}/${repo!.name}.git/info/lfs/objects`
-    const auth = user && { Authorization: `LFS ${lfsToken(user.id, repo!.id)}` }
+    const auth = user && { Authorization: `LFS ${lfsToken(user.id, repo!.id, upload)}` }
     const action = (oid: string) => ({ href: `${base}/${oid}`, ...(auth && { header: auth }), expires_in: LFS_TOKEN_SECONDS })
     setResponseHeader(event, 'Content-Type', LFS_JSON)
     return {
@@ -64,10 +64,8 @@ export default defineEventHandler(async event => {
   const oid = /^objects\/([0-9a-f]{64})$/.exec(path)?.[1]
   if (oid && event.method === 'GET') {
     need(false)
-    const file = lfsObjectPath(dir!, oid)
-    const size = await stat(file).then(s => s.size, () => fail(event, 404, 'Object does not exist'))
-    setHeaders(event, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(size) })
-    return sendStreamed(event, createReadStream(file))
+    setResponseHeader(event, 'Content-Type', 'application/octet-stream')
+    return sendFile(event, lfsObjectPath(dir!, oid), oid)
   }
 
   if (oid && event.method === 'PUT') {

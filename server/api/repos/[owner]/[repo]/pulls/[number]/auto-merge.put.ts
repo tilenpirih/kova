@@ -9,13 +9,13 @@ defineRouteMeta({
   },
 })
 
-const body = z.object({ method: z.enum(['merge', 'squash', 'rebase']).default('merge') })
+const body = z.object({ method: z.enum(MERGE_METHODS).optional() })
 
 /** Sets a pull request to merge when it's ready, in the viewer's name; for those who may merge it. */
 export default defineEventHandler(async event => {
   const user = requireUser(event)
   const { issue, context } = await openPull(event)
-  const { method } = await readValidatedBody(event, body.parse)
+  const { method = mergeMethods(context.repo)[0]! } = await readValidatedBody(event, body.parse)
   const detail = await pullDetail(context)
   if (!detail.canAutoMerge) {
     // Ready already (a check may have passed since the page was opened): then now.

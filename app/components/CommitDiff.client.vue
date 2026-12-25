@@ -18,6 +18,8 @@ const props = defineProps<{
   picture?: (side: 'before' | 'after', path: string) => string | undefined
   threads?: IssueComment[]
   canComment?: boolean
+  /** Only lines of the new version take comments: the old one here isn't the base's (what changed since a review). */
+  newOnly?: boolean
   canResolve?: boolean
   canApply?: boolean
   /** Suggestions picked to be applied together, when there are several. */
@@ -222,6 +224,8 @@ function renderAnnotation(annotation: DiffLineAnnotation<string>) {
 function startComment(range: SelectedLineRange, path: string) {
   const [start, end] = [Math.min(range.start, range.end), Math.max(range.start, range.end)]
   const side = range.side ?? 'additions'
+  if (props.newOnly && side === 'deletions')
+    return toast.info(t('Comment on a deleted line under “All changes”'))
   composer.value = { path, side, line: end, start: start < end && (range.endSide ?? side) === side ? start : undefined }
 }
 onBeforeUnmount(() => mounted.forEach(el => render(null, el)))

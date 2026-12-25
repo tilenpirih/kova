@@ -20,6 +20,7 @@ const form = reactive({
 const { data: templates } = await useFetch<RepoSummary[]>('/api/repos', { query: { template: '' }, default: () => [] })
 const template = ref(route.query.template ? String(route.query.template) : null)
 const templateNames = computed(() => [...new Set([...(templates.value.map(r => `${r.owner}/${r.name}`)), ...(template.value ? [template.value] : [])])])
+const { origin } = useRequestURL()
 const error = ref('')
 const busy = ref(false)
 
@@ -73,7 +74,7 @@ async function submit() {
           <template #message>
             <i18n-t tag="span" keypath="Its branches and tags are copied. With issues, pull requests, releases and wiki, or many at once: {migrate}">
               <template #migrate>
-                <nuxt-link to="/new/migrate" class="text-primary">{{ t('migrate from GitHub, GitLab or Gitea') }}</nuxt-link>
+                <nuxt-link to="/new/migrate" class="text-primary">{{ t('migrate from GitHub, GitLab, Gitea or Kova') }}</nuxt-link>
               </template>
             </i18n-t>
           </template>
@@ -126,6 +127,10 @@ async function submit() {
       />
       <v-checkbox v-if="!importing && !template" v-model="form.readme" :label="t('Start with a README (so it can be cloned right away)')" hide-details />
       <v-btn type="submit" color="primary" size="large" class="self-start" :loading="busy" :text="importing ? t('Import repository') : t('Create repository')" />
+      <p v-if="!importing && !template" class="text-body-medium text-medium-emphasis">
+        {{ t('Or without this form: a push to a repository that isn\'t there makes it, private.') }}
+        <code class="block mt-1 font-code text-body-small wrap-anywhere">git push {{ origin }}/{{ form.owner }}/{{ form.name || 'name' }}.git main</code>
+      </p>
     </v-form>
   </div>
 </template>

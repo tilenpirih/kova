@@ -1,8 +1,10 @@
 import type { Ask, Site } from './site.ts'
 import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
 import { readdirSync } from 'node:fs'
 import { after, before, test } from 'node:test'
-import { commit, git, Refused, startSite, tip } from './site.ts'
+import { gzipSync } from 'node:zlib'
+import { commit, git, Refused, startSite, tip, until } from './site.ts'
 
 // Who gets what, asked of every endpoint a repository has: read from the files, so a new one is in here by itself.
 
@@ -135,6 +137,59 @@ test('without an account nothing changes, and administration is for admins', asy
   assert.deepEqual(allowed, [])
 })
 
+test('an access token does what it was made for: read, or all but the account and the site', async () => {
+  // ann is the site's admin.
+  const made = async (scope: string, more = {}) => (await ann('POST', '/api/me/tokens', { name: scope, scope, ...more })).token as string
+  const [read, write] = [await made('read'), await made('write')]
+  const [reader, writer] = [site.byToken(read), site.byToken(write)]
+  const wrong: string[] = []
+  // MCP's calls are each asked on their own; the runners have tokens of their own.
+  for (const { method, path } of [...API, ...REST].filter(e => !/^\/api\/(?:mcp|actions|actions_pipeline)\b/.test(e.path))) {
+    const url = at(path, 'ann/open') + QUERY
+    if (method !== 'GET' && await told(reader, method, url) !== '403 This access token can only read')
+      wrong.push(`${method} ${path} by a reading one`)
+    if (method !== 'GET' && /^\/api\/(?:me|auth)\b(?!\/timer)|\/tokens$/.test(path) && await told(writer, method, url) !== '403 This access token can\'t change your account or make other tokens')
+      wrong.push(`${method} ${path} by a writing one`)
+    if (path.startsWith('/api/admin/') && !(await told(writer, method, url)).startsWith('403'))
+      wrong.push(`${method} ${path} by an admin's writing one`)
+  }
+  assert.deepEqual(wrong, [])
+  await reader('GET', '/api/repos/ann/secret/issues')
+  await writer('POST', '/api/repos/ann/secret/issues', { title: 'By a script' })
+  // ben's private repository: an admin sees it, an admin's token for repositories doesn't.
+  await ben('POST', '/api/repos', { owner: 'ben', name: 'diary', private: true, readme: true })
+  await site.byToken(await made('all'))('GET', '/api/repos/ben/diary')
+  await assert.rejects(writer('GET', '/api/repos/ben/diary'), { status: 404 })
+
+  // git, the same: a clone with the reading one, no push; nor does Git LFS hand it anything to upload with.
+  const remote = (token: string) => `${site.base.replace('//', `//ann:${token}@`)}/ann/secret.git`
+  const dir = `${site.dir}/scoped`
+  await git(['clone', remote(read), dir])
+  await git(['commit', '--allow-empty', '-m', 'Mine'], { cwd: dir })
+  await assert.rejects(git(['push', 'origin', 'main'], { cwd: dir }), /403/)
+  await git(['push', remote(write), 'main'], { cwd: dir })
+  const batch = (operation: string) => reader('POST', '/ann/secret.git/info/lfs/objects/batch', { operation, objects: [] })
+  await batch('download')
+  await assert.rejects(batch('upload'), { status: 403 })
+
+  // An assistant is offered only what its token can do.
+  const tools = async (who: Ask) => (await who('POST', '/api/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).result.tools.map((t: { name: string }) => t.name) as string[]
+  assert.ok((await tools(writer)).includes('create_issue'))
+  assert.ok(!(await tools(reader)).includes('create_issue') && (await tools(reader)).includes('get_issue'))
+})
+
+test('an access token ends when it was said to', async () => {
+  const inMs = (ms: number) => new Date(Date.now() + ms).toISOString()
+  await assert.rejects(ann('POST', '/api/me/tokens', { name: 'late', expiresAt: inMs(-1000) }), { status: 400 })
+  const { token } = await ann('POST', '/api/me/tokens', { name: 'short', expiresAt: inMs(2000) })
+  const who = site.byToken(token)
+  assert.equal((await who('GET', '/api/me')).name, 'ann')
+  await until(() => who('GET', '/api/me').then(() => false, (error: Refused) => error.status === 401 && error.message.includes('expired')), 'its end')
+  await assert.rejects(git(['ls-remote', `${site.base.replace('//', `//ann:${token}@`)}/ann/secret.git`]))
+  await git(['ls-remote', `${site.base.replace('//', `//ann:${token}@`)}/ann/open.git`])
+  await assert.rejects(ann('POST', '/api/repos/ann/open/tokens', { name: 'k', role: 'read', publicKey: 'ssh-ed25519 AAAA', expiresAt: inMs(9999) }), { status: 400 })
+})
+
 test('no endpoint breaks on nonsense', async () => {
   const nonsense = ['?ref=--output=x&path=../../etc/passwd&spec=-x&page=1.5&q=%00', '?ref=%00&path=%ff&spec=main:&page=-1&q=[&state=x&sort=x&base=..&head=a..b', '?ref[]=a&path[]=b&spec[]=c&page=1e99&q[]=d']
   const broken: string[] = []
@@ -154,6 +209,34 @@ test('no endpoint breaks on nonsense', async () => {
   // A page that isn't there is an answer: bots asking for it don't fill the log.
   await assert.rejects(site.anyone('GET', '/wp-login.php'), { status: 404 })
   assert.doesNotMatch(site.log(), /request error/)
+})
+
+test('a body bigger than anyone needs is refused before it fills the memory, whether or not it says its size', async () => {
+  const { token } = await ann('POST', '/api/me/tokens', { name: 'big' })
+  const headers = { 'content-type': 'application/json' }
+  /** Sent in pieces, so without a length. */
+  const pieces = (body: string) => ({ duplex: 'half', body: new ReadableStream({
+    start(controller) {
+      for (let i = 0; i < body.length; i += 65_536)
+        controller.enqueue(new TextEncoder().encode(body.slice(i, i + 65_536)))
+      controller.close()
+    },
+  }) }) as RequestInit
+  const send = async (path: string, init: RequestInit) => (await fetch(site.base + path, { method: 'POST', ...init })).status
+  const big = JSON.stringify({ login: 'ann', password: 'x'.repeat(2 * 1024 * 1024) })
+  assert.equal(await send('/api/auth/login', { headers, body: big }), 413)
+  assert.equal(await send('/api/auth/login', { headers, ...pieces(big) }), 413)
+  // One in pieces that isn't too big gets through whole, and so does what someone signed in may send.
+  const issue = JSON.stringify({ title: 'In pieces', body: 'x'.repeat(60_000) })
+  const mine = { ...headers, authorization: `Bearer ${token}` }
+  assert.equal(await send('/api/repos/ann/open/issues', { headers: mine, ...pieces(issue) }), 200)
+  assert.equal((await ann('GET', '/api/repos/ann/open/issues?q=pieces')).issues[0].title, 'In pieces')
+  await commit(site.byToken(token), 'ann/open', 'main', { 'big.txt': 'x'.repeat(3 * 1024 * 1024) })
+  // 50 MB of zeros in 50 KB, to the runners' endpoint.
+  const proto = { 'content-type': 'application/proto', 'content-encoding': 'gzip' }
+  const bomb = new Uint8Array(gzipSync(Buffer.alloc(50 * 1024 * 1024)))
+  assert.equal(await send('/api/actions/runner.v1.RunnerService/Register', { headers: proto, body: bomb }), 400)
+  assert.equal(await send('/api/actions/runner.v1.RunnerService/FetchTask', { headers: proto, body: bomb }), 401)
 })
 
 test('a name git or the database can\'t take is refused, or cleaned, never a server error', async () => {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser'
+import type { TokenScope } from '#shared/types/site'
 import type { TimeFormat } from '~/stores/dates'
 import { mdiCameraOutline, mdiCellphone, mdiContentCopy, mdiDeleteOutline, mdiFingerprint, mdiKeyChainVariant, mdiKeyOutline, mdiLaptop, mdiShieldCheckOutline, mdiShieldLockOutline } from '@mdi/js'
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
@@ -79,18 +80,27 @@ async function removeAvatar() {
 const { data: tokens, refresh: refreshTokens } = await useLiveFetch('/api/me/tokens')
 const { copy } = useClipboard()
 const origin = useRequestURL({ xForwardedHost: true, xForwardedProto: true }).origin
-const tokenName = ref('')
+const SCOPES = tokenScopes()
+const tokenForm = reactive({ name: '', scope: 'all' as TokenScope, days: 365 })
 const newToken = ref('')
 const mcpCommand = computed(() => `claude mcp add --transport http kova ${origin}/api/mcp --header "Authorization: Bearer ${newToken.value}"`) // i18n: a header
 async function createToken() {
   try {
-    newToken.value = (await $fetch<{ token: string }>('/api/me/tokens', { method: 'POST', body: { name: tokenName.value } })).token
-    tokenName.value = ''
+    newToken.value = (await $fetch<{ token: string }>('/api/me/tokens', { method: 'POST', body: { name: tokenForm.name, scope: tokenForm.scope, expiresAt: expiresIn(tokenForm.days) } })).token
+    tokenForm.name = ''
     await refreshTokens()
   }
   catch (e) {
     toast.error(e)
   }
+}
+function tokenLine(token: { scope: TokenScope, createdAt: string, lastUsedAt: string | null, expiresAt: string | null }) {
+  return [
+    token.scope !== 'all' && SCOPES.find(s => s.value === token.scope)?.title,
+    tokenEnd(token.expiresAt, dates.date),
+    t('made {when}', { when: dates.ago(token.createdAt) }),
+    token.lastUsedAt ? t('used {when}', { when: dates.ago(token.lastUsedAt) }) : t('never used'),
+  ].filter(Boolean).join(' · ')
 }
 async function deleteToken(id: number, name: string) {
   if (!await confirmed({ title: t('Delete {name}?', { name }), text: t('Whatever uses it stops working.'), action: t('Delete') }))
@@ -434,16 +444,18 @@ async function disableTotp() {
           <v-list v-if="tokens?.length" density="compact" class="py-0">
             <v-list-item
               v-for="token in tokens" :key="token.id" :prepend-icon="mdiKeyOutline" :title="token.name"
-              :subtitle="token.lastUsedAt ? t('Created {created} · last used {used}', { created: dates.ago(token.createdAt), used: dates.ago(token.lastUsedAt) }) : t('Created {created} · never used', { created: dates.ago(token.createdAt) })"
+              :subtitle="tokenLine(token)" class="[&_.v-list-item-subtitle]:line-clamp-none"
             >
               <template #append>
                 <v-btn :icon="mdiDeleteOutline" variant="text" size="small" :aria-label="t('Delete {name}', { name: token.name })" @click="deleteToken(token.id, token.name)" />
               </template>
             </v-list-item>
           </v-list>
-          <v-form class="flex gap-2" @submit.prevent="createToken">
-            <v-text-field v-model="tokenName" :label="t('Token name, e.g. laptop')" hide-details density="compact" />
-            <v-btn type="submit" color="primary" :disabled="!tokenName" :text="t('Create token')" />
+          <v-form class="flex flex-wrap items-center gap-2" @submit.prevent="createToken">
+            <v-text-field v-model="tokenForm.name" :label="t('Token name, e.g. laptop')" hide-details density="compact" class="min-w-48 flex-1" />
+            <v-select v-model="tokenForm.scope" :items="SCOPES" :item-props="(s: typeof SCOPES[number]) => ({ title: s.title, subtitle: s.subtitle })" :label="t('What it may do')" hide-details density="compact" class="min-w-40 flex-1 sm:flex-none sm:w-44" />
+            <v-select v-model="tokenForm.days" :items="tokenLives()" :label="t('Works for')" hide-details density="compact" class="min-w-32 flex-1 sm:flex-none sm:w-36" />
+            <v-btn type="submit" color="primary" :disabled="!tokenForm.name" :text="t('Create token')" />
           </v-form>
         </div>
       </v-card>

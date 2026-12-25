@@ -11,15 +11,21 @@ export const issueChange = z.object({
   assignees: z.array(z.string()).max(20).optional(),
   milestone: z.number().int().nullable().optional(),
   estimateMinutes: z.number().int().min(0).max(100_000).nullable().optional(),
+  /** The day it's to be done by. */
+  dueOn: z.iso.date().nullable().optional(),
   columnId: z.number().int().nullable().optional(),
   position: z.number().optional(),
   confidential: z.boolean().optional(),
+  /** On top of the repo's list. */
+  pinned: z.boolean().optional(),
+  /** Only people with write access comment and react. */
+  locked: z.boolean().optional(),
   /** Comes back every day, week or month from `at` (a copy opens then); null stops it. */
   repeat: z.object({ every: z.enum(['daily', 'weekly', 'monthly']), at: z.iso.datetime({ offset: true }) }).nullable().optional(),
 })
 
 /** Fields only people with write access change; an issue's author may change the rest. */
-export const ISSUE_METADATA = ['labels', 'assignees', 'milestone', 'estimateMinutes', 'columnId', 'position', 'repeat']
+export const ISSUE_METADATA = ['labels', 'assignees', 'milestone', 'estimateMinutes', 'dueOn', 'columnId', 'position', 'repeat', 'pinned', 'locked']
 
 /**
  * A card dropped between two is put half-way, and after some thirty drops into the same gap there's no number left in
@@ -38,7 +44,7 @@ function makeRoom(issueId: number, position: number) {
  * Changes an issue or pull request, with its events and the lines in its thread; who may do what is the caller's to
  * check. Moving it to the board's last column closes it.
  */
-export function changeIssue(repo: RepoRow, issue: Pick<IssueRow, 'id' | 'closedAt'>, input: z.infer<typeof issueChange>, userId: number) {
+export function changeIssue(repo: RepoRow, issue: Pick<IssueRow, 'id' | 'closedAt' | 'lockedAt'>, input: z.infer<typeof issueChange>, userId: number) {
   const merged = !!findPull(issue.id)?.mergedAt
   if (merged && input.state === 'open')
     throw createError({ statusCode: 409, message: t('It\'s merged: more changes need a new pull request') })
@@ -53,6 +59,15 @@ export function changeIssue(repo: RepoRow, issue: Pick<IssueRow, 'id' | 'closedA
     // Issues only: a pull request's code is the repo's to see.
     if (input.confidential !== undefined && !findPull(issue.id))
       set('confidential', Number(input.confidential))
+    if (input.pinned !== undefined && !findPull(issue.id)) {
+      if (input.pinned && one<{ n: number }>('SELECT count(*) AS n FROM issues WHERE repo_id = ? AND pinned_at IS NOT NULL AND id <> ?', repo.id, issue.id)!.n >= MAX_PINS)
+        throw createError({ statusCode: 409, message: t('{count} issues are pinned already: unpin one first', { count: MAX_PINS }) })
+      set('pinned_at', input.pinned ? now() : null)
+    }
+    if (input.locked !== undefined && input.locked === !issue.lockedAt) {
+      set('locked_at', input.locked ? now() : null)
+      run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, \'\', ?)', issue.id, userId, input.locked ? 'locked' : 'unlocked')
+    }
     if (input.assignees) {
       const before = new Set(all<{ id: number }>('SELECT user_id AS id FROM issue_assignees WHERE issue_id = ?', issue.id).map(r => r.id))
       setAssignees(issue.id, input.assignees)
@@ -66,6 +81,12 @@ export function changeIssue(repo: RepoRow, issue: Pick<IssueRow, 'id' | 'closedA
     }
     if (input.estimateMinutes !== undefined)
       set('estimate_minutes', input.estimateMinutes)
+    if (input.dueOn !== undefined && !findPull(issue.id)) {
+      const before = one<{ dueOn: string | null }>('SELECT due_on AS dueOn FROM issues WHERE id = ?', issue.id)?.dueOn ?? null
+      set('due_on', input.dueOn)
+      if (input.dueOn !== before)
+        run('INSERT INTO comments (issue_id, author_id, body, kind) VALUES (?, ?, ?, \'due\')', issue.id, userId, input.dueOn ?? '')
+    }
     if (input.position !== undefined)
       set('position', input.position)
     if (input.labels)

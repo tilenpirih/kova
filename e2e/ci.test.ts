@@ -1,8 +1,10 @@
 import type { Ask, Site, Task } from './site.ts'
 import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { gzipSync } from 'node:zlib'
 import { commit, git, settled, startRunner, startSite, until } from './site.ts'
 
 // CI with a stand-in runner: what starts a run, what waits for what, and what a fork's job is never given.
@@ -159,4 +161,60 @@ test('a fork\'s run waits for someone who can write, and gets no secrets then', 
   const again = await runner.take()
   check(again)
   await runner.finish(again)
+})
+
+test('artifacts: filled by several steps and jobs (v3), or one zip (v4)', async () => {
+  const r = await repo('kept', { ci: `on: workflow_dispatch\njobs:\n  one:\n    ${JOB}  two:\n    ${JOB}` })
+  const n = await r.go('ci')
+  const [one, two] = [await runner.take(), await runner.take()]
+  const ask = async (task: Task, path: string, init: RequestInit = {}) => {
+    const answer = await fetch(path.startsWith('http') ? path : `${site.base}${path}`, { ...init, headers: { 'authorization': `Bearer ${task.runtime}`, 'content-type': 'application/json', ...init.headers } })
+    assert.ok(answer.ok, `${init.method ?? 'GET'} ${path}: ${answer.status} ${answer.statusText}`)
+    return answer
+  }
+  const { run } = JSON.parse(Buffer.from(one.runtime.split('.')[1]!, 'base64url').toString())
+  const V3 = `/api/actions_pipeline/_apis/pipelines/workflows/${run}/artifacts`
+  const upload = async (task: Task, name: string, files: Record<string, string>) => {
+    const { fileContainerResourceUrl } = await (await ask(task, V3, { method: 'POST', body: JSON.stringify({ Type: 'actions_storage', Name: name }) })).json()
+    for (const [path, text] of Object.entries(files)) {
+      // As the toolkit: in two chunks, the larger gzipped as a whole first.
+      const body = path.endsWith('.gz') ? gzipSync(text) : Buffer.from(text)
+      const half = Math.ceil(body.length / 2)
+      for (const [from, to] of [[0, half], [half, body.length]] as const) {
+        await ask(task, `${fileContainerResourceUrl}?itemPath=${encodeURIComponent(`${name}/${path}`)}`, {
+          method: 'PUT',
+          body: body.subarray(from, to),
+          headers: { 'content-range': `bytes ${from}-${to - 1}/${body.length}`, ...(path.endsWith('.gz') && { 'content-encoding': 'gzip' }) },
+        })
+      }
+    }
+    await ask(task, `${V3}?artifactName=${name}`, { method: 'PATCH', body: '{}' })
+  }
+  // The same name at the same moment, then another step of a job whose upload was done.
+  await Promise.all([upload(one, 'dist', { 'a.txt': 'from one' }), upload(two, 'dist', { 'sub/b.gz': 'from two, packed' })])
+  await upload(one, 'dist', { 'c.txt': 'a second step' })
+  const list = await (await ask(two, V3)).json()
+  assert.deepEqual(list.value.map((a: { name: string, size: number }) => [a.name, a.size]), [['dist', 'from one'.length + 'from two, packed'.length + 'a second step'.length]])
+  const { value: files } = await (await ask(two, list.value[0].url)).json()
+  assert.deepEqual(files.map((f: { path: string }) => f.path), ['dist/a.txt', 'dist/c.txt', 'dist/sub/b.gz'])
+  assert.equal(await (await ask(two, files[2].contentLocation)).text(), 'from two, packed')
+
+  const v4 = async (task: Task, method: string, body: object) => (await ask(task, `/twirp/github.actions.results.api.v1.ArtifactService/${method}`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })).json()
+  const { signedUploadUrl } = await v4(one, 'CreateArtifact', { name: 'logs', version: 4 })
+  for (const [id, part] of [['MQ==', 'not really '], ['Mg==', 'a zip']])
+    await ask(one, `${signedUploadUrl}&comp=block&blockid=${encodeURIComponent(id!)}`, { method: 'PUT', body: part })
+  await ask(one, `${signedUploadUrl}&comp=blocklist`, { method: 'PUT', body: '<BlockList><Latest>MQ==</Latest><Latest>Mg==</Latest></BlockList>' })
+  await v4(one, 'FinalizeArtifact', { name: 'logs', size: '16' })
+  await assert.rejects(v4(two, 'CreateArtifact', { name: 'logs', version: 4 }), /409/)
+  const { signedUrl } = await v4(two, 'GetSignedArtifactURL', { name: 'logs' })
+  assert.equal(await (await fetch(signedUrl)).text(), 'not really a zip')
+
+  // On the run's page, and gone for a job that ended.
+  const kept = (await r.run(n)).artifacts as { id: number, name: string }[]
+  assert.deepEqual(kept.map(a => a.name), ['dist', 'logs'])
+  const zip = Buffer.from(await (await fetch(`${site.base}${r.R}/actions/artifacts/${kept[0]!.id}`)).arrayBuffer())
+  assert.ok(['a.txt', 'c.txt', 'sub/b.gz', 'from two, packed'].every(text => zip.includes(text)))
+  await runner.finish(one)
+  await runner.finish(two)
+  await assert.rejects(ask(one, V3), /401/)
 })

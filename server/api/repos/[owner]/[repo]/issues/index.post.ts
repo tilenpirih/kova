@@ -55,6 +55,11 @@ defineRouteMeta({
               milestone: {
                 type: 'integer',
               },
+              dueOn: {
+                type: 'string',
+                format: 'date',
+                description: 'The day it\'s to be done by',
+              },
               columnId: {
                 type: 'integer',
                 description: 'A board column',
@@ -76,6 +81,7 @@ const body = z.object({
   labels: z.array(z.number().int()).max(50).default([]),
   assignees: z.array(z.string()).max(20).default([]),
   milestone: z.number().int().nullish(),
+  dueOn: z.iso.date().nullish(),
   columnId: z.number().int().nullish(),
   /** Seen only by its author, the people on it, and those who can write. */
   confidential: z.boolean().default(false),
@@ -88,10 +94,10 @@ export default defineEventHandler(async event => {
   const input = await readValidatedBody(event, body.parse)
   const writer = hasAccess(access, 'write')
   const { number, id } = transaction(() => {
-    const next = one<{ n: number }>('SELECT coalesce(max(number), 0) + 1 AS n FROM issues WHERE repo_id = ?', repo.id)!.n
+    const next = nextNumber(repo.id)
     const id = insert(
-      `INSERT INTO issues (repo_id, number, title, body, author_id, milestone_id, column_id, position, confidential)
-       VALUES (?, ?, ?, ?, ?, (SELECT id FROM milestones WHERE id = ? AND repo_id = ?), (SELECT id FROM board_columns WHERE id = ? AND repo_id = ?), ?, ?)`,
+      `INSERT INTO issues (repo_id, number, title, body, author_id, milestone_id, column_id, position, due_on, confidential)
+       VALUES (?, ?, ?, ?, ?, (SELECT id FROM milestones WHERE id = ? AND repo_id = ?), (SELECT id FROM board_columns WHERE id = ? AND repo_id = ?), ?, ?, ?)`,
       repo.id,
       next,
       input.title,
@@ -103,6 +109,7 @@ export default defineEventHandler(async event => {
       repo.id,
       // New issues go to the top of their column.
       -Date.now() / 1000,
+      writer ? input.dueOn ?? null : null,
       Number(input.confidential),
     )
     if (writer) {

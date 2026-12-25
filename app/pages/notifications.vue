@@ -138,7 +138,8 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
             </span>
             <span class="block text-body-small text-medium-emphasis">
               <template v-if="n.last">
-                <span v-if="n.last.kind === 'ci_failed'" class="text-error">{{ t('CI failed') }}</span><template v-else>
+                <span v-if="n.last.kind === 'ci_failed'" class="text-error">{{ t('CI failed') }}</span>
+                <span v-else-if="n.last.kind === 'issue_due'">{{ t('Due soon') }}</span><template v-else>
                   {{ n.last.actor ?? t('Someone') }} {{ DONE[n.last.kind] ?? n.last.kind }}
                 </template> ·
               </template>

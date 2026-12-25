@@ -3,9 +3,9 @@ import { Buffer } from 'node:buffer'
 // Pictures people paste into issues keep their pixels but lose what the camera wrote about them: a phone photo's EXIF
 // has where it was taken (GPS), when, and the device, and a public repo serves it to anyone. Segments are dropped from
 // the file as it is, nothing is decoded or compressed again. A JPEG keeps its orientation (or a photo taken upright
-// shows sideways) and every file its colour profile. No imports from Nitro: test/metadata.test.ts runs it with node.
+// shows sideways) and every file its colour profile. A phone's video says where it was taken as well. No imports from Nitro: test/metadata.test.ts runs it with node.
 
-/** The picture without its metadata; a file this can't follow is returned as it came. */
+/** The picture or video without its metadata; a file this can't follow is returned as it came. */
 export function stripMetadata(data: Buffer, type: string) {
   try {
     if (type === 'image/jpeg')
@@ -14,6 +14,8 @@ export function stripMetadata(data: Buffer, type: string) {
       return stripPng(data)
     if (type === 'image/webp')
       return stripWebp(data)
+    if (type === 'video/mp4' || type === 'video/quicktime')
+      blankMp4(data, 0, data.length)
   }
   catch {}
   return data
@@ -130,4 +132,36 @@ function stripWebp(data: Buffer) {
   const head = Buffer.from('RIFF0000WEBP', 'latin1')
   head.writeUInt32LE(body.length + 4, 4)
   return Buffer.concat([head, body])
+}
+
+const MP4_FOLDERS = new Set(['moov', 'trak', 'mdia'])
+const MP4_METADATA = new Set(['udta', 'meta', 'uuid'])
+const MP4_TIMES = new Set(['mvhd', 'tkhd', 'mdhd'])
+
+/**
+ * An MP4's or QuickTime's boxes of what the camera noted (place, device, XMP) become empty space and its times zero, in
+ * `data` itself: everything stays where it was, as the file says by its position where each picture of it is.
+ */
+function blankMp4(data: Buffer, from: number, to: number) {
+  for (let at = from; at + 8 <= to;) {
+    const type = data.toString('latin1', at + 4, at + 8)
+    const long = data.readUInt32BE(at) === 1
+    const head = long ? 16 : 8
+    const size = long ? Number(data.readBigUInt64BE(at + 8)) : data.readUInt32BE(at) || to - at
+    const end = at + size
+    if (size < head || end > to)
+      throw new Error('truncated')
+    if (MP4_METADATA.has(type)) {
+      data.write('free', at + 4, 'latin1')
+      data.fill(0, at + head, end)
+    }
+    else if (MP4_TIMES.has(type)) {
+      // Its version, then when it was made and changed: 32 bits each, or 64.
+      data.fill(0, at + head + 4, at + head + 4 + (data[at + head] === 1 ? 16 : 8))
+    }
+    else if (MP4_FOLDERS.has(type)) {
+      blankMp4(data, at + head, end)
+    }
+    at = end
+  }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { renderMarkdown } from '../server/utils/markdown.ts'
-import { tickable, toggleTask } from '../shared/utils/tasks.ts'
+import { countTasks, tickable, toggleTask } from '../shared/utils/tasks.ts'
 
 const render = (source: string) => renderMarkdown(source, { repo: 'a/b', ref: 'main', dir: '', rootIsRepo: false })
 const lines = (html: string) => [...html.matchAll(/data-line="(\d+)"/g)].map(m => Number(m[1]))
@@ -26,6 +26,11 @@ it('toggleTask: ticks the line given, leaves the rest; nothing when that line ha
   assert.equal(toggleTask('> - [X] quoted', 0, false), '> - [ ] quoted')
   assert.equal(toggleTask(source, 7, true), undefined)
   assert.equal(toggleTask('plain', 0, true), undefined)
+})
+
+it('countTasks: as many as are shown, and how many are ticked', () => {
+  assert.deepEqual(countTasks('Steps:\n\n- [ ] open\n- [x] crash\n  * [X] nested\n\n```\n- [ ] in code\n```\n\n> - [ ] quoted\r\n\n1. [ ] numbered'), { done: 2, total: 5 })
+  assert.equal(countTasks('[ ] no list, -[ ] none, `- [ ] code`\n- [ ]\n- [y] no'), null)
 })
 
 it('README pictures: <source srcset> candidates point into the repo like <img src>', () => {

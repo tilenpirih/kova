@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiClockOutline, mdiGithub, mdiGitlab, mdiLockOutline, mdiOpenInNew, mdiTeaOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiClockOutline, mdiGithub, mdiGitlab, mdiLockOutline, mdiOpenInNew, mdiSourceBranch, mdiTeaOutline } from '@mdi/js'
 
 definePageMeta({ middleware: 'auth' })
 useHead({ title: t('Migrate repositories') })
 
-type Service = 'github' | 'gitlab' | 'gitea'
+type Service = 'github' | 'gitlab' | 'gitea' | 'kova'
 // Where each makes a token, and what it needs to read repos, issues and releases (private ones too).
 const SERVICES: Record<Service, { name: string, icon: string, url: string, scopes: string, tokenPage: (url: string) => string }> = {
   github: { name: 'GitHub', icon: mdiGithub, url: 'https://github.com', scopes: 'repo', tokenPage: url => `${url}/settings/tokens/new?scopes=repo&description=Kova` },
   gitlab: { name: 'GitLab', icon: mdiGitlab, url: 'https://gitlab.com', scopes: 'read_api, read_repository', tokenPage: url => `${url}/-/user_settings/personal_access_tokens?name=Kova&scopes=read_api,read_repository` },
   gitea: { name: t('Gitea or Forgejo'), icon: mdiTeaOutline, url: '', scopes: 'read:repository, read:issue, read:user', tokenPage: url => `${url}/user/settings/applications` },
+  kova: { name: 'Kova', icon: mdiSourceBranch, url: '', scopes: '', tokenPage: url => `${url}/settings?tab=tokens` },
 }
 
 const route = useRoute()
@@ -24,6 +25,9 @@ const error = ref('')
 const source = reactive({ service: 'github' as Service, url: SERVICES.github.url, token: '' })
 // "gitea.example.com" works too.
 const serverUrl = computed(() => source.url.trim().replace(/\/+$/, '').replace(/^(?!https?:\/\/)(?=.)/, 'https://'))
+const serverHint = computed(() => source.service === 'gitea'
+  ? t('Where your Gitea or Forgejo is, e.g. git.example.com')
+  : source.service === 'kova' ? t('Where the other Kova is, e.g. git.example.com') : t('Change it for a server of your own'))
 watch(() => source.service, (service, old) => {
   if (!source.url || source.url === SERVICES[old].url)
     source.url = SERVICES[service].url
@@ -99,11 +103,13 @@ const warnings = (text: string) => text.trim().split('\n').filter(Boolean)
       </v-btn-toggle>
       <v-form class="flex flex-col gap-3" @submit.prevent="list">
         <v-alert v-if="error" type="error" variant="tonal" density="compact" :text="error" />
-        <v-text-field v-model="source.url" :label="t('Server')" :hint="source.service === 'gitea' ? t('Where your Gitea or Forgejo is, e.g. git.example.com') : t('Change it for a server of your own')" persistent-hint />
+        <v-text-field v-model="source.url" :label="t('Server')" :hint="serverHint" persistent-hint />
         <v-password-input v-model="source.token" :label="t('Access token')" autocomplete="new-password" :hint="t('Scopes')" persistent-hint>
           <template #message>
             <span>
-              {{ t('With {scopes}.', { scopes: SERVICES[source.service].scopes }) }}
+              <template v-if="SERVICES[source.service].scopes">
+                {{ t('With {scopes}.', { scopes: SERVICES[source.service].scopes }) }}
+              </template>
               <a v-if="serverUrl" :href="SERVICES[source.service].tokenPage(serverUrl)" target="_blank" rel="noopener" class="text-primary">{{ t('Make one') }} <v-icon :icon="mdiOpenInNew" size="x-small" /></a>
               {{ t('It\'s kept in memory until the migrations finish, never saved.') }}
             </span>

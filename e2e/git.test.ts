@@ -22,7 +22,7 @@ before(async () => {
 })
 after(() => site.stop())
 
-const http = (secret: string, repo = 'ann/code') => `${site.base.replace('://', `://ann:${secret}@`)}/${repo}.git`
+const http = (secret: string, repo = 'ann/code', name = 'ann') => `${site.base.replace('://', `://${name}:${secret}@`)}/${repo}.git`
 /** A key pair of its own, and git's ssh with it. */
 function key(name: string) {
   const file = join(site.dir, name)
@@ -105,4 +105,33 @@ test('a push that says so closes the issue; a renamed repository keeps its old a
   await ann('POST', `${R}/transfer`, { owner: 'ann', name: 'renamed' })
   assert.match(await git(['ls-remote', http(token)]), /refs\/heads\/main/)
   assert.equal((await ann('GET', R)).name, 'renamed')
+})
+
+test('a push to a repository that isn\'t there makes it, private, where one may; a clone then has its first branch', async () => {
+  const dir = join(site.dir, 'fresh')
+  await git(['init', '-q', '-b', 'trunk', dir])
+  await change(dir, 'first.txt')
+  await git(['push', http(token, 'ann/by-push'), 'trunk'], { cwd: dir })
+  const made = await ann('GET', '/api/repos/ann/by-push')
+  assert.deepEqual([made.private, made.defaultBranch], [true, 'trunk'])
+  await assert.rejects(ben('GET', '/api/repos/ann/by-push'), { status: 404 })
+  await git(['clone', '-q', http(token, 'ann/by-push'), `${dir}-clone`])
+  assert.equal(readFileSync(join(`${dir}-clone`, 'first.txt'), 'utf8'), 'first.txt\n')
+
+  const mine = key('mine')
+  await ann('POST', '/api/me/keys', { key: mine.text })
+  await git(['push', '-q', ssh('ann/by-ssh'), 'trunk'], { cwd: dir, ssh: mine.ssh })
+  assert.equal((await ann('GET', '/api/repos/ann/by-ssh')).defaultBranch, 'trunk')
+
+  // Not for someone else, by a name it can't have, with a token that only reads, by a repository's own key, or a fetch.
+  const reader = (await ann('POST', '/api/me/tokens', { name: 'reader', scope: 'read' })).token
+  const bens = (await ben('POST', '/api/me/tokens', { name: 'bens' })).token
+  for (const url of [http(bens, 'ann/theirs', 'ben'), http(token, 'ann/x.wiki'), http(reader, 'ann/read')])
+    await assert.rejects(git(['push', url, 'trunk'], { cwd: dir }), /not found/i, url)
+  const deploy = key('deployer')
+  const { login } = await ann('POST', '/api/repos/ann/by-push/tokens', { name: 'server', role: 'write', publicKey: deploy.text })
+  for (const owner of ['ann', login])
+    await assert.rejects(git(['push', ssh(`${owner}/sneaked`), 'trunk'], { cwd: dir, ssh: deploy.ssh }), /not found/i, owner)
+  await assert.rejects(git(['ls-remote', http(token, 'ann/only-asked')]))
+  await assert.rejects(ann('GET', '/api/repos/ann/only-asked'), { status: 404 })
 })

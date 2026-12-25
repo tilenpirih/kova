@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { CommitCheck, CommitDetail, Repo } from '#shared/types/git'
+import type { CommitCheck, CommitDetail, CommitPlaces, Repo } from '#shared/types/git'
 import type { IssueComment } from '#shared/types/issues'
-import { mdiFileTreeOutline } from '@mdi/js'
+import { mdiDotsVertical, mdiFileTreeOutline, mdiFruitCherries, mdiSourceBranch, mdiSourcePull, mdiTagOutline, mdiUndoVariant } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -40,6 +40,25 @@ async function remove(id: number) {
 }
 
 const { diffStyle } = useDiffStyle()
+
+// Where it is, asked once the page is there (git looks through the history for it).
+const { data: places } = useFetch<CommitPlaces>(() => `/api/repos/${owner}/${name}/commit/${commit.value?.sha}/places`, { server: false, lazy: true })
+const allPlaces = ref(false)
+const namesOf = (names: string[]) => allPlaces.value ? names : names.slice(0, 1)
+
+// Once more on another branch (cherry-pick), or taken out of one again (revert): a commit straight there, or a branch
+// to open a pull request from.
+const canWrite = computed(() => !!user.value && props.repo.access !== 'read' && !props.repo.archived && !props.repo.mirror && !!commit.value?.parents.length)
+const apply = ref<{ sha: string, how: 'pick' | 'revert' }>()
+const onto = ref('')
+const applying = ref(false)
+function start(how: 'pick' | 'revert') {
+  const inIt = places.value?.branches ?? []
+  const main = props.repo.defaultBranch ?? ''
+  onto.value = (how === 'revert') === inIt.includes(main) ? main : (how === 'revert' ? inIt[0] : props.repo.branches.find(b => !inIt.includes(b))) ?? main
+  apply.value = { sha: commit.value!.sha, how }
+  applying.value = true
+}
 </script>
 
 <template>
@@ -69,8 +88,46 @@ const { diffStyle } = useDiffStyle()
         <v-spacer />
         <diff-options />
         <v-btn :to="repoPath(owner, name, 'tree', commit.sha)" :prepend-icon="mdiFileTreeOutline" size="small" variant="outlined" :text="t('Browse files')" />
+        <v-menu v-if="canWrite" location="bottom end">
+          <template #activator="{ props: menu }">
+            <v-btn v-bind="menu" :icon="mdiDotsVertical" size="small" variant="text" :aria-label="t('More')" :title="t('More')" />
+          </template>
+          <v-list density="compact">
+            <v-list-item :prepend-icon="mdiFruitCherries" :title="t('Cherry-pick…')" :subtitle="t('Make the same changes on another branch')" @click="start('pick')" />
+            <v-list-item :prepend-icon="mdiUndoVariant" :title="t('Revert…')" :subtitle="t('Undo its changes with a new commit')" @click="start('revert')" />
+          </v-list>
+        </v-menu>
+      </div>
+      <!-- Its line is kept while git looks, so the diff below doesn't move. -->
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 min-h-5 text-body-small text-medium-emphasis">
+        <template v-if="places">
+          <nuxt-link v-if="places.pull" :to="repoPath(owner, name, 'pull', String(places.pull.number))" class="flex items-center gap-1 min-w-0 text-primary no-underline hover:underline">
+            <v-icon :icon="mdiSourcePull" size="16" /><span class="truncate">{{ places.pull.title }} #{{ places.pull.number }}</span>
+          </nuxt-link>
+          <span v-if="places.branchCount" class="flex flex-wrap items-center gap-x-2" :title="t('Branches it\'s on')">
+            <v-icon :icon="mdiSourceBranch" size="16" />
+            <nuxt-link v-for="b in namesOf(places.branches)" :key="b" :to="repoPath(owner, name, 'commits', b)" class="text-inherit no-underline hover:underline">{{ b }}</nuxt-link>
+            <button v-if="!allPlaces && places.branchCount > 1" type="button" class="p-0 border-0 bg-transparent font-inherit text-primary cursor-pointer hover:underline" :title="t('All of them')" @click="allPlaces = true">+{{ places.branchCount - 1 }}</button>
+          </span>
+          <span v-if="places.tagCount" class="flex flex-wrap items-center gap-x-2" :title="t('Tags it\'s in, the first one first')">
+            <v-icon :icon="mdiTagOutline" size="16" />
+            <nuxt-link v-for="tag in namesOf(places.tags)" :key="tag" :to="repoPath(owner, name, 'tree', tag)" class="text-inherit no-underline hover:underline">{{ tag }}</nuxt-link>
+            <button v-if="!allPlaces && places.tagCount > 1" type="button" class="p-0 border-0 bg-transparent font-inherit text-primary cursor-pointer hover:underline" :title="t('All of them')" @click="allPlaces = true">+{{ places.tagCount - 1 }}</button>
+          </span>
+          <span v-if="!places.branchCount && !places.tagCount">{{ t('On no branch, and in no tag') }}</span>
+        </template>
       </div>
     </header>
+    <commit-dialog
+      v-if="apply" :key="apply.how" v-model="applying" :repo="repo" :branch="onto" :apply="apply"
+      :title="apply.how === 'pick' ? t('Cherry-pick {sha}', { sha: commit.sha.slice(0, 7) }) : t('Revert {sha}', { sha: commit.sha.slice(0, 7) })"
+      @done="(to, isNew, made) => navigateTo(isNew ? comparePath(owner, name, onto, to) : repoPath(owner, name, 'commit', made))"
+    >
+      <p class="text-body-medium">
+        {{ commit.subject }}
+      </p>
+      <v-autocomplete v-model="onto" :items="repo.branches" :label="apply.how === 'pick' ? t('Onto the branch') : t('On the branch')" :prepend-inner-icon="mdiSourceBranch" hide-details class="font-code" />
+    </commit-dialog>
     <commit-diff
       class="flex-1 min-h-0" :src="`/api/repos/${owner}/${name}/commit/${commit.sha}/patch`" :diff-style="diffStyle"
       :picture="(side, path) => pictureUrl(owner, name, side === 'after' ? commit!.sha : commit!.parents[0], path)" :threads="comments" :can-comment="!!user && !repo.archived" :on-comment="comment" @remove="remove"

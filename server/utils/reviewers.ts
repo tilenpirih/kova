@@ -40,21 +40,27 @@ function ask(repo: RepoRow, issueId: number, people: Asked[], actorId: number | 
 // From a team, at most this many: those with the fewest reviews waiting.
 const PER_TEAM = 5
 
+/** Who is in a team written as org/team ("Front end" is front-end), those with the fewest reviews waiting first. */
+export function teamMembers(name: string) {
+  const at = name.lastIndexOf('/')
+  return all<{ id: number }>(
+    `SELECT m.user_id AS id FROM teams t JOIN users o ON o.id = t.org_id JOIN team_members m ON m.team_id = t.id
+     WHERE o.name = ? AND replace(t.name, ' ', '-') = replace(?, ' ', '-') COLLATE NOCASE ORDER BY (SELECT count(*) FROM review_requests q WHERE q.user_id = m.user_id), m.user_id`,
+    name.slice(0, at),
+    name.slice(at + 1),
+  )
+}
+
 /** The people a CODEOWNERS entry names: @someone, @org/team ("Front end" is front-end), or an account's email address. */
 function ownerPeople(owner: string) {
   const name = owner.replace(/^@/, '')
-  const at = name.lastIndexOf('/')
+  const team = name.includes('/')
   const rows = !owner.startsWith('@')
     ? all<{ id: number }>(`SELECT u.id FROM users u WHERE u.kind = 'user' AND u.email = ?`, owner)
-    : at < 0
-      ? all<{ id: number }>(`SELECT u.id FROM users u WHERE u.kind = 'user' AND u.name = ?`, name)
-      : all<{ id: number }>(
-          `SELECT m.user_id AS id FROM teams t JOIN users o ON o.id = t.org_id JOIN team_members m ON m.team_id = t.id
-           WHERE o.name = ? AND replace(t.name, ' ', '-') = replace(?, ' ', '-') COLLATE NOCASE ORDER BY (SELECT count(*) FROM review_requests q WHERE q.user_id = m.user_id), m.user_id`,
-          name.slice(0, at),
-          name.slice(at + 1),
-        )
-  return { team: at >= 0, people: rows.map(r => userById(r.id)).filter(u => !!u) }
+    : team
+      ? teamMembers(name)
+      : all<{ id: number }>(`SELECT u.id FROM users u WHERE u.kind = 'user' AND u.name = ?`, name)
+  return { team, people: rows.map(r => userById(r.id)).filter(u => !!u) }
 }
 
 /**

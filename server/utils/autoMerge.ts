@@ -1,3 +1,4 @@
+import type { MergeMethod } from '#shared/types/issues'
 import type { RepoRow } from './repo'
 
 // Pull requests set to merge by themselves once their approvals and checks are in (GitHub's auto-merge, GitLab's
@@ -6,7 +7,7 @@ import type { RepoRow } from './repo'
 // requires, an outside CI that says "pending" late could be overtaken; requiring them (branch protection) rules that out.
 
 /** Sets it, on the head it has now; or, with no method, takes it off. */
-export function setAutoMerge(issueId: number, method: 'merge' | 'squash' | 'rebase' | null, userId: number | null = null, headSha: string | null = null) {
+export function setAutoMerge(issueId: number, method: MergeMethod | null, userId: number | null = null, headSha: string | null = null) {
   run('UPDATE pull_requests SET auto_merge = ?, auto_merge_by = ?, auto_merge_sha = ? WHERE issue_id = ? AND merged_at IS NULL', method, method && userId, method && headSha, issueId)
 }
 
@@ -45,7 +46,7 @@ export async function tryAutoMerge(issueId: number) {
     if (now.headSha && now.headSha !== pull.autoMergeSha)
       return setAutoMerge(issueId, null)
     if (!now.blocked && now.checks.every(c => c.state === 'success'))
-      await mergePull(context, pull.autoMerge)
+      await mergePull(context, mergeMethods(repo).find(m => m === pull.autoMerge) ?? mergeMethods(repo)[0]!)
   }
   catch (error) {
     console.warn(`[auto-merge] ${repo.owner}/${repo.name}#${issue.number}: ${(error as Error).message}`)

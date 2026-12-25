@@ -3,9 +3,10 @@ import type { SQLInputValue } from 'node:sqlite'
 import type { Access, RepoSummary } from '#shared/types/git'
 import type { SessionUser } from '#shared/types/site'
 import { randomBytes } from 'node:crypto'
-import { createReadStream, renameSync } from 'node:fs'
+import { renameSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { Readable } from 'node:stream'
 import { z } from 'zod'
 
 export interface RepoRow {
@@ -31,11 +32,17 @@ export interface RepoRow {
   forkId: number | null
   /** New repos can start from its files. */
   template: number
+  /** Ways its pull requests may merge, apart by spaces, the preferred one first (mergeMethods); their branches go then. */
+  mergeMethods: string
+  deleteMerged: number
 }
 
-export const REPO_COLUMNS = `r.id, r.owner_id AS ownerId, o.name AS owner, o.kind AS ownerKind, r.name, r.description, r.private,
+// A line break after the first backtick: Nitro's scan for auto-imports takes what follows a comma on that line for exports.
+export const REPO_COLUMNS = `
+  r.id, r.owner_id AS ownerId, o.name AS owner, o.kind AS ownerKind, r.name, r.description, r.private,
   r.created_at AS createdAt, r.pushed_at AS pushedAt, r.topics, r.archived_at AS archivedAt,
   r.mirror_url AS mirrorUrl, r.mirror_synced_at AS mirrorSyncedAt, r.mirror_error AS mirrorError, r.mirror_internal AS mirrorInternal, r.fork_id AS forkId, r.template,
+  r.merge_methods AS mergeMethods, r.delete_merged AS deleteMerged,
   (SELECT count(*) FROM stars WHERE repo_id = r.id) AS stars`
 
 const RANK: Record<Access, number> = { read: 1, write: 2, maintain: 3, admin: 4 }
@@ -73,7 +80,7 @@ export const repoName = z.string().trim().regex(/^[\w-][\w.-]*$/, { error: () =>
 
 /** The owner by this name if the user may make repos there: themselves, an organization they're in, any for admins. */
 export function creatableOwner(user: Pick<SessionUser, 'id' | 'isAdmin'>, name: string) {
-  const owner = one<{ id: number, name: string, kind: 'user' | 'org' }>('SELECT id, name, kind FROM users WHERE name = ?', name)
+  const owner = one<{ id: number, name: string, kind: 'user' | 'org' }>(`SELECT u.id, u.name, u.kind FROM users u WHERE u.name = ? AND ${NOT_BOT}`, name)
   if (!owner || !(owner.id === user.id || user.isAdmin || (owner.kind === 'org' && orgRole(owner.id, user.id))))
     throw createError({ statusCode: 403, message: t('You can\'t create repositories for {name}', { name }) })
   return owner
@@ -107,6 +114,27 @@ export async function makeRepo(user: Pick<SessionUser, 'id' | 'isAdmin'>, owner:
   }
 }
 
+/**
+ * A push to a repository that isn't there makes it, private, where its person may make one (GitLab's way): nothing to
+ * click before `git push https://…/acme/new.git main`. undefined: they may not, or it can't have that name.
+ */
+export async function makeByPush(event: H3Event | undefined, user: SessionUser | undefined, ownerName: string, name: string) {
+  if (!user || user.readOnly || !repoName.safeParse(name).success)
+    return
+  try {
+    const owner = creatableOwner(user, ownerName)
+    assertRepoName(owner, name)
+    const { id } = await makeRepo(user, owner, { name, description: '', private: true }, gitInit)
+    audit(event, 'repo.created', { type: 'repo', id, name: `${owner.name}/${name}` }, { private: true, push: true }, { id: user.id, name: user.name })
+  }
+  catch (error) {
+    // Someone else's push a moment earlier made it: theirs, if they may push there.
+    if (!(error as { statusCode?: number }).statusCode)
+      throw error
+  }
+  return findGitRepo(ownerName, name)
+}
+
 /** A new repo's row, which its maker watches. Its id. */
 function addRepo(user: Pick<SessionUser, 'id' | 'isAdmin'>, owner: { id: number, kind: 'user' | 'org' }, name: string, description: string, isPrivate: boolean) {
   const id = insert('INSERT INTO repos (owner_id, name, description, private) VALUES (?, ?, ?, ?)', owner.id, name, description, isPrivate ? 1 : 0)
@@ -131,11 +159,12 @@ export function orgRole(orgId: number, userId: number): 'owner' | 'member' | und
  * What a user may do in a repo: site admins and the owner (or an organization's owners) everything, an organization's
  * members its base role, collaborators and teams theirs (the highest of them all, migration 26's repo_access), everyone
  * else read if it's public. undefined: they can't see it at all.
- * An archived repo is read for everyone, unless `archive: false` (its settings: unarchive, delete).
+ * An archived repo is read for everyone, unless `archive: false` (its settings: unarchive, delete); every repo is for a
+ * token that only reads.
  */
 export function accessTo(repo: RepoRow, user?: SessionUser, { archive = true } = {}): Access | undefined {
   const access = roleIn(repo, user)
-  return access && archive && repo.archivedAt ? 'read' : access
+  return access && ((archive && repo.archivedAt) || user?.readOnly) ? 'read' : access
 }
 
 /** accessTo for many repos, in one query: a function from a repo to the user's access (an archived one is read-only). */
@@ -149,7 +178,7 @@ export function accessToAll(user?: SessionUser) {
   }
   return (repo: RepoRow): Access | undefined => {
     const access = user?.isAdmin ? 'admin' : roles.get(repo.id) ?? (repo.private ? undefined : 'read')
-    return access && repo.archivedAt ? 'read' : access
+    return access && (repo.archivedAt || user?.readOnly) ? 'read' : access
   }
 }
 
@@ -280,18 +309,6 @@ export function toSummary(r: RepoRow): RepoSummary {
   }
 }
 
-const IMAGES: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  avif: 'image/avif',
-  svg: 'image/svg+xml',
-  ico: 'image/x-icon',
-  bmp: 'image/bmp',
-}
-
 /** A file's bytes at a commit (raw, the wiki's files): an LFS pointer's object instead when this server has it; `?download` saves it. */
 export async function sendBlob(event: H3Event, dir: string, commit: string, path: string) {
   const entry = path ? await treeEntry(dir, commit, path) : undefined
@@ -299,14 +316,19 @@ export async function sendBlob(event: H3Event, dir: string, commit: string, path
     throw createError({ statusCode: 404, message: t('No such file') })
   const name = path.split('/').pop()!
   const lfs = entry.size <= LFS_POINTER_MAX ? await lfsObjectFor(dir, await gitRaw(dir, ['cat-file', 'blob', entry.sha])) : undefined
+  const type = mediaType(path)
   setHeaders(event, {
-    // Anything but an image as text: a repo's HTML never renders as a page of this site.
-    'Content-Type': IMAGES[name.split('.').pop()!.toLowerCase()] ?? 'text/plain; charset=utf-8',
-    'Content-Length': String(lfs?.size ?? entry.size),
-    // Nor does an SVG opened on its own run scripts here.
-    'Content-Security-Policy': 'sandbox',
+    // Anything but a picture, a video, a sound or a PDF as text: a repo's HTML never renders as a page of this site.
+    'Content-Type': type ?? 'text/plain; charset=utf-8',
+    // Nor does an SVG opened on its own run scripts here. A browser's PDF viewer, apart from the page, won't start in one.
+    ...(type !== 'application/pdf' && { 'Content-Security-Policy': 'sandbox' }),
     'X-Content-Type-Options': 'nosniff',
     ...(getQuery(event).download !== undefined && { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}` }),
   })
-  return sendStreamed(event, lfs ? createReadStream(lfs.file) : gitStream(dir, ['cat-file', 'blob', entry.sha]))
+  if (lfs)
+    return sendFile(event, lfs.file, `${entry.sha}-lfs`)
+  return sendRanged(event, entry.size, entry.sha, range => {
+    const blob = gitStream(dir, ['cat-file', 'blob', entry.sha])
+    return range ? Readable.from(partOf(blob, range)) : blob
+  })
 }

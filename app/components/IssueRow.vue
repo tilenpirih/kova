@@ -3,8 +3,9 @@ import type { IssueSummary } from '#shared/types/issues'
 
 // One issue or pull request in a list: a repo's, or yours across repos (`showRepo`), which names its repo. A plain link
 // with icons in CSS: 50 of them as v-list-items were most of the page's render. The list follows it (followLink).
-const props = defineProps<{ issue: IssueSummary, showRepo?: boolean }>()
+const props = defineProps<{ issue: IssueSummary, showRepo?: boolean, pinned?: boolean }>()
 
+const dates = useDates()
 const look = computed(() => {
   const { pull, state } = props.issue
   if (!pull)
@@ -37,6 +38,7 @@ const when = computed(() => {
     <span class="flex-1 min-w-0">
       <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span class="text-title-small min-w-0 break-words">{{ issue.title }}</span>
+        <span v-if="pinned" class="i-mdiPinOutline size-3.5 text-medium-emphasis" role="img" :aria-label="t('Pinned')" :title="t('Pinned')" />
         <span v-if="issue.check" class="size-4" :class="CHECKS[issue.check].icon" role="img" :aria-label="CHECKS[issue.check].label" :title="CHECKS[issue.check].label" />
         <span v-if="issue.confidential" class="i-mdiLockOutline size-3.5 text-warning" role="img" :aria-label="t('Confidential')" :title="t('Confidential')" />
         <span v-if="issue.blocked" class="i-mdiMinusCircleOutline size-3.5 text-error" role="img" :aria-label="t('Blocked by another issue')" :title="t('Blocked by another issue')" />
@@ -47,10 +49,12 @@ const when = computed(() => {
         <template v-if="showRepo">{{ issue.owner }}/{{ issue.repo }}</template>#{{ issue.number }} {{ when }}
         <template v-if="issue.pull"> · <span class="font-code">{{ pullHead(issue.pull) }} → {{ issue.pull.base }}</span></template>
         <template v-if="issue.milestone"> · {{ issue.milestone.title }}</template>
+        <template v-if="issue.dueOn"> · <span :class="{ 'text-error': overdue(issue) }">{{ overdue(issue) ? t('Overdue since') : t('Due') }} {{ dates.formatDay(issue.dueOn) }}</span></template>
         <template v-if="issue.review"> · <span :class="{ 'text-success': issue.review === 'approved', 'text-error': issue.review === 'changes_requested' }">{{ REVIEWS[issue.review] }}</span></template>
       </span>
     </span>
     <span class="flex items-center gap-3 shrink-0 self-center text-body-small text-medium-emphasis">
+      <span v-if="issue.tasks" class="hidden sm:flex items-center gap-1" :title="t('{done} of {total} tasks done', issue.tasks)"><span class="i-mdiCheckboxMarkedOutline size-4" />{{ issue.tasks.done }}/{{ issue.tasks.total }}</span>
       <span v-if="issue.spentSeconds" class="hidden sm:flex items-center gap-1" :title="t('Time tracked')"><span class="i-mdiTimerOutline size-4" />{{ formatDuration(issue.spentSeconds) }}</span>
       <avatar-stack :names="issue.assignees" />
       <span v-if="issue.comments" class="hidden sm:flex items-center gap-1" :title="t('Comments')"><span class="i-mdiCommentOutline size-4" />{{ issue.comments }}</span>

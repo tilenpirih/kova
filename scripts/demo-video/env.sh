@@ -5,7 +5,8 @@
 #   env.sh pretty [args]      the composed film, narrated, from the recorded clips (.work/out/kova-tour-hf.mp4), see pretty.mjs
 #   env.sh trailer [args]     a minute cut to music from the same clips (.work/out/kova-trailer-blue.mp4; CUT=blue-side for
 #                             the other), see trailer.mjs; takes.mjs and devices.mjs record its own clips. CUT=journey is
-#                             the newest, from journey.mjs's own recordings alone (build, then node journey.mjs)
+#                             from journey.mjs's own recordings alone (build, then node journey.mjs); CUT=home, the
+#                             newest, puts them between two shots of a room (room/film.mjs makes those)
 #   env.sh build              production copy of the current code (~1 min)
 #   env.sh reset              fresh seed, no saved sessions; (re)starts the server
 #   env.sh save NAME          checkpoint: data folder and saved sessions
@@ -82,5 +83,5 @@ case "${1:-}" in
     start ;;
   restart) stop; start ;;
   stop) stop ;;
-  *) sed -n 2,15p "$0"; exit 1 ;;
+  *) sed -n 2,16p "$0"; exit 1 ;;
 esac

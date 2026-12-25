@@ -9,10 +9,15 @@ const page = z.number().int().min(1).max(1_000_000).optional()
 const base = ({ owner, repo }: z.infer<typeof repoArgs>) => `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
 
 function tool<S extends z.ZodObject>(description: string, input: S, request: (args: z.infer<S>) => ApiRequest, result?: (data: any, args: z.infer<S>) => unknown) {
-  return { description, input, request, result }
+  return { description, input, request, result, changes: false }
+}
+/** A tool that changes something: a token that only reads isn't offered it. */
+function change<S extends z.ZodObject>(description: string, input: S, request: (args: z.infer<S>) => ApiRequest) {
+  return { ...tool(description, input, request), changes: true }
 }
 
 const ref = z.string().optional().describe('Branch, tag or commit SHA (default: the default branch)')
+const codeText = z.string().min(2).describe('The text; path:server/ or path:*.ts in it say which files')
 /** A model's context is small: what's longer is cut, saying so and how to get the rest. */
 const MAX_LINES = 2000
 const MAX_FILES = 1000
@@ -58,7 +63,7 @@ export const MCP_TOOLS = {
     numberArgs,
     a => ({ path: `${base(a)}/issues/${a.number}` }),
   ),
-  create_issue: tool(
+  create_issue: change(
     'Opens an issue. Labels, assignees and milestone need write access',
     repoArgs.extend({
       title: z.string(),
@@ -66,10 +71,11 @@ export const MCP_TOOLS = {
       labels: z.array(z.number().int()).optional().describe('Label ids'),
       assignees: z.array(z.string()).optional().describe('User names'),
       milestone: z.number().int().optional(),
+      dueOn: z.iso.date().optional().describe('The day it\'s to be done by, YYYY-MM-DD'),
     }),
     ({ owner, repo, ...body }) => ({ path: `${base({ owner, repo })}/issues`, method: 'POST', body }),
   ),
-  update_issue: tool(
+  update_issue: change(
     'Changes an issue or pull request: title, description, open/closed; labels, assignees and milestone (with write access) replace the current ones',
     numberArgs.extend({
       title: z.string().optional(),
@@ -78,10 +84,11 @@ export const MCP_TOOLS = {
       labels: z.array(z.number().int()).optional(),
       assignees: z.array(z.string()).optional(),
       milestone: z.number().int().nullable().optional().describe('null removes it'),
+      dueOn: z.iso.date().nullable().optional().describe('An issue\'s: YYYY-MM-DD; null removes it'),
     }),
     ({ owner, repo, number, ...body }) => ({ path: `${base({ owner, repo })}/issues/${number}`, method: 'PATCH', body }),
   ),
-  add_comment: tool(
+  add_comment: change(
     'Comments on an issue or pull request; with path, line and side, on a line of a pull request\'s diff',
     numberArgs.extend({
       body: z.string().describe('Markdown'),
@@ -102,19 +109,19 @@ export const MCP_TOOLS = {
     a => ({ path: `${base(a)}/pulls/${a.number}/patch` }),
     (data: { patch: string }) => data.patch || 'No changes',
   ),
-  create_pull: tool(
+  create_pull: change(
     'Opens a pull request from one branch into another (push the branch with git, or make it with commit_files, first); head as owner:branch for one on a fork',
     repoArgs.extend({ title: z.string(), body: z.string().optional(), head: z.string().describe('Branch with the changes'), base: z.string().describe('Branch to merge into'), draft: z.boolean().optional() }),
     ({ owner, repo, ...body }) => ({ path: `${base({ owner, repo })}/pulls`, method: 'POST', body }),
   ),
-  review_pull: tool(
+  review_pull: change(
     'Reviews a pull request: approve, ask for changes or comment',
     numberArgs.extend({ state: z.enum(['comment', 'approved', 'changes_requested']), body: z.string().optional() }),
     ({ owner, repo, number, ...body }) => ({ path: `${base({ owner, repo })}/pulls/${number}/review`, method: 'POST', body }),
   ),
-  merge_pull: tool(
+  merge_pull: change(
     'Merges a pull request, if it\'s ready and the branch\'s rules allow it (get_issue says)',
-    numberArgs.extend({ method: z.enum(['merge', 'squash', 'rebase']).optional().describe('Default: merge') }),
+    numberArgs.extend({ method: z.enum(['merge', 'squash', 'rebase']).optional().describe('Default: the way the repository prefers') }),
     ({ owner, repo, number, ...body }) => ({ path: `${base({ owner, repo })}/pulls/${number}/merge`, method: 'POST', body }),
   ),
   list_files: tool(
@@ -140,8 +147,13 @@ export const MCP_TOOLS = {
   ),
   search_code: tool(
     'Lines of a repository\'s files containing a text (any case, at most five a file)',
-    repoArgs.extend({ q: z.string().min(2), ref }),
+    repoArgs.extend({ q: codeText, ref }),
     ({ owner, repo, q, ref = '' }) => ({ path: `${base({ owner, repo })}/search`, query: { q, ref } }),
+  ),
+  search_all_code: tool(
+    'The same in every repository you can see, or in one owner\'s, on their default branches (forks left out)',
+    z.object({ q: codeText, owner: z.string().optional().describe('User or organization, its subgroups too'), from: z.number().int().optional().describe('The last answer\'s next, to look through the rest') }),
+    query => ({ path: '/api/explore/code', query }),
   ),
   list_commits: tool(
     'Commits of a branch, or of one file or folder on it, newest first, 30 a page',
@@ -159,7 +171,7 @@ export const MCP_TOOLS = {
     repoArgs,
     a => ({ path: `${base(a)}/refs` }),
   ),
-  commit_files: tool(
+  commit_files: change(
     'Commits files to a branch without a clone: written whole (content), deleted (content null) or moved (from). With newBranch, onto a new branch made at parent, to open a pull request from',
     repoArgs.extend({
       branch: z.string().describe('Branch it goes to, or with newBranch the one that starts from'),
@@ -207,8 +219,9 @@ function text(value: unknown, isError?: boolean) {
 /**
  * The answer to one JSON-RPC message of the Model Context Protocol (streamable HTTP, without sessions or an event
  * stream); undefined for a notification. `call` makes the API request as the caller and throws an error with a message.
+ * `readOnly`: with a token that changes nothing, only the tools that don't either.
  */
-export async function mcpReply(message: { id?: string | number, method?: string, params?: any }, call: (request: ApiRequest) => Promise<unknown>) {
+export async function mcpReply(message: { id?: string | number, method?: string, params?: any }, call: (request: ApiRequest) => Promise<unknown>, { readOnly = false } = {}) {
   if (message.id === undefined)
     return
   const reply = (result: object) => ({ jsonrpc: '2.0', id: message.id, result })
@@ -226,7 +239,7 @@ export async function mcpReply(message: { id?: string | number, method?: string,
       return reply({})
     case 'tools/list':
       return reply({
-        tools: Object.entries(MCP_TOOLS).map(([name, t]) => ({ name, description: t.description, inputSchema: z.toJSONSchema(t.input) })),
+        tools: Object.entries(MCP_TOOLS).filter(([, t]) => !readOnly || !t.changes).map(([name, t]) => ({ name, description: t.description, inputSchema: z.toJSONSchema(t.input), annotations: { readOnlyHint: !t.changes } })),
       })
     case 'tools/call': {
       const t = MCP_TOOLS[message.params?.name as keyof typeof MCP_TOOLS]

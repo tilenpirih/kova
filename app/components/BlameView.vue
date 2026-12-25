@@ -35,6 +35,10 @@ watch(data, async blame => {
             </a>
             <span class="text-medium-emphasis" :title="fullDate(data.commits[h.sha]!.date)">{{ data.commits[h.sha]!.author }} · {{ timeAgo(data.commits[h.sha]!.date) }}</span>
           </div>
+          <a
+            v-if="data.before[h.sha]" :href="repoPath(owner, name, 'blame', data.before[h.sha]!.sha, data.before[h.sha]!.path)" class="shrink-0 size-6 grid place-items-center rounded-full text-medium-emphasis hover:bg-surface-container-highest"
+            :title="t('Blame before this change')" :aria-label="t('Blame before this change')"
+          ><span class="i-mdiHistory size-4" /></a>
         </div>
         <div class="py-1">
           <div v-for="(line, j) in h.lines" :key="j" class="flex leading-5">

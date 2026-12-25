@@ -2,8 +2,16 @@
 import type { Repo } from '#shared/types/git'
 import { mdiSourceBranch } from '@mdi/js'
 
-const props = defineProps<{ repo: Repo, branch: string, parent: string, defaultMessage: string, changes: () => Change[] | Promise<Change[]>, title?: string }>()
-const emit = defineEmits<{ done: [branch: string, isNew: boolean] }>()
+const props = defineProps<{
+  repo: Repo
+  branch: string
+  title?: string
+  /** What was changed on `parent`, and what the commit says without a message. */
+  edits?: { parent: string, defaultMessage: string, changes: () => Change[] | Promise<Change[]> }
+  /** Or a commit to cherry-pick onto the branch, or to revert there. */
+  apply?: { sha: string, how: 'pick' | 'revert' }
+}>()
+const emit = defineEmits<{ done: [branch: string, isNew: boolean, commit: string] }>()
 
 // "Commit changes" for edits made in the browser: a message, and straight to the branch (if its protection allows) or
 // to a new branch to open a pull request from. Emits where the commit went.
@@ -28,19 +36,16 @@ async function commit() {
   // Read before the awaits: refreshNuxtData refetches the push access, whose watcher resets the target.
   const isNew = target.value === 'new'
   try {
-    const done = await $fetch<{ branch: string }>(`${api}/contents`, {
-      method: 'POST',
-      body: {
-        branch: props.branch,
-        parent: props.parent,
-        message: message.value.trim() || props.defaultMessage,
-        newBranch: isNew ? newBranch.value : undefined,
-        changes: await props.changes(),
-      },
-    })
+    const to = { branch: props.branch, newBranch: isNew ? newBranch.value : undefined }
+    const done = props.apply
+      ? await $fetch<{ branch: string, commit: string }>(`${api}/commit/${props.apply.sha}/apply`, { method: 'POST', body: { ...to, how: props.apply.how } })
+      : await $fetch<{ branch: string, commit: string }>(`${api}/contents`, {
+          method: 'POST',
+          body: { ...to, parent: props.edits!.parent, message: message.value.trim() || props.edits!.defaultMessage, changes: await props.edits!.changes() },
+        })
     open.value = false
     await refreshNuxtData()
-    emit('done', done.branch, isNew)
+    emit('done', done.branch, isNew, done.commit)
   }
   catch (e) {
     toast.error(e)
@@ -54,12 +59,11 @@ async function commit() {
     <v-card :title="title ?? t('Commit changes')">
       <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="commit">
         <slot />
-        <v-text-field v-model="message" :label="t('Message')" :placeholder="defaultMessage" persistent-placeholder autofocus />
+        <v-text-field v-if="edits" v-model="message" :label="t('Message')" :placeholder="edits.defaultMessage" persistent-placeholder autofocus />
         <v-radio-group v-model="target" hide-details>
           <v-radio value="branch" :disabled="!access?.push">
             <template #label>
               <span>
-
                 <i18n-t tag="span" keypath="Straight to {branch}">
                   <template #branch>
                     <b>{{ branch }}</b>
@@ -74,7 +78,7 @@ async function commit() {
         <v-text-field v-if="target === 'new'" v-model="newBranch" :label="t('New branch')" :prepend-inner-icon="mdiSourceBranch" class="font-code" />
         <div class="flex gap-2 justify-end">
           <v-btn variant="text" :text="t('Cancel')" @click="open = false" />
-          <v-btn type="submit" color="primary" :loading="saving" :text="t('Commit')" />
+          <v-btn type="submit" color="primary" :loading="saving" :disabled="!branch" :text="t('Commit')" />
         </div>
       </v-form>
     </v-card>

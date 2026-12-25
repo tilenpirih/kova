@@ -272,12 +272,34 @@ devframes-onboard {
 .markdown-body a {
   color: rgb(var(--v-theme-primary));
 }
-.markdown-body img {
+.markdown-body :is(img, video, audio) {
   max-width: 100%;
 }
+.markdown-body video {
+  max-height: 70vh;
+  border-radius: 8px;
+}
 /* Narrower than its width says, its height goes along. (A badge that names its height alone keeps it.) */
-.markdown-body img[width][height] {
+.markdown-body :is(img, video)[width][height] {
   height: auto;
+}
+/* Math (app/utils/math.ts): an equation wider than its place scrolls there. */
+.markdown-body math[display='block'] {
+  max-width: 100%;
+  margin-block: 1em;
+  overflow-x: auto;
+}
+/* What a notebook's cells printed (server/utils/notebook.ts), beside the code it came from. */
+.markdown-body .output {
+  margin-block: 0.5em 1.5em;
+  padding: 0.25em 1em;
+  overflow-x: auto;
+  background: none;
+  border-radius: 0;
+  border-left: 3px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.markdown-body .output-error {
+  border-color: rgb(var(--v-theme-error));
 }
 /* Mermaid's diagrams (app/utils/diagrams.ts): drawn once for each theme. */
 .markdown-body figure {

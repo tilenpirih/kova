@@ -109,6 +109,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   address (`findRepoOrMoved`; plain `findRepo` only to ask whether a name is taken). Watch RAM: stream big output
   (`gitStream`, `sendStreamed`), don't buffer it. Not h3's `sendStream`: under load it drops an answer on a busy
   keep-alive connection (server/utils/stream.ts).
+  A body is limited before a handler runs (`limitBody`, body.ts: middleware/context.ts), but for the paths in its
+  `STREAMED`: those write it to disk as it comes, or call `limitBody` themselves.
 - Pages: `useLiveFetch` for what is refreshed (a failed refresh keeps what's shown), `useRefreshWhile` for what finishes
   by itself (CI), `useQuerySearch` for a search field that lives in the URL. What someone types and hasn't sent:
   `useTextDraft` (kept in the tab) or `useUnsaved` (asks before leaving). What's typed before a page has
@@ -166,7 +168,8 @@ files', count)`; Slovenian has four forms. Values `{'@'}` for the characters vue
 
 `scripts/demo-video`: `env.sh build`, then `node journey.mjs [step …]` records the trailer's clips on its own server
 (:3003, its own data), `journey.mjs shots` retakes docs/media (the website's `public/shots` are copies), and
-`CUT=journey env.sh trailer` composes the film. After a change to the UI that shows in them, retake the shots.
+`CUT=home env.sh trailer` composes the film (its room is modelled and lit in Blender, `room/room.py`, and filmed in the
+browser, `room/film.mjs`: its shots are kept in `.work/out/room`). After a change to the UI that shows in them, retake the shots.
 
 ## Test data
 

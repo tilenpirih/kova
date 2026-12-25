@@ -44,7 +44,8 @@ export interface RunRow {
   /** The number of the newer run of its group that took its place. */
   replacedBy: number | null
 }
-export const RUN_COLUMNS = `id, repo_id AS repoId, number, workflow, name, event, ref, sha, title, actor_id AS actorId, issue_id AS issueId,
+export const RUN_COLUMNS = `
+  id, repo_id AS repoId, number, workflow, name, event, ref, sha, title, actor_id AS actorId, issue_id AS issueId,
   payload, status, created_at AS createdAt, started_at AS startedAt, stopped_at AS stoppedAt, untrusted, held, concurrency, cancels, queued, replaced_by AS replacedBy`
 
 export interface JobRow {
@@ -69,7 +70,8 @@ export interface JobRow {
   queued: number
   replacedBy: number | null
 }
-export const JOB_COLUMNS = `id, run_id AS runId, key, name, needs, runs_on AS runsOn, condition, payload, status, runner_id AS runnerId,
+export const JOB_COLUMNS = `
+  id, run_id AS runId, key, name, needs, runs_on AS runsOn, condition, payload, status, runner_id AS runnerId,
   steps, outputs, log_lines AS logLines, started_at AS startedAt, stopped_at AS stoppedAt, concurrency, cancels, queued, replaced_by AS replacedBy`
 
 export interface RunnerRow { id: number, uuid: string, name: string, labels: string, version: string }

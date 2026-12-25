@@ -2,18 +2,18 @@
 export default defineEventHandler(event => {
   const org = openOwner(event)
   requireOrgOwner(event, org)
-  const member = one<{ id: number, role: string }>(
-    'SELECT u.id, m.role FROM org_members m JOIN users u ON u.id = m.user_id WHERE m.org_id = ? AND u.name = ?',
+  const member = one<{ id: number }>(
+    'SELECT u.id FROM org_members m JOIN users u ON u.id = m.user_id WHERE m.org_id = ? AND u.name = ?',
     org.id,
     getRouterParam(event, 'name') ?? '',
   )
   if (!member)
     throw createError({ statusCode: 404, message: t('Not a member') })
-  const owners = one<{ n: number }>(`SELECT count(*) AS n FROM org_members WHERE org_id = ? AND role = 'owner'`, org.id)!.n
-  if (member.role === 'owner' && owners === 1 && !org.parentId)
-    throw createError({ statusCode: 400, message: t('An organization needs an owner: make someone else owner first') })
   transaction(() => {
     run('DELETE FROM org_members WHERE org_id = ? AND user_id = ?', org.id, member.id)
+    // Asked after the delete, in the transaction: two owners leaving at the same moment would each see the other.
+    if (!org.parentId && !one(`SELECT 1 FROM org_members WHERE org_id = ? AND role = 'owner'`, org.id))
+      throw createError({ statusCode: 400, message: t('An organization needs an owner: make someone else owner first') })
     // Its teams, and its subgroups', gave access without asking whether someone is still in it: off those where they no
     // longer are (a subgroup may have them as its own member).
     run(

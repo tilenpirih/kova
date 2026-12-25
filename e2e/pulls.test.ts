@@ -117,6 +117,23 @@ test('the owner of a file is asked for a review by themselves', async () => {
   assert.deepEqual(pullDetail.reviewers.map((r: { name: string, state: string }) => [r.name, r.state]), [['ann', 'waiting']])
 })
 
+test('someone who reviewed sees what changed since, without what the base brought', async () => {
+  const changed = async (n: number, who = ann) => [...(await who('GET', `${R}/pulls/${n}/patch?since=review`)).patch.matchAll(/^diff --git a\/(\S+)/gm)].map(m => m[1])
+  await commit(ben, REPO, 'twice', { 'one.txt': 'one\n', 'two.txt': 'two\n' }, 'main')
+  const n = await open('twice')
+  assert.equal((await look(n)).pullDetail.reviewedSha, null)
+  const seen = await tip(ben, REPO, 'twice')
+  await ann('POST', `${R}/pulls/${n}/review`, { state: 'changes_requested', body: 'Two is wrong', sha: seen })
+  assert.equal((await look(n)).pullDetail.reviewedSha, null)
+  await commit(ann, REPO, 'main', file('from-main.txt'))
+  await ben('POST', `${R}/pulls/${n}/update`, { method: 'merge' })
+  await commit(ben, REPO, 'twice', { 'two.txt': 'second\n' })
+  await until(async () => (await look(n)).pullDetail.reviewedSha === seen, 'commits since the review')
+  assert.deepEqual(await changed(n), ['two.txt'])
+  // Someone without a review of it: everything.
+  assert.deepEqual(await changed(n, ben), ['one.txt', 'two.txt'])
+})
+
 test('a diff without what only spaces changed, and which files a program wrote', async () => {
   await commit(ben, REPO, 'spaces', { 'app.txt': 'one\ntwo\n', 'yarn.lock': 'a\n', 'api.gen.ts': 'a\n', '.gitattributes': '*.gen.ts linguist-generated\nyarn.lock -linguist-generated\n' }, 'main')
   await commit(ben, REPO, 'spaces2', { 'app.txt': '  one\n  two!\n', 'yarn.lock': 'b\n', 'api.gen.ts': 'b\n', 'package-lock.json': '{}\n' }, 'spaces')
@@ -184,6 +201,17 @@ test('a picture for Git LFS goes there, from the browser too, and from a fork to
   await until(async () => (await copied('cover.psd')).equals(bytes), 'the picture copied')
   await commit(ann, 'ann/art', 'main', { 'back.psd': 'the back' })
   await ann('POST', '/api/repos/ann/art-copy/mirror', { action: 'sync' })
+
+  // And so does a push mirror: with its first push, then a few seconds after each change.
+  await ann('POST', '/api/repos', { owner: 'ann', name: 'art-pushed', private: false, readme: false })
+  const { token } = await ann('POST', '/api/me/tokens', { name: 'mirror' })
+  await ann('POST', `${L}/push-mirrors`, { url: `${site.base}/ann/art-pushed.git`, username: 'ann', password: token })
+  assert.deepEqual((await ann('GET', `${L}/push-mirrors`)).map((m: { error: string | null }) => m.error), [null])
+  const pushed = async (path: string) => Buffer.from(await (await fetch(`${site.base}/ann/art-pushed/raw/main/${path}`)).arrayBuffer())
+  assert.deepEqual(await pushed('cover.psd'), bytes)
+  await commit(ann, 'ann/art', 'main', { 'spine.psd': 'the spine' })
+  await until(async () => (await pushed('spine.psd')).toString() === 'the spine', 'the new picture pushed on')
+
   // Its own copy, not the source's.
   await ann('DELETE', L, { confirm: 'ann/art' })
   assert.equal((await copied('back.psd')).toString(), 'the back')
@@ -196,4 +224,77 @@ test('merging closes the issues it says it fixes', async () => {
   await approve(n)
   await merge(n, 'squash')
   await until(async () => JSON.stringify((await ann('GET', `${R}/issues?state=closed`)).issues).includes('The cart forgets'), 'the issue closed')
+})
+
+test('a repository says how its pull requests merge, and their branches go with it', async () => {
+  const S = '/api/repos/ann/ways'
+  await ann('POST', '/api/repos', { owner: 'ann', name: 'ways', private: false, readme: true })
+  await ann('POST', `${S}/collaborators`, { name: 'ben', role: 'write' })
+  const pull = async (head: string, base = 'main') => {
+    await commit(ben, 'ann/ways', head, file(`${head}.txt`), base)
+    return (await ben('POST', `${S}/pulls`, { title: `Add ${head}`, head, base })).number as number
+  }
+  const branches = async () => (await ann('GET', S)).branches as string[]
+  const last = async () => (await ann('GET', `${S}/commits?ref=main`)).commits[0] as { sha: string, subject: string }
+
+  await assert.rejects(ben('PATCH', S, { mergeMethods: ['squash'] }), { status: 403 })
+  await assert.rejects(ann('PATCH', S, { mergeMethods: [] }), { status: 400 })
+  await ann('PATCH', S, { mergeMethods: ['squash', 'rebase'], deleteMerged: true })
+
+  // Of two people's commits one that says so, by the way the repository prefers; the branch goes.
+  const one = await pull('one')
+  await commit(ann, 'ann/ways', 'one', file('more.txt'))
+  await assert.rejects(ben('POST', `${S}/pulls/${one}/merge`, { method: 'merge' }), { status: 409 })
+  const { message } = await ben('GET', `${S}/pulls/${one}/merge-message`)
+  assert.equal(message, `Add one (#${one})\n\n* Change one.txt\n* Change more.txt\n\nCo-authored-by: ann <ann@example.com>\n`)
+  await ben('POST', `${S}/pulls/${one}/merge`, {})
+  assert.equal((await last()).subject, `Add one (#${one})`)
+  assert.deepEqual(await branches(), ['main'])
+
+  // One that others are built on stays, until they're in too.
+  const two = await pull('two')
+  const three = await pull('three', 'two')
+  await ben('POST', `${S}/pulls/${two}/merge`, { message: 'In my own words\n\nAnd why.\n' })
+  assert.equal((await last()).subject, 'In my own words')
+  assert.deepEqual(await branches(), ['main', 'three', 'two'])
+  const refs = async () => Object.fromEntries((await ann('GET', `${S}/refs`)).map((r: { name: string, merged: number | null }) => [r.name, r.merged]))
+  assert.deepEqual(await refs(), { main: null, two, three: null })
+  await ben('POST', `${S}/pulls/${three}/merge`, { method: 'rebase' })
+  assert.deepEqual(await branches(), ['main', 'two'])
+})
+
+test('a commit goes onto another branch or is taken out again, and says where it is', async () => {
+  const S = '/api/repos/ann/picks'
+  await ann('POST', '/api/repos', { owner: 'ann', name: 'picks', private: false, readme: true })
+  await ann('POST', `${S}/collaborators`, { name: 'ben', role: 'write' })
+  const first = await tip(ann, 'ann/picks', 'main')
+  await commit(ann, 'ann/picks', 'release', file('release.txt'), 'main')
+  await commit(ben, 'ann/picks', 'fix', file('fix.txt'), 'main')
+  const { number } = await ben('POST', `${S}/pulls`, { title: 'The fix', head: 'fix', base: 'main' })
+  await ann('POST', `${S}/pulls/${number}/merge`, { method: 'merge' })
+  const fix = await tip(ann, 'ann/picks', 'fix')
+  const at = async (sha: string) => {
+    const p = await cat('GET', `${S}/commit/${sha}/places`)
+    return [p.branches, p.tags, p.pull?.number ?? null]
+  }
+  // Its own pull request, whether it's the merge or one of the commits; what was there before has none.
+  assert.deepEqual(await at(fix), [['main', 'fix'], [], number])
+  assert.deepEqual(await at(await tip(ann, 'ann/picks', 'main')), [['main'], [], number])
+  assert.deepEqual(await at(first), [['main', 'fix', 'release'], [], null])
+
+  const apply = (who: Ask, sha: string, body: object) => who('POST', `${S}/commit/${sha}/apply`, body)
+  await assert.rejects(apply(cat, fix, { how: 'pick', branch: 'release' }), { status: 403 })
+  await assert.rejects(apply(ben, first, { how: 'pick', branch: 'release' }), { status: 400 })
+  const picked = await apply(ben, fix, { how: 'pick', branch: 'release' })
+  assert.equal(picked.branch, 'release')
+  assert.deepEqual((await ann('GET', `${S}/commits?ref=release`)).commits.map((c: { subject: string }) => c.subject).slice(0, 2), ['Change fix.txt', 'Change release.txt'])
+  await assert.rejects(apply(ben, fix, { how: 'pick', branch: 'release' }), { status: 400 })
+
+  // A protected branch takes it by a pull request.
+  await ann('POST', `${S}/protection`, { pattern: 'main', pushLevel: 'admin', mergeLevel: 'write', requiredApprovals: 0, allowForcePush: false, allowDeletion: false })
+  const merge = await tip(ann, 'ann/picks', 'main')
+  await assert.rejects(apply(ben, merge, { how: 'revert', branch: 'main' }), { status: 403 })
+  const { branch } = await apply(ben, merge, { how: 'revert', branch: 'main', newBranch: 'undo-it' })
+  const { commits } = await ann('GET', `${S}/commits?ref=${branch}`)
+  assert.equal(commits[0].subject, `Revert "${commits[1].subject}"`)
 })

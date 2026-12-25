@@ -122,10 +122,10 @@ export async function lfsPointers(dir: string, commits: string[], input?: string
 // the client one more batch call.
 export const LFS_TOKEN_SECONDS = 3600
 
-export const lfsToken = (userId: number, repoId: number, now = Date.now()) => signToken(`lfs:${userId}:${repoId}`, LFS_TOKEN_SECONDS, now)
+export const lfsToken = (userId: number, repoId: number, upload: boolean, now = Date.now()) => signToken(`lfs:${userId}:${repoId}:${upload ? 'upload' : 'download'}`, LFS_TOKEN_SECONDS, now)
 
-/** The user an `Authorization: LFS <token>` header stands for, for this repo only. */
-export function lfsTokenUserId(header: string | undefined, repoId: number, now = Date.now()) {
-  const [kind, userId, repo] = readToken(/^LFS (\S+)$/.exec(header ?? '')?.[1] ?? '', now)?.split(':') ?? []
-  return kind === 'lfs' && Number(repo) === repoId ? Number(userId) : undefined
+/** The user an `Authorization: LFS <token>` header stands for, for this repo and what it was given for only. */
+export function readLfsToken(header: string | undefined, repoId: number, now = Date.now()) {
+  const [kind, userId, repo, operation] = readToken(/^LFS (\S+)$/.exec(header ?? '')?.[1] ?? '', now)?.split(':') ?? []
+  return kind === 'lfs' && Number(repo) === repoId ? { userId: Number(userId), upload: operation === 'upload' } : undefined
 }

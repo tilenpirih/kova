@@ -45,6 +45,7 @@ function did(kind: string, review: string | null, actor: string | null) {
     case 'comment': return t('{actor} commented', p)
     case 'review': return review === 'approved' ? t('{actor} approved these changes', p) : t('{actor} asked for changes', p)
     case 'assigned': return t('{actor} assigned you', p)
+    case 'issue_due': return t('It\'s due soon')
     case 'review_requested': return t('{actor} asked for your review', p)
   }
   return `${p.actor} ${kind}`
@@ -92,6 +93,17 @@ export function assignedEvent(repo: RepoRow, issueId: number, userIds: number[],
   }
 }
 
+/** An issue is due the next day: the people on it hear of it, or whoever opened it if no one is. */
+export function dueEvent(repo: RepoRow, issueId: number, dueOn: string) {
+  const on = ids('SELECT user_id AS id FROM issue_assignees WHERE issue_id = ?', issueId)
+  const people = on.length ? on : ids('SELECT author_id AS id FROM issues WHERE id = ? AND author_id IS NOT NULL', issueId)
+  if (!people.length)
+    return
+  const activityId = record(repo.id, null, 'issue_due', issueId, { dueOn })
+  for (const id of people)
+    upsert(repo, id, issueId, on.length ? 'assigned' : 'author', activityId)
+}
+
 /** People asked for a review of a pull request: they hear of it, and so do webhooks (not chats: it's between them). */
 export function reviewRequestedEvent(repo: RepoRow, issueId: number, userIds: number[], actorId: number | null) {
   if (!userIds.length)
@@ -127,7 +139,7 @@ export function commitCommentEvent(repo: RepoRow, commit: { sha: string, subject
   // ponytail: no webhook (GitHub's commit_comment event); add it when a tool needs it.
   const text = one<{ body: string }>('SELECT body FROM commit_comments WHERE id = ?', commentId)?.body ?? ''
   const activityId = record(repo.id, actorId, 'commit_comment', null, { sha: commit.sha, subject: commit.subject, comment: commentId })
-  const reasons = followers(actorId, text, [
+  const reasons = followers(repo, actorId, text, [
     [ids(`SELECT id FROM users WHERE kind = 'user' AND email = ?`, commit.email), 'author'],
     [ids('SELECT DISTINCT author_id AS id FROM commit_comments WHERE repo_id = ? AND sha = ? AND author_id IS NOT NULL', repo.id, commit.sha), 'participating'],
     [ids('SELECT user_id AS id FROM watches WHERE repo_id = ?', repo.id), 'watching'],
@@ -205,7 +217,7 @@ function commitNotification(userId: number, repoId: number, sha: string, reason:
  * did it, those who muted it (unless mentioned or assigned), and only people who can still see it.
  */
 function notify(repo: RepoRow, issueId: number, activityId: number, actorId: number | null, text: string) {
-  const reasons = followers(actorId, text, [
+  const reasons = followers(repo, actorId, text, [
     [ids('SELECT user_id AS id FROM issue_assignees WHERE issue_id = ?', issueId), 'assigned'],
     [ids('SELECT author_id AS id FROM issues WHERE id = ? AND author_id IS NOT NULL', issueId), 'author'],
     [ids('SELECT DISTINCT author_id AS id FROM comments WHERE issue_id = ? AND author_id IS NOT NULL', issueId), 'participating'],
@@ -219,11 +231,16 @@ function notify(repo: RepoRow, issueId: number, activityId: number, actorId: num
   }
 }
 
-/** Person → why they hear of it: @mentioned in the text, else the first group they're in; never the one who did it. */
-function followers(actorId: number | null, text: string, groups: [number[], string][]) {
+/**
+ * Person → why they hear of it: @mentioned in the text, or in a team that is (@acme/backend, by someone who can write
+ * here or is in that organization: a stranger wakes no team), else the first group they're in; never the one who did it.
+ */
+function followers(repo: RepoRow, actorId: number | null, text: string, groups: [number[], string][]) {
   const found: string[] = []
+  const teams: string[] = []
   outsideCode(text, prose => {
     found.push(...mentionsIn(prose))
+    teams.push(...teamsIn(prose))
     return prose
   })
   const names = [...new Set(found)]
@@ -231,6 +248,15 @@ function followers(actorId: number | null, text: string, groups: [number[], stri
   const add = (list: number[], reason: string) => list.forEach(id => id !== actorId && !reasons.has(id) && reasons.set(id, reason))
   if (names.length)
     add(ids(`SELECT id FROM users WHERE kind = 'user' AND name IN (${names.map(() => '?').join(', ')})`, ...names), 'mention')
+  const actor = teams.length && actorId ? userById(actorId) : undefined
+  if (actor) {
+    const writes = hasAccess(accessTo(repo, actor), 'write')
+    for (const team of [...new Set(teams)].slice(0, 10)) {
+      const org = one<{ id: number }>(`SELECT id FROM users WHERE kind = 'org' AND name = ?`, team.slice(0, team.lastIndexOf('/')))
+      if (org && (writes || orgRole(org.id, actor.id)))
+        add(teamMembers(team).map(m => m.id), 'mention')
+    }
+  }
   for (const [list, reason] of groups)
     add(list, reason)
   return reasons

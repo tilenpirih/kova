@@ -6,12 +6,16 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS'])
 // would soon have their address locked out.
 const RUNNER = /^\/(?:api\/actions|api\/actions_pipeline|twirp)\//
 
+// Bodies that are written to disk or read by git as they come, or read once it's known whose they are.
+const STREAMED = /^\/(?:api\/actions\/|api\/actions_pipeline\/|twirp\/|api\/repos\/[^/]+\/[^/]+\/releases\/\d+\/assets)|^\/(?!api\/)[^?]*\.git\//
+
 // Someone the site asks for two-factor sign-in: until it's set up they're no one to the rest of the API, but may read
 // their own settings, set it up and sign out. The pages send them there (app/middleware/two-factor.global.ts).
 const SETTING_UP = (event: H3Event) => /^\/api\/me\/totp(?:\?|$)|^\/api\/auth\/logout(?:\?|$)/.test(event.path) || (event.method === 'GET' && /^\/api\/me(?:[/?]|$)/.test(event.path))
 
 /** Who is asking and the site's settings, for every handler and the server render. */
 export default defineEventHandler(async event => {
+  patient(event)
   // Another site's page can't change anything here: SameSite=Lax keeps the session cookie off its POSTs, and this
   // refuses any that a browser marks as coming from elsewhere. (git and API clients send no Origin.)
   if (!SAFE.has(event.method)) {
@@ -28,6 +32,8 @@ export default defineEventHandler(async event => {
     session = SETTING_UP(event) ? event.context.halfUser : undefined
   }
   event.context.user = session ?? (getHeader(event, 'authorization') && !RUNNER.test(event.path) ? await basicAuthUser(event) : undefined)
+  if (!SAFE.has(event.method) && !STREAMED.test(event.path))
+    await limitBody(event, event.context.user || event.context.halfUser ? MAX_BODY : MAX_STRANGER_BODY)
   // Their language from their profile, whichever device this is; else wordbake's pick (the cookie, the browser's).
   if (event.context.user?.locale)
     event.context.locale = event.context.user.locale

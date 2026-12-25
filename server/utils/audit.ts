@@ -15,6 +15,7 @@ export interface AuditTarget { type: 'user' | 'repo' | 'org' | 'site' | 'runner'
 export function audit(event: H3Event | undefined, action: string, target?: AuditTarget, details: Record<string, unknown> = {}, actor?: { id: number | null, name: string | null }) {
   const user = event?.context.user
   const who = actor ?? { id: user?.id ?? null, name: user?.name ?? null }
+  const ip = event && clientIp(event) !== 'unknown' ? clientIp(event) : null
   insert(
     'INSERT INTO audit_log (action, actor_id, actor_name, target_type, target_id, target_name, details, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     action,
@@ -24,8 +25,9 @@ export function audit(event: H3Event | undefined, action: string, target?: Audit
     target?.id ?? null,
     target?.name ?? null,
     JSON.stringify(details),
-    event && clientIp(event) !== 'unknown' ? clientIp(event) : null,
+    ip,
   )
+  tellOfChange(action, target, details, ip)
 }
 
 export const repoTarget = (repo: Pick<RepoRow, 'id' | 'owner' | 'name'>): AuditTarget => ({ type: 'repo', id: repo.id, name: `${repo.owner}/${repo.name}` })

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { IssueDetail, Repeat } from '#shared/types/issues'
-import { mdiBellOffOutline, mdiBellOutline, mdiDotsVertical, mdiLockOpenVariantOutline, mdiLockOutline, mdiMinusCircleOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchPlus, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
+import { mdiBellOffOutline, mdiBellOutline, mdiCalendarOutline, mdiCommentOffOutline, mdiCommentOutline, mdiDeleteOutline, mdiDotsVertical, mdiLockOpenVariantOutline, mdiLockOutline, mdiMinusCircleOutline, mdiPinOffOutline, mdiPinOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchPlus, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
 
 // The issue's less used actions, out of the way: notifications, a branch for it, what it waits for, confidential,
-// repeating, moving it; a pull request's: back to draft, another base branch.
+// repeating, moving it, pinning, locking and deleting it; a pull request's: back to draft, another base branch.
 const props = defineProps<{ issue: IssueDetail, owner: string, name: string }>()
-const emit = defineEmits<{ changed: [], block: [] }>()
+const emit = defineEmits<{ changed: [], block: [], due: [] }>()
 
 const user = useUser()
 const dates = useDates()
@@ -26,6 +26,20 @@ async function call(path: string, method: 'POST' | 'PUT' | 'PATCH', body: object
 }
 const subscribe = () => call('/subscription', 'PUT', { subscribed: !props.issue.subscribed }, props.issue.subscribed ? t('Unsubscribed: only mentions and assignments reach you') : t('Subscribed: everything on it reaches you'))
 const confidential = () => call('', 'PATCH', { confidential: !props.issue.confidential }, props.issue.confidential ? t('Everyone who sees the repository sees it now') : t('Only you, the people on it and those who can write see it now'))
+const pin = () => call('', 'PATCH', { pinned: !props.issue.pinned }, props.issue.pinned ? t('Not on top of the list any more') : t('On top of the repository\'s issues now'))
+const lock = () => call('', 'PATCH', { locked: !props.issue.locked }, props.issue.locked ? t('Everyone can comment again') : t('Only people with write access can comment now'))
+async function remove() {
+  if (!await confirmed({ title: t('Delete #{number}?', { number: props.issue.number }), text: t('Its comments and tracked time go with it, for good. To be done with it, close it instead.'), action: t('Delete') }))
+    return
+  try {
+    await $fetch(api.value, { method: 'DELETE' })
+    toast.success(t('Deleted'))
+    await navigateTo(repoPath(props.owner, props.name, 'issues'))
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
 
 // A pull request: not ready after all, or meant for another branch.
 const openPull = computed(() => props.issue.canEdit && props.issue.state === 'open' && props.issue.pullDetail)
@@ -117,6 +131,7 @@ async function saveRepeat(stop = false) {
       <template v-if="isIssue && issue.canWrite && issue.state === 'open'">
         <v-list-item :prepend-icon="mdiSourceBranchPlus" :title="t('Create a branch')" @click="startBranch" />
         <v-list-item :prepend-icon="mdiMinusCircleOutline" :title="t('Blocked by…')" :subtitle="t('Issues it waits for')" @click="emit('block')" />
+        <v-list-item v-if="!issue.dueOn" :prepend-icon="mdiCalendarOutline" :title="t('Due date…')" :subtitle="t('Its people hear of it the day before')" @click="emit('due')" />
         <v-list-item :prepend-icon="mdiTruckDeliveryOutline" :title="t('Move to another repository')" @click="moving = true; loadRepos()" />
       </template>
       <v-list-item v-if="isIssue && issue.canWrite" :prepend-icon="mdiRepeat" :title="issue.repeat ? t('Change how it repeats') : t('Repeat…')" @click="startRepeat" />
@@ -124,6 +139,13 @@ async function saveRepeat(stop = false) {
         v-if="isIssue && issue.canEdit" :prepend-icon="issue.confidential ? mdiLockOpenVariantOutline : mdiLockOutline"
         :title="issue.confidential ? t('Make it visible') : t('Make it confidential')" @click="confidential"
       />
+      <template v-if="issue.canWrite">
+        <v-list-item v-if="isIssue" :prepend-icon="issue.pinned ? mdiPinOffOutline : mdiPinOutline" :title="issue.pinned ? t('Unpin') : t('Pin to the list')" @click="pin" />
+        <v-list-item
+          :prepend-icon="issue.locked ? mdiCommentOutline : mdiCommentOffOutline" :title="issue.locked ? t('Unlock the conversation') : t('Lock the conversation')" @click="lock"
+        />
+      </template>
+      <v-list-item v-if="issue.canDelete" :prepend-icon="mdiDeleteOutline" :title="t('Delete')" base-color="error" @click="remove" />
     </v-list>
   </v-menu>
 

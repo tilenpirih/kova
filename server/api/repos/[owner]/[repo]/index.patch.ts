@@ -8,6 +8,9 @@ const body = z.object({
   archived: z.boolean().optional(),
   /** New repositories can start from its files. */
   template: z.boolean().optional(),
+  /** How pull requests may merge, the preferred way first; and that their branches go once they have. */
+  mergeMethods: z.array(z.enum(MERGE_METHODS)).min(1).transform(methods => [...new Set(methods)]).optional(),
+  deleteMerged: z.boolean().optional(),
   /** The branch pages open on, clones check out, and pull requests go into: HEAD. */
   defaultBranch: z.string().min(1).optional(),
 })
@@ -24,11 +27,14 @@ export default defineEventHandler(async event => {
   }
   const archivedAt = input.archived === undefined ? repo.archivedAt : input.archived ? (repo.archivedAt ?? now()) : null
   run(
-    'UPDATE repos SET description = coalesce(?, description), private = coalesce(?, private), topics = coalesce(?, topics), template = coalesce(?, template), archived_at = ? WHERE id = ?',
+    `UPDATE repos SET description = coalesce(?, description), private = coalesce(?, private), topics = coalesce(?, topics), template = coalesce(?, template),
+      merge_methods = coalesce(?, merge_methods), delete_merged = coalesce(?, delete_merged), archived_at = ? WHERE id = ?`,
     input.description ?? null,
     input.private === undefined ? null : Number(input.private),
     input.topics ? [...new Set(input.topics)].join(' ') : null,
     input.template === undefined ? null : Number(input.template),
+    input.mergeMethods?.join(' ') ?? null,
+    input.deleteMerged === undefined ? null : Number(input.deleteMerged),
     archivedAt,
     repo.id,
   )

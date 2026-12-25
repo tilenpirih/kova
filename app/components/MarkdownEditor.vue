@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiCodeTags, mdiFormatBold, mdiFormatHeader2, mdiFormatItalic, mdiFormatListBulleted, mdiFormatListChecks, mdiFormatListNumbered, mdiFormatQuoteClose, mdiImageOutline, mdiLinkVariant, mdiSourcePull } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAlertCircleOutline, mdiCheckCircleOutline, mdiCodeTags, mdiFormatBold, mdiFormatHeader2, mdiFormatItalic, mdiFormatListBulleted, mdiFormatListChecks, mdiFormatListNumbered, mdiFormatQuoteClose, mdiImageOutline, mdiLinkVariant, mdiSourcePull } from '@mdi/js'
 
 // Markdown as typed, the way a forge keeps it (code, ```suggestion blocks and tables survive as they are): a textarea
 // with a toolbar and shortcuts, pictures pasted, dropped or attached, and a Preview the server renders as it will show.
@@ -100,13 +100,17 @@ const writing = useTemplateRef<HTMLElement>('writing')
 /** The word being typed before the cursor, when it starts with @, # or : (and two letters: a colon alone is a colon). */
 function typed(el: HTMLTextAreaElement) {
   const before = el.value.slice(0, el.selectionStart)
-  const word = /(?:^|[\s(])(?:([@#])([\w.-]*)|(:)([\w+-]{2,}))$/.exec(before)
+  const word = /(?:^|[\s(])(?:([@#])([\w./-]*)|(:)([\w+-]{2,}))$/.exec(before)
   const [sign, q] = [word?.[1] ?? word?.[3], word?.[2] ?? word?.[4] ?? '']
   // In a code block it stays text.
   if (!sign || (sign !== ':' && (props.wiki || !user.value)) || el.selectionStart !== el.selectionEnd || before.split('\n').filter(line => /^\s{0,3}```/.test(line)).length % 2)
     return
   return { sign, q, start: el.selectionStart - q.length - 1 }
 }
+// The teams of the repository's organization, for its members: asked for with the first @.
+let teams: Promise<{ name: string, description: string }[]> | undefined
+const loadTeams = () => teams ??= $fetch<{ teams: { name: string, description: string }[] }>(`/api/owners/${encodeURIComponent(props.owner)}/teams`).then(r => r.teams, () => [])
+
 async function find(sign: string, q: string): Promise<Suggestion[]> {
   if (sign === ':') {
     const { default: emoji } = await import('markdown-it-emoji/lib/data/full.mjs')
@@ -121,9 +125,14 @@ async function find(sign: string, q: string): Promise<Suggestion[]> {
     return found.map(i => ({ insert: `#${i.number}`, title: i.title, subtitle: `#${i.number}`, icon: i.pull ? mdiSourcePull : i.closed ? mdiCheckCircleOutline : mdiAlertCircleOutline }))
   }
   const here = (props.people ?? []).filter(name => name.toLowerCase().startsWith(q.toLowerCase()))
-  const found = await $fetch<{ name: string, fullName: string }[]>('/api/users', { query: { q } })
+  const [found, groups] = await Promise.all([$fetch<{ name: string, fullName: string }[]>('/api/users', { query: { q } }), loadTeams()])
   const others = found.filter(u => !here.includes(u.name))
-  return [...here.map(name => ({ name, fullName: found.find(u => u.name === name)?.fullName ?? '' })), ...others].slice(0, 8).map(u => ({ insert: `@${u.name}`, title: u.name, subtitle: u.fullName }))
+  // By the team's own name too: @back for acme/backend.
+  const named = groups.map(g => ({ team: g.name.replaceAll(' ', '-'), ...g })).filter(g => q && [g.team, `${props.owner}/${g.team}`].some(n => n.toLowerCase().startsWith(q.toLowerCase())))
+  return [
+    ...named.slice(0, 3).map(g => ({ insert: `@${props.owner}/${g.team}`, title: `${props.owner}/${g.team}`, subtitle: g.description, icon: mdiAccountGroupOutline })),
+    ...[...here.map(name => ({ name, fullName: found.find(u => u.name === name)?.fullName ?? '' })), ...others].map(u => ({ insert: `@${u.name}`, title: u.name, subtitle: u.fullName })),
+  ].slice(0, 8)
 }
 const suggest = useDebounceFn(async () => {
   const el = textarea()
@@ -198,7 +207,7 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-// Pictures (in a wiki, any file, kept in the wiki itself): a placeholder at the cursor while it uploads, then its link.
+// Pictures and videos (in a wiki, any file, kept in the wiki itself): a placeholder at the cursor while it uploads, then its link.
 const fileInput = ref<HTMLInputElement>()
 let uploads = 0
 async function upload(files: File[]) {
@@ -225,7 +234,7 @@ async function upload(files: File[]) {
     }
   }
 }
-const pictures = (list?: FileList | null) => [...list ?? []].filter(f => props.wiki || f.type.startsWith('image/'))
+const pictures = (list?: FileList | null) => [...list ?? []].filter(f => props.wiki || /^(?:image|video)\//.test(f.type))
 function onPaste(event: ClipboardEvent) {
   const files = pictures(event.clipboardData?.files)
   if (files.length) {
@@ -261,10 +270,10 @@ function onPick(event: Event) {
           :icon="tool.icon" :aria-label="tool.label" variant="text" size="small" density="comfortable" @click="tool.run"
         />
         <v-btn
-          :title="wiki ? t('A picture or file: or paste or drop one') : t('Picture: or paste or drop one')" :icon="mdiImageOutline"
-          :aria-label="wiki ? t('Attach a file') : t('Attach a picture')" variant="text" size="small" density="comfortable" @click="fileInput?.click()"
+          :title="wiki ? t('A picture or file: or paste or drop one') : t('Picture or video: or paste or drop one')" :icon="mdiImageOutline"
+          :aria-label="wiki ? t('Attach a file') : t('Attach a picture or video')" variant="text" size="small" density="comfortable" @click="fileInput?.click()"
         />
-        <input ref="fileInput" type="file" :accept="wiki ? undefined : 'image/png,image/jpeg,image/gif,image/webp'" multiple hidden @change="onPick">
+        <input ref="fileInput" type="file" :accept="wiki ? undefined : 'image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quicktime,video/webm'" multiple hidden @change="onPick">
       </div>
     </div>
     <div v-if="tab === 'write'" ref="writing" class="relative">
@@ -283,7 +292,7 @@ function onPick(event: Event) {
           <v-icon v-else-if="item.icon" :icon="item.icon" size="18" class="shrink-0" />
           <user-avatar v-else :name="item.title" :size="20" :tooltip="false" />
           <span class="truncate">{{ item.title }}</span>
-          <span class="text-body-small shrink-0 ml-auto opacity-75">{{ item.subtitle }}</span>
+          <span class="text-body-small truncate max-w-1/2 ml-auto opacity-75">{{ item.subtitle }}</span>
         </div>
       </v-card>
     </div>

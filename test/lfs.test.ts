@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { it } from 'node:test'
 import { commitFiles, gitInit, updateRef } from '../server/utils/git.ts'
-import { lfsClean, lfsObjectPath, lfsPaths, lfsPointers, lfsToken, lfsTokenUserId, linkLfsObject, parseLfsPointer } from '../server/utils/lfs.ts'
-import { fetchLfs } from '../server/utils/lfsFetch.ts'
+import { lfsClean, lfsObjectPath, lfsPaths, lfsPointers, lfsToken, linkLfsObject, parseLfsPointer, readLfsToken } from '../server/utils/lfs.ts'
+import { fetchLfs, sendCopyLfs, sendLfs } from '../server/utils/lfsFetch.ts'
 import './t.ts'
 
 const OID = `${'a'.repeat(62)}bc`
@@ -21,12 +21,13 @@ it('pointer files: the object they stand for; anything else is no pointer', () =
 })
 
 it('tokens: for one repo, until they expire', () => {
-  const token = lfsToken(7, 3, 0)
-  assert.equal(lfsTokenUserId(`LFS ${token}`, 3, 1000), 7)
-  assert.equal(lfsTokenUserId(`LFS ${token}`, 4, 1000), undefined)
-  assert.equal(lfsTokenUserId(`Bearer ${token}`, 3, 1000), undefined)
-  assert.equal(lfsTokenUserId(`LFS ${token}`, 3, 3600_000), undefined)
-  assert.equal(lfsTokenUserId(undefined, 3), undefined)
+  const token = lfsToken(7, 3, true, 0)
+  assert.deepEqual(readLfsToken(`LFS ${token}`, 3, 1000), { userId: 7, upload: true })
+  assert.deepEqual(readLfsToken(`LFS ${lfsToken(7, 3, false, 0)}`, 3, 1000), { userId: 7, upload: false })
+  assert.equal(readLfsToken(`LFS ${token}`, 4, 1000), undefined)
+  assert.equal(readLfsToken(`Bearer ${token}`, 3, 1000), undefined)
+  assert.equal(readLfsToken(`LFS ${token}`, 3, 3600_000), undefined)
+  assert.equal(readLfsToken(undefined, 3), undefined)
 })
 
 it('files committed here: what .gitattributes gives to LFS is kept there, and found again among new commits', async () => {
@@ -113,6 +114,64 @@ it('from another server: what it has, through its redirects, and nothing that is
   finally {
     main.close()
     store.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('to another server: what it doesn\'t have, whole and with its length, and what it refuses is said', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'kova-lfs-'))
+  const dir = join(root, 'a.git')
+  const asked: { is: string, length?: string, auth?: string, body: string }[] = []
+  let base = ''
+  const taken = new Set<string>()
+  const refused = new Set<string>()
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = []
+    for await (const chunk of req)
+      chunks.push(chunk)
+    const body = Buffer.concat(chunks).toString()
+    asked.push({ is: `${req.method} ${req.url}`, length: req.headers['content-length'], auth: req.headers.authorization, body })
+    if (req.url === '/a/b.git/info/lfs/objects/batch') {
+      return res.end(JSON.stringify({ objects: (JSON.parse(body).objects as { oid: string }[]).map(({ oid }) => refused.has(oid)
+        ? { oid, error: { code: 413, message: 'Too big for us' } }
+        : taken.has(oid) ? { oid } : { oid, actions: { upload: { href: `${base}/put/${oid}`, header: { Authorization: 'LFS x' } }, verify: { href: `${base}/verify` } } }) }))
+    }
+    if (req.method === 'PUT')
+      taken.add(req.url!.slice(5))
+    res.end()
+  })
+  try {
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+    const remote = { internal: true, auth: { username: 'ann', password: 'pw' } }
+    await gitInit(dir)
+    const me = { name: 'Ann', email: 'ann@example.com' }
+    const [one, two] = [String(await lfsClean(dir, 'one')), String(await lfsClean(dir, 'number two'))]
+    const [a, b] = [parseLfsPointer(one)!, parseLfsPointer(two)!]
+    // One whose file isn't here has nothing to send.
+    const gone = `version https://git-lfs.github.com/spec/v1\noid sha256:${OID}\nsize 5\n`
+    const first = await commitFiles(dir, null, [{ path: 'one', content: one }, { path: 'gone', content: gone }], 'One', me)
+    await updateRef(dir, 'refs/heads/main', first, '')
+    await sendCopyLfs(dir, `${base}/a/b.git`, remote)
+    assert.deepEqual(asked.map(r => r.is), ['POST /a/b.git/info/lfs/objects/batch', `PUT /put/${a.oid}`, 'POST /verify'])
+    assert.deepEqual([asked[1]!.body, asked[1]!.length, asked[1]!.auth], ['one', '3', 'LFS x'])
+    assert.deepEqual(JSON.parse(asked[2]!.body), a)
+    assert.equal(asked[2]!.auth, `Basic ${Buffer.from('ann:pw').toString('base64')}`)
+
+    // Then only what's new to the commits it has, one of which may be unknown here.
+    await updateRef(dir, 'refs/heads/main', await commitFiles(dir, first, [{ path: 'two', content: two }], 'Two', me), first)
+    asked.length = 0
+    await sendCopyLfs(dir, `${base}/a/b.git`, remote, [first, 'f'.repeat(40)])
+    assert.deepEqual(JSON.parse(asked[0]!.body).objects, [b])
+    asked.length = 0
+    await sendCopyLfs(dir, `${base}/a/b.git`, remote)
+    assert.deepEqual(asked.map(r => r.is), ['POST /a/b.git/info/lfs/objects/batch'])
+
+    refused.add(a.oid)
+    await assert.rejects(sendLfs(dir, `${base}/a/b`, [a, b], remote), /1 Git LFS file wasn't sent: Too big for us/)
+  }
+  finally {
+    server.close()
     rmSync(root, { recursive: true, force: true })
   }
 })

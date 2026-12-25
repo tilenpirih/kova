@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Repo } from '#shared/types/git'
 import type { ProtectionRule, TagRule } from '#shared/types/issues'
-import { mdiAccountPlusOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiDeleteOutline, mdiPencilOutline, mdiShieldLockOutline, mdiSourceBranch, mdiSwapHorizontal, mdiSync, mdiTagOutline } from '@mdi/js'
+import { mdiAccountPlusOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiDeleteOutline, mdiDownloadOutline, mdiPencilOutline, mdiShieldLockOutline, mdiSourceBranch, mdiSwapHorizontal, mdiSync, mdiTagOutline } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 const ROLES = repoRoles()
@@ -28,6 +28,14 @@ async function save(body: Record<string, unknown> = form) {
     toast.error(e)
   }
 }
+
+// How pull requests merge: the order they're picked in counts.
+const METHODS = [
+  { value: 'merge', title: t('Create a merge commit'), subtitle: t('All its commits, and a merge commit on top') },
+  { value: 'squash', title: t('Squash and merge'), subtitle: t('One commit with all its changes') },
+  { value: 'rebase', title: t('Rebase and merge'), subtitle: t('Its commits on top of the base, one by one') },
+]
+const merging = reactive({ mergeMethods: [...props.repo.mergeMethods], deleteMerged: props.repo.deleteMerged })
 
 // Rename, or move to yourself or an organization you're in.
 const user = useUser()
@@ -159,6 +167,8 @@ async function mirror(action: 'sync' | 'stop') {
 // Push mirrors: another server that gets every branch and tag a few seconds after they change here.
 const { data: pushMirrors, refresh: refreshPushMirrors } = await useLiveFetch<{ id: number, url: string, username: string, syncedAt: string | null, error: string | null }[]>(`${api}/push-mirrors`)
 const newPushMirror = reactive({ url: '', username: '', password: '' })
+// A first push may take minutes: it's done when it has a time or an error.
+useRefreshWhile(refreshPushMirrors, () => !!pushMirrors.value?.some(m => !m.syncedAt), 5)
 const pushing = ref<number | 'new'>()
 async function addPushMirror() {
   pushing.value = 'new'
@@ -174,7 +184,7 @@ async function addPushMirror() {
 }
 async function pushNow(id: number) {
   pushing.value = id
-  await $fetch(`${api}/push-mirrors/${id}`, { method: 'POST' }).then(() => toast.success(t('Pushed')), toast.error)
+  await $fetch<{ done: boolean }>(`${api}/push-mirrors/${id}`, { method: 'POST' }).then(({ done }) => toast.success(done ? t('Pushed') : t('Still pushing: it goes on by itself')), toast.error)
   pushing.value = undefined
   await refreshPushMirrors()
 }
@@ -228,6 +238,14 @@ async function remove() {
               <v-btn :prepend-icon="mdiSync" color="primary" variant="tonal" :loading="syncing" :text="t('Fetch now')" @click="mirror('sync')" />
               <v-btn variant="text" :text="t('Stop mirroring')" @click="mirror('stop')" />
             </div>
+          </div>
+        </v-card>
+        <v-card
+          v-if="admin" variant="outlined" class="border-outline-variant" :title="t('Export')"
+          :subtitle="t('Issues, pull requests, comments, labels, milestones, tracked time and releases in one file, a line of JSON for each. The code is yours with a git clone.')"
+        >
+          <div class="px-4 pb-4">
+            <v-btn :href="`${api}/export`" download :prepend-icon="mdiDownloadOutline" variant="tonal" :text="t('Download')" />
           </div>
         </v-card>
         <v-card v-if="admin" variant="outlined" class="border-outline-variant" :title="t('Rename or transfer')" :subtitle="t('Clone URLs and links change with it; the old ones lead here until another repo takes the name.')">
@@ -301,6 +319,16 @@ async function remove() {
               @update:model-value="(branch: string | null) => branch && branch !== repo.defaultBranch && save({ defaultBranch: branch })"
             />
           </div>
+        </v-card>
+        <v-card v-if="admin" variant="outlined" class="border-outline-variant" :title="t('Merging pull requests')" :subtitle="t('The first one is offered first; whoever merges picks another of these.')">
+          <v-form class="flex flex-col gap-3 px-4 pb-4" @submit.prevent="save({ ...merging })">
+            <v-select
+              v-model="merging.mergeMethods" :items="METHODS" :label="t('Ways to merge')" multiple chips hide-details
+              :item-props="(m: typeof METHODS[number]) => ({ title: m.title, subtitle: m.subtitle })"
+            />
+            <v-switch v-model="merging.deleteMerged" :label="t('Delete the branch once it\'s merged, unless it\'s protected or another pull request needs it')" hide-details />
+            <v-btn type="submit" color="primary" class="self-start" :disabled="!merging.mergeMethods.length" :text="t('Save')" />
+          </v-form>
         </v-card>
         <v-card
           variant="outlined" class="border-outline-variant" :title="t('Protected branches')"
@@ -378,7 +406,7 @@ async function remove() {
       <template v-else-if="section === 'mirrors'">
         <v-card
           variant="outlined" class="border-outline-variant" :title="t('Push mirrors')"
-          :subtitle="t('A copy on another server (GitHub, GitLab …) that gets every branch and tag a few seconds after they change here. Not Git LFS files.')"
+          :subtitle="t('A copy on another server (GitHub, GitLab …) that gets every branch and tag a few seconds after they change here, Git LFS files too.')"
         >
           <v-list v-if="pushMirrors?.length" class="py-0">
             <v-list-item v-for="m in pushMirrors" :key="m.id" lines="two" class="hairline-b">
@@ -388,6 +416,7 @@ async function remove() {
               <v-list-item-subtitle>
                 <span v-if="m.error" class="text-error">{{ t('Last push failed: {error}', { error: m.error }) }}</span>
                 <span v-else-if="m.syncedAt" :title="dates.datetime(m.syncedAt)">{{ t('Pushed {syncedAt}', { syncedAt: dates.ago(m.syncedAt) }) }}</span>
+                <span v-else>{{ t('Pushing…') }}</span>
               </v-list-item-subtitle>
               <template #append>
                 <v-btn :icon="mdiSync" variant="text" size="small" :loading="pushing === m.id" :aria-label="t('Push now')" :title="t('Push now')" @click="pushNow(m.id)" />

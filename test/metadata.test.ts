@@ -118,3 +118,31 @@ it('anything else, or a file it can\'t follow, comes back as it was', () => {
   const notJpeg = bytes('hello')
   assert.equal(stripMetadata(notJpeg, 'image/jpeg'), notJpeg)
 })
+
+it('a video keeps its pictures where they are, but not where or when it was taken', () => {
+  const box = (type: string, ...parts: (number[] | string | Buffer)[]) => {
+    const body = bytes(...parts)
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(8 + body.length)
+    head.write(type, 4, 'latin1')
+    return Buffer.concat([head, body])
+  }
+  const times = [0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 9]
+  const video = bytes(
+    box('ftyp', 'isom'),
+    box('moov', box('mvhd', times), box('trak', box('tkhd', times), box('mdia', box('mdhd', times), box('minf', 'kept'))), box('udta', box('\xA9xyz', SECRET)), box('meta', SECRET)),
+    box('uuid', SECRET),
+    box('mdat', 'udta is only bytes here'),
+  )
+  const size = video.length
+  const at = video.indexOf('mdat')
+  const out = stripMetadata(Buffer.from(video), 'video/mp4')
+  assert.equal(out.length, size)
+  assert.equal(out.indexOf('mdat'), at)
+  assert.ok(!out.includes(SECRET))
+  assert.ok(out.includes('udta is only bytes here') && out.includes('kept'))
+  assert.equal(out.indexOf(Buffer.from([1, 2, 3, 4, 5, 6, 7, 8])), -1)
+  assert.ok(out.includes(Buffer.from([9, 9, 9, 9])))
+  // One cut short comes back as it came, as far as it can be followed.
+  assert.equal(stripMetadata(Buffer.from(video.subarray(0, 60)), 'video/mp4').length, 60)
+})

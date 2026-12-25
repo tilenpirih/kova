@@ -51,6 +51,7 @@ export default defineEventHandler(async event => {
       await writeChunk(join(dir, 'blocks', blockFile(String(query.blockid ?? ''))), 0, event.node.req)
     }
     else if (query.comp === 'blocklist') {
+      await limitBody(event, MAX_BODY)
       const list = await readRawBody(event, 'utf8') ?? ''
       const ids = [...list.matchAll(/<(Latest|Committed|Uncommitted)>([^<]*)<\/\1>/g)].map(m => m[2]!)
       await joinBlocks(dir, ids).catch(() => {
@@ -70,6 +71,7 @@ export default defineEventHandler(async event => {
   const job = artifactJob(event)
   if (!job)
     return twirpError(event, 'unauthenticated', 'Not a running job\'s token')
+  await limitBody(event, MAX_STRANGER_BODY)
   const body = (await readBody<Record<string, unknown>>(event)) ?? {}
   // The run and job the toolkit read from the token: this job's, or (listing, downloading) its run's.
   if (String(field(body, 'workflow_run_backend_id') ?? job.runId) !== String(job.runId))

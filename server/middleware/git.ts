@@ -46,9 +46,9 @@ export default defineEventHandler(async event => {
   const [, ownerName, repoName] = match as unknown as [string, string, string, string]
 
   // The repo, or its wiki (owner/name.wiki.git): same access, no branch protection or push events.
-  const target = findGitRepo(ownerName, repoName)
-  const repo = target?.repo
   const user = event.context.user ?? await basicAuthUser(event)
+  const target = findGitRepo(ownerName, repoName) ?? (push && advertise ? await makeByPush(event, user, ownerName, repoName) : undefined)
+  const repo = target?.repo
   // A CI job's token (actions/checkout): write access to the repo it runs for, while it runs; a fork's pull request's
   // only reads.
   const ci = !!repo && event.context.ciJob?.repoId === repo.id

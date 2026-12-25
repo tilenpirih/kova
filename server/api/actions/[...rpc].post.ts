@@ -26,6 +26,11 @@ function runnerFor(event: H3Event) {
   return runner
 }
 
+/** Calls anyone may make: registering has its own token, in the message. */
+const OPEN = new Set(['ping.v1.PingService/Ping', 'runner.v1.RunnerService/Register'])
+/** The most a message may be, unpacked: a second of a loud job's log, or a registration. */
+const MAX_MESSAGE = 128 * 1024 * 1024
+
 const runnerMessage = (r: RunnerRow, token = '') => ({ runner: { id: r.id, uuid: r.uuid, token, name: r.name, version: r.version, labels: JSON.parse(r.labels), status: 1 } })
 
 export default defineEventHandler(async event => {
@@ -35,10 +40,20 @@ export default defineEventHandler(async event => {
     return fail(event, 404, 'unimplemented', `${method} isn't served here`)
   if (!getHeader(event, 'content-type')?.startsWith('application/proto'))
     return fail(event, 415, 'invalid_argument', 'Only binary protobuf (application/proto)')
-  let raw = (await readRawBody(event, false)) ?? Buffer.alloc(0)
-  if (getHeader(event, 'content-encoding') === 'gzip')
-    raw = gunzipSync(raw)
-  const req = decode(rpc.request, Buffer.from(raw))
+  // Who it is before what they say: a stranger's few bytes of gzip could unpack to gigabytes.
+  const known = OPEN.has(method) ? undefined : runnerFor(event)
+  if (!known && !OPEN.has(method))
+    return fail(event, 401, 'unauthenticated', 'Unknown runner: register it again')
+  const max = known ? MAX_MESSAGE : MAX_STRANGER_BODY
+  await limitBody(event, max)
+  const raw = (await readRawBody(event, false)) ?? Buffer.alloc(0)
+  let req: ReturnType<typeof decode>
+  try {
+    req = decode(rpc.request, getHeader(event, 'content-encoding') === 'gzip' ? gunzipSync(raw, { maxOutputLength: max }) : Buffer.from(raw))
+  }
+  catch {
+    return fail(event, 400, 'invalid_argument', 'Not a message this call takes')
+  }
   let res: Record<string, any> | undefined
 
   if (method === 'ping.v1.PingService/Ping') {
@@ -55,10 +70,8 @@ export default defineEventHandler(async event => {
     audit(event, 'runner.registered', { type: 'runner', id, name: String(req.name || 'runner').slice(0, 100) }, { labels })
     res = runnerMessage(one<RunnerRow>('SELECT id, uuid, name, labels, version FROM action_runners WHERE id = ?', id)!, token)
   }
-  else {
-    const runner = runnerFor(event)
-    if (!runner)
-      return fail(event, 401, 'unauthenticated', 'Unknown runner: register it again')
+  else if (known) {
+    const runner = known
     if (method === 'runner.v1.RunnerService/Declare') {
       run('UPDATE action_runners SET version = ?, labels = ? WHERE id = ?', String(req.version ?? ''), JSON.stringify(req.labels), runner.id)
       res = runnerMessage({ ...runner, version: String(req.version ?? ''), labels: JSON.stringify(req.labels) })

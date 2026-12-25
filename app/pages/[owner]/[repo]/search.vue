@@ -15,21 +15,6 @@ const typed = ref(q.value)
 watch(q, value => typed.value = value)
 const { data, status } = await useFetch<CodeSearch>(`/api/repos/${owner}/${name}/search`, { query: { q, ref: at }, immediate: Boolean(at.value) })
 const search = () => navigateTo({ query: { ...route.query, q: typed.value.trim() || undefined } })
-const blob = (path: string, line?: number) => `${repoPath(owner, name, 'blob', data.value?.ref, path)}${line ? `#L${line}` : ''}`
-
-/** The text cut around each occurrence of the query, to mark them. */
-function parts(text: string) {
-  const lower = text.toLowerCase()
-  const needle = q.value.toLowerCase()
-  const out: { text: string, hit: boolean }[] = []
-  let from = 0
-  for (let i = needle ? lower.indexOf(needle) : -1; i >= 0; i = lower.indexOf(needle, from)) {
-    out.push({ text: text.slice(from, i), hit: false }, { text: text.slice(i, i + needle.length), hit: true })
-    from = i + needle.length
-  }
-  out.push({ text: text.slice(from), hit: false })
-  return out
-}
 </script>
 
 <template>
@@ -50,25 +35,12 @@ function parts(text: string) {
         <p class="text-body-medium text-medium-emphasis">
           {{ data.truncated ? t('The first {count} file in {ref} | The first {count} files in {ref}', { count: data.files.length, ref: data.ref }, data.files.length) : t('{count} file in {ref} | {count} files in {ref}', { count: data.files.length, ref: data.ref }, data.files.length) }}
         </p>
-        <v-card v-for="f in data.files" :key="f.path" variant="outlined" class="border-outline-variant" @click="followLink">
-          <div class="px-4 py-2 hairline-b bg-surface-container-low">
-            <nuxt-link :to="blob(f.path)" class="font-code text-body-medium text-primary no-underline hover:underline break-all">
-              {{ f.path }}
-            </nuxt-link>
-          </div>
-          <a
-            v-for="m in f.matches" :key="m.line" :href="blob(f.path, m.line)"
-            class="flex gap-3 px-4 py-0.5 font-code text-body-small text-on-surface no-underline hover:bg-surface-container"
-          >
-            <span class="text-medium-emphasis w-10 text-right shrink-0">{{ m.line }}</span>
-            <span class="whitespace-pre overflow-hidden text-ellipsis"><template v-for="(p, i) in parts(m.text)" :key="i"><mark v-if="p.hit" class="bg-primary-container text-on-primary-container rounded-sm">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
-          </a>
-        </v-card>
+        <code-matches :owner="owner" :name="name" :at="data.ref" :files="data.files" :q="q" />
       </template>
       <v-empty-state
         v-else-if="status !== 'pending'" :icon="mdiFileSearchOutline"
         :headline="!repo.defaultBranch ? t('This repository is empty') : q.length >= 2 ? t('No file on {ref} contains “{text}”', { ref: data?.ref ?? at, text: q }) : t('Search the code')"
-        :text="repo.defaultBranch ? q.length < 2 ? t('Type two characters or more. Any case matches.') : t('It looks for the text as typed, in any case. Another branch may have it.') : undefined"
+        :text="repo.defaultBranch ? q.length < 2 ? t('Type two characters or more. Any case matches. Add path:server/ or path:*.ts to look only there.') : t('It looks for the text as typed, in any case. Another branch may have it.') : undefined"
       />
     </div>
   </div>

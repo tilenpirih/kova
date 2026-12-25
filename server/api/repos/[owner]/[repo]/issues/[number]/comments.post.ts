@@ -90,6 +90,7 @@ const body = z.object({
 export default defineEventHandler(async event => {
   const user = requireUser(event)
   const { issue, repo, access, dir } = await openIssue(event)
+  assertUnlocked(issue, access)
   const input = await readValidatedBody(event, body.parse)
   let commitSha: string | null = null
   if (input.path) {

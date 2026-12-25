@@ -6,6 +6,12 @@
 //   docker build -t kova:bench .
 //   REPO=/some/where/git.git node scripts/bench/bench.mjs [kova gitea forgejo gitlab gitlab-lite]
 //
+// ONLY=pages measures just the pages again (their HTML, and in the browser), and keeps the rest of results.json.
+//
+// Each gets four whole cores, 0-3 unless told otherwise. Where a core's two threads are numbered side by side (Intel,
+// `lscpu -e`) those are two cores: BENCH_CORES=0,2,4,6 there, and the load on cores of its own (taskset -c 8-19 node …).
+// Compare only what one machine measured: a new machine measures all of them again.
+//
 // Needs Docker (cgroup v2, systemd driver: memory and CPU are read from the container's cgroup, as docker stats does),
 // git and Chromium (/usr/bin/chromium or Playwright's).
 import { Buffer } from 'node:buffer'
@@ -18,8 +24,10 @@ import { chromium } from 'playwright-core'
 
 const HERE = new URL('.', import.meta.url).pathname
 const OUT = join(HERE, 'results.json')
+const results = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : { forges: {} }
 const SHOTS = join(HERE, '.work/shots')
 const REPO = process.env.REPO
+const ONLY_PAGES = process.env.ONLY === 'pages'
 const PASS = 'Bench-pass-2026-x'
 // A commit with a middling diff (7 files, +73 −18) and a file with a long history for blame.
 const COMMIT = '1f8ddba9df4236540ac2ec35bf47f17f028f1f16'
@@ -281,7 +289,13 @@ async function browse(browser, url, marker, shot) {
     const visit = async () => {
       const start = performance.now()
       await page.goto(url, { waitUntil: 'commit' })
-      await page.getByText(marker).filter({ visible: true }).first().waitFor({ timeout: 60_000 })
+      // Not waitFor: it looks again after 20, 50, 100, 100 and then every 500 ms, so pages of 600 and 1000 ms are alike.
+      const shown = page.getByText(marker).filter({ visible: true }).first()
+      while (!await shown.isVisible().catch(() => false)) {
+        if (performance.now() - start > 60_000)
+          throw new Error(`${url} never showed “${marker}”`)
+        await sleep(10)
+      }
       return performance.now() - start
     }
     const first = await visit()
@@ -318,7 +332,8 @@ async function measure(key, browser) {
   const f = { ...FORGES[key], container: `bench-${key}`, base: `http://localhost:${FORGES[key].port}` }
   const repoUrl = `${f.base}/${f.owner}/git`
   const r = { name: f.name, image: compose('config', '--images', key), imageMB: 0 }
-  r.imageMB = mb(Number(sh('docker', ['image', 'inspect', '-f', '{{.Size}}', r.image])))
+  // Its layers unpacked. Not `image inspect`: with containerd's store its size counts the compressed layers as well.
+  r.imageMB = mb(sh('docker', ['history', '--human=false', '--format', '{{.Size}}', r.image]).split('\n').reduce((sum, bytes) => sum + Number(bytes), 0))
 
   log(key, 'starting from an empty volume')
   compose('rm', '-fsv', key)
@@ -331,9 +346,11 @@ async function measure(key, browser) {
   const repo = await f.setup(f)
   r.version = repo.version ? await repo.version() : (await api(`${f.base}/api/v1/version`)).version
 
-  log(key, 'idle, no repositories')
-  await settle(cg, f.slow ? 600 : 60)
-  r.idleEmpty = await idle(cg)
+  if (!ONLY_PAGES) {
+    log(key, 'idle, no repositories')
+    await settle(cg, f.slow ? 600 : 60)
+    r.idleEmpty = await idle(cg)
+  }
 
   log(key, 'push')
   let stop = peak(cg)
@@ -356,6 +373,12 @@ async function measure(key, browser) {
     const url = repoUrl + f.urls[page]
     r.pages[page] = { html: await latency(url), browser: await browse(browser, url, marker, join(SHOTS, `${key}-${page}.png`)) }
     log(key, page, JSON.stringify(r.pages[page]))
+  }
+  if (ONLY_PAGES) {
+    stop()
+    compose('rm', '-fsv', key)
+    const had = results.forges[key]
+    return { ...had, pages: { ...had.pages, ...r.pages } }
   }
   r.pages.raw = { html: await latency(repoUrl + f.urls.raw) }
   r.browsePeakMB = stop()
@@ -418,7 +441,6 @@ if (!REPO || !existsSync(join(REPO, 'HEAD')))
 const keys = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(FORGES)
 const own = chromium.executablePath()
 const browser = await chromium.launch({ executablePath: existsSync(own) ? undefined : '/usr/bin/chromium' })
-const results = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : { forges: {} }
 results.machine = {
   cpu: cpus()[0].model.trim(),
   cores: cpus().length,

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { PullDetail } from '#shared/types/issues'
-import { mdiAccountClockOutline, mdiAlertCircleOutline, mdiCheckCircle, mdiChevronDown, mdiClockCheckOutline, mdiCloseCircle, mdiPencilCircleOutline, mdiSourceBranchRemove, mdiSourceBranchSync, mdiSourceMerge, mdiUndoVariant } from '@mdi/js'
+import type { MergeMethod, PullDetail } from '#shared/types/issues'
+import { mdiAccountClockOutline, mdiAlertCircleOutline, mdiCheckCircle, mdiChevronDown, mdiClockCheckOutline, mdiCloseCircle, mdiPencilCircleOutline, mdiPencilOutline, mdiSourceBranchRemove, mdiSourceBranchSync, mdiSourceMerge, mdiUndoVariant } from '@mdi/js'
 
 // The bottom of a pull request's conversation: can it merge, what's missing, and the button (merge commit, squash or
-// rebase, the last choice remembered). After it's in: who merged it, and the head branch's delete button.
+// rebase, of those the repository allows; the last choice remembered), the commit's message changed first if they want.
+// After it's in: who merged it, and the head branch's delete button.
 const props = defineProps<{ pull: PullDetail, owner: string, name: string, number: number, canEdit: boolean, canWrite?: boolean }>()
 
 const emit = defineEmits<{ changed: [] }>()
@@ -15,9 +16,11 @@ const METHODS = [
   { value: 'squash', title: t('Squash and merge'), hint: t('One commit with all its changes'), later: t('Squash when ready'), set: t('It merges by itself once it\'s ready, squashed into one commit.') },
   { value: 'rebase', title: t('Rebase and merge'), hint: t('Its commits on top of the base, one by one'), later: t('Rebase when ready'), set: t('It merges by itself once it\'s ready, rebased onto the base.') },
 ] as const
-const method = useCookie<typeof METHODS[number]['value']>('merge-method', { default: () => 'merge', maxAge: 365 * 86_400 })
-const selectedMethod = computed({ get: () => [method.value], set: (picked: typeof method.value[]) => method.value = picked[0] ?? 'merge' })
 const how = (value: string) => METHODS.find(m => m.value === value) ?? METHODS[0]
+const allowed = computed(() => props.pull.mergeMethods.map(m => how(m)))
+const picked = useCookie<MergeMethod | null>('merge-method', { default: () => null, maxAge: 365 * 86_400 })
+const method = computed(() => props.pull.mergeMethods.find(m => m === picked.value) ?? props.pull.mergeMethods[0]!)
+const selectedMethod = computed({ get: () => [method.value], set: (chosen: MergeMethod[]) => picked.value = chosen[0] ?? picked.value })
 // Waiting for approvals or checks: it can be set to merge by itself then. The merge button does that while it can't
 // merge yet; with checks still running that no rule asks for, both are there.
 const canWait = computed(() => props.pull.canAutoMerge && !props.pull.autoMerge)
@@ -29,6 +32,7 @@ async function act(fn: () => Promise<unknown>, done: string) {
     await fn()
     toast.success(done)
     emit('changed')
+    return true
   }
   catch (e) {
     toast.error(e)
@@ -37,7 +41,23 @@ async function act(fn: () => Promise<unknown>, done: string) {
     busy.value = false
   }
 }
-const merge = () => act(() => $fetch(`${api.value}/merge`, { method: 'POST', body: { method: method.value, sha: props.pull.headSha } }), t('Merged'))
+const merge = (message?: string) => act(() => $fetch(`${api.value}/merge`, { method: 'POST', body: { method: method.value, sha: props.pull.headSha, message } }), t('Merged'))
+// What its commit says, changed before it's made.
+const writing = ref(false)
+const message = ref('')
+async function writeMessage() {
+  try {
+    message.value = (await $fetch<{ message: string }>(`${api.value}/merge-message`, { query: { method: method.value } })).message
+    writing.value = true
+  }
+  catch (e) {
+    toast.error(e)
+  }
+}
+async function mergeWith() {
+  if (await merge(message.value))
+    writing.value = false
+}
 // By itself, once the approvals and checks it waits for are in.
 async function mergeWhenReady() {
   busy.value = true
@@ -208,6 +228,7 @@ const checks = computed(() => {
       <v-divider />
       <div class="flex flex-wrap items-center gap-2 p-4">
         <span v-if="pull.blocked" class="flex-1 min-w-48 text-body-small text-medium-emphasis">{{ pull.blocked }}.</span>
+        <span v-else-if="pull.deletesBranch" class="flex-1 min-w-48 text-body-small text-medium-emphasis">{{ t('{head} is deleted once it\'s in.', { head: pull.head }) }}</span>
         <v-spacer v-else />
         <v-btn v-if="pull.draft && canEdit" variant="outlined" :loading="busy" :text="t('Ready for review')" @click="ready" />
         <v-btn
@@ -219,16 +240,34 @@ const checks = computed(() => {
             :prepend-icon="later ? mdiClockCheckOutline : mdiSourceMerge" :disabled="!!pull.blocked && !later" :loading="busy" :text="later ? how(method).later : how(method).title"
             :title="later ? t('By itself, once its approvals and checks are in') : undefined" @click="later ? mergeWhenReady() : merge()"
           />
-          <v-menu location="bottom end">
+          <v-menu v-if="allowed.length > 1 || (!later && method !== 'rebase')" location="bottom end">
             <template #activator="{ props: menu }">
               <v-btn v-bind="menu" :icon="mdiChevronDown" :disabled="!!pull.blocked && !later" size="small" :aria-label="t('How to merge')" />
             </template>
-            <v-list v-model:selected="selectedMethod" density="compact" color="primary" mandatory>
-              <v-list-item v-for="m in METHODS" :key="m.value" :value="m.value" :title="m.title" :subtitle="m.hint" />
-            </v-list>
+            <v-card>
+              <v-list v-if="allowed.length > 1" v-model:selected="selectedMethod" density="compact" color="primary" mandatory>
+                <v-list-item v-for="m in allowed" :key="m.value" :value="m.value" :title="m.title" :subtitle="m.hint" />
+              </v-list>
+              <v-divider v-if="allowed.length > 1 && !later && method !== 'rebase'" />
+              <v-list v-if="!later && method !== 'rebase'" density="compact">
+                <v-list-item :prepend-icon="mdiPencilOutline" :title="t('Change its commit message')" @click="writeMessage" />
+              </v-list>
+            </v-card>
           </v-menu>
         </v-btn-group>
       </div>
+      <v-dialog v-model="writing" max-width="640">
+        <v-card :title="how(method).title" :subtitle="t('What the commit on {base} says: its first line is the title.', { base: pull.base })">
+          <v-card-text>
+            <v-textarea v-model="message" :label="t('Commit message')" rows="6" auto-grow max-rows="16" hide-details autofocus class="font-code" @keydown.ctrl.enter="mergeWith" @keydown.meta.enter="mergeWith" />
+          </v-card-text>
+          <v-card-actions>
+            <v-spacer />
+            <v-btn :text="t('Cancel')" @click="writing = false" />
+            <v-btn color="success" variant="flat" :disabled="!message.trim()" :loading="busy" :text="how(method).title" @click="mergeWith" />
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
     </template>
   </v-card>
 </template>
