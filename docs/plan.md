@@ -231,7 +231,7 @@ Gotchas found on the way (also in CLAUDE.md):
       Nothing goes through events.ts; @names link to the people there. Tried against Forgejo 11 and GitHub
       (junegunn/vim-plug: 1,320 issues and pull requests, 5,653 comments, its wiki and release files, in 92 s);
       GitLab's shape in test/forges.test.ts. Wiki pages are found case aside, as GitHub's (home.md is Home).
-      Not yet: review verdicts, Gitea's review comments, who merged on GitHub and Gitea, LFS objects, attachments in
+      Not yet: review verdicts, Gitea's review comments, who merged on GitHub and Gitea, attachments in
       issue text (their links stay)
 - [x] Sign in with GitHub, Google or any OpenID Connect provider (server/utils/oauth.ts; `NUXT_OAUTH_*`, an app per
       site as Gitea/Forgejo do it): state and PKCE in a cookie; a known identity signs in (its two-factor code still
@@ -647,6 +647,8 @@ Features:
       keeps its bytes (`editLines`); the editor and the conflict resolver leave it to a clone
 - [x] Git LFS and the browser: a file written on a path `.gitattributes` gives to LFS is kept as an object, its pointer
       committed (`lfsClean`); a fork's pull request brings its LFS objects along, or a merge had pointers to nothing
+- [x] Imports, migrations and pull mirrors bring the Git LFS files (`lfsFetch.ts`: the batch API, basic transfers,
+      through `outbound`), after the code; one that isn't here yet says so on its page. A push mirror still sends none
 - [x] CSV and TSV files as tables (server/utils/csv.ts), Excel's `;` too; a link in a chat shows what it leads to
       (Open Graph, `usePreview`)
 - [x] Markdown: Mermaid diagrams (app/utils/diagrams.ts: drawn in the browser, loaded only for a page that has one, as

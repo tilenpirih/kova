@@ -29,6 +29,9 @@ export default defineEventHandler(async (event): Promise<RepoView> => {
     let content = entry.size <= MAX_BLOB ? await gitRaw(dir, ['cat-file', 'blob', entry.sha]) : null
     // A Git LFS pointer: the file it stands for, when this server has it (raw serves that too).
     const lfs = content && await lfsObjectFor(dir, content)
+    const awaited = !lfs && content ? parseLfsPointer(content) : undefined
+    if (awaited)
+      return { ref: at.ref, commit, path, last, type: 'blob', blob: { sha: entry.sha, size: awaited.size, binary: false, content: null, awaited: true } }
     if (lfs)
       content = lfs.size <= MAX_BLOB ? await readFile(lfs.file) : null
     // Git's own test: a NUL byte in the first 8000.

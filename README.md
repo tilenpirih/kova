@@ -236,13 +236,13 @@ board columns that snap. Installable as an app.</sub></td>
 
 ### People and hosting
 
-| Capability       | Detail                                                                                                                                                                                                            |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Git**          | Clone, fetch and push over HTTPS (protocol v2, partial clones) and SSH, with a password, a personal access token or an SSH key; deploy keys and tokens for a repository or an organization; Git LFS on both       |
-| **People**       | Users and organizations with teams, a members' base role, collaborators (read, write, maintain, admin), invites by email, accounts turned off                                                                     |
-| **Sign-in**      | Passwords, two-factor codes (TOTP), passkeys, LDAP, sign-in with GitHub, Google or any OpenID Connect provider; two-factor required of everyone or of admins if you say so; sessions to see and sign out          |
-| **Repositories** | Create, from a template or with an import from a URL; migrate from GitHub, GitLab, Gitea or Forgejo; keep an import as a pull mirror, push mirrors to GitHub or anywhere; rename, transfer, archive, star, topics |
-| **Admin**        | The site's name, logo and theme; who may sign up, an announcement on every page; users and invites; repositories by size with Optimize (`git gc`); bare repos found on disk to adopt; audit log                   |
+| Capability       | Detail                                                                                                                                                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Git**          | Clone, fetch and push over HTTPS (protocol v2, partial clones) and SSH, with a password, a personal access token or an SSH key; deploy keys and tokens for a repository or an organization; Git LFS on both, from the browser and with imports too |
+| **People**       | Users and organizations with teams, a members' base role, collaborators (read, write, maintain, admin), invites by email, accounts turned off                                                                                                      |
+| **Sign-in**      | Passwords, two-factor codes (TOTP), passkeys, LDAP, sign-in with GitHub, Google or any OpenID Connect provider; two-factor required of everyone or of admins if you say so; sessions to see and sign out                                           |
+| **Repositories** | Create, from a template or with an import from a URL; migrate from GitHub, GitLab, Gitea or Forgejo; keep an import as a pull mirror, push mirrors to GitHub or anywhere; rename, transfer, archive, star, topics                                  |
+| **Admin**        | The site's name, logo and theme; who may sign up, an announcement on every page; users and invites; repositories by size with Optimize (`git gc`); bare repos found on disk to adopt; audit log                                                    |
 
 ### Around it
 

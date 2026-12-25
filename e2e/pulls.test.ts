@@ -177,6 +177,16 @@ test('a picture for Git LFS goes there, from the browser too, and from a fork to
   await cat('DELETE', `/api/repos/${theirs}`, { confirm: theirs })
   const raw = await fetch(`${site.base}/ann/art/raw/main/cover.psd`)
   assert.deepEqual(Buffer.from(await raw.arrayBuffer()), bytes)
+
+  // A mirror brings them too, and what's new with its next round.
+  await ann('POST', '/api/repos', { owner: 'ann', name: 'art-copy', importUrl: `${site.base}/ann/art.git`, mirror: true })
+  const copied = async (path: string) => Buffer.from(await (await fetch(`${site.base}/ann/art-copy/raw/main/${path}`)).arrayBuffer())
+  await until(async () => (await copied('cover.psd')).equals(bytes), 'the picture copied')
+  await commit(ann, 'ann/art', 'main', { 'back.psd': 'the back' })
+  await ann('POST', '/api/repos/ann/art-copy/mirror', { action: 'sync' })
+  // Its own copy, not the source's.
+  await ann('DELETE', L, { confirm: 'ann/art' })
+  assert.equal((await copied('back.psd')).toString(), 'the back')
 })
 
 test('merging closes the issues it says it fixes', async () => {

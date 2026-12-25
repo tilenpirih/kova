@@ -1,10 +1,6 @@
 import type { H3Event } from 'h3'
-import { createHash, randomBytes } from 'node:crypto'
-import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdir, rename, rm, stat } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import { Transform } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { z } from 'zod'
 
 // Git LFS's HTTP API at <repo>.git/info/lfs (what git-lfs derives from the clone URL): the batch call, then each
@@ -57,7 +53,7 @@ export default defineEventHandler(async event => {
       objects: await Promise.all(objects.map(async ({ oid, size }) => {
         if (!LFS_OID.test(oid))
           return { oid, size, error: { code: 422, message: 'Not a SHA-256' } }
-        const have = await stat(lfsObjectPath(dir!, oid)).then(s => s.size === size, () => false)
+        const have = await hasLfsObject(dir!, { oid, size })
         if (upload)
           return have ? { oid, size } : { oid, size, authenticated: true, actions: { upload: action(oid) } }
         return have ? { oid, size, authenticated: true, actions: { download: action(oid) } } : { oid, size, error: { code: 404, message: 'Object does not exist' } }
@@ -78,26 +74,8 @@ export default defineEventHandler(async event => {
     need(true)
     if (repo!.mirrorUrl)
       fail(event, 403, `A mirror of ${repo!.mirrorUrl}: push there`)
-    // Streamed to a temporary file and hashed on the way; kept only if it is what its name says.
-    const file = lfsObjectPath(dir!, oid)
-    const temp = `${file}.${randomBytes(6).toString('hex')}.tmp`
-    await mkdir(dirname(file), { recursive: true })
-    const hash = createHash('sha256')
-    const hashing = new Transform({
-      transform(chunk, _encoding, done) {
-        hash.update(chunk)
-        done(null, chunk)
-      },
-    })
-    try {
-      await pipeline(event.node.req, hashing, createWriteStream(temp))
-      if (hash.digest('hex') !== oid)
-        fail(event, 422, 'The content doesn\'t match its SHA-256')
-      await rename(temp, file)
-    }
-    finally {
-      await rm(temp, { force: true })
-    }
+    if (!await saveLfsObject(dir!, oid, event.node.req))
+      fail(event, 422, 'The content doesn\'t match its SHA-256')
     return null
   }
 

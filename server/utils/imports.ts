@@ -312,6 +312,9 @@ async function runImport(job: ImportRow) {
     if (releases)
       done.push(t('{count} release | {count} releases', { count: releases }))
   }
+  // Last: they may be many times everything else's size.
+  step(t('Git LFS files'))
+  await copyLfs(dir, info.cloneUrl, { ...remote, timeout: 3600_000 }).then(gone => gone && warn(lfsGone(gone)), (e: Error) => warn(e.message))
   step(t('Brought {what}', { what: listOf(done) }))
 }
 

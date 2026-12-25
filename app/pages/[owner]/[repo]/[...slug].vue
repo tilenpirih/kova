@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CodeViewItem, CodeViewLineSelection } from '@pierre/diffs'
 import type { Commit, Repo, RepoView } from '#shared/types/git'
-import { mdiAccountDetailsOutline, mdiBookOpenPageVariantOutline, mdiCodeTags, mdiContentCopy, mdiDeleteOutline, mdiDotsVertical, mdiDownload, mdiFileOutline, mdiFilePlusOutline, mdiHistory, mdiLinkVariant, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiRenameOutline, mdiSourceBranch, mdiSourceRepository, mdiTagOutline, mdiUpload } from '@mdi/js'
+import { mdiAccountDetailsOutline, mdiBookOpenPageVariantOutline, mdiCloudDownloadOutline, mdiCodeTags, mdiContentCopy, mdiDeleteOutline, mdiDotsVertical, mdiDownload, mdiFileOutline, mdiFilePlusOutline, mdiHistory, mdiLinkVariant, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiRenameOutline, mdiSourceBranch, mdiSourceRepository, mdiTagOutline, mdiUpload } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 const { locale } = useI18n()
@@ -224,7 +224,7 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
 
     <section class="flex-1 min-w-0 flex flex-col relative">
       <v-progress-linear v-if="status === 'pending'" indeterminate absolute />
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 hairline-b min-h-14">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 hairline-b min-h-14 shrink-0">
         <ref-select class="md:hidden w-full" :repo="repo" :current="current" @change="onRefChange" />
         <nav class="flex flex-wrap items-center gap-1 text-title-small min-w-0" :aria-label="t('Path')">
           <nuxt-link :to="link('tree')" class="text-primary no-underline">
@@ -320,11 +320,15 @@ const movedText = (c: NonNullable<typeof treeChange.value>) => c.items!.length >
           </p>
         </div>
         <lazy-code-view v-else-if="items.length" :key="blob.sha" tabindex="0" class="flex-1 min-h-0 focus-visible:[outline-offset:-2px]" :items="items" :selected-lines="lines" @select="onLines" />
-        <div v-else-if="isPicture(view!.path)" class="flex-1 overflow-auto p-6 flex justify-center items-start">
+        <div v-else-if="isPicture(view!.path) && !blob.awaited" class="flex-1 overflow-auto p-6 flex justify-center items-start">
           <img :src="link('raw', view!.path)" :alt="view!.path" class="picture max-w-full">
         </div>
         <v-empty-state
-          v-else :icon="mdiFileOutline" :headline="blob.binary ? t('Binary file') : t('File too big to show')"
+          v-else-if="blob.awaited" class="flex-1 !min-h-0" :icon="mdiCloudDownloadOutline" :headline="t('Not on this server yet')"
+          :text="t('Git LFS keeps this file ({size}). An import may still be bringing it; else push it with git lfs push --all.', { size: formatBytes(blob.size) })"
+        />
+        <v-empty-state
+          v-else class="flex-1 !min-h-0" :icon="mdiFileOutline" :headline="blob.binary ? t('Binary file') : t('File too big to show')"
           :text="t('{size}. Download it, or open it raw.', { size: formatBytes(blob.size) })"
         />
       </template>

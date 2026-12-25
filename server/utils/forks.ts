@@ -98,7 +98,7 @@ export async function bringLfs(dir: string, fork: RepoRow, sha: string) {
   const forkDir = repoDir(dataDir(), fork.owner, fork.name)!
   if (!existsSync(join(forkDir, 'lfs')))
     return
-  for (const oid of await lfsObjectsNew(dir, sha))
+  for (const { oid } of await lfsPointers(dir, [sha, '--not', '--branches']))
     await linkLfsObject(forkDir, dir, oid)
 }
 

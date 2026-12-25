@@ -127,6 +127,12 @@ export default defineEventHandler(async event => {
     run('UPDATE repos SET pushed_at = ?, mirror_url = ?, mirror_synced_at = ?, mirror_internal = ? WHERE id = ?', now(), input.mirror ? input.importUrl : null, input.mirror ? now() : null, Number(user.isAdmin), id)
     await refreshSchedules(id, dir).catch(() => {})
     housekeepSoon(dir)
+    // Git LFS files come behind it: they may be many times the code's size. One that isn't here yet says so on its page.
+    const remote = { auth: input.importAuth, internal: user.isAdmin, timeout: 3600_000 }
+    if (input.mirror)
+      void mirrorLfs(id, dir, input.importUrl, remote)
+    else
+      void copyLfs(dir, input.importUrl, remote).catch((error: Error) => console.warn(`[lfs] ${owner.name}/${input.name}: ${error.message}`))
   }
   else if (template) {
     run('UPDATE repos SET pushed_at = ? WHERE id = ?', now(), id)
