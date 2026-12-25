@@ -16,7 +16,7 @@ it('reserves every word a repo\'s pages, and an owner\'s API, start with', () =>
     assert.ok(REPO_WORDS.includes(w), `${w} isn't in REPO_WORDS`)
   for (const w of words('server/api/owners/[owner]'))
     assert.ok(OWNER_WORDS.includes(w), `${w} isn't in OWNER_WORDS`)
-  // The code page's and the aliases' (/pull/12, /tags), any case.
+  // The code page's and the aliases' (/pull/12), any case.
   for (const w of ['tree', 'blob', 'blame', 'Pull', 'tags'])
     assert.ok(reservedInGroup(w), w)
   // Server routes are found by name, not reserved: a subgroup may be called archive.
@@ -71,7 +71,8 @@ const nuxtRoutes = [
       { path: 'issues', name: 'owner-repo-issues' },
       { path: 'issues/:number()', name: 'owner-repo-issues-number', alias: ['/:owner()/:repo()/pull/:number()'] },
       { path: 'settings', name: 'owner-repo-settings' },
-      { path: 'branches', name: 'owner-repo-branches', alias: ['/:owner()/:repo()/tags'] },
+      { path: 'branches', name: 'owner-repo-branches' },
+      { path: 'tags', name: 'owner-repo-tags' },
       { path: 'commits/:spec(.*)*', name: 'owner-repo-commits-spec' },
       { path: 'wiki/:page(.*)*', name: 'owner-repo-wiki-page' },
     ],
@@ -97,7 +98,7 @@ it('reads the owner, a subgroup\'s whole path, out of a page\'s URL', () => {
     ['/acme/clients/archive/old-site/issues', ['owner-repo-issues', 'acme/clients/archive', 'old-site', '']],
     ['/acme/platform/api/issues', ['owner-repo-issues', 'acme/platform', 'api', '']],
     ['/acme/platform/api/pull/3', ['owner-repo-issues-number', 'acme/platform', 'api', '3']],
-    ['/acme/platform/api/tags', ['owner-repo-branches', 'acme/platform', 'api', '']],
+    ['/acme/platform/api/tags', ['owner-repo-tags', 'acme/platform', 'api', '']],
     ['/acme/platform/api/tree/main/src/a.ts', ['owner-repo-slug', 'acme/platform', 'api', 'tree/main/src/a.ts']],
     ['/acme/platform/api/commits/feature/x', ['owner-repo-commits-spec', 'acme/platform', 'api', 'feature/x']],
     // Paths and branches named like pages stay paths and branches.

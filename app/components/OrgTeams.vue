@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Access } from '#shared/types/git'
-import { mdiAccountMultipleOutline, mdiDeleteOutline, mdiPencilOutline, mdiPlus, mdiSourceRepository } from '@mdi/js'
+import { mdiAccountMultipleOutline, mdiDeleteOutline, mdiMagnify, mdiPencilOutline, mdiPlus, mdiSourceRepository } from '@mdi/js'
 
 // An organization's teams (Gitea's way): people, a role, and all its repos or the ones chosen. Above them, the base
 // role every member has in every repo. Its owners change both; members see them.
@@ -11,9 +11,12 @@ const api = `/api/owners/${encodeURIComponent(props.org)}`
 
 interface Team { id?: number, name: string, description: string, role: Access, allRepos: boolean, members: string[], repos: string[] }
 const { data, refresh } = await useLiveFetch<{ baseRole: 'none' | 'read' | 'write', teams: Team[] }>(`${api}/teams`)
-// Its repos and its subgroups', by their path in it (platform/api).
-const { data: repos } = await useFetch('/api/repos', { query: { owner: props.org, subgroups: 1 } })
-const repoPaths = computed(() => (repos.value ?? []).map(r => `${r.owner}/${r.name}`.slice(props.org.length + 1)).sort())
+// Of a team's people and repositories the first ones, of hundreds of teams the first thirty, and a search.
+const MOST = 20
+const search = ref('')
+const most = ref(30)
+watch(search, () => most.value = 30)
+const found = computed(() => (data.value?.teams ?? []).filter(team => team.name.toLowerCase().includes((search.value ?? '').trim().toLowerCase())))
 
 const BASE_ROLES = [
   { title: t('Write'), value: 'write', subtitle: t('Every member pushes to every repository') },
@@ -71,7 +74,11 @@ async function remove(team: Team) {
       v-if="!data.teams.length" :icon="mdiAccountMultipleOutline" :headline="t('No teams yet')"
       :text="t('A team gives its people a role in all the organization\'s repositories, or in the ones you choose.')"
     />
-    <v-card v-for="team in data.teams" :key="team.id" variant="outlined" class="border-outline-variant">
+    <v-text-field
+      v-if="data.teams.length > MOST" v-model="search" :prepend-inner-icon="mdiMagnify" data-search :placeholder="t('Find a team')" :aria-label="t('Find a team')"
+      density="compact" hide-details clearable class="flex-none w-full sm:w-80"
+    />
+    <v-card v-for="team in found.slice(0, most)" :key="team.id" variant="outlined" class="border-outline-variant">
       <v-card-item>
         <v-card-title class="flex items-center gap-2">
           {{ team.name }}
@@ -88,16 +95,20 @@ async function remove(team: Team) {
       <div class="flex flex-col gap-2 px-4 pb-4 text-body-medium">
         <div class="flex flex-wrap items-center gap-2">
           <avatar-stack v-if="team.members.length" :names="team.members" />
-          <span class="text-medium-emphasis">{{ team.members.length ? team.members.join(', ') : t('No one yet') }}</span>
+          <span class="text-medium-emphasis">{{ team.members.length ? team.members.slice(0, MOST).join(', ') : t('No one yet') }}{{ team.members.length > MOST ? ` +${team.members.length - MOST}` : '' }}</span>
         </div>
         <div class="flex flex-wrap items-center gap-1">
           <v-icon :icon="mdiSourceRepository" size="16" class="text-medium-emphasis" />
           <span v-if="team.allRepos" class="text-medium-emphasis">{{ t('Every repository') }}</span>
-          <v-chip v-for="r in team.repos" v-else :key="r" size="small" :to="`/${org}/${r}`" :text="r" />
+          <template v-else>
+            <nuxt-link v-for="r in team.repos.slice(0, MOST)" :key="r" :to="`/${org}/${r}`" class="branch-chip">{{ r }}</nuxt-link>
+            <span v-if="team.repos.length > MOST" class="text-medium-emphasis">+{{ team.repos.length - MOST }}</span>
+          </template>
           <span v-if="!team.allRepos && !team.repos.length" class="text-medium-emphasis">{{ t('No repositories yet') }}</span>
         </div>
       </div>
     </v-card>
+    <v-btn v-if="found.length > most" variant="text" class="self-center" :text="t('Show more')" @click="most += 100" />
 
     <v-dialog :model-value="!!editing" max-width="560" @update:model-value="open => !open && (editing = undefined)">
       <v-card v-if="editing" :title="editing.id ? t('Change {name}', { name: editing.name }) : t('New team')">
@@ -111,14 +122,7 @@ async function remove(team: Team) {
             </template>
           </v-autocomplete>
           <v-switch v-model="editing.allRepos" :label="t('Every repository of the organization and its subgroups, new ones too')" hide-details />
-          <v-autocomplete
-            v-if="!editing.allRepos" v-model="editing.repos" :items="repoPaths" :label="t('Repositories')" multiple chips
-            closable-chips
-          >
-            <template #chip="{ props: chip, item }">
-              <v-chip v-bind="chip" :close-label="t('Remove {name}', { name: item })" />
-            </template>
-          </v-autocomplete>
+          <repo-picker v-if="!editing.allRepos" v-model="editing.repos" :org="org" relative />
           <button type="submit" hidden />
         </v-form>
         <v-card-actions>

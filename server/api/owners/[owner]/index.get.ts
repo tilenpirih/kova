@@ -15,6 +15,7 @@ export default defineEventHandler(event => {
       )
     : []
   const members = everyone.filter(m => m.from === owner.name)
+  const counted = new Set(members.map(m => m.name))
   const visible = visibleRepos(user)
   const subgroups = org
     ? all<{ name: string, fullName: string, description: string, repos: number, subgroups: number }>(
@@ -47,7 +48,7 @@ export default defineEventHandler(event => {
     ...owner,
     members,
     // Members of the organizations it's in, who aren't members here themselves; a member's best role shows once.
-    inherited: everyone.filter((m, i) => m.from !== owner.name && !members.some(d => d.name === m.name) && everyone.findIndex(e => e.name === m.name) === i),
+    inherited: everyone.filter(m => !counted.has(m.name) && counted.add(m.name)),
     subgroups,
     parents,
     pins,

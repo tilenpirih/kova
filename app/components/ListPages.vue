@@ -4,6 +4,7 @@
 defineProps<{ pages: number }>()
 const route = useRoute()
 const router = useRouter()
+const { xs } = useDisplay()
 const page = computed(() => Math.max(1, Math.trunc(Number(route.query.page)) || 1))
 const el = ref<HTMLElement>()
 function go(p: number) {
@@ -14,6 +15,9 @@ function go(p: number) {
 
 <template>
   <div ref="el">
-    <v-pagination v-if="pages > 1" :model-value="page" :length="pages" :total-visible="7" density="comfortable" @update:model-value="go" />
+    <v-pagination
+      v-if="pages > 1" :model-value="page" :length="pages" :total-visible="xs ? 3 : 7" density="comfortable" class="max-sm:[&_li]:mx-0.5"
+      @update:model-value="go"
+    />
   </div>
 </template>

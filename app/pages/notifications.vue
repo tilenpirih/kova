@@ -11,10 +11,20 @@ const dates = useDates()
 const route = useRoute()
 const view = computed({
   get: () => String(route.query.view ?? 'unread'),
-  set: v => navigateTo({ query: { view: v === 'unread' ? undefined : v } }, { replace: true }),
+  set: v => navigateTo({ query: { ...route.query, view: v === 'unread' ? undefined : v } }, { replace: true }),
 })
 const showAll = computed(() => view.value === 'all')
-const { data: items, refresh } = await useLiveFetch<NotificationItem[]>('/api/notifications', { query: computed(() => showAll.value ? { all: '' } : {}), default: () => [] })
+// Those of one reason or repository (?reason=, ?repo=), and more of them a hundred at a time.
+const reason = computed(() => route.query.reason ? String(route.query.reason) : undefined)
+const repo = computed(() => route.query.repo ? String(route.query.repo) : undefined)
+const only = (filter: { reason?: string, repo?: string }) => navigateTo({ query: { ...route.query, ...filter } }, { replace: true })
+const limit = ref(100)
+watch([view, reason, repo], () => limit.value = 100)
+const { data: items, refresh, status } = await useLiveFetch<NotificationItem[]>('/api/notifications', {
+  query: computed(() => ({ all: showAll.value ? '' : undefined, reason: reason.value, repo: repo.value, limit: limit.value > 100 ? limit.value : undefined })),
+  default: () => [],
+})
+const { data: repos, execute: loadRepos } = useFetch<string[]>('/api/notifications/repos', { query: computed(() => ({ all: showAll.value ? '' : undefined })), immediate: false, watch: false, default: () => [] })
 const { data: following, refresh: refreshFollowing } = useLiveFetch('/api/me/subscriptions', { immediate: false, watch: false })
 watch(view, v => v === 'subscriptions' && refreshFollowing(), { immediate: true })
 async function unwatch(owner: string, repo: string) {
@@ -59,7 +69,7 @@ function link(n: NotificationItem) {
 }
 
 async function mark(ids: number[] | undefined, read = true) {
-  await $fetch('/api/notifications', { method: 'PATCH', body: { ids, read } }).catch(toast.error)
+  await $fetch('/api/notifications', { method: 'PATCH', body: { ids, read, ...(!ids && { reason: reason.value, repo: repo.value }) } }).catch(toast.error)
   await Promise.all([refresh(), refreshNuxtData('notifications-count')])
 }
 const unread = computed(() => items.value.filter(n => n.unread).length)
@@ -77,6 +87,11 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
         <v-btn value="all" :text="t('All')" size="small" />
         <v-btn value="subscriptions" :text="t('Following')" size="small" />
       </v-btn-toggle>
+      <!-- With a handful there's nothing to look for. -->
+      <template v-if="view !== 'subscriptions' && (items.length > 8 || reason || repo)">
+        <filter-menu :label="t('Reason')" :options="Object.entries(REASONS).map(([value, title]) => ({ value, title }))" :model-value="reason ? [reason] : []" @update:model-value="v => only({ reason: v[0] })" />
+        <filter-menu :label="t('Repository')" :options="repos.map(r => ({ value: r, title: r }))" :model-value="repo ? [repo] : []" @open="loadRepos()" @update:model-value="v => only({ repo: v[0] })" />
+      </template>
       <v-btn v-if="view !== 'subscriptions'" :prepend-icon="mdiCheckAll" variant="text" :disabled="!unread" :text="t('Mark all read')" @click="mark(undefined)" />
     </div>
     <template v-if="view === 'subscriptions'">
@@ -156,9 +171,11 @@ const unread = computed(() => items.value.filter(n => n.unread).length)
         </button>
       </div>
     </div>
+    <v-empty-state v-else-if="reason || repo" :icon="mdiBellOffOutline" :headline="t('Nothing matches')" />
     <v-empty-state
       v-else :icon="showAll ? mdiBellOffOutline : mdiEmailOpenOutline" :headline="showAll ? t('No notifications yet') : t('All caught up')"
       :text="t('You hear about issues, pull requests and commits that are yours, assigned to you, mention you or have your comments, and everything in repositories you watch.')"
     />
+    <v-btn v-if="view !== 'subscriptions' && items.length >= limit" variant="text" class="self-center" :loading="status === 'pending'" :text="t('Show older')" @click="limit += 100" />
   </div>
 </template>

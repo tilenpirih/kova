@@ -256,6 +256,8 @@ export interface IssueDetail extends IssueSummary {
   /** On its own text; a comment's are on the comment. */
   reactions: Reaction[]
   thread: IssueComment[]
+  /** How many of a long conversation `?last=` left out, between the first ones and the last. */
+  hidden: number
   time: TimeEntry[]
   /** May change labels, assignee, state, board column, and track time. */
   canWrite: boolean
@@ -276,9 +278,6 @@ export interface IssueDetail extends IssueSummary {
   blocks: LinkedIssue[]
   /** Branches made for it (named <number>-…). */
   branches: string[]
-  /** The repo's default branch and all its branches, for making one. */
-  defaultBranch: string
-  repoBranches: string[]
 }
 
 export interface BoardColumn {

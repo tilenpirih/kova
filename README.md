@@ -249,7 +249,7 @@ board columns that snap. Installable as an app.</sub></td>
 | Capability          | Detail                                                                                                                                                                                                                                                           |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Activity**        | A feed of what happened in the repositories you watch, and on each profile, with a calendar of the year; Atom feeds of a repository's releases and commits                                                                                                       |
-| **Notifications**   | An inbox for mentions (yours or your team's, `@acme/backend`), assignments and news in what you opened, commented on or watch, and email if you want it                                                                                                          |
+| **Notifications**   | An inbox for mentions (yours or your team's, `@acme/backend`), assignments and news in what you opened, commented on or watch, filtered by reason or repository, and email if you want it                                                                        |
 | **Webhooks**        | GitHub's JSON and headers (Gitea's too), signed, for pushes, issues, pull requests, releases and CI runs of a repository or a whole organization, with a delivery log and redelivery; or chat messages for Slack, Mattermost, Rocket.Chat and Discord            |
 | **CI**              | GitHub Actions workflows run by act_runner or Forgejo's runner: matrices, needs, secrets (a repository's or a whole organization's), artifacts, logs live and in colour, re-runs, schedules, `concurrency` groups; results as checks, and a badge for the README |
 | **Commit statuses** | GitHub's API for an outside CI to report to; shown on pull requests, commits and commit lists                                                                                                                                                                    |
@@ -565,7 +565,7 @@ HTTP and SSH. `KOVA_WORKERS=4 pnpm test:e2e` does it all on four workers.
 
 **How is it different from Gitea or Forgejo?**
 Same idea, a light forge you host yourself. Kova spends its effort on the UI, and has boards and time tracking built
-in. It measures lighter too: a third of their memory idle, and git/git pushes in a third of the time
+in. It measures lighter too: under two thirds of their memory idle, and git/git pushes in about a quarter of the time
 ([the comparison](https://kova.tilenpirih.com/compare)). Gitea and Forgejo have years in production and package
 registries.
 
@@ -586,9 +586,9 @@ tune. Running on several nodes is not a goal.
 
 **Will it scale to my company?**
 If one machine is enough, very likely, and one machine goes a long way. On 4 cores with the git/git repository, one
-Kova process served 49 of its heaviest pages a second (about 490 people reading code at the same moment) in under
-300 MB of RAM; by GitLab's own sizing that's the traffic of some 11,000 users. `KOVA_WORKERS=4` puts every core to
-work: twice the pages, ~13,000 by that yardstick. Those are a synthetic test's ceilings, so leave room;
+Kova process served 40 of its heaviest pages a second (about 400 people reading code at the same moment) in under
+300 MB of RAM; by GitLab's own sizing that's the traffic of some 9,000 users. `KOVA_WORKERS=4` puts every core to
+work: nearly twice the pages, ~12,000 by that yardstick. Those are a synthetic test's ceilings, so leave room;
 [docs/deploy.md](docs/deploy.md#more-people-workers) has the table and how they were measured. What Kova doesn't do:
 several machines behind a load balancer, SAML (OpenID Connect covers Keycloak, Entra and Authentik), runner
 fleets, package registries. That's GitLab's ground.

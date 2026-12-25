@@ -10,7 +10,7 @@ const FIELDS = ['refname', 'objectname', '*objectname', 'subject', '*subject', '
 // moves. ponytail: an annotated tag rewritten onto the same commit shows its old message until then.
 const lists = memo<string>(16)
 
-/** Branches and tags with their commits, newest first. */
+/** Branches and tags with their commits, newest first; `?kind=` only one of the two. */
 export default defineEventHandler(async (event): Promise<RefDetail[]> => {
   const { repo, dir } = await openRepo(event)
   const pulls = new Map(all<{ head: string, number: number }>(
@@ -24,7 +24,9 @@ export default defineEventHandler(async (event): Promise<RefDetail[]> => {
   const refs = await listRefs(dir)
   const key = createHash('sha256').update([dir, await defaultBranch(dir, refs), ...refs.map(r => `${r.full} ${r.commit}`)].join('\n')).digest('hex')
   const out = await lists(key, () => git(dir, ['for-each-ref', '--sort=-creatordate', `--format=${FIELDS.map(f => `%(${f})`).join('%1f')}%1e`, 'refs/heads', 'refs/tags']))
-  return out.split('\x1E').map(s => s.trim()).filter(Boolean).map(record => {
+  const { kind: only } = getQuery(event)
+  const under = only === 'tag' ? 'refs/tags/' : only === 'branch' ? 'refs/heads/' : 'refs/'
+  return out.split('\x1E').map(s => s.trim()).filter(s => s.startsWith(under)).map(record => {
     const [ref = '', sha = '', tagSha, subject = '', tagSubject, author = '', tagAuthor, email = '', tagEmail, date = '', tagDate, counts = ''] = record.split('\x1F')
     const kind = ref.startsWith('refs/heads/') ? 'branch' : 'tag'
     const [ahead = 0, behind = 0] = kind === 'branch' ? counts.split(' ').map(Number) : []

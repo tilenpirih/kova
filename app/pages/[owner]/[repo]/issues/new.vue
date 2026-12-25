@@ -167,12 +167,12 @@ async function submit() {
               <v-chip v-bind="chip" :close-label="t('Remove {name}', { name: item })" />
             </template>
           </v-autocomplete>
-          <v-select v-model="form.labels" :items="labels" item-title="name" item-value="id" :label="t('Labels')" multiple density="compact" hide-details>
+          <pick-list v-model="form.labels" :items="labels" item-title="name" item-value="id" :label="t('Labels')" multiple density="compact" hide-details>
             <template #selection="{ item }">
               <issue-label :name="item.name" :color="item.color" size="small" class="mr-1" />
             </template>
-          </v-select>
-          <v-select v-if="milestones.length" v-model="form.milestone" :items="milestones" item-title="title" item-value="id" :label="t('Milestone')" clearable density="compact" hide-details />
+          </pick-list>
+          <pick-list v-if="milestones.length" v-model="form.milestone" :items="milestones" item-title="title" item-value="id" :label="t('Milestone')" clearable density="compact" hide-details />
         </aside>
       </div>
     </v-form>

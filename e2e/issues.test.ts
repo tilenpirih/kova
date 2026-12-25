@@ -89,6 +89,44 @@ test('a time report has every entry, a page at a time', async () => {
   assert.equal(new Set(pages.flat().map((e: { id: number }) => e.id)).size, 2501)
 })
 
+test('a long conversation comes in parts: its start, its end, and from the comment a link goes to', async () => {
+  const n = await open(ann, 'A long one')
+  const { id } = await ann('POST', `${R}/issues/${n}/comments`, { body: 'Comment 1' })
+  const db = new DatabaseSync(join(site.dir, 'data/app.db'))
+  db.exec('PRAGMA busy_timeout = 5000')
+  db.exec(`WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+    INSERT INTO comments (issue_id, author_id, body, created_at, kind) SELECT c.issue_id, c.author_id, 'Comment ' || i, c.created_at, 'comment' FROM n, comments c WHERE c.id = ${id}`)
+  db.close()
+  const see = async (query: string) => {
+    const { thread, hidden } = await cat('GET', `${R}/issues/${n}${query}`)
+    return { hidden, texts: thread.map((c: { source: string }) => Number(c.source.slice(8))) as number[], ids: thread.map((c: { id: number }) => c.id) as number[], drawn: thread.every((c: { html: string }) => c.html.includes('Comment')) }
+  }
+  const whole = await see('')
+  assert.deepEqual([whole.hidden, whole.texts.length, whole.drawn], [0, 200, true])
+  const part = await see('?last=100')
+  assert.deepEqual([part.hidden, part.texts, part.drawn], [90, [...whole.texts.slice(0, 10), ...whole.texts.slice(100)], true])
+  const linked = await see(`?last=100&from=${whole.ids[59]}`)
+  assert.deepEqual([linked.hidden, linked.texts[10]], [49, 60])
+  assert.equal((await see('?last=1000')).hidden, 0)
+})
+
+test('a mention stays one until it\'s read, and notifications are looked through by reason and repository', async () => {
+  await ben('PUT', `${R}/watch`)
+  const [n, other] = [await open(ann, 'Which colour'), await open(ann, 'Another thing')]
+  const say = (body: string) => ann('POST', `${R}/issues/${n}/comments`, { body })
+  const numbers = async (query: string) => (await ben('GET', `/api/notifications${query}`)).map((i: { issue: { number: number } | null }) => i.issue?.number)
+  await say('@ben please choose')
+  await say('No hurry')
+  assert.ok((await numbers('?reason=mention')).includes(n))
+  assert.ok(!(await numbers('?reason=watching')).includes(n))
+  assert.ok((await numbers('?repo=ann/shop')).includes(n))
+  assert.deepEqual([await numbers('?repo=ann/nothing'), await ben('GET', '/api/notifications/repos')], [[], ['ann/shop']])
+  await ben('PATCH', '/api/notifications', { reason: 'mention' })
+  assert.deepEqual([(await numbers('')).includes(n), (await numbers('')).includes(other)], [false, true])
+  await say('Blue then')
+  assert.ok((await numbers('?reason=watching')).includes(n))
+})
+
 test('a mentioned team hears of it, when someone who may calls it', async () => {
   const dan = await site.person('dan')
   await ann('POST', '/api/orgs', { name: 'acme' })

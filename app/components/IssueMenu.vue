@@ -1,15 +1,16 @@
 <script setup lang="ts">
+import type { Repo } from '#shared/types/git'
 import type { IssueDetail, Repeat } from '#shared/types/issues'
 import { mdiBellOffOutline, mdiBellOutline, mdiCalendarOutline, mdiCommentOffOutline, mdiCommentOutline, mdiDeleteOutline, mdiDotsVertical, mdiLockOpenVariantOutline, mdiLockOutline, mdiMinusCircleOutline, mdiPinOffOutline, mdiPinOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchPlus, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
 
 // The issue's less used actions, out of the way: notifications, a branch for it, what it waits for, confidential,
 // repeating, moving it, pinning, locking and deleting it; a pull request's: back to draft, another base branch.
-const props = defineProps<{ issue: IssueDetail, owner: string, name: string }>()
+const props = defineProps<{ issue: IssueDetail, repo: Repo }>()
 const emit = defineEmits<{ changed: [], block: [], due: [] }>()
-
+const { owner, name } = props.repo
 const user = useUser()
 const dates = useDates()
-const api = computed(() => `/api/repos/${props.owner}/${props.name}/issues/${props.issue.number}`)
+const api = computed(() => `/api/repos/${owner}/${name}/issues/${props.issue.number}`)
 const isIssue = computed(() => !props.issue.pull)
 
 async function call(path: string, method: 'POST' | 'PUT' | 'PATCH', body: object, done?: string) {
@@ -34,7 +35,7 @@ async function remove() {
   try {
     await $fetch(api.value, { method: 'DELETE' })
     toast.success(t('Deleted'))
-    await navigateTo(repoPath(props.owner, props.name, 'issues'))
+    await navigateTo(repoPath(owner, name, 'issues'))
   }
   catch (e) {
     toast.error(e)
@@ -45,7 +46,7 @@ async function remove() {
 const openPull = computed(() => props.issue.canEdit && props.issue.state === 'open' && props.issue.pullDetail)
 async function patchPull(body: object, done: string) {
   try {
-    await $fetch(`/api/repos/${props.owner}/${props.name}/pulls/${props.issue.number}`, { method: 'PATCH', body })
+    await $fetch(`/api/repos/${owner}/${name}/pulls/${props.issue.number}`, { method: 'PATCH', body })
     toast.success(done)
     emit('changed')
     return true
@@ -56,7 +57,7 @@ async function patchPull(body: object, done: string) {
 }
 const rebasing = ref(false)
 const base = ref('')
-const bases = computed(() => props.issue.repoBranches.filter(b => props.issue.pullDetail?.headOwner || b !== props.issue.pullDetail?.head))
+const bases = computed(() => props.repo.branches.filter(b => props.issue.pullDetail?.headOwner || b !== props.issue.pullDetail?.head))
 function startBase() {
   base.value = props.issue.pullDetail!.base
   rebasing.value = true
@@ -73,7 +74,7 @@ const branch = reactive({ name: '', from: '' })
 function startBranch() {
   // A title in another alphabet leaves nothing.
   const words = slug(props.issue.title)
-  Object.assign(branch, { name: words ? `${props.issue.number}-${words}` : `issue-${props.issue.number}`, from: props.issue.defaultBranch })
+  Object.assign(branch, { name: words ? `${props.issue.number}-${words}` : `issue-${props.issue.number}`, from: props.repo.defaultBranch! })
   branching.value = true
 }
 async function makeBranch() {
@@ -87,7 +88,6 @@ async function makeBranch() {
 // Moving it: to a repo they can write to (the server checks).
 const moving = ref(false)
 const target = ref<string>()
-const { data: repos, execute: loadRepos } = useFetch('/api/repos', { query: { writable: '' }, immediate: false, default: () => [] })
 async function move() {
   const at = target.value!.lastIndexOf('/')
   const moved = await call('/move', 'POST', { owner: target.value!.slice(0, at), repo: target.value!.slice(at + 1) }) as { owner: string, repo: string, number: number } | undefined
@@ -131,10 +131,10 @@ async function saveRepeat(stop = false) {
         <v-list-item v-if="!openPull.draft" :prepend-icon="mdiSourcePull" :title="t('Convert to draft')" @click="patchPull({ draft: true }, t('A draft now: it can\'t be merged'))" />
       </template>
       <template v-if="isIssue && issue.canWrite && issue.state === 'open'">
-        <v-list-item :prepend-icon="mdiSourceBranchPlus" :title="t('Create a branch')" @click="startBranch" />
+        <v-list-item v-if="repo.defaultBranch" :prepend-icon="mdiSourceBranchPlus" :title="t('Create a branch')" @click="startBranch" />
         <v-list-item :prepend-icon="mdiMinusCircleOutline" :title="t('Blocked by…')" :subtitle="t('Issues it waits for')" @click="emit('block')" />
         <v-list-item v-if="!issue.dueOn" :prepend-icon="mdiCalendarOutline" :title="t('Due date…')" :subtitle="t('Its people hear of it the day before')" @click="emit('due')" />
-        <v-list-item :prepend-icon="mdiTruckDeliveryOutline" :title="t('Move to another repository')" @click="moving = true; loadRepos()" />
+        <v-list-item :prepend-icon="mdiTruckDeliveryOutline" :title="t('Move to another repository')" @click="moving = true" />
       </template>
       <v-list-item v-if="isIssue && issue.canWrite" :prepend-icon="mdiRepeat" :title="issue.repeat ? t('Change how it repeats') : t('Repeat…')" @click="startRepeat" />
       <v-list-item
@@ -168,7 +168,7 @@ async function saveRepeat(stop = false) {
     <v-card :title="t('Create a branch')" :subtitle="t('For working on this issue; it shows on the issue.')">
       <v-card-text class="flex flex-col gap-3">
         <v-text-field v-model="branch.name" :label="t('Name')" hide-details autofocus />
-        <v-select v-model="branch.from" :items="issue.repoBranches" :label="t('From')" hide-details />
+        <v-autocomplete v-model="branch.from" :items="repo.branches" :label="t('From')" hide-details />
       </v-card-text>
       <v-card-actions>
         <v-spacer />
@@ -181,9 +181,7 @@ async function saveRepeat(stop = false) {
   <v-dialog v-model="moving" max-width="520">
     <v-card :title="t('Move to another repository')" :subtitle="t('A copy opens there with its comments, labels and people; this one closes and links to it.')">
       <v-card-text>
-        <v-autocomplete
-          v-model="target" :items="repos.map(r => `${r.owner}/${r.name}`).filter(r => r !== `${owner}/${name}`)" :label="t('Repository')" hide-details autofocus
-        />
+        <repo-picker v-model="target" writable :except="`${owner}/${name}`" :label="t('Repository')" hide-details autofocus />
       </v-card-text>
       <v-card-actions>
         <v-spacer />

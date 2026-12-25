@@ -198,10 +198,14 @@ export function runFinishedEvent(repo: RepoRow, wfRun: { number: number, name: s
   commitNotification(user.id, repo.id, wfRun.sha, 'ci', activityId)
 }
 
+// Told again before it's read, a notification still says it asks something of them, whatever else happened since.
+const ASKS = `('mention', 'assigned', 'review_requested')`
+const REASON = `reason = CASE WHEN read_at IS NULL AND reason IN ${ASKS} AND excluded.reason NOT IN ${ASKS} THEN reason ELSE excluded.reason END`
+
 function commitNotification(userId: number, repoId: number, sha: string, reason: string, activityId: number) {
   run(
     `INSERT INTO notifications (user_id, repo_id, sha, reason, activity_id, read_at, updated_at) VALUES (?, ?, ?, ?, ?, NULL, ?)
-     ON CONFLICT (user_id, repo_id, sha) DO UPDATE SET reason = excluded.reason, activity_id = excluded.activity_id, read_at = NULL, updated_at = excluded.updated_at`,
+     ON CONFLICT (user_id, repo_id, sha) DO UPDATE SET ${REASON}, activity_id = excluded.activity_id, read_at = NULL, updated_at = excluded.updated_at`,
     userId,
     repoId,
     sha,
@@ -273,7 +277,7 @@ function upsert(repo: RepoRow, userId: number, issueId: number, reason: string, 
   })
   run(
     `INSERT INTO notifications (user_id, issue_id, reason, activity_id, read_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?)
-     ON CONFLICT (user_id, issue_id) DO UPDATE SET reason = excluded.reason, activity_id = excluded.activity_id, read_at = NULL, updated_at = excluded.updated_at`,
+     ON CONFLICT (user_id, issue_id) DO UPDATE SET ${REASON}, activity_id = excluded.activity_id, read_at = NULL, updated_at = excluded.updated_at`,
     userId,
     issueId,
     reason,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Reaction } from '#shared/types/issues'
-import { mdiContentCopy, mdiDeleteOutline, mdiDotsHorizontal, mdiEmoticonOutline, mdiFormatQuoteClose, mdiLinkVariant, mdiPencilOutline } from '@mdi/js'
+import { mdiContentCopy, mdiDeleteOutline, mdiFormatQuoteClose, mdiLinkVariant, mdiPencilOutline } from '@mdi/js'
 
 // One text of a conversation: an issue's own or a comment, with who wrote it, its reactions, and a menu to link to,
 // quote, edit or delete it. The page saves; while it's `editing`, the editor in the default slot takes the text's place.
@@ -34,6 +34,13 @@ async function copyText() {
   await copy(props.source)
   toast.success(t('Copied'))
 }
+// Its two menus, made at the button pressed as it's first pressed: a hundred comments have none on arriving.
+const menu = ref<{ of: 'react' | 'more', at: Element }>()
+const menuOpen = ref(false)
+function show(e: Event, of: 'react' | 'more') {
+  menu.value = { of, at: e.currentTarget as Element }
+  menuOpen.value = true
+}
 /** What's selected in it, else all of it, as a quote. */
 const text = useTemplateRef<HTMLElement>('text')
 let selected = ''
@@ -63,11 +70,14 @@ const linked = computed(() => mounted.value && route.hash === `#${props.anchor}`
         <span v-if="edited" class="text-medium-emphasis">{{ t('· edited') }}</span>
       </div>
       <template v-if="!editing">
-        <v-menu v-if="user && reactions" location="bottom end">
-          <template #activator="{ props: menu }">
-            <v-btn v-bind="menu" :icon="mdiEmoticonOutline" size="x-small" variant="text" :aria-label="t('React')" />
-          </template>
-          <v-card class="flex gap-1 p-1">
+        <button v-if="user && reactions" type="button" class="round-button size-7!" aria-haspopup="menu" :aria-label="t('React')" :title="t('React')" @click="show($event, 'react')">
+          <span class="i-mdiEmoticonOutline size-4.5" />
+        </button>
+        <button type="button" class="round-button size-7!" aria-haspopup="menu" :aria-label="t('More')" :title="t('More')" @pointerdown="remember" @click="show($event, 'more')">
+          <span class="i-mdiDotsHorizontal size-4.5" />
+        </button>
+        <v-menu v-if="menu" v-model="menuOpen" :target="menu.at" location="bottom end">
+          <v-card v-if="menu.of === 'react' && reactions" class="flex gap-1 p-1">
             <button
               v-for="emoji in REACTIONS" :key="emoji" type="button"
               class="size-9 border-0 rounded-lg text-[1.125rem] cursor-pointer" :class="reactions.some(r => r.emoji === emoji && r.mine) ? 'bg-primary/16' : 'bg-transparent hover:bg-on-surface/4'"
@@ -76,12 +86,7 @@ const linked = computed(() => mounted.value && route.hash === `#${props.anchor}`
               {{ emoji }}
             </button>
           </v-card>
-        </v-menu>
-        <v-menu location="bottom end">
-          <template #activator="{ props: menu }">
-            <v-btn v-bind="menu" :icon="mdiDotsHorizontal" size="x-small" variant="text" :aria-label="t('More')" @pointerdown="remember" />
-          </template>
-          <v-list density="compact">
+          <v-list v-else density="compact">
             <v-list-item :prepend-icon="mdiLinkVariant" :title="t('Copy link')" @click="copyLink" />
             <v-list-item v-if="source" :prepend-icon="mdiContentCopy" :title="t('Copy text')" @click="copyText" />
             <v-list-item v-if="user && source" :prepend-icon="mdiFormatQuoteClose" :title="t('Quote reply')" @click="quote" />

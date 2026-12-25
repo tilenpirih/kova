@@ -64,6 +64,15 @@ export function visibleNotifications(user: SessionUser) {
   return { where: `${repos.where} AND (i.id IS NULL OR ${issues.where})`, params: [...repos.params, ...issues.params] }
 }
 
+/** SQL for those of the notifications `n` with a reason, or of a repository (owner/name), as the page filters them. */
+export function filterNotifications({ reason, repo }: { reason?: unknown, repo?: unknown }) {
+  const at = String(repo ?? '').lastIndexOf('/')
+  return {
+    where: `${reason ? 'n.reason = ?' : '1'} AND ${repo ? 'coalesce((SELECT repo_id FROM issues WHERE id = n.issue_id), n.repo_id) = ?' : '1'}`,
+    params: [...(reason ? [String(reason)] : []), ...(repo ? [findRepo(String(repo).slice(0, at), String(repo).slice(at + 1))?.id ?? 0] : [])],
+  }
+}
+
 export function canSeeConfidential(user: SessionUser | undefined, issueId: number) {
   const see = seeConfidential(user)
   return !!one(`SELECT 1 FROM issues i WHERE i.id = ? AND ${see.where}`, issueId, ...see.params)

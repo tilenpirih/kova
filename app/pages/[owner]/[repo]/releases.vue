@@ -13,7 +13,24 @@ useHead({
   link: [{ rel: 'alternate', type: 'application/atom+xml', title: t('Releases'), href: `/${owner}/${name}/releases.atom` }],
 })
 
-const { data: releases, refresh } = await useLiveFetch<Release[]>(`${api}/releases`)
+// So many at a time, and one more: the last one shown is compared with it. A link to one (#v1.2.0) shows it too.
+const limit = ref(31)
+const tag = ref<string>()
+const { data: releases, refresh, status } = await useLiveFetch<Release[]>(`${api}/releases`, { query: { limit, tag } })
+const shown = computed(() => {
+  const list = releases.value ?? []
+  return list.length >= limit.value && list.at(-1)!.tag !== tag.value ? list.slice(0, -1) : list
+})
+const route = useRoute()
+onMounted(async () => {
+  const id = decodeURIComponent(route.hash.slice(1))
+  if (!id || shown.value.length < limit.value - 1 || shown.value.some(r => r.tag === id))
+    return
+  tag.value = id
+  await until(() => shown.value.some(r => r.tag === id)).toBe(true, { timeout: 10_000 })
+  await nextTick()
+  document.getElementById(id)?.scrollIntoView()
+})
 const canWrite = props.repo.access !== 'read'
 // The release before each (drafts and tags not pushed yet apart), to compare it with.
 const before = computed(() => {
@@ -115,7 +132,7 @@ async function removeAsset(r: Release, asset: Release['assets'][number]) {
         <v-btn v-if="canWrite && repo.defaultBranch" :prepend-icon="mdiPlus" color="primary" :text="t('New release')" @click="edit()" />
       </div>
 
-      <v-card v-for="r in releases" :id="r.tag" :key="r.id" variant="outlined" class="border-outline-variant">
+      <v-card v-for="r in shown" :id="r.tag" :key="r.id" variant="outlined" class="border-outline-variant">
         <div class="p-4 flex flex-col gap-3">
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-headline-small">{{ r.title }}</span>
@@ -160,6 +177,7 @@ async function removeAsset(r: Release, asset: Release['assets'][number]) {
           </div>
         </div>
       </v-card>
+      <v-btn v-if="releases && releases.length > shown.length" variant="text" class="self-center" :loading="status === 'pending'" :text="t('Show older')" @click="limit = releases.length + 30" />
       <v-empty-state
         v-if="!releases?.length" :icon="mdiDownload" :headline="t('No releases yet')"
         :text="canWrite ? t('A release is a tag with notes and files to download, such as builds.') : undefined"
@@ -174,7 +192,7 @@ async function removeAsset(r: Release, asset: Release['assets'][number]) {
               v-model="form.tag" :items="repo.tags" :label="t('Tag')" :hint="newTag ? t('A new tag, made when you save') : undefined" persistent-hint
               class="min-w-48 flex-1"
             />
-            <v-select v-if="newTag" v-model="form.target" :items="repo.branches" :label="t('From branch')" class="min-w-48 flex-1" />
+            <pick-list v-if="newTag" v-model="form.target" :items="repo.branches" :label="t('From branch')" class="min-w-48 flex-1" />
           </div>
           <v-text-field v-model="form.title" :label="t('Title')" :placeholder="form.tag || t('The tag, if left empty')" persistent-placeholder />
           <markdown-editor v-model="form.body" :owner="owner" :repo="name" :placeholder="t('What\'s new')" :rows="8" />

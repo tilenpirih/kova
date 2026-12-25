@@ -204,7 +204,7 @@ export default function home(api) {
   // Hours, and what they come to.
   glow(75, 'warm')
   const hours = pane(75, 79, `${windowHtml(clip(75, 79, 'hours', { after: 0.35, rate: 1.7, zoom: [1.15, 1.36], aim: [[1.2, 860, 400], [2.4, 830, 330], [4.4, 830, 330]] }), `${HOST}/time`)}`)
-  html.push(`<div id="sum" class="layer sum"><b>€<span id="total">0</span></b><small>${esc('155 hours, €65 each')}</small></div>`)
+  html.push(`<div id="sum" class="layer sum"><b>€<span id="total">0</span></b><small>${esc('155 h 40 min at €65 an hour')}</small></div>`)
   on('#sum', T(75), T(79))
   js.push(`tl.fromTo('#${hours} .pane', { x: 1900, filter: 'blur(16px)' }, { x: 0, filter: 'blur(0px)', duration: 0.5, ease: 'expo.out' }, ${T(75)})`, `tl.fromTo('#sum', { y: 80, scale: .9 }, { y: 0, scale: 1, duration: 0.5, ease: 'back.out(1.5)' }, ${at(T(75) + 0.35)})`, `tl.fromTo('#sum b, #sum small', { opacity: 0 }, { opacity: 1, duration: 0.25 }, ${at(T(75) + 0.35)})`)
   // Text set from a number: seeking to any frame gives the same figure.

@@ -1,7 +1,8 @@
 import type { Release } from '#shared/types/issues'
 
-/** Newest first, with their files; drafts only to those who can write. */
+/** Newest first, with their files; drafts only to those who can write. `?limit=` of them, on to the one `tag`ged so. */
 export default defineEventHandler(async event => {
+  const { limit, tag } = getQuery(event)
   const { repo, access } = await openRepo(event)
   const writer = hasAccess(access, 'write')
   const rows = all<Omit<Release, 'html' | 'assets' | 'draft' | 'prerelease'> & { draft: number, prerelease: number }>(
@@ -15,11 +16,13 @@ export default defineEventHandler(async event => {
      WHERE r.repo_id = ? ORDER BY a.name`,
     repo.id,
   )
-  return rows.map((r): Release => ({
+  const files = Map.groupBy(assets, a => a.releaseId)
+  const count = limit ? Math.max(whole(limit, 1), rows.findIndex(r => r.tag === tag) + 2) : rows.length
+  return rows.slice(0, count).map((r): Release => ({
     ...r,
     draft: !!r.draft,
     prerelease: !!r.prerelease,
     html: renderIssueText(r.body, repo, r.tag),
-    assets: assets.filter(a => a.releaseId === r.id).map(({ releaseId, ...a }) => a),
+    assets: (files.get(r.id) ?? []).map(({ releaseId, ...a }) => a),
   }))
 })

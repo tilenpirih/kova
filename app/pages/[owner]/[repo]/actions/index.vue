@@ -134,7 +134,7 @@ async function dispatch() {
       <v-dialog :model-value="!!dispatching" max-width="480" @update:model-value="open => !open && (dispatching = undefined)">
         <v-card v-if="dispatching" :title="t('Run {name}', { name: dispatching.name })">
           <v-form class="flex flex-col gap-3 px-6" @submit.prevent="dispatch">
-            <v-select v-model="form.branch" :items="repo.branches" :label="t('Branch')" />
+            <pick-list v-model="form.branch" :items="repo.branches" :label="t('Branch')" />
             <v-text-field v-for="(input, key) in dispatching.inputs" :key="key" v-model="form.inputs[key]" :label="String(key)" :hint="input?.description" persistent-hint />
             <button type="submit" hidden />
           </v-form>

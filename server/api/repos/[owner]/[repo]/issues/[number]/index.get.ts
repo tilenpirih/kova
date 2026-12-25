@@ -31,9 +31,21 @@ defineRouteMeta({
           type: 'integer',
         },
       },
+      {
+        in: 'query',
+        name: 'last',
+        description: 'Of a long conversation only the first 10 and this many of the last (100 or more); all of it without',
+        schema: {
+          type: 'integer',
+        },
+      },
     ],
   },
 })
+
+// A conversation may run to thousands of comments, each rendered: a page asks for the first ones and its `last`, or
+// from the comment a link goes to (`from`). Comments on lines and what waits in a review come all the same.
+const FIRST = 10
 
 export default defineEventHandler(async (event): Promise<IssueDetail> => {
   const { repo, access, dir, issue } = await openIssue(event)
@@ -46,7 +58,6 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
   const summary = queryIssues(repo.id, ['i.id = ?'], [issue.id])[0]!
   const refs = await listRefs(dir)
   const ref = await defaultBranch(dir, refs) ?? 'main'
-  const repoBranches = refs.filter(r => r.kind === 'branch').map(r => r.name)
   const render = (source: string) => renderIssueText(source, { owner: repo.owner, name: repo.name }, ref)
   const reactions = reactionsOf(issue.id, user)
   // Pending review comments: their author's only. By time, then as written: a migration brings them a kind at a time.
@@ -62,8 +73,18 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
      WHERE c.issue_id = ? AND (c.pending = 0 OR c.author_id = ?) ORDER BY c.created_at, c.id`,
     issue.id,
     user?.id ?? 0,
-  ).map(({ authorId, pending, edited, stale, ...c }) => ({ ...c, pending: !!pending, edited: !!edited, stale: !!stale, dismissed: stale === 2, mine: !!user && user.id === authorId, html: ['comment', 'approved', 'changes_requested'].includes(c.kind) ? render(c.source) : '', reactions: reactions.get(c.id) ?? [], canEdit: canWrite || (!!user && user.id === authorId && !locked) }))
+  ).map(({ authorId, pending, edited, stale, ...c }) => ({ ...c, pending: !!pending, edited: !!edited, stale: !!stale, dismissed: stale === 2, mine: !!user && user.id === authorId, html: '', reactions: reactions.get(c.id) ?? [], canEdit: canWrite || (!!user && user.id === authorId && !locked) }))
   const mentions = mentionsOf(issue.id, user)
+  // The mentions go between the comments by their time.
+  const conversation: IssueComment[] = mentions.length ? [...thread, ...mentions].sort((a, b) => a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0) : thread
+  const query = getQuery(event)
+  const from = query.from ? conversation.findIndex(c => c.id === Number(query.from)) : -1
+  const start = query.last ? Math.min(conversation.length - whole(query.last, 100), from < 0 ? Infinity : from) : 0
+  const shown = conversation.filter((c, i) => i < FIRST || i >= start || c.path || c.pending)
+  for (const c of shown) {
+    if (['comment', 'approved', 'changes_requested'].includes(c.kind))
+      c.html = render(c.source)
+  }
   // Tracked time is the team's business: shown to those with write access, and to each person their own.
   const time: TimeEntry[] = canWrite || user
     ? all<TimeEntry>(
@@ -75,7 +96,7 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
   const pull = summary.pull && findPull(issue.id)
   const kept = one<{ every: Repeat | null, at: string | null, pinnedAt: string | null }>('SELECT repeat AS every, repeat_at AS at, pinned_at AS pinnedAt FROM issues WHERE id = ?', issue.id)!
   // Branches for it: named after its number (12-fix-login), as "Create a branch" names them.
-  const branches = summary.pull ? [] : repoBranches.filter(b => b.startsWith(`${issue.number}-`))
+  const branches = summary.pull ? [] : refs.filter(r => r.kind === 'branch' && r.name.startsWith(`${issue.number}-`)).map(r => r.name)
   const subscribed = !!user && !!one(`SELECT 1 FROM issues i WHERE i.id = ? AND ${FOLLOWS}`, issue.id, ...followsParams(user!.id))
   return {
     ...summary,
@@ -83,8 +104,8 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
     source: issue.body,
     html: render(issue.body),
     reactions: reactions.get(0) ?? [],
-    // The mentions go between the comments by their time.
-    thread: mentions.length ? [...thread, ...mentions].sort((a, b) => a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0) : thread,
+    thread: shown,
+    hidden: conversation.length - shown.length,
     time,
     canWrite,
     canEdit: canWrite || (!!user && user.id === issue.authorId && !locked),
@@ -96,7 +117,5 @@ export default defineEventHandler(async (event): Promise<IssueDetail> => {
     pinned: !!kept.pinnedAt,
     locked: !!issue.lockedAt,
     branches,
-    defaultBranch: ref,
-    repoBranches,
   }
 })

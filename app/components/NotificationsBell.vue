@@ -16,7 +16,8 @@ const label = computed(() => unread.value ? t('Notifications, {count} unread', {
 </script>
 
 <template>
-  <v-btn icon to="/notifications" :aria-label="label" :title="label">
+  <!-- A round button cuts off what's outside its circle: "99+" lost its plus. -->
+  <v-btn icon to="/notifications" class="overflow-visible [&>span]:rounded-full" :aria-label="label" :title="label">
     <v-badge :model-value="unread > 0" :content="unread > 99 ? '99+' : unread" color="primary">
       <v-icon :icon="unread ? mdiBell : mdiBellOutline" />
     </v-badge>

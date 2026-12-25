@@ -100,6 +100,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
 - Git hooks are extensionless files Node may read as ES modules: `process.getBuiltinModule`, never `require`.
 - A page on an alias route (`/pull/:n` is issues/[number].vue): navigate with `{ path: route.path, query }`, never a
   query alone, which resolves to the canonical path and loses it.
+  Two pages with the same parameters (/branches and /tags) can't be aliases: the router takes going from one to the
+  other for staying, and the link does nothing. A page each, around one component (RepoRefs.vue).
 - Refs in API URLs: `?ref=` and `?path=` through `openQuerySpec`; the two sides of a comparison through `openSide`.
 - What a push prints back (`remote: …`) comes from `postReceiveHook` (`pullLinks`).
 - Database: `node:sqlite`, plain SQL through `one`/`all`/`run`/`insert`/`transaction` (server/utils/db.ts), `?`
@@ -135,6 +137,8 @@ Node 26 (`.nvmrc`), pnpm 12 (corepack, `packageManager` in package.json).
   `followLink` (app/utils/repo.ts) on the list, icons in CSS or an inline SVG, plain avatars (UserAvatar), not a
   v-list-item, v-btn or NuxtLink per row. Each Vuetify component costs the render: git/git's top folder made the page
   620 KB and the server's heaviest render. `scripts/bench/bench.mjs` measures pages and load.
+- Lists have no end somewhere: draw the first ones and a "Show more" (branches.vue), and pick from many with
+  `<pick-list>` (a select, searchable past 15) or `<repo-picker>` (asks the server as you type: `/api/repos` gives 200).
 - A list row that is a link with buttons in it: `.row-link` (layers.css) stretches the link under them.
 - VueUse is installed (`useClipboard`, `refDebounced`, `useNow` …): reach for it before writing a helper.
 - Vuetify: ask the `vuetify-mcp` server (.mcp.json) about components and props before hand-building UI. Vuetify 4.4 has

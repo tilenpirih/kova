@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, mdiClose, mdiCodeBraces, mdiCogOutline, mdiFileSearchOutline, mdiFolderOutline, mdiLockOutline, mdiMagnify, mdiPinOutline, mdiPlus, mdiPulse, mdiSourceRepository, mdiStarOutline, mdiViewColumnOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiAccountOutline, mdiCodeBraces, mdiCogOutline, mdiFileSearchOutline, mdiFolderOutline, mdiLockOutline, mdiMagnify, mdiMenuDown, mdiPinOutline, mdiPlus, mdiPulse, mdiSourceRepository, mdiStarOutline, mdiViewColumnOutline } from '@mdi/js'
 
 // A user's or organization's page: their repos; an organization's subgroups and members, which its owners manage
 // here. A subgroup (acme/platform) is an organization too: /acme/platform shows it (app/pages/[owner]/[repo].vue).
@@ -26,7 +26,7 @@ const tab = computed({
 const member = reactive({ name: '', role: 'member' as 'member' | 'owner' })
 const memberError = ref('')
 const personSearch = ref('')
-const ROLES = [{ value: 'member', title: t('Member') }, { value: 'owner', title: t('Owner') }]
+const ROLES = [{ value: 'member' as const, title: t('Member') }, { value: 'owner' as const, title: t('Owner') }]
 const roleOf = (role: string) => ROLES.find(r => r.value === role)?.title ?? role
 // Only for those who add members: the user search is for signed-in people.
 const { data: people } = useFetch('/api/users', { query: { q: refDebounced(personSearch, 250) }, server: false, immediate: !!owner.value?.canManage })
@@ -50,15 +50,9 @@ const { data: ownerSnippets } = useFetch('/api/snippets', { query: { owner: prop
 // Pins: up to six repos on top, chosen from theirs (an organization's, its subgroups' too) or any they can see.
 const pinning = ref(false)
 const pinned = ref<string[]>([])
-const { data: pinnable, execute: loadPinnable } = useFetch('/api/repos', {
-  query: owner.value?.kind === 'org' ? { owner: props.name, subgroups: 1 } : {},
-  immediate: false,
-  default: () => [],
-})
 function choosePins() {
   pinned.value = owner.value!.pins.map(r => `${r.owner}/${r.name}`)
   pinning.value = true
-  loadPinnable()
 }
 async function savePins() {
   try {
@@ -69,6 +63,23 @@ async function savePins() {
   catch (e) {
     toast.error(e)
   }
+}
+// An organization of thousands: a hundred at a time, and a search. Its own first, then those from the ones it's in.
+const memberSearch = ref('')
+const most = ref(100)
+watch(memberSearch, () => most.value = 100)
+const listed = computed(() => {
+  const q = (memberSearch.value ?? '').trim().toLowerCase()
+  const found = <T extends { name: string, fullName: string }>(list: T[]) => q ? list.filter(m => `${m.name} ${m.fullName}`.toLowerCase().includes(q)) : list
+  const [own, inherited] = [found(owner.value!.members), found(owner.value!.inherited)]
+  return { own: own.slice(0, most.value), inherited: inherited.slice(0, Math.max(0, most.value - own.length)), more: own.length + inherited.length > most.value }
+})
+// One menu for all of them, opened at the button pressed.
+const changing = ref<{ name: string, role: 'owner' | 'member', at: Element }>()
+const roleOpen = ref(false)
+function openRole(e: Event, m: { name: string, role: 'owner' | 'member' }) {
+  changing.value = { name: m.name, role: m.role, at: e.currentTarget as Element }
+  roleOpen.value = true
 }
 async function removeMember(user: string) {
   if (!await confirmed({ title: t('Remove {name}?', { name: user }), text: t('They leave the organization and its teams, and lose their roles in its repositories.'), action: t('Remove') }))
@@ -151,14 +162,10 @@ async function removeMember(user: string) {
       <v-dialog v-model="pinning" max-width="560">
         <v-card :title="t('Pinned repositories')" :subtitle="t('Up to six, on top of this page, in this order.')">
           <v-card-text>
-            <v-autocomplete
-              v-model="pinned" :items="pinnable.map(r => `${r.owner}/${r.name}`)" :label="t('Repositories')" multiple chips closable-chips
-              :counter="6" :rules="[(v: string[]) => v.length <= 6 || t('Six at most')]" hide-details="auto"
-            >
-              <template #chip="{ props: chip, item }">
-                <v-chip v-bind="chip" :close-label="t('Remove {name}', { name: item })" />
-              </template>
-            </v-autocomplete>
+            <repo-picker
+              v-model="pinned" :org="owner.kind === 'org' ? owner.name : undefined" :counter="6"
+              :rules="[(v: string[]) => v.length <= 6 || t('Six at most')]" hide-details="auto"
+            />
           </v-card-text>
           <v-card-actions>
             <v-spacer />
@@ -216,10 +223,14 @@ async function removeMember(user: string) {
 
     <template v-else>
       <v-alert v-if="memberError" type="error" variant="tonal" density="compact" :text="memberError" />
+      <v-text-field
+        v-if="owner.members.length + owner.inherited.length > 20" v-model="memberSearch" :prepend-inner-icon="mdiMagnify" data-search :placeholder="t('Find a member')"
+        :aria-label="t('Find a member')" density="compact" hide-details clearable class="flex-none w-full sm:w-80"
+      />
       <v-card variant="outlined" class="border-outline-variant">
         <v-list class="py-0">
           <!-- No :to on the row: it holds a select and a button (no controls inside a link). -->
-          <v-list-item v-for="m in owner.members" :key="m.name" :subtitle="m.name" class="hairline-b">
+          <v-list-item v-for="m in listed.own" :key="m.name" :subtitle="m.name" class="hairline-b">
             <template #prepend>
               <user-avatar :name="m.name" :size="32" class="mr-3" />
             </template>
@@ -229,16 +240,18 @@ async function removeMember(user: string) {
               </nuxt-link>
             </v-list-item-title>
             <template #append>
-              <v-select
-                v-if="owner.canManage" :model-value="m.role" :items="ROLES" :aria-label="t('Role')" density="compact" hide-details class="w-36"
-                @update:model-value="(role: 'owner' | 'member') => setRole(m.name, role)"
+              <v-btn
+                v-if="owner.canManage" :append-icon="mdiMenuDown" variant="outlined" size="small" class="border-outline-variant" aria-haspopup="menu" :text="roleOf(m.role)"
+                :aria-label="t('Role of {name}: {role}', { name: m.name, role: roleOf(m.role) })" @click="openRole($event, m)"
               />
               <v-chip v-else size="small" :text="roleOf(m.role)" />
-              <v-btn v-if="owner.canManage" :icon="mdiClose" variant="text" size="small" :aria-label="t('Remove {name}', { name: m.name })" @click="removeMember(m.name)" />
+              <button v-if="owner.canManage" type="button" class="round-button" :aria-label="t('Remove {name}', { name: m.name })" :title="t('Remove {name}', { name: m.name })" @click="removeMember(m.name)">
+                <span class="i-mdiClose size-5" />
+              </button>
             </template>
           </v-list-item>
           <!-- From the organizations it's in: managed there. -->
-          <v-list-item v-for="m in owner.inherited" :key="m.name" :subtitle="m.name" class="hairline-b">
+          <v-list-item v-for="m in listed.inherited" :key="m.name" :subtitle="m.name" class="hairline-b">
             <template #prepend>
               <user-avatar :name="m.name" :size="32" class="mr-3" />
             </template>
@@ -255,7 +268,16 @@ async function removeMember(user: string) {
             </template>
           </v-list-item>
         </v-list>
+        <p v-if="!listed.own.length && !listed.inherited.length" class="px-4 py-3 text-body-medium text-medium-emphasis">
+          {{ t('Nothing matches') }}
+        </p>
       </v-card>
+      <v-menu v-model="roleOpen" :target="changing?.at" location="bottom end">
+        <v-list v-if="changing" density="compact">
+          <v-list-item v-for="r in ROLES" :key="r.value" :title="r.title" :active="r.value === changing.role" color="primary" @click="r.value === changing.role || setRole(changing.name, r.value)" />
+        </v-list>
+      </v-menu>
+      <v-btn v-if="listed.more" variant="text" class="self-center" :text="t('Show more')" @click="most += 200" />
       <v-form v-if="owner.canManage" class="flex flex-wrap gap-2 items-start" @submit.prevent="addMember">
         <v-autocomplete
           v-model="member.name" v-model:search="personSearch" :items="(people ?? []).map(u => u.name)" :label="t('Add a member')" class="min-w-64"

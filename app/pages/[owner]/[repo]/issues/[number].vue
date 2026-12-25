@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Commit, Repo } from '#shared/types/git'
 import type { IssueComment, IssueDetail, Label, Milestone, Reaction } from '#shared/types/issues'
-import { mdiAlertCircleOutline, mdiArrowLeft, mdiCalendarOutline, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentOffOutline, mdiCommentOutline, mdiCommentRemoveOutline, mdiCommentTextMultipleOutline, mdiFileDocumentMultipleOutline, mdiFileReplaceOutline, mdiHistory, mdiLinkVariant, mdiLockOutline, mdiPencilOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiTruckDeliveryOutline } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArrowLeft, mdiCalendarOutline, mdiCheckCircle, mdiCheckCircleOutline, mdiCloseCircle, mdiCommentOffOutline, mdiCommentOutline, mdiCommentRemoveOutline, mdiCommentTextMultipleOutline, mdiFileDocumentMultipleOutline, mdiFileReplaceOutline, mdiHistory, mdiLinkVariant, mdiLockOutline, mdiPencilOutline, mdiRepeat, mdiSourceBranch, mdiSourceBranchSync, mdiSourceMerge, mdiSourcePull, mdiTruckDeliveryOutline, mdiUnfoldMoreHorizontal } from '@mdi/js'
 
 const props = defineProps<{ repo: Repo }>()
 
@@ -15,7 +15,10 @@ const api = computed(() => `/api/repos/${owner}/${name}/issues/${number.value}`)
 const pullApi = computed(() => `/api/repos/${owner}/${name}/pulls/${number.value}`)
 const user = useUser()
 
-const { data: issue, error, refresh } = await useLiveFetch<IssueDetail>(api)
+// A long conversation shows its start and its end (index.get.ts), more of it when asked or when a link goes there.
+const last = ref(100)
+const from = ref<string>()
+const { data: issue, error, refresh, status } = await useLiveFetch<IssueDetail>(api, { query: { last, from } })
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: errorMessage(error.value), fatal: true })
 const pull = computed(() => issue.value?.pullDetail)
@@ -28,13 +31,26 @@ watch(() => issue.value?.state, () => refreshNuxtData(repoKey(owner, name)))
 // What others did meanwhile: looked up when you come back to the page, and while its checks run or it waits
 // to merge by itself.
 useRefreshOnReturn(refresh)
+// A link to a comment that isn't among those shown (the browser alone knows it: it's after the "#").
+async function reveal() {
+  const id = /^#comment-(\d+)$/.exec(route.hash)?.[1]
+  if (!id || !issue.value?.hidden || issue.value.thread.some(c => c.id === Number(id)))
+    return
+  from.value = id
+  await until(() => issue.value?.thread.some(c => c.id === Number(id))).toBe(true, { timeout: 10_000 })
+  await nextTick()
+  document.getElementById(route.hash.slice(1))?.scrollIntoView()
+}
+onMounted(reveal)
+watch(() => route.hash, reveal)
 useRefreshWhile(refresh, () => !!pull.value && issue.value?.state === 'open' && (!!pull.value.autoMerge || pull.value.checks.some(c => c.state === 'pending')))
 
 // A pull request's tabs, in the URL: ?tab=commits, ?tab=files.
 const router = useRouter()
 // The path given too: on its own, a query resolves /pull/<n> (an alias) to /issues/<n>, which sends back here without it.
 const pullTab = computed({ get: () => String(route.query.tab ?? 'conversation'), set: tab => router.replace({ path: route.path, query: { ...route.query, tab: tab === 'conversation' ? undefined : tab } }) })
-const { data: commits, status: commitsStatus } = useFetch<Commit[]>(() => `${pullApi.value}/commits`, { server: false, immediate: !!pull.value, default: () => [] })
+// Asked again when a push moves its head.
+const { data: commits, status: commitsStatus } = useFetch<Commit[]>(() => `${pullApi.value}/commits`, { server: false, immediate: !!pull.value, watch: [() => pull.value?.headSha], default: () => [] })
 const { diffStyle } = useDiffStyle()
 if (pull.value)
   useViewer('CommitDiff', pullTab.value === 'files')
@@ -279,7 +295,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             {{ issue.title }} <span class="text-medium-emphasis font-400">#{{ issue.number }}</span>
           </h1>
           <v-btn v-if="issue.canEdit" :prepend-icon="mdiPencilOutline" variant="outlined" size="small" class="icon-on-phone mt-0.5" :aria-label="t('Edit')" :text="t('Edit')" @click="edit" />
-          <issue-menu :issue="issue" :owner="owner" :name="name" @changed="refresh" @block="blocking = true" @due="settingDue = true" />
+          <issue-menu :issue="issue" :repo="repo" @changed="refresh" @block="blocking = true" @due="settingDue = true" />
         </div>
         <div class="flex flex-wrap items-center gap-2 text-body-medium">
           <v-chip :prepend-icon="stateChip.icon" :color="stateChip.color" variant="flat" :text="stateChip.text" />
@@ -334,19 +350,21 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
 
       <!-- A pull request's commits and files, the width of the page. -->
       <v-card v-if="pull && pullTab === 'commits'" variant="outlined" class="border-outline-variant">
-        <v-progress-linear v-if="commitsStatus === 'pending'" indeterminate />
-        <v-list class="py-0">
-          <v-list-item v-for="c in commits" :key="c.sha" :to="repoPath(owner, name, 'commit', c.sha)" class="hairline-b">
-            <template #prepend>
-              <user-avatar :name="c.author" :size="28" class="mr-3" />
-            </template>
-            <v-list-item-title>{{ c.subject }}</v-list-item-title>
-            <v-list-item-subtitle>{{ c.author }} · {{ timeAgo(c.date) }}</v-list-item-subtitle>
-            <template #append>
-              <code class="font-code text-body-small text-medium-emphasis">{{ c.sha.slice(0, 7) }}</code>
-            </template>
-          </v-list-item>
-        </v-list>
+        <v-progress-linear v-if="!['success', 'error'].includes(commitsStatus)" indeterminate />
+        <!-- Plain rows, as on the compare page. -->
+        <div @click="followLink">
+          <a v-for="c in commits" :key="c.sha" :href="repoPath(owner, name, 'commit', c.sha)" class="row-link hairline-b flex items-center gap-3 px-4 py-2">
+            <user-avatar :name="c.author" :size="28" />
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-body-large">{{ c.subject }}</span>
+              <span class="block text-body-medium text-medium-emphasis">{{ c.author }} · {{ timeAgo(c.date) }}</span>
+            </span>
+            <span class="font-code text-body-small text-medium-emphasis">{{ c.sha.slice(0, 7) }}</span>
+          </a>
+        </div>
+        <p v-if="commits.length && pull.ahead > commits.length" class="px-4 py-2 text-body-small text-medium-emphasis">
+          {{ t('the newest {count} here', commits.length) }}
+        </p>
       </v-card>
       <div v-else-if="pull && pullTab === 'files'" class="flex flex-col gap-2 -mx-4 sm:-mx-6 lg:-mx-8">
         <div class="flex flex-wrap items-center justify-end gap-2 px-4">
@@ -408,7 +426,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
             </div>
           </comment-card>
 
-          <template v-for="c in issue.thread" :key="c.id">
+          <template v-for="(c, i) in issue.thread" :key="c.id">
             <comment-card
               v-if="['comment', 'approved', 'changes_requested'].includes(c.kind)" :anchor="`comment-${c.id}`" :author="c.author" :created-at="c.createdAt" :source="c.source" :html="c.html"
               :class="!c.stale && { 'border-success': c.kind === 'approved', 'border-error': c.kind === 'changes_requested' }"
@@ -480,6 +498,10 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
               </template>
               <span :title="fullDate(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
             </div>
+            <v-btn
+              v-if="issue.hidden && i === 9" variant="tonal" :prepend-icon="mdiUnfoldMoreHorizontal" :loading="status === 'pending'"
+              :text="t('Show more ({count} hidden)', { count: issue.hidden })" @click="last = issue.thread.length + 200"
+            />
           </template>
 
           <pull-merge-box v-if="pull" :pull="pull" :owner="owner" :name="name" :number="issue.number" :can-edit="issue.canEdit" :can-write="issue.canWrite" @changed="refresh" />
@@ -546,14 +568,14 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           </div>
           <div class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">{{ t('Labels') }}</span>
-            <v-select
+            <pick-list
               v-if="issue.canWrite" :model-value="issue.labels.map(l => l.id)" :items="labels ?? []" item-title="name" item-value="id" multiple
               :placeholder="t('None')" :aria-label="t('Labels')" density="compact" hide-details @update:model-value="(ids: number[]) => patch({ labels: ids }, { labels: (labels ?? []).filter(l => ids.includes(l.id)) })"
             >
               <template #selection="{ item }">
                 <issue-label :name="item.name" :color="item.color" size="small" class="mr-1" />
               </template>
-            </v-select>
+            </pick-list>
             <div v-else class="flex flex-wrap gap-1">
               <issue-label v-for="l in issue.labels" :key="l.id" :name="l.name" :color="l.color" />
               <span v-if="!issue.labels.length" class="text-body-medium">{{ t('None') }}</span>
@@ -584,7 +606,7 @@ const mergeHow = (how: string) => ({ merge: t('merge commit'), squash: t('squash
           </div>
           <div v-if="issue.canWrite || issue.milestone" class="flex flex-col gap-1">
             <span class="text-label-large text-medium-emphasis">{{ t('Milestone') }}</span>
-            <v-select
+            <pick-list
               v-if="issue.canWrite" :model-value="issue.milestone?.id ?? null"
               :items="[...(milestones ?? []), ...(issue.milestone && !milestones?.some(m => m.id === issue!.milestone!.id) ? [issue.milestone] : [])]"
               item-title="title" item-value="id" :placeholder="t('None')" :aria-label="t('Milestone')" density="compact" hide-details clearable

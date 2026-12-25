@@ -22,6 +22,8 @@ const shown = computed(() => {
   const q = (search.value ?? '').trim().toLowerCase()
   return q ? all.value.filter(o => o.title.toLowerCase().includes(q)) : all.value
 })
+// Hundreds of labels or people: the first ones, the rest by searching.
+const MOST = 100
 const current = computed(() => props.plain ? '' : props.modelValue.map(v => all.value.find(o => o.value === v)?.title ?? v).join(', '))
 
 function pick(value: string) {
@@ -54,7 +56,7 @@ function pick(value: string) {
         density="compact" hide-details class="px-2 pt-2" @keydown.enter="shown[0] && pick(shown[0].value)"
       />
       <v-list density="compact" class="max-h-80 overflow-y-auto bg-transparent">
-        <v-list-item v-for="o in shown" :key="o.value" :active="modelValue.includes(o.value)" color="primary" @click="pick(o.value)">
+        <v-list-item v-for="o in shown.slice(0, MOST)" :key="o.value" :active="modelValue.includes(o.value)" color="primary" @click="pick(o.value)">
           <template v-if="(people || o.color) && o.value !== '-'" #prepend>
             <user-avatar v-if="people" :name="o.value" :size="22" :tooltip="false" class="mr-3" />
             <span v-else class="size-3.5 rounded-full mr-3" :style="{ background: o.color }" />
@@ -65,6 +67,7 @@ function pick(value: string) {
           </template>
         </v-list-item>
         <v-list-item v-if="!shown.length" :title="t('Nothing matches')" disabled />
+        <v-list-item v-if="shown.length > MOST" :title="t('{count} more: search for them', { count: shown.length - MOST })" disabled />
       </v-list>
     </v-card>
   </v-menu>

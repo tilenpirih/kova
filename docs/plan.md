@@ -488,11 +488,13 @@ used actions stay out of the way: an issue's "⋯" menu, a repo's or an organiza
 
 `/compare` (not linked, noindex): Kova next to Gitea, Forgejo and GitLab CE (and GitHub, for features), for the landing
 page later. The numbers are `scripts/bench/bench.mjs`'s: each forge's official image, one at a time on the same machine
-from an empty volume; git/git (83k commits, 1,028 branches and tags) pushed over HTTP; six pages timed in Chromium until
+from an empty volume; git/git (83k commits, 1,031 branches and tags) pushed over HTTP; six pages timed in Chromium until
 their content shows, with an empty cache and a warm one; 16 clients of load; clones; memory and CPU from the
 container's cgroup. It writes `scripts/bench/results.json`, which the page reads at build time, so a new run updates
 it. The features were checked against each one's docs, release notes and English UI strings at the version measured
-(Gitea 28.4.0, Forgejo 17.0.2, GitLab CE 19.6.2; December 2026).
+(Gitea 28.4.0, Forgejo 17.0.2, GitLab CE 19.6.2; December 2026). Measured again 2026-12-25 on another machine (a
+laptop's four performance cores) with Gitea 28.5.0, Forgejo 17.0.5 and GitLab CE 19.7.0: only numbers from one machine
+compare, so all of them were.
 
 What the first run found, and what changed for it (2026-12-02):
 
@@ -780,6 +782,25 @@ Signed in as an owner, a collaborator, a stranger and signed out, on a desktop a
 - [x] A job that waits says why: no runner has its labels, or those that do are offline
 - [x] A time report over more than 2,000 entries (a team's year) left out the oldest without a word, so its hours and
       amounts were too low. `/api/time` gives them 2,000 to a page and the report adds up once it has all of them
+- [x] A team's repositories, a repository's pins and the one an issue moves to were picked from the first 200 only:
+      `<repo-picker>` asks the server as you type
+- [x] Lists that were drawn whole, however long: an issue's conversation (its first 10 and last 100, more on asking or
+      when a link goes to one; `?last=`, `?from=`), releases (30), branches and tags (100), an organization's members
+      (100, with a search), filter menus (100, the rest by searching). An issue no longer brings every branch's name
+- [x] Sixteen people at once on the heaviest pages of a very large organization (3,000 members, 1,000 repositories, 300
+      teams, a repository of 5,000 branches; 26 pages in turn) took the process down in seconds: each render holds its
+      data and HTML, and the image's heap is 192 MB. Pages are drawn four at a time now, the rest in line
+      (server/utils/turns.ts): as many a second as before, and more go in while git is what they wait for. The board,
+      the members and the teams of such an organization are lighter (one role menu for all, thirty teams at a time)
+- [x] "Tags" on the Branches page did nothing, nor "Branches" on the Tags page: one was the other's alias, which the
+      router takes for the page one is on
+- [x] A pull request's Commits tab follows a push, and says when it lists the newest 250 only
+- [x] A failed CI run opens at the job that failed; a hundred jobs stay in a list of their own, the log beside them
+- [x] A select with more than 15 to pick from (labels, milestones, branches) is one to type in: `<pick-list>`
+- [x] Notifications by reason and by repository, more than the newest 100, and "Mark all read" for what's shown. A
+      mention or a request for a review stays one until it's read, whatever is said after it
+- [x] Phones: page numbers from a list's middle were wider than the screen, and the admin's list of people pushed the
+      search and the menu out of the app bar (its hidden heading left the table's scroll box). The bell's "99+" was cut
 - [x] Two page widths (`--page-max` 80rem, `--page-narrow` 48rem) instead of six: a repo's tabs all start their
       content at the same place, a form in a repo keeps its column there; a pull request's Files changed takes the
       whole width as a commit's diff does

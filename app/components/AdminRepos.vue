@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiBroom, mdiDatabaseOutline, mdiFileImageOutline, mdiSourceRepository } from '@mdi/js'
+import { mdiBroom, mdiDatabaseOutline, mdiFileImageOutline, mdiMagnify, mdiSourceRepository } from '@mdi/js'
 
 // Site administration → Repositories: what the data folder holds (repositories, uploads, database), every repository
 // by size with a button to pack it now (git gc; a scheduled `git maintenance` runs anyway, server/plugins), and
@@ -27,6 +27,8 @@ const HEADERS = [
   { title: t('Last push'), key: 'pushedAt', sortable: true },
   { title: t('More'), key: 'actions', sortable: false, align: 'end' as const, headerProps: { class: 'text-transparent' } },
 ]
+const search = ref('')
+const shown = computed(() => (data.value?.repos ?? []).filter(r => `${r.owner}/${r.name}`.toLowerCase().includes((search.value ?? '').trim().toLowerCase())))
 const packing = ref<string>()
 async function gc(owner: string, name: string) {
   packing.value = `${owner}/${name}`
@@ -54,8 +56,12 @@ async function gc(owner: string, name: string) {
         </div>
       </v-card>
     </div>
+    <v-text-field
+      v-if="data && data.repos.length > 25" v-model="search" :prepend-inner-icon="mdiMagnify" data-search :placeholder="t('Search repositories')" :aria-label="t('Search repositories')"
+      density="compact" hide-details clearable class="flex-none w-full sm:w-80"
+    />
     <v-card v-if="data?.repos.length" variant="outlined" class="border-outline-variant">
-      <v-data-table :headers="HEADERS" :items="data.repos" :sort-by="[{ key: 'bytes', order: 'desc' }]" density="compact" :items-per-page="25" hover>
+      <v-data-table :headers="HEADERS" :items="shown" :sort-by="[{ key: 'bytes', order: 'desc' }]" density="compact" :items-per-page="25" hover>
         <template #[`item.name`]="{ item }">
           <nuxt-link :to="repoPath(item.owner, item.name)" class="text-primary no-underline hover:underline">{{ item.owner }}/{{ item.name }}</nuxt-link>
           <v-chip v-if="item.private" size="x-small" variant="outlined" :text="t('Private')" class="ml-2" />

@@ -36,8 +36,8 @@ export default defineEventHandler(event => {
   /** A column's cards across the repos: in each repo's column of that name. */
   function page(name: string, offset: number) {
     const { total, issues } = columnPage(inColumns(shown, c => c.name === name), done.has(name), filter, offset)
-    const columnId = (i: BoardCard) => boards.find(b => b.repo.owner === i.owner && b.repo.name === i.repo)?.columns.find(c => c.name === name)?.id ?? null
-    return { total, issues: issues.map(i => ({ ...i, column: name, columnId: columnId(i) })) }
+    const ids = new Map(shown.map(b => [`${b.repo.owner}/${b.repo.name}`, b.columns.find(c => c.name === name)?.id]))
+    return { total, issues: issues.map(i => ({ ...i, column: name, columnId: ids.get(`${i.owner}/${i.repo}`) ?? null })) }
   }
   if (query.column)
     return page(String(query.column), whole(query.offset))

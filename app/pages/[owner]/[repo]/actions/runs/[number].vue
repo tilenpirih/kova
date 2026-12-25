@@ -22,7 +22,8 @@ if (error.value)
 useHead({ title: () => `${run.value?.title || run.value?.name} #${route.params.number} · Actions · ${owner}/${name}` })
 useRefreshWhile(refresh, () => !!run.value && !DONE.includes(run.value.status), 2)
 
-const job = computed(() => run.value?.jobs.find(j => j.id === Number(route.query.job)) ?? run.value?.jobs[0])
+// The one picked; else what a failed run failed by, or the first.
+const job = computed(() => run.value?.jobs.find(j => j.id === Number(route.query.job)) ?? run.value?.jobs.find(j => run.value!.status === 'failure' && j.status === 'failure') ?? run.value?.jobs[0])
 // The clock what runs is timed by: the server's as the page comes from it, so the browser takes it over as it is.
 const clock = useState('run-clock', () => Date.now())
 if (import.meta.client && !useNuxtApp().isHydrating)
@@ -181,7 +182,8 @@ async function act(action: 'cancel' | 'rerun' | 'approve') {
       <div class="grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
         <div class="flex flex-col gap-4 self-start min-w-0">
           <v-card variant="outlined" class="border-outline-variant">
-            <v-list density="compact" nav>
+            <!-- In a box of its own: a matrix's hundred jobs would push the log away. -->
+            <v-list density="compact" nav class="max-h-72 md:max-h-[70dvh] overflow-y-auto">
               <v-list-item
                 v-for="j in run.jobs" :key="j.id" :to="{ path: route.path, query: { job: j.id } }" :active="j.id === job?.id"
                 :title="j.name" :subtitle="took(j.startedAt, j.stoppedAt)" replace

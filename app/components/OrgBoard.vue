@@ -31,7 +31,8 @@ watch(query, q => router.replace({ path: route.path, query: { ...route.query, ..
 const { data, refresh } = await useLiveFetch<OrgBoardData>(api, { query, deep: true })
 
 const keyOf = (i: Card) => `${i.owner}/${i.repo}#${i.number}`
-const repoOf = (i: Card) => data.value?.repos.find(r => r.owner === i.owner && r.name === i.repo)
+const repos = computed(() => new Map(data.value?.repos.map(r => [`${r.owner}/${r.name}`, r])))
+const repoOf = (i: Card) => repos.value.get(`${i.owner}/${i.repo}`)
 const canMove = (i: Card) => !!repoOf(i)?.canWrite
 // Once per change of the cards, not on every render.
 const byColumn = computed(() => Map.groupBy(data.value?.issues ?? [], i => i.column))
@@ -125,7 +126,11 @@ function moveBy(issue: Card, step: -1 | 1) {
         v-if="user" :prepend-icon="mdiAccountOutline" :variant="mine ? 'tonal' : 'text'" :color="mine ? 'primary' : undefined" :aria-pressed="mine"
         :text="t('Mine')" @click="mine = !mine"
       />
-      <v-chip-group v-if="(data?.repos.length ?? 0) > 1" v-model="only" multiple selected-class="text-primary" class="py-0">
+      <!-- A chip each, or a menu to search in once they'd fill the page. -->
+      <filter-menu
+        v-if="(data?.repos.length ?? 0) > 12" v-model="only" :label="t('Repositories')" multiple :options="data!.repos.map(r => ({ value: r.path, title: r.path }))"
+      />
+      <v-chip-group v-else-if="(data?.repos.length ?? 0) > 1" v-model="only" multiple selected-class="text-primary" class="py-0">
         <v-chip v-for="r in data!.repos" :key="r.path" :value="r.path" :text="r.path" filter variant="outlined" size="small" />
       </v-chip-group>
     </div>

@@ -21,13 +21,15 @@ export default defineEventHandler(event => {
     'SELECT tr.team_id AS teamId, o.name AS owner, r.name FROM team_repos tr JOIN repos r ON r.id = tr.repo_id JOIN users o ON o.id = r.owner_id JOIN teams t ON t.id = tr.team_id WHERE t.org_id = ? ORDER BY o.name, r.name',
     org.id,
   )
+  const people = Map.groupBy(members, m => m.teamId)
+  const theirs = Map.groupBy(repos, r => r.teamId)
   return {
     baseRole: one<{ baseRole: 'none' | 'read' | 'write' }>('SELECT base_role AS baseRole FROM users WHERE id = ?', org.id)!.baseRole,
     teams: teams.map(t => ({
       ...t,
       allRepos: !!t.allRepos,
-      members: members.filter(m => m.teamId === t.id).map(m => m.name),
-      repos: repos.filter(r => r.teamId === t.id).map(r => `${r.owner}/${r.name}`.slice(org.name.length + 1)),
+      members: (people.get(t.id) ?? []).map(m => m.name),
+      repos: (theirs.get(t.id) ?? []).map(r => `${r.owner}/${r.name}`.slice(org.name.length + 1)),
     })),
   }
 })

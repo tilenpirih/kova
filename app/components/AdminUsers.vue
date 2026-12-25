@@ -73,7 +73,7 @@ async function resetLink(u: { id: number, name: string, email: string }) {
       v-if="route.query.q || (data?.count ?? 0) > 12" v-model="search" :label="t('Name or email')" :prepend-inner-icon="mdiMagnify" data-search density="compact" hide-details clearable
       class="flex-none sm:max-w-100"
     />
-    <div class="overflow-x-auto hairline rounded-lg">
+    <div class="relative overflow-x-auto hairline rounded-lg">
       <v-table>
         <thead>
           <tr>
