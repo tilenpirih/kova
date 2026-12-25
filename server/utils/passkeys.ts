@@ -1,7 +1,6 @@
 import type { AuthenticationResponseJSON, AuthenticatorTransport, RegistrationResponseJSON } from '@simplewebauthn/server'
 import type { H3Event } from 'h3'
 import type { SessionUser } from '#shared/types/site'
-import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server'
 
 // Passkeys (WebAuthn) through SimpleWebAuthn: added in Settings → Security, then a sign-in with no password. The
 // device checks its owner (PIN, fingerprint, face): user verification is required, so a passkey is both factors and
@@ -13,6 +12,9 @@ import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthe
 // challenges if that ever matters.
 
 const COOKIE = 'passkey_challenge'
+
+/** Loaded with the first passkey: its certificate parsers would sit in the memory of every start. */
+const webauthn = () => import('@simplewebauthn/server')
 
 function relyingParty(event: H3Event) {
   const url = getRequestURL(event, { xForwardedHost: true, xForwardedProto: true })
@@ -36,7 +38,7 @@ interface PasskeyRow { id: number, userId: number, credentialId: string, publicK
 /** What the browser needs to make a passkey for `user` (navigator.credentials.create). */
 export async function registrationOptions(event: H3Event, user: SessionUser) {
   const rp = relyingParty(event)
-  const options = await generateRegistrationOptions({
+  const options = await (await webauthn()).generateRegistrationOptions({
     rpName: event.context.site.name,
     rpID: rp.id,
     userName: user.name,
@@ -55,8 +57,7 @@ export async function registrationOptions(event: H3Event, user: SessionUser) {
 /** Checks what the browser made and keeps it as one of the user's passkeys. */
 export async function addPasskey(event: H3Event, user: SessionUser, response: RegistrationResponseJSON, name: string) {
   const rp = relyingParty(event)
-  const result = await verifyRegistrationResponse({ response, expectedChallenge: takeChallenge(event), expectedOrigin: rp.origin, expectedRPID: rp.id, requireUserVerification: true })
-    .catch(() => undefined)
+  const result = await (await webauthn()).verifyRegistrationResponse({ response, expectedChallenge: takeChallenge(event), expectedOrigin: rp.origin, expectedRPID: rp.id, requireUserVerification: true }).catch(() => undefined)
   if (!result?.verified)
     throw createError({ statusCode: 400, message: t('The passkey couldn\'t be checked: try again') })
   const { credential, credentialBackedUp } = result.registrationInfo
@@ -78,7 +79,7 @@ export async function addPasskey(event: H3Event, user: SessionUser, response: Re
 
 /** What the browser needs to sign in with any passkey for this site (discoverable: no name typed first). */
 export async function authenticationOptions(event: H3Event) {
-  const options = await generateAuthenticationOptions({ rpID: relyingParty(event).id, userVerification: 'required' })
+  const options = await (await webauthn()).generateAuthenticationOptions({ rpID: relyingParty(event).id, userVerification: 'required' })
   keepChallenge(event, options.challenge)
   return options
 }
@@ -98,7 +99,7 @@ export async function passkeySignIn(event: H3Event, response: AuthenticationResp
   if (!passkey)
     return refuse()
   const rp = relyingParty(event)
-  const result = await verifyAuthenticationResponse({
+  const result = await (await webauthn()).verifyAuthenticationResponse({
     response,
     expectedChallenge: challenge,
     expectedOrigin: rp.origin,

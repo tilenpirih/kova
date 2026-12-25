@@ -95,6 +95,8 @@ export default defineNuxtConfig({
     // Nitro drops an import that binds nothing unless its module is listed here: dayjs-nuxt's `import 'dayjs/locale/sl'`
     // with it, and the server wrote "3 days ago" on a Slovenian page (the browser then "pred 3 dnevi").
     moduleSideEffects: ['dayjs/locale/'],
+    // A file for each of its 870 languages: bundled into one, or every start reads and keeps them all.
+    externals: { inline: ['linguist-languages'] },
     openAPI: {
       meta: { title: 'Kova API', description: 'The JSON API behind Kova\'s pages, for scripts and tools: a personal access token (Settings → Tokens) as Authorization: Bearer <token>.', version: pkg.version },
       route: '/api/openapi.json',
