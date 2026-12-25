@@ -273,129 +273,129 @@
     "kova": {
       "name": "Kova",
       "image": "kova:bench",
-      "imageMB": 235.5,
-      "firstStartS": 0.92,
+      "imageMB": 235.7,
+      "firstStartS": 0.9,
       "version": "0.4.0",
       "idleEmpty": {
-        "memMB": 62.4,
+        "memMB": 62.1,
         "cpuPct": 0.2
       },
-      "pushS": 18.66,
-      "pushPeakMB": 258,
+      "pushS": 18.48,
+      "pushPeakMB": 256.3,
       "afterPushS": 110.02,
       "pages": {
         "home": {
           "html": {
-            "ms": 35.1,
-            "kb": 379.6
+            "ms": 35.3,
+            "kb": 379.8
           },
           "browser": {
-            "coldMs": 155,
-            "warmMs": 112,
-            "kb": 764,
-            "jsKb": 384,
-            "requests": 109
+            "coldMs": 165,
+            "warmMs": 155,
+            "kb": 768,
+            "jsKb": 388,
+            "requests": 111
           }
         },
         "tree": {
           "html": {
-            "ms": 22.3,
-            "kb": 244.6
+            "ms": 24.6,
+            "kb": 244.8
           },
           "browser": {
-            "coldMs": 112,
-            "warmMs": 102,
-            "kb": 736,
-            "jsKb": 382,
-            "requests": 107
+            "coldMs": 125,
+            "warmMs": 105,
+            "kb": 740,
+            "jsKb": 385,
+            "requests": 109
           }
         },
         "file": {
           "html": {
-            "ms": 31.5,
-            "kb": 308.9
+            "ms": 31.4,
+            "kb": 309.1
           },
           "browser": {
-            "coldMs": 347,
-            "warmMs": 556,
-            "kb": 844,
-            "jsKb": 609,
-            "requests": 105
+            "coldMs": 346,
+            "warmMs": 561,
+            "kb": 849,
+            "jsKb": 613,
+            "requests": 107
           }
         },
         "commits": {
           "html": {
             "ms": 25.5,
-            "kb": 144.2
+            "kb": 144.3
           },
           "browser": {
-            "coldMs": 112,
-            "warmMs": 89,
-            "kb": 449,
-            "jsKb": 297,
-            "requests": 72
+            "coldMs": 115,
+            "warmMs": 99,
+            "kb": 453,
+            "jsKb": 301,
+            "requests": 74
           }
         },
         "commit": {
           "html": {
-            "ms": 25.1,
-            "kb": 83.9
+            "ms": 26,
+            "kb": 84.1
           },
           "browser": {
-            "coldMs": 128,
-            "warmMs": 99,
-            "kb": 764,
-            "jsKb": 608,
-            "requests": 103
+            "coldMs": 125,
+            "warmMs": 101,
+            "kb": 768,
+            "jsKb": 612,
+            "requests": 105
           }
         },
         "blame": {
           "html": {
-            "ms": 47.1,
-            "kb": 618.9
+            "ms": 47.9,
+            "kb": 619
           },
           "browser": {
-            "coldMs": 234,
-            "warmMs": 217,
-            "kb": 832,
-            "jsKb": 480,
-            "requests": 115
+            "coldMs": 237,
+            "warmMs": 238,
+            "kb": 836,
+            "jsKb": 483,
+            "requests": 117
           }
         },
         "raw": {
           "html": {
-            "ms": 3.8,
+            "ms": 3.7,
             "kb": 196.1
           }
         }
       },
-      "browsePeakMB": 318.8,
+      "browsePeakMB": 383.9,
       "load": {
         "home": {
-          "rps": 51,
-          "p50": 315.7,
-          "p99": 380.7,
+          "rps": 49.7,
+          "p50": 323.6,
+          "p99": 395.5,
           "errors": 0
         },
         "raw": {
-          "rps": 534.2,
-          "p50": 28.2,
-          "p99": 47.9,
+          "rps": 560.3,
+          "p50": 26.9,
+          "p99": 45.2,
           "errors": 0
         },
         "file": {
-          "rps": 40.3,
-          "p50": 398.5,
-          "p99": 477.6,
+          "rps": 41.2,
+          "p50": 393.8,
+          "p99": 452.1,
           "errors": 0
         }
       },
-      "loadPeakMB": 257.3,
+      "loadPeakMB": 222.4,
       "clone": {
-        "fullS": 8.12,
-        "shallowS": 1.2
+        "fullS": 8.13,
+        "shallowS": 1.19
       },
-      "clonePeakMB": 289,
+      "clonePeakMB": 279.1,
       "idleAfter": {
         "memMB": 85.6,
         "cpuPct": 0.1
@@ -405,46 +405,46 @@
       "capacity": {
         "api": {
           "/api/repos/bench/git": {
-            "rps": 3870.5,
-            "p50": 3.6,
-            "p99": 10.4,
+            "rps": 4010.5,
+            "p50": 3.4,
+            "p99": 10,
             "errors": 0
           },
           "/api/repos/bench/git/view?spec=master/Documentation": {
-            "rps": 3603.1,
-            "p50": 4.1,
-            "p99": 9.3,
+            "rps": 3689.7,
+            "p50": 4,
+            "p99": 9.1,
             "errors": 0
           },
           "/api/repos/bench/git/commits?spec=master": {
-            "rps": 3319.4,
-            "p50": 4.5,
-            "p99": 10.1,
+            "rps": 3388.7,
+            "p50": 4.4,
+            "p99": 9.9,
             "errors": 0
           },
           "/api/repos/bench/git/refs": {
-            "rps": 395.2,
-            "p50": 39.1,
-            "p99": 61.4,
+            "rps": 400.1,
+            "p50": 38.5,
+            "p99": 62.2,
             "errors": 0
           }
         },
         "pull": {
-          "rps": 215.1,
-          "p50": 73.8,
-          "p99": 139.5,
+          "rps": 226.9,
+          "p50": 69.8,
+          "p99": 129.4,
           "errors": 0
         },
         "push": {
-          "rps": 23.4,
-          "p50": 151.1,
-          "p99": 375.1,
+          "rps": 21.7,
+          "p50": 157.2,
+          "p99": 323.2,
           "errors": 0
         },
-        "users": 8800
+        "users": 8600
       },
-      "capacityPeakMB": 282.4,
-      "restartS": 0.92,
+      "capacityPeakMB": 282.2,
+      "restartS": 0.9,
       "date": "2026-12-25"
     },
     "gitlab": {
@@ -720,131 +720,131 @@
     "kova-4": {
       "name": "Kova, 4 workers",
       "image": "kova:bench",
-      "imageMB": 235.5,
-      "firstStartS": 1.14,
+      "imageMB": 235.7,
+      "firstStartS": 1.13,
       "version": "0.4.0",
       "idleEmpty": {
-        "memMB": 211.8,
+        "memMB": 212.4,
         "cpuPct": 0.5
       },
-      "pushS": 18.94,
-      "pushPeakMB": 420.1,
-      "afterPushS": 110.02,
+      "pushS": 18.72,
+      "pushPeakMB": 417.3,
+      "afterPushS": 100.02,
       "pages": {
         "home": {
           "html": {
-            "ms": 33.2,
-            "kb": 379.6
+            "ms": 33.3,
+            "kb": 379.8
           },
           "browser": {
-            "coldMs": 189,
-            "warmMs": 154,
-            "kb": 764,
-            "jsKb": 384,
-            "requests": 109
+            "coldMs": 178,
+            "warmMs": 147,
+            "kb": 768,
+            "jsKb": 388,
+            "requests": 111
           }
         },
         "tree": {
           "html": {
-            "ms": 24.7,
-            "kb": 244.6
+            "ms": 28,
+            "kb": 244.8
           },
           "browser": {
             "coldMs": 134,
-            "warmMs": 114,
-            "kb": 736,
-            "jsKb": 382,
-            "requests": 107
+            "warmMs": 135,
+            "kb": 740,
+            "jsKb": 385,
+            "requests": 109
           }
         },
         "file": {
           "html": {
-            "ms": 37.8,
-            "kb": 308.9
+            "ms": 34,
+            "kb": 309.1
           },
           "browser": {
-            "coldMs": 352,
-            "warmMs": 564,
-            "kb": 844,
-            "jsKb": 609,
-            "requests": 105
+            "coldMs": 349,
+            "warmMs": 601,
+            "kb": 823,
+            "jsKb": 591,
+            "requests": 95
           }
         },
         "commits": {
           "html": {
-            "ms": 29.4,
-            "kb": 144.2
+            "ms": 27.6,
+            "kb": 144.3
           },
           "browser": {
-            "coldMs": 137,
-            "warmMs": 100,
-            "kb": 449,
-            "jsKb": 297,
-            "requests": 72
+            "coldMs": 141,
+            "warmMs": 93,
+            "kb": 453,
+            "jsKb": 301,
+            "requests": 74
           }
         },
         "commit": {
           "html": {
-            "ms": 26.3,
-            "kb": 83.9
+            "ms": 28.2,
+            "kb": 84.1
           },
           "browser": {
-            "coldMs": 140,
-            "warmMs": 90,
-            "kb": 764,
-            "jsKb": 608,
-            "requests": 103
+            "coldMs": 120,
+            "warmMs": 99,
+            "kb": 768,
+            "jsKb": 612,
+            "requests": 105
           }
         },
         "blame": {
           "html": {
-            "ms": 52.4,
-            "kb": 618.9
+            "ms": 49.5,
+            "kb": 619
           },
           "browser": {
-            "coldMs": 284,
-            "warmMs": 225,
-            "kb": 832,
-            "jsKb": 480,
-            "requests": 115
+            "coldMs": 285,
+            "warmMs": 227,
+            "kb": 836,
+            "jsKb": 483,
+            "requests": 117
           }
         },
         "raw": {
           "html": {
-            "ms": 4.1,
+            "ms": 4,
             "kb": 196.1
           }
         }
       },
-      "browsePeakMB": 702.9,
+      "browsePeakMB": 711.4,
       "load": {
         "home": {
-          "rps": 101.1,
-          "p50": 156.3,
-          "p99": 260,
+          "rps": 103.4,
+          "p50": 153.1,
+          "p99": 249.3,
           "errors": 0
         },
         "raw": {
-          "rps": 812.2,
-          "p50": 18.2,
-          "p99": 48.3,
+          "rps": 863.8,
+          "p50": 17,
+          "p99": 43,
           "errors": 0
         },
         "file": {
-          "rps": 75.1,
-          "p50": 214.1,
-          "p99": 346.3,
+          "rps": 79.5,
+          "p50": 198.8,
+          "p99": 332.9,
           "errors": 0
         }
       },
-      "loadPeakMB": 814.1,
+      "loadPeakMB": 820.7,
       "clone": {
-        "fullS": 8.29,
-        "shallowS": 1.22
+        "fullS": 8.33,
+        "shallowS": 1.21
       },
-      "clonePeakMB": 787.5,
+      "clonePeakMB": 799.7,
       "idleAfter": {
-        "memMB": 333.6,
+        "memMB": 326.7,
         "cpuPct": 0.1
       },
       "diskMB": 342.1,
@@ -852,46 +852,46 @@
       "capacity": {
         "api": {
           "/api/repos/bench/git": {
-            "rps": 4255.9,
+            "rps": 4294.4,
             "p50": 3.3,
-            "p99": 11.5,
+            "p99": 11.8,
             "errors": 0
           },
           "/api/repos/bench/git/view?spec=master/Documentation": {
-            "rps": 5860.6,
+            "rps": 5957.5,
             "p50": 2.4,
-            "p99": 8.8,
+            "p99": 8.4,
             "errors": 0
           },
           "/api/repos/bench/git/commits?spec=master": {
-            "rps": 6256.1,
+            "rps": 6338.5,
             "p50": 2.2,
             "p99": 7.6,
             "errors": 0
           },
           "/api/repos/bench/git/refs": {
-            "rps": 553.8,
-            "p50": 26.2,
-            "p99": 66.6,
+            "rps": 557.7,
+            "p50": 26.1,
+            "p99": 64.9,
             "errors": 0
           }
         },
         "pull": {
-          "rps": 203.1,
-          "p50": 77.6,
-          "p99": 167.7,
+          "rps": 219.5,
+          "p50": 71.7,
+          "p99": 135.8,
           "errors": 0
         },
         "push": {
-          "rps": 27.2,
-          "p50": 144.8,
-          "p99": 187.2,
+          "rps": 27.7,
+          "p50": 143.7,
+          "p99": 182.1,
           "errors": 0
         },
-        "users": 12200
+        "users": 12600
       },
-      "capacityPeakMB": 691.3,
-      "restartS": 1.02,
+      "capacityPeakMB": 684.1,
+      "restartS": 0.99,
       "date": "2026-12-25"
     }
   },

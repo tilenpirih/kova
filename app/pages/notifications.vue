@@ -51,6 +51,7 @@ const DONE: Record<string, string> = {
   review: t('reviewed it'),
   assigned: t('assigned you'),
   review_requested: t('asked for your review'),
+  review_dismissed: t('dismissed your review'),
 }
 function icon(n: NotificationItem) {
   if (!n.issue)

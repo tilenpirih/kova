@@ -5,7 +5,7 @@ import { full as emoji } from 'markdown-it-emoji'
 import footnotes from 'markdown-it-footnote'
 import sanitizeHtml from 'sanitize-html'
 import { mediaKind } from '../../shared/utils/media.ts'
-import { ISSUE_REFERENCE, MENTION } from '../../shared/utils/mentions.ts'
+import { ISSUE_REFERENCE, MENTION, TEAM, teamOwner } from '../../shared/utils/mentions.ts'
 
 // No Nitro auto-imports in this file: test/markdown.test.ts runs it with plain node.
 
@@ -63,19 +63,19 @@ md.renderer.rules.list_item_open = (tokens, i, options, _env, self) => {
   return self.renderToken(tokens, i, options)
 }
 
-/** What #12, @name and commit SHAs in the text link to (issues and comments; a file's text has none). */
+/** What #12, @name, @acme/team and commit SHAs in the text link to (issues and comments; a file's text has none). */
 export interface References {
   /** owner/name: whose issues and commits they are. */
   repo: string
-  /** The people named who are here, by their name in lower case: anyone else's stays text. */
+  /** The people (and the teams' organizations) named who are here, by their name in lower case: anyone else's stays text. */
   people: Map<string, string>
 }
 
 // Not `references`: markdown-it keeps the text's own [name]: links under that name.
 interface Env { refs?: References, anchors?: boolean, docId?: string }
 
-// @name, acme/site#12 or #12, a full SHA.
-const REFERENCE = new RegExp(`${MENTION.source}|${ISSUE_REFERENCE.source}|(?<![\\w/.#-])([0-9a-f]{40})(?![\\w-])`, 'g')
+// @name, @acme/team, acme/site#12 or #12, a full SHA.
+const REFERENCE = new RegExp(`${MENTION.source}|${TEAM.source}|${ISSUE_REFERENCE.source}|(?<![\\w/.#-])([0-9a-f]{40})(?![\\w-])`, 'g')
 
 /** A text token split at its references, each a link. */
 function linkReferences(token: Token, { repo, people }: References, Make: typeof Token): Token[] {
@@ -86,14 +86,15 @@ function linkReferences(token: Token, { repo, people }: References, Make: typeof
   }
   let from = 0
   for (const m of token.content.matchAll(REFERENCE)) {
-    const [all, name, inRepo, number, sha] = m
-    const person = name && people.get(name.toLowerCase())
-    if (name && !person)
+    const [all, name, team, inRepo, number, sha] = m
+    // Whether there is such a team isn't said here: the link is to its organization's, for those who may see them.
+    const person = (name || team) && people.get((name ?? teamOwner(team!)).toLowerCase())
+    if ((name || team) && !person)
       continue
     text(token.content.slice(from, m.index))
     from = m.index + all.length
     const open = new Make('link_open', 'a', 1)
-    open.attrSet('href', person ? `/${person}` : sha ? `/${repo}/commit/${sha}` : `/${inRepo ?? repo}/issues/${number}`)
+    open.attrSet('href', person ? `/${person}${team ? '?tab=teams' : ''}` : sha ? `/${repo}/commit/${sha}` : `/${inRepo ?? repo}/issues/${number}`)
     out.push(open)
     if (sha)
       text(sha.slice(0, 7), 'code_inline')

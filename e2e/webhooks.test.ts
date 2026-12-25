@@ -80,3 +80,13 @@ test('only an organization\'s owners see and change its webhooks, and only an ad
   await assert.rejects(ann('DELETE', `/api/repos/team/api/hooks/${id}`), { status: 404 })
   assert.equal((await ben('GET', org)).length, 1)
 })
+
+test('an issue deleted: a webhook hears of it, without its text', async () => {
+  await ann('POST', '/api/repos/ann/own/hooks', { url: at('own'), events: ['issues'] })
+  const { number } = await ann('POST', '/api/repos/ann/own/issues', { title: 'Oops', body: 'my password is hunter2' })
+  await until(async () => heard('own', 'issues').length === 1, 'the opened issue')
+  await ann('DELETE', `/api/repos/ann/own/issues/${number}`)
+  await until(async () => heard('own', 'issues').length === 2, 'the deleted issue')
+  const { action, issue, sender } = heard('own', 'issues')[1]!.body
+  assert.deepEqual([action, issue.number, issue.title, issue.body, sender.login], ['deleted', number, 'Oops', '', 'ann'])
+})

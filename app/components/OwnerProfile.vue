@@ -20,7 +20,8 @@ usePreview(() => owner.value && { title: owner.value.fullName || props.name, des
 
 // The tab is in the URL (?tab=board), so it can be linked to.
 const tab = computed({
-  get: () => String(route.query.tab ?? 'repos'),
+  // A link to the teams (@acme/backend in a comment) leads those who don't see them to the repositories.
+  get: () => route.query.tab === 'teams' && !owner.value?.canCreate ? 'repos' : String(route.query.tab ?? 'repos'),
   set: t => navigateTo({ path: route.path, query: { tab: t === 'repos' ? undefined : t } }, { replace: true }),
 })
 const member = reactive({ name: '', role: 'member' as 'member' | 'owner' })

@@ -368,11 +368,11 @@ export function userId(name: string) {
 
 /**
  * Issue and comment text as HTML: markdown, with #12 linking to that issue, acme/site#12 to another repo's, @name to
- * that person and a commit's SHA to it. Relative links point into the default branch.
+ * that person, @acme/team to that organization's teams and a commit's SHA to it. Relative links point into the default branch.
  */
 export function renderIssueText(source: string, repo: { owner: string, name: string }, defaultRef: string) {
   // More names than any text means to mention: the first hundred.
-  const names = mentionsIn(source).slice(0, 100)
+  const names = [...mentionsIn(source), ...teamsIn(source).map(teamOwner)].slice(0, 100)
   const people = names.length ? all<{ name: string }>(`SELECT name FROM users WHERE name IN (${names.map(() => '?').join(', ')})`, ...names) : []
   const full = `${repo.owner}/${repo.name}`
   return renderMarkdown(source, { repo: full, ref: defaultRef || 'main', dir: '', rootIsRepo: false, references: { repo: full, people: new Map(people.map(p => [p.name.toLowerCase(), p.name])) } })

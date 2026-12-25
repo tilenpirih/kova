@@ -3,7 +3,7 @@ import { it } from 'node:test'
 import { headingSlug, renderMarkdown } from '../server/utils/markdown.ts'
 import { issuesIn, mentionsIn } from '../shared/utils/mentions.ts'
 
-const people = new Map([['bob', 'bob'], ['ann.lee', 'Ann.Lee']])
+const people = new Map([['bob', 'bob'], ['ann.lee', 'Ann.Lee'], ['acme', 'Acme'], ['acme/platform', 'acme/platform']])
 const comment = (text: string) => renderMarkdown(text, { repo: 'acme/site', ref: 'main', dir: '', rootIsRepo: false, references: { repo: 'acme/site', people } }).trim()
 const readme = (text: string) => renderMarkdown(text, { repo: 'acme/site', ref: 'main', dir: 'docs', anchors: true }).trim()
 
@@ -21,6 +21,7 @@ it('references: people who are here, issues, commits; not in code, links or URLs
   assert.equal(comment('Thanks @bob. See #12'), '<p>Thanks <a href="/bob">@bob</a>. See <a href="/acme/site/issues/12">#12</a></p>')
   assert.equal(comment('@ANN.LEE and @nobody'), '<p><a href="/Ann.Lee">@ANN.LEE</a> and @nobody</p>')
   assert.equal(comment('[see #12 by @bob](https://x.com/a)'), '<p><a href="https://x.com/a">see #12 by @bob</a></p>')
+  assert.equal(comment('@acme/back-end, @acme/platform/api. Not @types/node'), '<p><a href="/Acme?tab=teams">@acme/back-end</a>, <a href="/acme/platform?tab=teams">@acme/platform/api</a>. Not @types/node</p>')
   assert.equal(comment('`@bob #1`'), '<p><code>@bob #1</code></p>')
   assert.equal(comment('https://x.com/a/#12'), '<p><a href="https://x.com/a/#12">https://x.com/a/#12</a></p>')
   assert.equal(comment('acme/platform/api#3'), '<p><a href="/acme/platform/api/issues/3">acme/platform/api#3</a></p>')

@@ -47,6 +47,7 @@ function did(kind: string, review: string | null, actor: string | null) {
     case 'assigned': return t('{actor} assigned you', p)
     case 'issue_due': return t('It\'s due soon')
     case 'review_requested': return t('{actor} asked for your review', p)
+    case 'review_dismissed': return t('{actor} dismissed your review', p)
   }
   return `${p.actor} ${kind}`
 }
@@ -116,6 +117,12 @@ export function reviewRequestedEvent(repo: RepoRow, issueId: number, userIds: nu
     if (requested)
       emitHook(repo, 'pull_request', async () => ({ ...await pullBody(repo, issueId, 'review_requested'), requested_reviewer: { id, login: requested.name } }), actorId, { chat: false })
   }
+}
+
+/** Someone else dismissed their review: it counts no more, so whoever wrote it hears of it (not the others: it's in the thread). */
+export function reviewDismissedEvent(repo: RepoRow, issueId: number, reviewer: number, review: number, actorId: number) {
+  if (reviewer !== actorId)
+    upsert(repo, reviewer, issueId, 'participating', record(repo.id, actorId, 'review_dismissed', issueId, { comment: review }))
 }
 
 /** A ref moved: pushed, merged into or edited in the browser. */
@@ -256,7 +263,7 @@ function followers(repo: RepoRow, actorId: number | null, text: string, groups: 
   if (actor) {
     const writes = hasAccess(accessTo(repo, actor), 'write')
     for (const team of [...new Set(teams)].slice(0, 10)) {
-      const org = one<{ id: number }>(`SELECT id FROM users WHERE kind = 'org' AND name = ?`, team.slice(0, team.lastIndexOf('/')))
+      const org = one<{ id: number }>(`SELECT id FROM users WHERE kind = 'org' AND name = ?`, teamOwner(team))
       if (org && (writes || orgRole(org.id, actor.id)))
         add(teamMembers(team).map(m => m.id), 'mention')
     }

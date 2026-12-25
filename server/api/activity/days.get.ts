@@ -10,7 +10,7 @@ export default defineEventHandler(event => {
   const hours = all<{ hour: string, n: number }>(
     `SELECT substr(a.created_at, 1, 13) AS hour, sum(CASE WHEN a.kind = 'push' THEN min(50, max(1, coalesce(json_extract(a.data, '$.count'), 1))) ELSE 1 END) AS n
      FROM activity a JOIN repos r ON r.id = a.repo_id LEFT JOIN issues i ON i.id = a.issue_id
-     WHERE a.actor_id = (SELECT id FROM users WHERE name = ?) AND a.created_at >= ? AND a.kind NOT IN ('assigned', 'review_requested', 'ci_failed')
+     WHERE a.actor_id = (SELECT id FROM users WHERE name = ?) AND a.created_at >= ? AND a.kind NOT IN ('assigned', 'review_requested', 'ci_failed', 'review_dismissed')
        AND ${visible.where} AND (i.id IS NULL OR ${see.where}) GROUP BY 1`,
     String(user ?? ''),
     new Date(Date.now() - 372 * 86_400_000).toISOString(),

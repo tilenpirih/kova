@@ -66,6 +66,8 @@ test('a review counts while its author may review here, and until it\'s dismisse
   const { thread } = await look(n)
   assert.ok(thread.some((c: { kind: string, dismissed: boolean }) => c.kind === 'changes_requested' && c.dismissed))
   assert.deepEqual(thread.filter((c: { kind: string }) => c.kind === 'dismissed').map((c: { author: string, source: string }) => [c.author, c.source]), [['ann', 'cat']])
+  const told = async (who: Ask) => (await who('GET', '/api/notifications')).filter((x: { issue?: { number: number }, last: { kind: string } }) => x.issue?.number === n && x.last.kind === 'review_dismissed').length
+  assert.deepEqual([await told(cat), await told(ann), await told(ben)], [1, 0, 0])
 
   // Gone from the repository: what cat wants doesn't hold it up, what cat approved doesn't let it in.
   await changes()

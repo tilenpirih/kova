@@ -33,6 +33,7 @@ repository you can't see is a 404, as if it didn't exist.
 | Import one | `POST /api/repos` `{ "owner": "acme", "name": "site", "importUrl": "https://github.com/acme/site.git" }` |
 | Search the code | `GET /api/repos/acme/site/search?q=useFetch+path:*.vue&ref=main`; everywhere you can see, or one owner's: `GET /api/explore/code?q=useFetch&owner=acme` (`&from=` its `next` for the rest) |
 | Issues | `GET /api/repos/acme/site/issues?state=open&labels=bug,ui&assignee=ana&q=login&page=2` (also `author`, `milestone`, `sort`) |
+| One with its conversation | `GET /api/repos/acme/site/issues/12` (`?last=100` for the first 10 comments and the last 100 of a long one) |
 | Open an issue | `POST /api/repos/acme/site/issues` `{ "title": "…", "body": "…", "assignees": ["ana"] }` |
 | Pin it, lock its conversation | `PATCH /api/repos/acme/site/issues/12` `{ "pinned": true, "locked": true }` |
 | Close it, relabel it … | `PATCH /api/repos/acme/site/issues/12` `{ "state": "closed", "labels": [1, 4] }` |
@@ -43,12 +44,14 @@ repository you can't see is a 404, as if it didn't exist.
 | Open one | `POST /api/repos/acme/site/pulls` `{ "title": "…", "head": "feature", "base": "main" }` |
 | Merge it | `POST /api/repos/acme/site/pulls/13/merge` `{ "method": "squash" }` |
 | … with another message | `POST …/pulls/13/merge` `{ "message": "Title\n\nWhy" }`; what it would say: `GET …/pulls/13/merge-message` |
-| How a repository merges | `PATCH /api/repos/acme/site` `{ "mergeMethods": ["squash", "rebase"], "deleteMerged": true }` |
 | … or once its approvals and checks are in | `PUT /api/repos/acme/site/pulls/13/auto-merge` `{ "method": "squash" }` |
+| How a repository merges | `PATCH /api/repos/acme/site` `{ "mergeMethods": ["squash", "rebase"], "deleteMerged": true }` |
 | Bring its branch up to date with the base | `POST /api/repos/acme/site/pulls/13/update` |
 | Compare two branches, tags or commits | `GET /api/repos/acme/site/compare?base=v1.0.0&head=main` |
 | Rename a branch | `PATCH /api/repos/acme/site/branches/old-name` `{ "name": "new-name" }` |
 | Everything but the code, as a file | `GET /api/repos/acme/site/export` (below) |
+| Your notifications | `GET /api/notifications` (unread ones; `?all`, `?reason=mention`, `?repo=acme/site`, `?limit=`) |
+| … read | `PATCH /api/notifications` `{ "ids": [31, 40] }`; without `ids` all of them, or those of a `reason` or a `repo` |
 | Who the token is | `GET /api/me` |
 | Commit status (outside CI) | `POST /api/repos/acme/site/statuses/<sha>` `{ "state": "success", "context": "ci/build" }` |
 | Run a workflow | `POST /api/repos/acme/site/actions/dispatch` `{ "workflow": ".github/workflows/deploy.yml", "branch": "main" }` |

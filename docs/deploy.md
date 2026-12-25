@@ -140,15 +140,15 @@ Measured on 4 cores of a laptop (Core i9-13900H) with the git/git repository (83
 
 |                                    | 1 process (default) | `KOVA_WORKERS: 4` |
 | ---------------------------------- | ------------------- | ----------------- |
-| Repository home pages a second     | 51 (p99 381 ms)     | 101 (p99 260 ms)  |
-| File pages a second                | 40 (p99 478 ms)     | 75 (p99 346 ms)   |
-| Raw files a second                 | 534                 | 812               |
-| Fetches, pushes a second           | 215, 23             | 203, 27           |
-| RAM idle, after use, at the most   | 62, 86, 319 MB      | 212, 334, 814 MB  |
-| People browsing at the same moment | ~400                | ~750              |
-| People, by GitLab's sizing         | ~9,000              | ~12,000           |
+| Repository home pages a second     | 50 (p99 396 ms)     | 103 (p99 249 ms)  |
+| File pages a second                | 41 (p99 452 ms)     | 80 (p99 333 ms)   |
+| Raw files a second                 | 560                 | 864               |
+| Fetches, pushes a second           | 227, 22             | 220, 28           |
+| RAM idle, after use, at the most   | 62, 86, 384 MB      | 212, 327, 821 MB  |
+| People browsing at the same moment | ~400                | ~800              |
+| People, by GitLab's sizing         | ~8,500              | ~12,500           |
 
-*At the same moment*: someone reading code opens a page every ten seconds or so, so 40 file pages a second (the
+*At the same moment*: someone reading code opens a page every ten seconds or so, so 41 file pages a second (the
 heaviest of the everyday pages) is about 400 people doing it at once. *By GitLab's sizing*: GitLab plans an install
 by its peak requests a second, 20 API, 2 page, 2 git fetch and 1 push per 1,000 users, CI included
 ([reference architectures](https://docs.gitlab.com/administration/reference_architectures/)); each kind measured on

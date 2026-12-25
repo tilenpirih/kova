@@ -165,6 +165,11 @@ export function issueHook(repo: RepoRow, issueId: number, action: 'opened' | 'cl
   return emitHook(repo, 'pull_request', () => pullBody(repo, issueId, action), senderId)
 }
 
+/** issues, deleted: asked before it's gone. Without its text, which may be why; a chat needn't bring it up again. */
+export function issueDeletedHook(repo: RepoRow, issueId: number, senderId: number | null) {
+  return emitHook(repo, 'issues', { action: 'deleted', issue: { ...issuePayload(repo, issueId).issue, body: '' } }, senderId, { chat: false })
+}
+
 /** pull_request, synchronize: its branch moved from `before` to `after`. */
 export function pullMovedHook(repo: RepoRow, issueId: number, before: string, after: string, senderId: number | null) {
   // A chat hears of the push itself.

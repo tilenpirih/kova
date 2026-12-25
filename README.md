@@ -587,8 +587,8 @@ tune. Running on several nodes is not a goal.
 **Will it scale to my company?**
 If one machine is enough, very likely, and one machine goes a long way. On 4 cores with the git/git repository, one
 Kova process served 40 of its heaviest pages a second (about 400 people reading code at the same moment) in under
-300 MB of RAM; by GitLab's own sizing that's the traffic of some 9,000 users. `KOVA_WORKERS=4` puts every core to
-work: nearly twice the pages, ~12,000 by that yardstick. Those are a synthetic test's ceilings, so leave room;
+300 MB of RAM; by GitLab's own sizing that's the traffic of some 8,500 users. `KOVA_WORKERS=4` puts every core to
+work: nearly twice the pages, ~12,500 by that yardstick. Those are a synthetic test's ceilings, so leave room;
 [docs/deploy.md](docs/deploy.md#more-people-workers) has the table and how they were measured. What Kova doesn't do:
 several machines behind a load balancer, SAML (OpenID Connect covers Keycloak, Entra and Authentik), runner
 fleets, package registries. That's GitLab's ground.
