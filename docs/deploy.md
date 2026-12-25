@@ -44,11 +44,11 @@ The image is `ghcr.io/tilenpirih/kova`, for amd64 and arm64 (a Raspberry Pi 4 ru
 | Tag        | What                                                    |
 | ---------- | ------------------------------------------------------- |
 | `:latest`  | The newest release                                      |
-| `:0.4`     | The newest 0.4.x: fixes only, no surprises              |
-| `:0.4.0`   | Exactly that release                                    |
+| `:0.5`     | The newest 0.5.x: fixes only, no surprises              |
+| `:0.5.0`   | Exactly that release                                    |
 | `:edge`    | Whatever is on `main` (tested, not released)            |
 
-`/api/health` answers `{"ok":true,"version":"0.4.0"}` while the database and git work; the image's health check uses
+`/api/health` answers `{"ok":true,"version":"0.5.0"}` while the database and git work; the image's health check uses
 it, and so can an uptime monitor. Site administration shows the version too.
 
 ## HTTPS: a proxy in front
@@ -238,7 +238,7 @@ docker compose up -d
 
 The new version updates the database's schema when it starts. Before it changes anything it copies the database to
 `/data/app.db.v<old schema>.bak`, so there's a way back. The repositories are plain git and no upgrade touches them.
-Read the [release notes](https://github.com/tilenpirih/kova/releases) before a jump; pin `:0.4` (or whichever) in
+Read the [release notes](https://github.com/tilenpirih/kova/releases) before a jump; pin `:0.5` (or whichever) in
 `compose.yaml` to take only fixes, and change the tag when you choose to. A cron job running the two commands above
 upgrades on its own.
 
@@ -248,8 +248,8 @@ so in `docker compose logs`). Restore the copy it made, then run the older image
 ```sh
 docker compose down
 docker compose run --rm --entrypoint sh kova -c 'ls /data/*.bak'
-docker compose run --rm --entrypoint sh kova -c 'cp /data/app.db.v24.bak /data/app.db && rm -f /data/app.db-wal /data/app.db-shm'
-# image: ghcr.io/tilenpirih/kova:0.3.0 in compose.yaml (the version you came from)
+docker compose run --rm --entrypoint sh kova -c 'cp /data/app.db.v49.bak /data/app.db && rm -f /data/app.db-wal /data/app.db-shm'
+# image: ghcr.io/tilenpirih/kova:0.4.0 in compose.yaml (the version you came from)
 docker compose up -d
 ```
 
@@ -263,7 +263,7 @@ pnpm through corepack:
 
 ```sh
 git clone https://github.com/tilenpirih/kova && cd kova
-git checkout v0.4.0
+git checkout v0.5.0
 corepack enable && pnpm install --frozen-lockfile && pnpm build
 NUXT_DATA_DIR=/var/lib/kova PORT=3000 node .output/server/cluster.mjs
 ```
@@ -288,7 +288,7 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
-Upgrade: `git fetch --tags && git checkout v0.4.0 && pnpm install --frozen-lockfile && pnpm build`, then
+Upgrade: `git fetch --tags && git checkout v0.5.0 && pnpm install --frozen-lockfile && pnpm build`, then
 `systemctl restart kova`.
 
 ## Releasing a version
@@ -297,8 +297,8 @@ For maintainers. Every push to `main` runs lint, types and tests (`.github/workf
 publishes `:edge`. A release:
 
 1. Set `version` in `package.json`, commit and push.
-2. `gh release create v0.4.0 --generate-notes` (or Releases → Draft a new release). The tag starts the same workflow,
-   which publishes `:0.4.0`, `:0.4` and `:latest`.
+2. `gh release create v0.5.0 --generate-notes` (or Releases → Draft a new release). The tag starts the same workflow,
+   which publishes `:0.5.0`, `:0.5` and `:latest`.
 
 The package takes the repository's visibility, so a public repository's image can be pulled without signing in. A
 fork that publishes from a private repository changes it in the package's settings (Package settings → Change

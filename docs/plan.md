@@ -600,7 +600,7 @@ Features the others have and Kova doesn't (from the table):
 ### Phase 12: Everything once more (2026-12-24)
 
 All of server/, shared/ and app/ read, every page driven on a desktop and a phone, in both schemes and both languages.
-Migrations 50–73. What came of it (the commits say more):
+Migrations 50–78. What came of it (the commits say more):
 
 Bugs, some seventy of them. The ones that lost something or let someone in:
 
