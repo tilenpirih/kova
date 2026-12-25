@@ -243,6 +243,15 @@ test('a body bigger than anyone needs is refused before it fills the memory, whe
   assert.equal(await send('/api/actions/runner.v1.RunnerService/FetchTask', { headers: proto, body: bomb }), 401)
 })
 
+test('a connection waits longer for its next request than a proxy in front would keep it', async () => {
+  // Each worker's first answer still says Node's own.
+  const said = await Promise.all(Array.from({ length: 24 }, async () => {
+    await fetch(`${site.base}/api/health`)
+    return Number(/timeout=(\d+)/.exec((await fetch(`${site.base}/api/health`)).headers.get('keep-alive') ?? '')?.[1])
+  }))
+  assert.ok(Math.max(...said) > 120, String(said))
+})
+
 test('a name git or the database can\'t take is refused, or cleaned, never a server error', async () => {
   const repo = '/api/repos/ann/open'
   const parent = await tip(ann, 'ann/open', 'main')

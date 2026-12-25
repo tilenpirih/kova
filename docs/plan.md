@@ -801,6 +801,10 @@ Signed in as an owner, a collaborator, a stranger and signed out, on a desktop a
       mention or a request for a review stays one until it's read, whatever is said after it
 - [x] Phones: page numbers from a list's middle were wider than the screen, and the admin's list of people pushed the
       search and the menu out of the app bar (its hidden heading left the table's scroll box). The bell's "99+" was cut
+- [x] The smallest phones (320 px), every menu and dialog opened: a message was wider than the screen, "Save" left its
+      dialog beside two other buttons, and a repository was "a… / w…" (a name that doesn't fit has its own line now)
+- [x] Behind a proxy a request could now and then end in a 502: Node closes an idle connection after five seconds, Caddy
+      keeps them for minutes and sent into one just closing. Kova keeps them longer now (`patient`, server/utils/body.ts)
 - [x] Whoever wrote a review hears of it when someone dismisses it; `@acme/backend` in a comment links to that
       organization's teams; webhooks hear of a deleted issue (`issues`, `deleted`, without its text)
 - [x] Two page widths (`--page-max` 80rem, `--page-narrow` 48rem) instead of six: a repo's tabs all start their

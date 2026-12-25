@@ -95,7 +95,7 @@ async function remove(id: number) {
           <v-text-field v-model="form.title" :label="t('Title')" autofocus />
           <date-field v-model="form.dueOn" :label="t('Due on (optional)')" clearable />
           <v-textarea v-model="form.description" :label="t('Description')" rows="3" auto-grow />
-          <div class="flex gap-2">
+          <div class="flex flex-wrap justify-end gap-2">
             <v-btn v-if="form.id" :prepend-icon="mdiDeleteOutline" color="error" variant="text" :text="t('Delete')" @click="remove(form.id)" />
             <v-spacer />
             <v-btn variant="text" :text="t('Cancel')" @click="dialog = false" />

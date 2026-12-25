@@ -31,7 +31,7 @@ export const SHOTS = {
     seconds: 7 * BEAT,
     at(t) {
       const k = t / (7 * BEAT)
-      return { from: mix([0.02, -4.12, 1.38], WIDE.from, k), to: mix([0.10, 0, 1.40], WIDE.to, k), fov: FOV, focus: 3.6, aperture: 0.013, up: { moon: 1.5 }, dawn: 0, exposure: 1.35, bloom: 0.5 }
+      return { from: mix([0.02, -4.12, 1.38], WIDE.from, k), to: mix([0.10, 0, 1.40], WIDE.to, k), fov: FOV, focus: 3.6, aperture: 0.013, up: { moon: 1.5 }, dawn: 0, exposure: 1.6, bloom: 0.5 }
     },
   },
   // The shelf: a blink, and it's on.

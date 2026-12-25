@@ -95,7 +95,7 @@ async function save() {
           {{ seconds ? formatDuration(seconds) : t('Enter from–to, or how long') }} · {{ t('times in {zone}', { zone: dates.timezone }) }}
         </p>
         <v-text-field v-model="form.note" :label="t('What was done (optional)')" hide-details />
-        <div class="flex justify-end gap-2">
+        <div class="flex flex-wrap justify-end gap-2">
           <v-btn variant="text" :text="t('Cancel')" @click="open = false" />
           <v-btn type="submit" color="primary" :disabled="!valid" :text="t('Save')" />
         </div>

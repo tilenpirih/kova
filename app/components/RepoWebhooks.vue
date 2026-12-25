@@ -189,7 +189,7 @@ function pretty(json: string) {
           <v-chip v-for="e in EVENTS" :key="e.value" :value="e.value" :text="e.title" filter variant="outlined" />
         </v-chip-group>
       </div>
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
         <v-btn type="submit" color="primary" :prepend-icon="editing ? undefined : mdiPlus" :loading="adding" :disabled="!form.url || !form.events.length" :text="editing ? t('Save') : t('Add webhook')" />
         <v-btn v-if="editing" variant="text" :text="t('Cancel')" @click="edit()" />
       </div>

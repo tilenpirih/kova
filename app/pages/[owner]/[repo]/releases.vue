@@ -201,7 +201,7 @@ async function removeAsset(r: Release, asset: Release['assets'][number]) {
             <v-switch v-model="form.prerelease" :label="t('Pre-release')" hide-details density="compact" />
             <v-switch v-model="form.draft" :label="t('Draft: only people who can write see it')" hide-details density="compact" />
           </div>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap justify-end gap-2">
             <v-btn v-if="form.id" :prepend-icon="mdiDeleteOutline" color="error" variant="text" :text="t('Delete')" @click="remove(releases!.find(r => r.id === form.id)!)" />
             <v-spacer />
             <v-btn variant="text" :text="t('Cancel')" @click="dialog = false" />

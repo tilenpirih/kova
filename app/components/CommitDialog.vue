@@ -76,7 +76,7 @@ async function commit() {
           <v-radio value="new" :label="t('To a new branch, and open a pull request')" />
         </v-radio-group>
         <v-text-field v-if="target === 'new'" v-model="newBranch" :label="t('New branch')" :prepend-inner-icon="mdiSourceBranch" class="font-code" />
-        <div class="flex gap-2 justify-end">
+        <div class="flex flex-wrap gap-2 justify-end">
           <v-btn variant="text" :text="t('Cancel')" @click="open = false" />
           <v-btn type="submit" color="primary" :loading="saving" :disabled="!branch" :text="t('Commit')" />
         </div>

@@ -114,6 +114,8 @@
 
 /* toast() (app/utils/toast.ts): a container colour, its border and icon in the strong colour of the same kind. */
 .toast .v-snackbar__wrapper {
+  /* Vuetify's 344 px is wider than a small phone. */
+  min-width: min(344px, calc(100vw - 16px));
   border: 1px solid rgba(var(--toast), 0.6);
 }
 .toast .v-snackbar__prepend .v-icon {
@@ -178,6 +180,11 @@
 
 /* A button that is only its icon on phones, where a toolbar has no room for its words (give it an aria-label). */
 @media (max-width: 599.98px) {
+  /* A dialog's three buttons on a small phone: a second row, not past the edge. */
+  .v-card-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
   .v-btn.icon-on-phone {
     min-width: 0;
     padding-inline: 10px;

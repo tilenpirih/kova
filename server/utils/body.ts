@@ -13,6 +13,12 @@ export const MAX_STRANGER_BODY = 1024 * 1024
 const STALLED_MS = 5 * 60_000
 
 /**
+ * How long a connection may wait for the next request. Longer than the proxy in front keeps one (Caddy two minutes, others
+ * 60 to 90 seconds): with Node's own five seconds it now and then sends a comment into one just being closed, a 502.
+ */
+const IDLE_MS = 125_000
+
+/**
  * Refuses a body over `max` bytes before anything reads it. One that doesn't say its length is read here, and handed on
  * to readBody. What is written to disk as it comes (git, Git LFS, a release's files, artifacts) has limits of its own.
  */
@@ -37,7 +43,8 @@ export async function limitBody(event: H3Event, max: number) {
 
 /**
  * Lets a request take as long as it needs to arrive, while it does: Node gives all of it five minutes, which cuts off
- * the first push of a big repository on a slow line. Headers keep their own limit (one minute).
+ * the first push of a big repository on a slow line. Headers keep their own limit (one minute). And lets the connection
+ * wait for the next one.
  */
 export function patient(event: H3Event) {
   const { req } = event.node
@@ -46,6 +53,7 @@ export function patient(event: H3Event) {
   if (!socket?.server)
     return
   socket.server.requestTimeout = 0
+  socket.server.keepAliveTimeout = IDLE_MS
   if (!Number(req.headers['content-length']) && !req.headers['transfer-encoding'])
     return
   socket.setTimeout(STALLED_MS)

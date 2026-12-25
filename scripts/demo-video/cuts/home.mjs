@@ -64,7 +64,7 @@ export default function home(api) {
   room('night', 0, 7)
   over(0, 7, [[0.6, 'Your code lives on'], [2.2, 'somebody else’s computer.']], 'mid')
   room('shelf', 7, 14)
-  over(7, 14, [[8, 'Bring it *home*.']], 'left')
+  over(7, 14, [[8, 'Bring it'], [9, '*home*.']], 'left')
   fx('pop', T(10) - 0.02, 0.35)
   room('wake', 14, 20)
   fx('whoosh-cinematic', T(16.6), 0.22)
@@ -144,15 +144,16 @@ export default function home(api) {
       to(`#${lid} .pane`, T(b) - PUSH / 2, { x: -1900, filter: 'blur(16px)' }, PUSH, 'power3.inOut')
     else
       to(`#${lid} .pane`, T(b) - 0.3, { scale: 0.7, opacity: 0, filter: 'blur(14px)' }, 0.3, 'power2.in')
-    const sid = say(a, b, text)
+    // The first window comes out of the monitor over the whole frame: its headline once there's room.
+    const sid = say(i ? a : a + 0.8, b, text)
     if (!i)
-      from(`#${sid}`, T(a) + 0.2, { y: -60 }, { y: 0 }, 0.6)
+      from(`#${sid}`, T(a + 0.8), { y: -60 }, { y: 0 }, 0.6)
   })
 
   // ─── q52–56: the drop; the mark ───
 
   const signs = (a, b, inner, cls) => layer(a, b, `<div class="sign">${MARK}</div><div class="kova"><div class="name">${[...'Kova'].map(c => `<span class="c">${c}</span>`).join('')}</div>${inner}</div>`, cls)
-  const mark = signs(52, 56, `<div class="what">${line('Issue to release, in one place. *Yours*.')}</div>`)
+  const mark = signs(52, 56, `<div class="what">${line('All in one place. *Yours*.')}</div>`)
   js.push(
     `tl.fromTo('#${mark} .sign', { scale: 1.6 }, { scale: 1, duration: 0.55, ease: 'expo.out' }, ${T(52)})`,
     `tl.fromTo('#${mark} path', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.35, ease: 'power2.out', stagger: 0.07 }, ${T(52)})`,
@@ -204,7 +205,7 @@ export default function home(api) {
   // Hours, and what they come to.
   glow(75, 'warm')
   const hours = pane(75, 79, `${windowHtml(clip(75, 79, 'hours', { after: 0.35, rate: 1.7, zoom: [1.15, 1.36], aim: [[1.2, 860, 400], [2.4, 830, 330], [4.4, 830, 330]] }), `${HOST}/time`)}`)
-  html.push(`<div id="sum" class="layer sum"><b>€<span id="total">0</span></b><small>${esc('155 h 40 min at €65 an hour')}</small></div>`)
+  html.push(`<div id="sum" class="layer sum"><b>€<span id="total">0</span></b><small>${esc('155 h 40 min × €65')}</small></div>`)
   on('#sum', T(75), T(79))
   js.push(`tl.fromTo('#${hours} .pane', { x: 1900, filter: 'blur(16px)' }, { x: 0, filter: 'blur(0px)', duration: 0.5, ease: 'expo.out' }, ${T(75)})`, `tl.fromTo('#sum', { y: 80, scale: .9 }, { y: 0, scale: 1, duration: 0.5, ease: 'back.out(1.5)' }, ${at(T(75) + 0.35)})`, `tl.fromTo('#sum b, #sum small', { opacity: 0 }, { opacity: 1, duration: 0.25 }, ${at(T(75) + 0.35)})`)
   // Text set from a number: seeking to any frame gives the same figure.
@@ -233,7 +234,7 @@ export default function home(api) {
     readAt.push(Math.min(T(a) + 0.9, T(z) - 0.25))
     return hid
   }
-  hook(84, 87, 'What does it take to *run*?')
+  hook(84, 87, 'What does it *need*?')
   // Memory at rest, one scale from zero: the longest bar as wide as the frame allows, the rest are what they are beside it.
   const RAM = [['kova', 'Kova'], ['forgejo', 'Forgejo'], ['gitea', 'Gitea'], ['gitlab', 'GitLab']].map(([key, name]) => ({ name, mb: bench[key].idleEmpty.memMB, version: bench[key].version.replace(/\+.*/, '') })).sort((x, y) => x.mb - y.mb)
   const FULL = 1450
@@ -252,7 +253,7 @@ export default function home(api) {
   readAt.push(T(92.6))
   to(`#${chart} .ram`, T(94) - 0.2, { opacity: 0, filter: 'blur(12px)' }, 0.2, 'power2.in')
   hook(94, 96, 'One *process*.', 'huge')
-  hook(96, 98, 'One *file* for a database.', 'huge')
+  hook(96, 98, 'One *database* file.', 'huge')
   hook(98, 100, 'No *telemetry*.', 'huge')
   ;[94, 96, 98].forEach(q => fx('pop', T(q), 0.2))
   const UP = 'docker compose up -d'
@@ -291,7 +292,9 @@ export default function home(api) {
   // ─── q116–: morning, and the little box ───
 
   room('dawn', 116, 128.6)
-  over(120.6, 124.4, [[120.9, 'Your code lives *here* now.']], 'mid')
+  // On the wall beside the server it's about.
+  over(120.6, 124.4, [[120.9, 'Your code lives *here* now.']], 'here')
+  glow(117, 'blue')
   fx('whoosh-cinematic', T(115.7), 0.2)
   fx('whoosh-cinematic', T(125.2), 0.2)
 
@@ -323,7 +326,8 @@ em { font-style: normal; color: var(--spark); }
 
 .over { position: absolute; font-weight: 900; letter-spacing: -.045em; line-height: 1.04; text-shadow: 0 4px 30px rgba(3,6,16,.65), 0 0 120px rgba(3,6,16,.8); }
 .over.mid { inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; font-size: 128px; }
-.over.left { left: 130px; top: 400px; font-size: 168px; }
+.over.left { left: 150px; top: 290px; font-size: 200px; }
+.over.here { left: 205px; top: 442px; font-size: 96px; white-space: nowrap; }
 .hook { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; font-size: 128px; font-weight: 900; letter-spacing: -.045em; line-height: 1.06; }
 .hook.huge { font-size: 158px; }
 
