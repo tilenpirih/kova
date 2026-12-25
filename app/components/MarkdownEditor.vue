@@ -291,9 +291,10 @@ function onPick(event: Event) {
           <span v-if="item.emoji" class="w-5 text-center shrink-0" aria-hidden="true">{{ item.emoji }}</span>
           <v-icon v-else-if="item.icon" :icon="item.icon" size="18" class="shrink-0" />
           <user-avatar v-else :name="item.title" :size="20" :tooltip="false" />
-          <span class="truncate">{{ item.title }}</span>
-          <!-- What it's picked by stays whole: a person's or team's name, an issue's number. -->
-          <span class="text-body-small truncate ml-auto opacity-75" :class="item.insert.startsWith('#') ? 'shrink-0' : 'shrink-99'">{{ item.subtitle }}</span>
+          <!-- What it's picked by stays whole: a person's or team's name, an issue's number. Not a pixel less, or the
+               ellipsis takes three letters. -->
+          <span class="truncate" :class="{ 'shrink-0 max-w-4/5': !item.insert.startsWith('#') }">{{ item.title }}</span>
+          <span class="text-body-small truncate ml-auto opacity-75" :class="{ 'shrink-0': item.insert.startsWith('#') }">{{ item.subtitle }}</span>
         </div>
       </v-card>
     </div>
